@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { AuthPage } from '../../components/auth-page';
+import { AuthPage } from '../../../components/auth-page';
 import { ResetPasswordForm } from './reset-password-form';
 
 export const metadata: Metadata = { title: 'Criar nova senha' };

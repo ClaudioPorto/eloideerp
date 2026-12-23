@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Field, Form, text } from '../../components/form';
-import { linkClass } from '../../components/ui';
-import { signIn } from '../../lib/auth-client';
+import { Field, Form, text } from '../../../components/form';
+import { linkClass } from '../../../components/ui';
+import { signIn } from '../../../lib/auth-client';
 
 export function SignInForm() {
   const router = useRouter();

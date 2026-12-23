@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Field, Form, text } from '../../components/form';
-import { linkClass } from '../../components/ui';
-import { requestPasswordReset } from '../../lib/auth-client';
+import { Field, Form, text } from '../../../components/form';
+import { linkClass } from '../../../components/ui';
+import { requestPasswordReset } from '../../../lib/auth-client';
 
 export function ForgotPasswordForm() {
   const [done, setDone] = useState(false);

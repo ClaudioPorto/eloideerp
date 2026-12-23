@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Brand } from '../components/brand';
 import { primaryButtonClass, secondaryButtonClass } from '../components/ui';
+import { ACCOUNTS_AVAILABLE } from '../lib/api-url';
 
 export default function HomePage() {
   return (
@@ -11,14 +12,16 @@ export default function HomePage() {
       </h1>
       <span aria-hidden="true" className="h-1 w-24 rounded-full bg-destaque" />
       <p className="text-lg">O sistema de gestão para MEI está em desenvolvimento.</p>
-      <div className="flex flex-wrap gap-3">
-        <Link href="/cadastro" className={primaryButtonClass}>
-          Criar conta
-        </Link>
-        <Link href="/entrar" className={secondaryButtonClass}>
-          Entrar
-        </Link>
-      </div>
+      {ACCOUNTS_AVAILABLE && (
+        <div className="flex flex-wrap gap-3">
+          <Link href="/cadastro" className={primaryButtonClass}>
+            Criar conta
+          </Link>
+          <Link href="/entrar" className={secondaryButtonClass}>
+            Entrar
+          </Link>
+        </div>
+      )}
     </main>
   );
 }

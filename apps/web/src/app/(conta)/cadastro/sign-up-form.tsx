@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Field, Form, text } from '../../components/form';
-import { NewPasswordField } from '../../components/password-field';
-import { linkClass } from '../../components/ui';
-import { signUp } from '../../lib/auth-client';
+import { Field, Form, text } from '../../../components/form';
+import { NewPasswordField } from '../../../components/password-field';
+import { linkClass } from '../../../components/ui';
+import { signUp } from '../../../lib/auth-client';
 
 export function SignUpForm() {
   const [done, setDone] = useState(false);

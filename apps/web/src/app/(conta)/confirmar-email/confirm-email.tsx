@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Form } from '../../components/form';
-import { linkClass } from '../../components/ui';
-import { verifyEmail } from '../../lib/auth-client';
+import { Form } from '../../../components/form';
+import { linkClass } from '../../../components/ui';
+import { verifyEmail } from '../../../lib/auth-client';
 
 /** A confirmação exige um clique: leitores automáticos de e-mail abrem links sozinhos. */
 export function ConfirmEmail({ token }: { token: string }) {

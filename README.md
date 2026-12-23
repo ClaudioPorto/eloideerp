@@ -62,7 +62,7 @@ docs/adr    Decisões de arquitetura
 
 ## Configuração
 
-As variáveis da API estão em `.env.example`. Em produção, ela só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build.
+As variáveis da API estão em `.env.example`. Em produção, ela só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build. Na Vercel, sem `API_URL`, as telas de conta e os botões da página inicial ficam desativados.
 
 ## Banco e isolamento
 

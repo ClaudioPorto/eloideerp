@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Brand } from '../../components/brand';
-import { getMe } from '../../lib/session';
+import { Brand } from '../../../components/brand';
+import { getMe } from '../../../lib/session';
 import { SignOutButtons } from './sign-out-buttons';
 
 export const metadata: Metadata = { title: 'Painel' };

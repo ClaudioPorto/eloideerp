@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { linkClass } from '../../components/ui';
+import { linkClass } from '../../../components/ui';
 
 export default function PanelError() {
   return (

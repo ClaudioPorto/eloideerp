@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { AuthPage } from '../../components/auth-page';
+import { AuthPage } from '../../../components/auth-page';
 import { ConfirmEmail } from './confirm-email';
 
 export const metadata: Metadata = { title: 'Confirmar e-mail' };

@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Form, text } from '../../components/form';
-import { NewPasswordField } from '../../components/password-field';
-import { linkClass } from '../../components/ui';
-import { resetPassword } from '../../lib/auth-client';
+import { Form, text } from '../../../components/form';
+import { NewPasswordField } from '../../../components/password-field';
+import { linkClass } from '../../../components/ui';
+import { resetPassword } from '../../../lib/auth-client';
 
 export function ResetPasswordForm({ token }: { token: string }) {
   const [done, setDone] = useState(false);
