@@ -12,7 +12,7 @@ export default async function Page() {
   if (me.memberships.length > 0) redirect('/painel');
 
   return (
-    <AuthPage title="Cadastre sua empresa">
+    <AuthPage title="Cadastre sua empresa" step="Passo 2 de 2">
       <p>
         O EloideERP atende MEI. Use os dados do seu cartão CNPJ. Por enquanto, cada conta tem uma
         única empresa.

@@ -13,8 +13,16 @@ export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
 export interface Company {
   id: string;
   legalName: string;
-  currentProfile: { framework: Framework; validFrom: string } | null;
   establishments: { id: string; cnpj: string; tradeName: string | null }[];
+}
+
+export interface Profile {
+  validFrom: string;
+  validTo: string | null;
+  legalNature: { code: string; name: string };
+  framework: Framework;
+  taxRegime: 'SIMPLES_NACIONAL' | 'LUCRO_PRESUMIDO' | 'LUCRO_REAL';
+  taxMethod: 'SIMEI' | null;
 }
 
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
@@ -32,3 +40,7 @@ export const getMe = () => read<Me>('me');
 
 /** Empresas do tenant ativo. Só para componentes de servidor. */
 export const getCompanies = async () => (await read<Company[]>('companies')) ?? [];
+
+/** Perfis da empresa, do mais recente para o mais antigo. Só para componentes de servidor. */
+export const getProfiles = async (companyId: string) =>
+  (await read<Profile[]>(`companies/${companyId}/profiles`)) ?? [];

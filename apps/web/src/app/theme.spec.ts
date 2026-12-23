@@ -33,6 +33,12 @@ it.each([
   expect(contrast(token(foreground), token(background))).toBeGreaterThanOrEqual(4.5);
 });
 
+it('o ícone do navegador usa as cores da marca', () => {
+  const icon = readFileSync(resolve(import.meta.dirname, 'icon.svg'), 'utf8');
+  const colors = [...icon.matchAll(/fill="(.+?)"/g)].map(([, color]) => color);
+  expect(colors).toEqual([token('destaque'), token('primaria')]);
+});
+
 it.each(['primaria', 'acao'])('branco sobre %s atende ao contraste AA', (background) => {
   expect(contrast('#ffffff', token(background))).toBeGreaterThanOrEqual(4.5);
 });

@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
 const MAILPIT = 'http://localhost:8025/api/v1';
@@ -25,11 +26,16 @@ async function mailLink(request: APIRequestContext, email: string, path: string)
   return link;
 }
 
-async function expectNoOverflow(page: Page) {
+/** Sem rolagem horizontal e sem falhas detectáveis das regras WCAG A e AA, contraste incluído. */
+async function expectAccessible(page: Page) {
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBe(0);
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
 }
 
 async function signIn(page: Page, email: string, password: string) {
@@ -44,7 +50,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Criar conta' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Criar conta');
-  await expectNoOverflow(page);
+  await expectAccessible(page);
   await page.getByLabel('Nome').fill('Pessoa de Teste');
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha', { exact: true }).fill('primeira-senha-1');
@@ -56,13 +62,13 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('alert').filter({ hasText: 'Confirme seu e-mail' })).toBeVisible();
 
   await page.goto(await mailLink(request, email, '/confirmar-email'));
-  await expectNoOverflow(page);
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Confirmar e-mail' }).click();
   await page.getByRole('status').getByRole('link', { name: 'Entrar' }).click();
 
   await signIn(page, email, 'primeira-senha-1');
   await expect(page).toHaveURL('/cadastrar-empresa');
-  await expectNoOverflow(page);
+  await expectAccessible(page);
   await page.getByLabel('CNPJ').fill('12.abc.345/01de-36');
   await page.getByLabel('Nome empresarial').fill('Empresa Fictícia');
   await page.getByLabel('MEI desde').fill('2024-03-15');
@@ -74,16 +80,41 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await expect(page).toHaveURL('/painel');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Pessoa de Teste');
-  await expect(page.getByText('Loja Fictícia')).toBeVisible();
-  await expect(page.getByText('CNPJ 12.ABC.345/01DE-35')).toBeVisible();
-  await expect(page.getByText('MEI desde 15/03/2024')).toBeVisible();
-  await expectNoOverflow(page);
+  await expect(page.getByText('Seu painel ainda está vazio')).toBeVisible();
+  await expectAccessible(page);
   expect(await page.evaluate(() => document.cookie)).toBe('');
+
+  // A navegação funciona só com o teclado, a partir do topo da página.
+  await page.reload();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Ir para o conteúdo' })).toBeFocused();
+  await expectAccessible(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Ver dados da empresa' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/empresa');
+  const content = page.getByRole('main');
+  await expect(content.getByText('Loja Fictícia')).toBeVisible();
+  await expect(content.getByText('12.ABC.345/01DE-35')).toBeVisible();
+  await expect(content.getByText('Desde 15/03/2024')).toBeVisible();
+  const nav = page.getByRole('navigation', { name: 'Principal' });
+  await expect(nav.getByRole('link', { name: 'Empresa' })).toHaveAttribute('aria-current', 'page');
+  await expectAccessible(page);
+
+  await nav.getByRole('link', { name: 'Conta' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/conta');
+  await expect(page.getByRole('main').getByText(email)).toBeVisible();
+  await expectAccessible(page);
 
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/entrar');
-  await page.goto('/painel');
-  await expect(page).toHaveURL('/entrar');
+  for (const path of ['/painel', '/empresa', '/conta', '/cadastrar-empresa']) {
+    await page.goto(path);
+    await expect(page).toHaveURL('/entrar');
+  }
+  await expectAccessible(page);
 
   await page.getByRole('link', { name: 'Esqueci minha senha' }).click();
   await page.getByLabel('E-mail da conta').fill(email);
@@ -91,7 +122,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('status')).toContainText('Se houver uma conta');
 
   await page.goto(await mailLink(request, email, '/redefinir-senha'));
-  await expectNoOverflow(page);
+  await expectAccessible(page);
   await page.getByLabel('Nova senha').fill('segunda-senha-2');
   await page.getByRole('button', { name: 'Salvar nova senha' }).click();
   await page.getByRole('status').getByRole('link', { name: 'Entrar' }).click();

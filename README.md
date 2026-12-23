@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha) e cadastro da empresa com perfil de MEI por período. Ainda não há telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. Ainda não há telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 
@@ -38,15 +38,15 @@ No Linux ou macOS, troque a primeira linha por `cp .env.example .env`.
 
 ## Comandos
 
-| Comando                 | Função                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| `pnpm lint`             | ESLint e fronteiras entre módulos                                                       |
-| `pnpm typecheck`        | Verificação de tipos                                                                    |
-| `pnpm test`             | Testes unitários, sem banco                                                             |
-| `pnpm test:integration` | API e isolamento entre clientes; exige banco migrado                                    |
-| `pnpm test:e2e`         | Navegador em 360 px, tablet e desktop; exige `pnpm build`, banco migrado e `pnpm db:up` |
-| `pnpm db:check`         | Compara o banco migrado com `schema.prisma`                                             |
-| `pnpm format`           | Formata os arquivos                                                                     |
+| Comando                 | Função                                                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`             | ESLint e fronteiras entre módulos                                                                           |
+| `pnpm typecheck`        | Verificação de tipos                                                                                        |
+| `pnpm test`             | Testes unitários, sem banco                                                                                 |
+| `pnpm test:integration` | API e isolamento entre clientes; exige banco migrado                                                        |
+| `pnpm test:e2e`         | Navegador em 360 px, tablet e desktop, com regras WCAG AA; exige `pnpm build`, banco migrado e `pnpm db:up` |
+| `pnpm db:check`         | Compara o banco migrado com `schema.prisma`                                                                 |
+| `pnpm format`           | Formata os arquivos                                                                                         |
 
 Antes do primeiro `test:e2e`, instale o navegador: `pnpm --filter @eloide/web exec playwright install chromium-headless-shell`.
 
