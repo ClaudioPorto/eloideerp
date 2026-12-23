@@ -1,0 +1,20 @@
+name: eloide
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copie .env.example para .env}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      # A partir da versão 18, a imagem guarda os dados em um subdiretório por versão.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready --username postgres --host 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:

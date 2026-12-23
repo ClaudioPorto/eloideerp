@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+
+saveExact: true
+
+# Só estes pacotes podem executar scripts de instalação.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  '@scarf/scarf': false
+  '@swc/core': false
+  sharp: false
+  unrs-resolver: false

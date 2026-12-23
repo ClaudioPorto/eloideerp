@@ -1,0 +1,27 @@
+@import 'tailwindcss';
+
+/*
+ * Tokens da marca: única fonte de cores da interface.
+ * `destaque` e `oliva` não têm contraste para texto comum; use-os em detalhes gráficos.
+ */
+@theme {
+  --color-primaria: #5c6f7b;
+  --color-destaque: #c9725e;
+  --color-areia: #f3e7d3;
+  --color-oliva: #8a9a74;
+  --color-texto: #3f342c;
+  --color-fundo: #faf6ef;
+  --color-acao: #a64f3e;
+}
+
+@layer base {
+  body {
+    background-color: var(--color-fundo);
+    color: var(--color-texto);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-acao);
+    outline-offset: 2px;
+  }
+}

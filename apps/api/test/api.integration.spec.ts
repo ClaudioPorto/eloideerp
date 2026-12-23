@@ -1,0 +1,56 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/create-app.ts';
+import { testConfig } from './test-config.ts';
+
+async function start(overrides = {}): Promise<NestExpressApplication> {
+  const app = await createApp({ ...testConfig(), ...overrides });
+  return app.init();
+}
+
+describe('API', () => {
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    app = await start();
+  });
+  afterAll(() => app.close());
+
+  it.each(['/v1/health/live', '/v1/health/ready'])('GET %s responde ok', async (path) => {
+    const response = await request(app.getHttpServer()).get(path).expect(200, { status: 'ok' });
+    expect(response.headers).not.toHaveProperty('x-powered-by');
+  });
+
+  it('libera CORS só para a origem da web', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v1/health/live')
+      .set('Origin', 'https://outro.example');
+    expect(response.headers['access-control-allow-origin']).toBe(testConfig().WEB_ORIGIN);
+  });
+
+  it('publica o contrato OpenAPI fora de produção', async () => {
+    const { body } = await request(app.getHttpServer()).get('/docs-json').expect(200);
+    expect(Object.keys(body.paths)).toEqual(['/v1/health/live', '/v1/health/ready']);
+  });
+});
+
+it('responde 503 sem expor detalhes quando o banco está fora do ar', async () => {
+  const app = await start({ DATABASE_URL: 'postgresql://u:segredo@127.0.0.1:1/x' });
+  try {
+    await request(app.getHttpServer()).get('/v1/health/live').expect(200);
+    const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(503);
+    expect(response.text).not.toMatch(/segredo|127\.0\.0\.1/);
+  } finally {
+    await app.close();
+  }
+});
+
+it('não publica o contrato OpenAPI em produção', async () => {
+  const app = await start({ NODE_ENV: 'production' });
+  try {
+    await request(app.getHttpServer()).get('/docs-json').expect(404);
+  } finally {
+    await app.close();
+  }
+});
