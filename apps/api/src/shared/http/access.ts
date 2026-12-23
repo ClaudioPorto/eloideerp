@@ -2,7 +2,8 @@ import { SetMetadata } from '@nestjs/common';
 import type { Capability } from '../../generated/prisma/enums.ts';
 
 /** O que um usuário pode fazer dentro do tenant. Quem tem cada uma está em `permissions.ts`. */
-export type Permission = 'company.read' | 'company.profile.change';
+export type Permission =
+  'company.read' | 'company.profile.change' | 'financial.read' | 'financial.manage';
 
 /**
  * Exigência de uma rota:

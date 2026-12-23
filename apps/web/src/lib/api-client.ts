@@ -21,9 +21,19 @@ export async function callApi(
   }
 }
 
-export function jsonPost(data: object): RequestInit {
+/** Usa a mensagem da API, que nestes casos já vem em português, pronta para o usuário. */
+export function apiErrorMessage(status: number, { message }: ApiError): string {
+  if (status === 401) return 'Sua sessão terminou. Entre de novo para continuar.';
+  if ([400, 403, 404, 409].includes(status) && typeof message === 'string') return message;
+  return 'Não foi possível concluir. Tente de novo em instantes.';
+}
+
+export const jsonPost = (data: object) => json('POST', data);
+export const jsonPatch = (data: object) => json('PATCH', data);
+
+function json(method: string, data: object): RequestInit {
   return {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   };

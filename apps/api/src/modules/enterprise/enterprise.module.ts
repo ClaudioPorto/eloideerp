@@ -10,5 +10,6 @@ import { ProfilesService } from './profiles/profiles.service.ts';
   imports: [IdentityModule, PlatformModule],
   controllers: [CompaniesController, ProfilesController],
   providers: [CompaniesService, ProfilesService],
+  exports: [CompaniesService],
 })
 export class EnterpriseModule {}

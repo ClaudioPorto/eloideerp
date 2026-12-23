@@ -1,6 +1,13 @@
 'use client';
 
-import { type InputHTMLAttributes, type ReactNode, type SubmitEvent, useId, useState } from 'react';
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type SubmitEvent,
+  useId,
+  useState,
+} from 'react';
 import type { ActionResult } from '../lib/api-client';
 import { primaryButtonClass } from './ui';
 
@@ -9,6 +16,8 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
   hint?: string;
 }
+
+const controlClass = 'min-h-11 rounded-lg border border-primaria bg-white px-3 py-2 text-base';
 
 export function Field({ label, hint, ...input }: FieldProps) {
   const id = useId();
@@ -21,7 +30,7 @@ export function Field({ label, hint, ...input }: FieldProps) {
         id={id}
         required
         aria-describedby={hint ? `${id}-hint` : undefined}
-        className="min-h-11 rounded-lg border border-primaria bg-white px-3 py-2 text-base"
+        className={controlClass}
         {...input}
       />
       {hint && (
@@ -29,6 +38,31 @@ export function Field({ label, hint, ...input }: FieldProps) {
           {hint}
         </p>
       )}
+    </div>
+  );
+}
+
+interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
+  name: string;
+  label: string;
+  /** Valor enviado e texto exibido de cada opção. */
+  options: Record<string, string>;
+}
+
+export function SelectField({ label, options, ...select }: SelectFieldProps) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="font-medium">
+        {label}
+      </label>
+      <select id={id} required className={controlClass} {...select}>
+        {Object.entries(options).map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

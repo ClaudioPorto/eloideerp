@@ -10,5 +10,7 @@ export const requireWorkspace = cache(async () => {
   const me = await getMe();
   if (!me) redirect('/entrar');
   if (me.memberships.length === 0) redirect('/cadastrar-empresa');
-  return { me, companies: await getCompanies() };
+  const active = me.memberships.find(({ tenantId }) => tenantId === me.activeTenantId);
+  // Só decide o que mostrar. Quem autoriza é a API.
+  return { me, isOwner: active?.role === 'OWNER', companies: await getCompanies() };
 });

@@ -3,7 +3,12 @@ import type { Permission } from '../../../shared/http/access.ts';
 
 /** Permissões de cada papel. O que não está aqui é negado. */
 const PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
-  OWNER: new Set<Permission>(['company.read', 'company.profile.change']),
+  OWNER: new Set<Permission>([
+    'company.read',
+    'company.profile.change',
+    'financial.read',
+    'financial.manage',
+  ]),
   MEMBER: new Set<Permission>(['company.read']),
 };
 

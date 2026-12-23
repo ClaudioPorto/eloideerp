@@ -102,6 +102,31 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(nav.getByRole('link', { name: 'Empresa' })).toHaveAttribute('aria-current', 'page');
   await expectAccessible(page);
 
+  await nav.getByRole('link', { name: 'Financeiro' }).click();
+  await expect(page).toHaveURL('/financeiro');
+  await expect(page.getByText('Nenhuma conta ainda')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await page.getByLabel('Nome').fill('Banco Fictício');
+  await page.getByLabel('Tipo').selectOption('Conta-corrente');
+  await page.getByLabel('Saldo inicial (R$)').fill('10.50');
+  await page.getByLabel('Data do saldo inicial').fill('2025-01-31');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Informe o saldo' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Saldo inicial (R$)').fill('1.234,56');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Saldo inicial de R$ 1.234,56 em 31/01/2025')).toBeVisible();
+  await page.getByRole('button', { name: 'Renomear Banco Fictício' }).click();
+  await page.getByLabel('Novo nome').fill('Banco Novo');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Arquivar Banco Novo' }).click();
+  await expect(page.getByRole('button', { name: 'Reativar Banco Novo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Vendas');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: 'Vendas' })).toBeVisible();
+  await expectAccessible(page);
+
   await nav.getByRole('link', { name: 'Conta' }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
@@ -110,7 +135,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/entrar');
-  for (const path of ['/painel', '/empresa', '/conta', '/cadastrar-empresa']) {
+  for (const path of ['/painel', '/empresa', '/financeiro', '/conta', '/cadastrar-empresa']) {
     await page.goto(path);
     await expect(page).toHaveURL('/entrar');
   }

@@ -54,6 +54,8 @@ enum MembershipRole {
 enum Capability {
   /// Cadastro e perfil da empresa.
   COMPANY
+  /// Contas, categorias e movimentação financeira.
+  FINANCIAL
 
   @@map("capability")
   @@schema("public")
@@ -91,6 +93,14 @@ model TenantEntitlement {
 enum AuditAction {
   COMPANY_REGISTERED
   COMPANY_PROFILE_CHANGED
+  FINANCIAL_ACCOUNT_CREATED
+  FINANCIAL_ACCOUNT_RENAMED
+  FINANCIAL_ACCOUNT_ARCHIVED
+  FINANCIAL_ACCOUNT_RESTORED
+  FINANCIAL_CATEGORY_CREATED
+  FINANCIAL_CATEGORY_RENAMED
+  FINANCIAL_CATEGORY_ARCHIVED
+  FINANCIAL_CATEGORY_RESTORED
 
   @@map("audit_action")
   @@schema("public")
@@ -133,14 +143,16 @@ model Organization {
 
 /// Pessoa jurídica ou empresário individual.
 model Company {
-  tenantId       String           @map("tenant_id") @db.Uuid
-  id             String           @db.Uuid
-  organizationId String           @map("organization_id") @db.Uuid
-  legalName      String           @map("legal_name")
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  organization   Organization     @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
-  establishments Establishment[]
-  profiles       CompanyProfile[]
+  tenantId            String              @map("tenant_id") @db.Uuid
+  id                  String              @db.Uuid
+  organizationId      String              @map("organization_id") @db.Uuid
+  legalName           String              @map("legal_name")
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization        Organization        @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
+  establishments      Establishment[]
+  profiles            CompanyProfile[]
+  financialAccounts   FinancialAccount[]
+  financialCategories FinancialCategory[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -242,6 +254,64 @@ model LegalNature {
 
   @@map("legal_nature")
   @@schema("catalog")
+}
+
+/// Onde o dinheiro da empresa fica: caixa, banco ou outro. Não é apagada, só arquivada.
+/// A migração garante que o nome não se repita entre as contas ativas da empresa.
+model FinancialAccount {
+  tenantId       String               @map("tenant_id") @db.Uuid
+  id             String               @db.Uuid
+  companyId      String               @map("company_id") @db.Uuid
+  name           String
+  kind           FinancialAccountKind
+  /// Saldo no início de `openingDate`. Não muda depois do cadastro.
+  openingBalance Decimal              @map("opening_balance") @db.Decimal(15, 2)
+  openingDate    DateTime             @map("opening_date") @db.Date
+  archivedAt     DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId])
+  @@map("financial_account")
+  @@schema("public")
+}
+
+enum FinancialAccountKind {
+  /// Dinheiro em espécie.
+  CASH
+  CHECKING
+  SAVINGS
+  OTHER
+
+  @@map("financial_account_kind")
+  @@schema("public")
+}
+
+/// Classificação de receitas ou despesas. Não é apagada, só arquivada.
+/// A migração garante que o nome não se repita entre as ativas do mesmo tipo.
+model FinancialCategory {
+  tenantId   String                @map("tenant_id") @db.Uuid
+  id         String                @db.Uuid
+  companyId  String                @map("company_id") @db.Uuid
+  name       String
+  kind       FinancialCategoryKind
+  archivedAt DateTime?             @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  company    Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId])
+  @@map("financial_category")
+  @@schema("public")
+}
+
+enum FinancialCategoryKind {
+  INCOME
+  EXPENSE
+
+  @@map("financial_category_kind")
+  @@schema("public")
 }
 
 // Identidade. Os nomes de modelos e campos são os que o Better Auth espera (ADR-0005).

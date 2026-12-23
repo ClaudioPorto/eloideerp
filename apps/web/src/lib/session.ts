@@ -25,6 +25,26 @@ export interface Profile {
   taxMethod: 'SIMEI' | null;
 }
 
+export type AccountKind = 'CASH' | 'CHECKING' | 'SAVINGS' | 'OTHER';
+
+export interface Account {
+  id: string;
+  name: string;
+  kind: AccountKind;
+  openingBalance: string;
+  openingDate: string;
+  archived: boolean;
+}
+
+export type CategoryKind = 'INCOME' | 'EXPENSE';
+
+export interface Category {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  archived: boolean;
+}
+
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
 async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
@@ -44,3 +64,11 @@ export const getCompanies = async () => (await read<Company[]>('companies')) ?? 
 /** Perfis da empresa, do mais recente para o mais antigo. Só para componentes de servidor. */
 export const getProfiles = async (companyId: string) =>
   (await read<Profile[]>(`companies/${companyId}/profiles`)) ?? [];
+
+/** Contas financeiras, com as arquivadas. Só para componentes de servidor. */
+export const getAccounts = async (companyId: string) =>
+  (await read<Account[]>(`companies/${companyId}/financial-accounts`)) ?? [];
+
+/** Categorias de receita e despesa, com as arquivadas. Só para componentes de servidor. */
+export const getCategories = async (companyId: string) =>
+  (await read<Category[]>(`companies/${companyId}/financial-categories`)) ?? [];

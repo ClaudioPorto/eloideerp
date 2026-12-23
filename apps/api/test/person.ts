@@ -70,6 +70,20 @@ export class Person {
     return { companyId: body[0].id, tenantId: scope.body.tenantId };
   }
 
+  /** Cadastra uma conta e uma categoria financeira na empresa. */
+  async registerFinancials(companyId: string): Promise<{ accountId: string; categoryId: string }> {
+    const path = `/v1/companies/${companyId}`;
+    const account = await this.http
+      .post(`${path}/financial-accounts`)
+      .send({ name: 'Caixa', kind: 'CASH', openingBalance: '0', openingDate: '2025-01-01' })
+      .expect(201);
+    const category = await this.http
+      .post(`${path}/financial-categories`)
+      .send({ name: 'Vendas', kind: 'INCOME' })
+      .expect(201);
+    return { accountId: account.body.id, categoryId: category.body.id };
+  }
+
   /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */
   async ownTenant(
     role: MembershipRole = 'OWNER',

@@ -1,3 +1,4 @@
+import { formatDate } from './dates';
 import type { Framework, Profile } from './session';
 
 const FRAMEWORKS: Record<Framework, string> = {
@@ -28,9 +29,6 @@ export function describePeriod({
   validTo,
 }: Pick<Profile, 'validFrom' | 'validTo'>): string {
   return validTo
-    ? `De ${brazilian(validFrom)} até antes de ${brazilian(validTo)}`
-    : `Desde ${brazilian(validFrom)}`;
+    ? `De ${formatDate(validFrom)} até antes de ${formatDate(validTo)}`
+    : `Desde ${formatDate(validFrom)}`;
 }
-
-/** A data vem como AAAA-MM-DD. Não passa por `Date`, que mudaria o dia conforme o fuso. */
-const brazilian = (date: string) => date.split('-').reverse().join('/');
