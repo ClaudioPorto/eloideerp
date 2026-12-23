@@ -160,6 +160,16 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(received).toContainText('R$ 0,00');
   await expectAccessible(page);
 
+  // O fluxo do mês da conta: o lançamento estornado não muda o saldo.
+  await page.getByRole('link', { name: 'Fluxo de caixa' }).click();
+  await expect(page).toHaveURL('/financeiro/fluxo');
+  const closing = page.getByText('Saldo final', { exact: true }).locator('..');
+  await expect(closing).toContainText('R$ 1.234,56');
+  await expectAccessible(page);
+  await page.goto('/financeiro/fluxo?mes=2024-12');
+  await expect(page.getByText('Nenhuma conta tinha saldo inicial até este mês.')).toBeVisible();
+  await page.getByRole('link', { name: 'Voltar aos lançamentos' }).click();
+
   await page.getByRole('link', { name: 'A pagar e a receber' }).click();
   await expect(page).toHaveURL('/financeiro/titulos');
   await expect(page.getByText('Nada em aberto.')).toBeVisible();
@@ -215,6 +225,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro',
     '/financeiro/cadastros',
     '/financeiro/titulos',
+    '/financeiro/fluxo',
     '/conta',
     '/cadastrar-empresa',
   ]) {

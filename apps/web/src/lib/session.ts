@@ -89,6 +89,19 @@ export interface Titles {
   titles: Title[];
 }
 
+/** Saldo no início, o que entrou e saiu, e o saldo no fim do mês. */
+export interface Balance {
+  opening: string;
+  income: string;
+  expense: string;
+  closing: string;
+}
+
+export interface CashFlow {
+  total: Balance;
+  accounts: (Balance & { id: string; name: string; openingDate: string })[];
+}
+
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
 async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
@@ -124,3 +137,7 @@ export const getEntries = (companyId: string, month: string) =>
 /** Títulos em aberto ou, com `month` (AAAA-MM), os que vencem nele. Só para componentes de servidor. */
 export const getTitles = (companyId: string, month?: string) =>
   read<Titles>(`companies/${companyId}/financial-titles${month ? `?month=${month}` : ''}`);
+
+/** Fluxo de caixa do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
+export const getCashFlow = (companyId: string, month: string) =>
+  read<CashFlow>(`companies/${companyId}/financial-cash-flow?month=${month}`);
