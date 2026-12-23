@@ -1,16 +1,16 @@
 # Backlog da Sprint 0
 
-| Ordem | ID    | Entrega                                 | Depende de    | Estado                                                                 |
-| ----- | ----- | --------------------------------------- | ------------- | ---------------------------------------------------------------------- |
-| 1     | F0-01 | Stack e ADRs                            | —             | Concluído                                                              |
-| 2     | F0-02 | Workspace, web, API e CI                | F0-01         | Concluído localmente no Linux; falta executar o CI, que inclui Windows |
-| 3     | F0-03 | PostgreSQL e migrações                  | F0-02         | Concluído localmente com PostgreSQL 16; falta executar na versão 18    |
-| 4     | F0-04 | Identidade, tenant, membership e escopo | F0-03         | Próximo                                                                |
-| 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | A fazer                                                                |
-| 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | A fazer                                                                |
-| 7     | F0-07 | Capacidades e autorização               | F0-04, F0-06  | A fazer                                                                |
-| 8     | F0-08 | Consolidação dos testes negativos       | F0-04 a F0-07 | A fazer                                                                |
-| 9     | F0-09 | Shell web e onboarding                  | F0-05, F0-07  | A fazer                                                                |
+| Ordem | ID    | Entrega                                 | Depende de    | Estado                                       |
+| ----- | ----- | --------------------------------------- | ------------- | -------------------------------------------- |
+| 1     | F0-01 | Stack e ADRs                            | —             | Concluído                                    |
+| 2     | F0-02 | Workspace, web, API e CI                | F0-01         | Concluído; CI aprovado no Linux e no Windows |
+| 3     | F0-03 | PostgreSQL e migrações                  | F0-02         | Concluído; CI aprovado com PostgreSQL 18     |
+| 4     | F0-04 | Identidade, tenant, membership e escopo | F0-03         | Próximo                                      |
+| 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | A fazer                                      |
+| 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | A fazer                                      |
+| 7     | F0-07 | Capacidades e autorização               | F0-04, F0-06  | A fazer                                      |
+| 8     | F0-08 | Consolidação dos testes negativos       | F0-04 a F0-07 | A fazer                                      |
+| 9     | F0-09 | Shell web e onboarding                  | F0-05, F0-07  | A fazer                                      |
 
 ## Critérios de aceitação
 
@@ -26,5 +26,5 @@
 - [x] Executa localmente a partir de um clone limpo
 - [x] Migrações recriam o banco do zero
 - [ ] Onboarding completo passa em teste ponta a ponta
-- [ ] Testes de isolamento passam no CI
+- [x] Testes de isolamento passam no CI
 - [ ] ADRs, README e backlog refletem o estado real
