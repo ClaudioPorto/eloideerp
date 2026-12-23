@@ -5,7 +5,7 @@
 | 1     | F0-01 | Stack e ADRs                            | —             | Concluído                                    |
 | 2     | F0-02 | Workspace, web, API e CI                | F0-01         | Concluído; CI aprovado no Linux e no Windows |
 | 3     | F0-03 | PostgreSQL e migrações                  | F0-02         | Concluído; CI aprovado com PostgreSQL 18     |
-| 4     | F0-04 | Identidade, tenant, membership e escopo | F0-03         | Próximo                                      |
+| 4     | F0-04 | Identidade, tenant, membership e escopo | F0-03         | Em revisão no pull request                   |
 | 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | A fazer                                      |
 | 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | A fazer                                      |
 | 7     | F0-07 | Capacidades e autorização               | F0-04, F0-06  | A fazer                                      |

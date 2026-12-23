@@ -21,6 +21,18 @@ Usar a biblioteca Better Auth dentro da API, com usuários e sessões no nosso P
 
 A integração com o NestJS ainda não foi testada. A F0-04 começa por uma prova que deve demonstrar cadastro, entrada, saída, revogação e recuperação de senha. Se falhar, esta ADR volta para discussão antes de o trabalho continuar.
 
+## Resultado da prova (F0-04, 23/12/2026)
+
+Os cinco fluxos funcionam com Better Auth 1.7, NestJS 12 e Prisma 7. Estão em `apps/api/test/identity.integration.spec.ts` e, no navegador, em `apps/web/e2e/acesso.spec.ts`. Como ficou:
+
+- A web chama a API por `/api`, na mesma origem. O cookie não é compartilhado com outros sites.
+- A confirmação do e-mail é obrigatória. Sem ela, o cadastro revelaria quais e-mails já têm conta.
+- A sessão dura sete dias, sem renovação, e é lida no banco a cada requisição. A revogação vale na hora.
+- Só as rotas listadas em `identity.controller.ts` são publicadas.
+- As tabelas ficam no schema `identity`, sem `tenant_id`: a mesma pessoa pode participar de vários tenants.
+
+Limite conhecido: as tentativas são contadas por IP, não por conta. Em produção, o proxy de entrada precisa definir `X-Forwarded-For`, descartando o valor do cliente, e `TRUST_PROXY` precisa listar os proxies.
+
 ## Alternativas
 
 | Alternativa           | Por que não                                                                                            |

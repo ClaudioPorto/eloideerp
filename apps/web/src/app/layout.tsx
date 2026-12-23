@@ -5,6 +5,8 @@ import './globals.css';
 export const metadata: Metadata = {
   title: { default: 'EloideERP', template: '%s | EloideERP' },
   description: 'Gestão simples para microempreendedores individuais.',
+  // Os links de confirmação e de nova senha têm um token no endereço; ele não sai para outros sites.
+  referrer: 'same-origin',
   // Remover quando houver conteúdo público aprovado.
   robots: { index: false },
 };

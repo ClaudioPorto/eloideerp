@@ -1,0 +1,73 @@
+import { randomInt, randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { expect, vi } from 'vitest';
+import type { MembershipRole } from '../src/generated/prisma/enums.ts';
+import type { TestApp } from './test-app.ts';
+
+export const PASSWORD = 'senha-de-teste-1';
+
+/** Usuário fictício com cookies e IP próprios, para não disputar o limite de tentativas. */
+export class Person {
+  readonly name = 'Pessoa de Teste';
+  readonly email = `pessoa-${randomUUID()}@example.com`;
+  readonly ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+  readonly http: ReturnType<typeof request.agent>;
+
+  constructor(private readonly test: TestApp) {
+    this.http = this.device();
+  }
+
+  /** Outro navegador da mesma pessoa. */
+  device() {
+    return request
+      .agent(this.test.app.getHttpServer())
+      .set('Origin', this.test.config.WEB_ORIGIN)
+      .set('X-Forwarded-For', this.ip);
+  }
+
+  signUp(password = PASSWORD) {
+    const { name, email } = this;
+    return this.http.post('/v1/auth/sign-up/email').send({ name, email, password });
+  }
+
+  signIn(password = PASSWORD, http = this.http) {
+    return http.post('/v1/auth/sign-in/email').send({ email: this.email, password });
+  }
+
+  /** Espera o e-mail cujo link aponta para `path` e devolve o token. */
+  mailToken(path: string): Promise<string> {
+    return vi.waitFor(() => {
+      const texts = this.test.mailer.to(this.email).map((message) => message.text);
+      const token = texts.join('\n').match(new RegExp(`${path}\\?token=(\\S+)`))?.[1];
+      if (!token) throw new Error(`Nenhum e-mail com link para ${path}`);
+      return decodeURIComponent(token);
+    });
+  }
+
+  /** Cadastra, confirma o e-mail e entra. */
+  async join(): Promise<this> {
+    await this.signUp().expect(200);
+    const token = await this.mailToken('/confirmar-email');
+    await this.http.get('/v1/auth/verify-email').query({ token }).expect(200);
+    await this.signIn().expect(200);
+    return this;
+  }
+
+  async userId(): Promise<string> {
+    const { email } = this;
+    const user = await this.test.database.identity.user.findUnique({ where: { email } });
+    expect(user).not.toBeNull();
+    return user!.id;
+  }
+
+  /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */
+  async ownTenant(role: MembershipRole = 'OWNER', tenantId: string = randomUUID()) {
+    const userId = await this.userId();
+    await this.test.database.withTenant(tenantId, async (tx) => {
+      const exists = await tx.tenant.findUnique({ where: { id: tenantId } });
+      if (!exists) await tx.tenant.create({ data: { id: tenantId } });
+      await tx.membership.create({ data: { tenantId, userId, role } });
+    });
+    return tenantId;
+  }
+}

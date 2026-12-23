@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 0. Prontos: F0-01 (ADRs), F0-02 (workspace) e F0-03 (banco e migrações). Ainda não há cadastro, login nem telas do sistema. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes e contas de usuário (cadastro, entrada e recuperação de senha). Ainda não há cadastro de empresa nem telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 
@@ -25,29 +25,32 @@ pnpm dev
 
 No Linux ou macOS, troque a primeira linha por `cp .env.example .env`.
 
-**Sem Docker:** pule `pnpm db:up` e, no `.env`, coloque em `ADMIN_DATABASE_URL` o usuário e a senha do PostgreSQL instalado. Caracteres especiais na senha precisam ser codificados para URL; por exemplo, `@` vira `%40`.
+**Já tinha o projeto?** Copie para o seu `.env` as variáveis novas do `.env.example` e rode `pnpm install` e `pnpm db:migrate`.
+
+**Sem Docker:** pule `pnpm db:up`. No `.env`, deixe `SMTP_URL=` vazia, para que os e-mails apareçam no log da API, e coloque em `ADMIN_DATABASE_URL` o usuário e a senha do PostgreSQL instalado. Caracteres especiais na senha precisam ser codificados para URL; por exemplo, `@` vira `%40`.
 
 | Endereço                              | O que é                   |
 | ------------------------------------- | ------------------------- |
 | http://localhost:3000                 | Web                       |
 | http://localhost:3001/v1/health/ready | API e banco funcionando   |
 | http://localhost:3001/docs            | Contrato da API (OpenAPI) |
+| http://localhost:8025                 | Caixa de teste de e-mails |
 
 ## Comandos
 
-| Comando                 | Função                                                    |
-| ----------------------- | --------------------------------------------------------- |
-| `pnpm lint`             | ESLint e fronteiras entre módulos                         |
-| `pnpm typecheck`        | Verificação de tipos                                      |
-| `pnpm test`             | Testes unitários, sem banco                               |
-| `pnpm test:integration` | API e isolamento entre clientes; exige banco migrado      |
-| `pnpm test:e2e`         | Navegador em 360 px, tablet e desktop; exige `pnpm build` |
-| `pnpm db:check`         | Compara o banco migrado com `schema.prisma`               |
-| `pnpm format`           | Formata os arquivos                                       |
+| Comando                 | Função                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm lint`             | ESLint e fronteiras entre módulos                                                       |
+| `pnpm typecheck`        | Verificação de tipos                                                                    |
+| `pnpm test`             | Testes unitários, sem banco                                                             |
+| `pnpm test:integration` | API e isolamento entre clientes; exige banco migrado                                    |
+| `pnpm test:e2e`         | Navegador em 360 px, tablet e desktop; exige `pnpm build`, banco migrado e `pnpm db:up` |
+| `pnpm db:check`         | Compara o banco migrado com `schema.prisma`                                             |
+| `pnpm format`           | Formata os arquivos                                                                     |
 
 Antes do primeiro `test:e2e`, instale o navegador: `pnpm --filter @eloide/web exec playwright install chromium-headless-shell`.
 
-Os testes de integração criam registros de tenants fictícios e não os apagam, porque a aplicação não tem permissão para excluir tenants. Use-os apenas em banco local.
+Os testes de integração e de navegador criam usuários e tenants fictícios e não os apagam, porque a aplicação não tem permissão para isso. Use-os apenas em banco local.
 
 ## Estrutura
 
@@ -57,8 +60,12 @@ apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
 docs/adr    Decisões de arquitetura
 ```
 
+## Configuração
+
+As variáveis da API estão em `.env.example`. Em produção, ela só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build.
+
 ## Banco e isolamento
 
-São dois papéis no PostgreSQL. `eloide_owner` é dono das tabelas e só executa migrações. `eloide_app` é usado pela API e obedece à RLS. Consultas de negócio passam sempre por `DatabaseService.withTenant`.
+São dois papéis no PostgreSQL. `eloide_owner` é dono das tabelas e só executa migrações. `eloide_app` é usado pela API e obedece à RLS. Consultas de negócio passam sempre por `DatabaseService.withTenant`. O tenant vem da sessão, e o vínculo do usuário é conferido a cada requisição.
 
 Para uma nova migração: edite `apps/api/prisma/schema.prisma`, rode `pnpm --filter @eloide/api db:migrate:dev --create-only --name <nome>` e acrescente ao SQL a RLS, as políticas e as permissões. O motivo está na [ADR-0003](docs/adr/0003-isolamento-multi-tenant.md).

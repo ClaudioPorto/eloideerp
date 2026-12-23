@@ -8,6 +8,7 @@
 - Outro módulo só é importado por `src/modules/<módulo>/index.ts`; o lint verifica.
 - Toda tabela de negócio tem `tenant_id`, chaves estrangeiras compostas, `ENABLE` e `FORCE ROW LEVEL SECURITY`, política e `GRANT` explícito.
 - Acesse o banco por `DatabaseService.withTenant`. O tenant vem da sessão, nunca de dados enviados pelo cliente.
+- Rota nova exige sessão e vínculo com um tenant. Só use `@Access('public')` ou `@Access('user')` com motivo claro.
 - Dinheiro usa `Decimal`. Limites fiscais ficam no banco, com vigência e fonte.
 - CNPJ e CPF são texto. O CNPJ pode ter letras.
 - Cores vêm dos tokens em `apps/web/src/app/globals.css`.
