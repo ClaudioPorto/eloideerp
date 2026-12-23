@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../../shared/database/database.service.ts';
 import { TenantsService } from '../../platform/index.ts';
+import { ProfilesService, toProfileView, validToday } from '../profiles/profiles.service.ts';
 
 export interface NewCompany {
   cnpj: string;
   legalName: string;
   tradeName: string | null;
+  /** Primeiro dia como MEI. */
+  meiSince: string;
 }
 
 @Injectable()
@@ -14,10 +17,11 @@ export class CompaniesService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(TenantsService) private readonly tenants: TenantsService,
+    @Inject(ProfilesService) private readonly profiles: ProfilesService,
   ) {}
 
   /**
-   * Cria tenant, organização, empresa e estabelecimento em uma única transação.
+   * Cria tenant, organização, empresa, estabelecimento e perfil de MEI em uma única transação.
    * Repetir o pedido com o mesmo CNPJ devolve o cadastro existente, sem alterá-lo.
    */
   async register(userId: string, data: NewCompany): Promise<string> {
@@ -39,6 +43,7 @@ export class CompaniesService {
           tradeName: data.tradeName,
         },
       });
+      await this.profiles.createMei(tx, { tenantId, companyId, userId }, data.meiSince);
     });
     if (created) return tenantId;
 
@@ -50,8 +55,8 @@ export class CompaniesService {
     return tenantId;
   }
 
-  list(tenantId: string) {
-    return this.database.withTenant(tenantId, (tx) =>
+  async list(tenantId: string) {
+    const companies = await this.database.withTenant(tenantId, (tx) =>
       tx.company.findMany({
         where: { tenantId },
         select: {
@@ -61,9 +66,14 @@ export class CompaniesService {
             select: { id: true, cnpj: true, tradeName: true },
             orderBy: { createdAt: 'asc' },
           },
+          profiles: { where: validToday(), include: { legalNature: true } },
         },
         orderBy: { createdAt: 'asc' },
       }),
     );
+    return companies.map(({ profiles: [current], ...company }) => ({
+      ...company,
+      currentProfile: current ? toProfileView(current) : null,
+    }));
   }
 }

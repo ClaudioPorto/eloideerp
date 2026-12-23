@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Brand } from '../../../components/brand';
 import { formatCnpj } from '../../../lib/cnpj';
+import { describeProfile } from '../../../lib/profile';
 import { getCompanies, getMe } from '../../../lib/session';
 import { SignOutButtons } from './sign-out-buttons';
 
@@ -28,6 +29,7 @@ export default async function PanelPage() {
               <p className="font-semibold">{tradeName ?? company.legalName}</p>
               {tradeName && <p>{company.legalName}</p>}
               <p>CNPJ {formatCnpj(cnpj)}</p>
+              {company.currentProfile && <p>{describeProfile(company.currentProfile)}</p>}
             </div>
           )),
         )}

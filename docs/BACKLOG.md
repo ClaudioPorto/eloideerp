@@ -6,8 +6,8 @@
 | 2     | F0-02 | Workspace, web, API e CI                | F0-01         | Concluído; CI aprovado no Linux e no Windows |
 | 3     | F0-03 | PostgreSQL e migrações                  | F0-02         | Concluído; CI aprovado com PostgreSQL 18     |
 | 4     | F0-04 | Identidade, tenant, membership e escopo | F0-03         | Concluído                                    |
-| 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | Em revisão no pull request                   |
-| 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | A fazer                                      |
+| 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | Concluído                                    |
+| 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | Em revisão no pull request                   |
 | 7     | F0-07 | Capacidades e autorização               | F0-04, F0-06  | A fazer                                      |
 | 8     | F0-08 | Consolidação dos testes negativos       | F0-04 a F0-07 | A fazer                                      |
 | 9     | F0-09 | Shell web e onboarding                  | F0-05, F0-07  | A fazer                                      |

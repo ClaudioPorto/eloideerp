@@ -13,7 +13,10 @@ export default async function Page() {
 
   return (
     <AuthPage title="Cadastre sua empresa">
-      <p>Use os dados do seu cartão CNPJ. Por enquanto, cada conta tem uma única empresa.</p>
+      <p>
+        O EloideERP atende MEI. Use os dados do seu cartão CNPJ. Por enquanto, cada conta tem uma
+        única empresa.
+      </p>
       <CompanyForm />
     </AuthPage>
   );

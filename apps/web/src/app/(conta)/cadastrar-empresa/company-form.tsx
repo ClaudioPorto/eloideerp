@@ -15,6 +15,7 @@ export function CompanyForm() {
           cnpj: text(data, 'cnpj'),
           legalName: text(data, 'legalName'),
           tradeName: text(data, 'tradeName'),
+          meiSince: text(data, 'meiSince'),
         })
       }
     >
@@ -33,6 +34,13 @@ export function CompanyForm() {
         autoComplete="organization"
         maxLength={150}
         hint="Também chamado de razão social."
+      />
+      <Field
+        label="MEI desde"
+        name="meiSince"
+        type="date"
+        autoComplete="off"
+        hint="A data está no seu certificado de MEI (CCMEI)."
       />
       <Field
         label="Nome fantasia (opcional)"

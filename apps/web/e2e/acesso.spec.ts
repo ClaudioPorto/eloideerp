@@ -65,6 +65,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectNoOverflow(page);
   await page.getByLabel('CNPJ').fill('12.abc.345/01de-36');
   await page.getByLabel('Nome empresarial').fill('Empresa Fictícia');
+  await page.getByLabel('MEI desde').fill('2024-03-15');
   await page.getByLabel('Nome fantasia').fill('Loja Fictícia');
   await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'CNPJ inválido' })).toBeVisible();
@@ -75,6 +76,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Pessoa de Teste');
   await expect(page.getByText('Loja Fictícia')).toBeVisible();
   await expect(page.getByText('CNPJ 12.ABC.345/01DE-35')).toBeVisible();
+  await expect(page.getByText('MEI desde 15/03/2024')).toBeVisible();
   await expectNoOverflow(page);
   expect(await page.evaluate(() => document.cookie)).toBe('');
 

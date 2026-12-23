@@ -15,6 +15,8 @@ import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import { type Identity, IdentityProvider } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
+import { todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { ProfileResponse } from '../profiles/profile.dto.ts';
 import { parseCnpj } from './cnpj.ts';
 import { CompaniesService, type NewCompany } from './companies.service.ts';
 
@@ -22,6 +24,9 @@ const MAX_NAME = 150;
 const NO_CONTROL_CHARACTERS = /^\P{Cc}*$/u;
 const LEGAL_NAME_MESSAGE = 'Informe o nome empresarial, com até 150 caracteres.';
 const TRADE_NAME_MESSAGE = 'Nome fantasia inválido. Use até 150 caracteres.';
+/** O MEI passou a existir nesta data (LC 128/2008, art. 14, III). */
+const FIRST_MEI_DAY = '2009-07-01';
+const MEI_SINCE_MESSAGE = 'Informe desde quando é MEI: uma data entre 01/07/2009 e hoje.';
 const CNPJ_MESSAGE = 'CNPJ inválido. Confira os 14 caracteres.';
 
 const newCompanySchema: z.ZodType<NewCompany> = z.object(
@@ -45,6 +50,9 @@ const newCompanySchema: z.ZodType<NewCompany> = z.object(
       .regex(NO_CONTROL_CHARACTERS, TRADE_NAME_MESSAGE)
       .nullish()
       .transform((value) => value || null),
+    meiSince: z.iso
+      .date(MEI_SINCE_MESSAGE)
+      .refine((date) => date >= FIRST_MEI_DAY && date <= todayInBrazil(), MEI_SINCE_MESSAGE),
   },
   'Dados inválidos.',
 );
@@ -58,6 +66,9 @@ export class NewCompanyRequest {
 
   @ApiProperty({ type: String, maxLength: MAX_NAME, nullable: true, required: false })
   tradeName?: string | null;
+
+  @ApiProperty({ format: 'date', description: 'Primeiro dia como MEI' })
+  meiSince!: string;
 }
 
 export class EstablishmentResponse {
@@ -80,6 +91,9 @@ export class CompanyResponse {
 
   @ApiProperty({ type: [EstablishmentResponse] })
   establishments!: EstablishmentResponse[];
+
+  @ApiProperty({ type: ProfileResponse, nullable: true, description: 'Perfil que vale hoje' })
+  currentProfile!: ProfileResponse | null;
 }
 
 @ApiTags('empresa')

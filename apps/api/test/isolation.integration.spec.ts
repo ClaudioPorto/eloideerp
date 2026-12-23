@@ -83,6 +83,19 @@ describe('schema identity', () => {
   });
 });
 
+describe('schema catalog', () => {
+  it('a aplicação só lê', async () => {
+    const { rows } = await raw.query(`
+      SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'catalog' AND c.relkind IN ('r', 'p')
+        AND has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE')`);
+    expect(rows).toEqual([]);
+    expect((await raw.query('SELECT code FROM catalog.legal_nature')).rows).toContainEqual({
+      code: '2135',
+    });
+  });
+});
+
 describe('vínculos', () => {
   const [ana, bia] = [randomUUID(), randomUUID()];
 

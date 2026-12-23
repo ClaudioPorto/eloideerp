@@ -1,0 +1,22 @@
+/** Datas sem hora são trocadas como texto AAAA-MM-DD, para não mudarem com o fuso. */
+
+const SAO_PAULO = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/** Dia corrente no horário de Brasília. */
+export function todayInBrazil(now = new Date()): string {
+  return SAO_PAULO.format(now);
+}
+
+/** Converte para o tipo que o Prisma usa em colunas `DATE`. */
+export function toDbDate(date: string): Date {
+  return new Date(`${date}T00:00:00Z`);
+}
+
+export function fromDbDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}

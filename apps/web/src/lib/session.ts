@@ -8,9 +8,12 @@ export interface Me {
   activeTenantId: string | null;
 }
 
+export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
+
 export interface Company {
   id: string;
   legalName: string;
+  currentProfile: { framework: Framework; validFrom: string } | null;
   establishments: { id: string; cnpj: string; tradeName: string | null }[];
 }
 
