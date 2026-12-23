@@ -45,6 +45,24 @@ export interface Category {
   archived: boolean;
 }
 
+export interface Entry {
+  id: string;
+  kind: CategoryKind;
+  amount: string;
+  description: string;
+  competenceDate: string;
+  paymentDate: string;
+  account: { id: string; name: string };
+  category: { id: string; name: string };
+  reversal: { reason: string; createdAt: string } | null;
+}
+
+export interface EntriesMonth {
+  income: string;
+  expense: string;
+  entries: Entry[];
+}
+
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
 async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
@@ -72,3 +90,7 @@ export const getAccounts = async (companyId: string) =>
 /** Categorias de receita e despesa, com as arquivadas. Só para componentes de servidor. */
 export const getCategories = async (companyId: string) =>
   (await read<Category[]>(`companies/${companyId}/financial-categories`)) ?? [];
+
+/** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
+export const getEntries = (companyId: string, month: string) =>
+  read<EntriesMonth>(`companies/${companyId}/financial-entries?month=${month}`);

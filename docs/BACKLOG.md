@@ -4,8 +4,8 @@
 
 | Ordem | ID     | Entrega                                          | Depende de     | Estado                     |
 | ----- | ------ | ------------------------------------------------ | -------------- | -------------------------- |
-| 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Em revisão no pull request |
-| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | A fazer                    |
+| 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Concluído                  |
+| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Em revisão no pull request |
 | 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | A fazer                    |
 | 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | A fazer                    |
 | 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | A fazer                    |

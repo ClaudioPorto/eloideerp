@@ -11,6 +11,10 @@ const ITEMS = [
   { href: '/conta', label: 'Conta' },
 ];
 
+/** Uma tela interna, como `/financeiro/cadastros`, mantém o item da área marcado. */
+const isWithin = (pathname: string, href: string) =>
+  pathname === href || pathname.startsWith(`${href}/`);
+
 export function MainNav({ showFinancial }: { showFinancial: boolean }) {
   const pathname = usePathname();
   const items = ITEMS.filter(({ href }) => showFinancial || href !== '/financeiro');
@@ -21,7 +25,7 @@ export function MainNav({ showFinancial }: { showFinancial: boolean }) {
           <li key={href} className="flex-1">
             <Link
               href={href}
-              aria-current={pathname === href ? 'page' : undefined}
+              aria-current={isWithin(pathname, href) ? 'page' : undefined}
               className="flex min-h-11 items-center justify-center rounded-lg px-2 font-medium lg:px-4 hover:bg-areia aria-[current]:bg-primaria aria-[current]:text-white lg:justify-start"
             >
               {label}

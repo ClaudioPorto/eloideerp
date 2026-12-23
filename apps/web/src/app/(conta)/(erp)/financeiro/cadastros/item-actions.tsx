@@ -2,9 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Field, Form, text } from '../../../../components/form';
-import { linkClass } from '../../../../components/ui';
-import { changeItem, type Resource } from '../../../../lib/financial-client';
+import { Field, Form, text } from '../../../../../components/form';
+import { linkClass } from '../../../../../components/ui';
+import { changeItem, type Resource } from '../../../../../lib/financial-client';
 
 interface ItemActionsProps {
   companyId: string;

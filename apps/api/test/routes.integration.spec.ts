@@ -59,12 +59,35 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-categories/${categoryId}`,
     body: { archived: true },
   }),
+  'GET /v1/companies/:companyId/financial-entries': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-entries?month=2025-01`,
+  }),
+  'POST /v1/companies/:companyId/financial-entries': ({ companyId, accountId, categoryId }) => ({
+    path: `/v1/companies/${companyId}/financial-entries`,
+    body: {
+      id: randomUUID(),
+      accountId,
+      categoryId,
+      amount: '10',
+      description: 'Venda',
+      competenceDate: '2025-01-10',
+      paymentDate: '2025-01-10',
+    },
+  }),
+  'POST /v1/companies/:companyId/financial-entries/:entryId/reversal': ({
+    companyId,
+    entryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-entries/${entryId}/reversal`,
+    body: { reason: 'Valor errado' },
+  }),
 };
 
 interface Target {
   companyId: string;
   accountId: string;
   categoryId: string;
+  entryId: string;
 }
 
 let test: TestApp;
@@ -123,6 +146,7 @@ it('o identificador de outro tenant responde como inexistente em toda rota', asy
       companyId: randomUUID(),
       accountId: randomUUID(),
       categoryId: randomUUID(),
+      entryId: randomUUID(),
     });
 
     const refused = await send(attacker, method, path, body);

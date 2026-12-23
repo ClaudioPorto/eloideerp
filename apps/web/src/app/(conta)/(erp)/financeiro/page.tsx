@@ -1,124 +1,140 @@
 import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
-import { formatDate } from '../../../../lib/dates';
+import Link from 'next/link';
+import { linkClass, secondaryButtonClass } from '../../../../components/ui';
+import { addMonths, formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
-import { type Company, getAccounts, getCategories } from '../../../../lib/session';
+import {
+  type Company,
+  type Entry,
+  getAccounts,
+  getCategories,
+  getEntries,
+} from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
-import { AddAccount, AddCategory } from './add-forms';
-import { ItemActions } from './item-actions';
-import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
+import { AddEntry } from './add-entry';
+import { OwnerOnly } from './owner-only';
+import { ReverseEntry } from './reverse-entry';
 
 export const metadata: Metadata = { title: 'Financeiro' };
 
-export default async function FinancialPage() {
+export default async function FinancialPage({ searchParams }: PageProps<'/financeiro'>) {
   const { companies, isOwner } = await requireWorkspace();
+  const { mes } = await searchParams;
+  const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
       <h1 className="text-3xl font-bold">Financeiro</h1>
       {isOwner ? (
-        companies.map((company) => <Registry key={company.id} company={company} />)
+        companies.map((company) => <Month key={company.id} company={company} month={month} />)
       ) : (
-        <p>Só quem cadastrou a empresa tem acesso ao financeiro.</p>
+        <OwnerOnly />
       )}
     </>
   );
 }
 
-async function Registry({ company }: { company: Company }) {
-  const [accounts, categories] = await Promise.all([
+async function Month({ company, month }: { company: Company; month: string }) {
+  const [accounts, categories, data] = await Promise.all([
     getAccounts(company.id),
     getCategories(company.id),
+    getEntries(company.id, month),
   ]);
+  const activeAccounts = accounts.filter(({ archived }) => !archived);
+  const activeCategories = categories.filter(({ archived }) => !archived);
+  const ready = activeAccounts.length > 0 && activeCategories.length > 0;
+  const { income = '0.00', expense = '0.00', entries = [] } = data ?? {};
+
   return (
     <>
-      <Section
-        id={`contas-${company.id}`}
-        title="Contas financeiras"
-        empty="Nenhuma conta ainda. Cadastre onde o dinheiro da empresa fica, como o caixa e o banco."
-        add={<AddAccount companyId={company.id} />}
-      >
-        {accounts.map((account) => (
-          <Item key={account.id} {...account}>
-            <p>{ACCOUNT_KINDS[account.kind]}</p>
-            <p>
-              Saldo inicial de {formatReais(account.openingBalance)} em{' '}
-              {formatDate(account.openingDate)}
-            </p>
-            <ItemActions
-              companyId={company.id}
-              resource="financial-accounts"
-              id={account.id}
-              name={account.name}
-              archived={account.archived}
-            />
-          </Item>
-        ))}
-      </Section>
-      <Section
-        id={`categorias-${company.id}`}
-        title="Categorias"
-        empty="Nenhuma categoria ainda. Elas separam receitas e despesas, como vendas e aluguel."
-        add={<AddCategory companyId={company.id} />}
-      >
-        {categories.map((category) => (
-          <Item key={category.id} {...category}>
-            <p>{CATEGORY_KINDS[category.kind]}</p>
-            <ItemActions
-              companyId={company.id}
-              resource="financial-categories"
-              id={category.id}
-              name={category.name}
-              archived={category.archived}
-            />
-          </Item>
-        ))}
-      </Section>
+      {ready ? (
+        <>
+          <AddEntry
+            companyId={company.id}
+            accounts={activeAccounts}
+            categories={activeCategories}
+            today={todayInBrazil()}
+          />
+          <Link href="/financeiro/cadastros" className={`${linkClass} self-start`}>
+            Contas e categorias
+          </Link>
+        </>
+      ) : (
+        <div className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6">
+          <p>Para lançar receitas e despesas, tenha pelo menos uma conta e uma categoria ativas.</p>
+          <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
+            Contas e categorias
+          </Link>
+        </div>
+      )}
+      <section aria-labelledby="mes" className="flex flex-col gap-4">
+        <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
+          {formatMonth(month)}
+        </h2>
+        <nav aria-label="Meses" className="flex flex-wrap gap-x-6 gap-y-2">
+          <MonthLink month={addMonths(month, -1)} />
+          <MonthLink month={addMonths(month, 1)} />
+        </nav>
+        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-areia p-4 wrap-anywhere">
+          <div>
+            <dt className="text-sm">Recebido</dt>
+            <dd className="font-semibold">{formatReais(income)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm">Pago</dt>
+            <dd className="font-semibold">{formatReais(expense)}</dd>
+          </div>
+        </dl>
+        {entries.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-areia">
+            {entries.map((entry) => (
+              <EntryItem key={entry.id} companyId={company.id} entry={entry} />
+            ))}
+          </ul>
+        ) : (
+          <p>Nenhum lançamento neste mês.</p>
+        )}
+      </section>
     </>
   );
 }
 
-interface SectionProps {
-  id: string;
-  title: string;
-  empty: string;
-  add: ReactNode;
-  children: ReactNode[];
-}
-
-function Section({ id, title, empty, add, children }: SectionProps) {
+function MonthLink({ month }: { month: string }) {
+  if (!isMonth(month)) return null;
   return (
-    <section aria-labelledby={id} className="flex flex-col items-start gap-4">
-      <h2 id={id} className="text-xl font-semibold">
-        {title}
-      </h2>
-      {children.length > 0 ? (
-        <ul className="flex w-full flex-col gap-3">{children}</ul>
-      ) : (
-        <p>{empty}</p>
-      )}
-      {add}
-    </section>
+    <Link href={`/financeiro?mes=${month}`} className={linkClass}>
+      {formatMonth(month)}
+    </Link>
   );
 }
 
-function Item({
-  name,
-  archived,
-  children,
-}: {
-  name: string;
-  archived: boolean;
-  children: ReactNode;
-}) {
+function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
+  const { id, kind, amount, description, competenceDate, paymentDate, reversal } = entry;
+  const isExpense = kind === 'EXPENSE';
+  const paid = isExpense ? 'Pago' : 'Recebido';
   return (
-    <li
-      className={`flex flex-col gap-1 rounded-lg border border-areia p-4 wrap-anywhere ${archived ? '' : 'bg-areia'}`}
-    >
-      <h3 className="font-semibold">
-        {name}
-        {archived && <span className="font-normal"> (arquivada)</span>}
-      </h3>
-      {children}
+    <li className="flex flex-col gap-1 py-4 wrap-anywhere">
+      <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
+        <h3>{description}</h3>
+        <p className={reversal ? 'line-through' : ''}>
+          {formatReais(isExpense ? `-${amount}` : amount)}
+        </p>
+      </div>
+      <p>
+        {isExpense ? 'Despesa' : 'Receita'}: {entry.category.name}
+      </p>
+      <p>
+        {paid} em {formatDate(paymentDate)}, na conta {entry.account.name}
+      </p>
+      {competenceDate !== paymentDate && (
+        <p>
+          {isExpense ? 'Compra' : 'Venda'} em {formatDate(competenceDate)}
+        </p>
+      )}
+      {reversal ? (
+        <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
+      ) : (
+        <ReverseEntry companyId={companyId} id={id} description={description} />
+      )}
     </li>
   );
 }

@@ -20,3 +20,10 @@ export function toDbDate(date: string): Date {
 export function fromDbDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+/** `month` é AAAA-MM. */
+export function firstDayOfNextMonth(month: string): string {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  // O mês do `Date.UTC` começa em zero; por isso, `number` já é o seguinte.
+  return fromDbDate(new Date(Date.UTC(year, number, 1)));
+}

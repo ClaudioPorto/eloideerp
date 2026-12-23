@@ -37,6 +37,8 @@ describe('API', () => {
       '/v1/companies/{companyId}/financial-accounts/{accountId}',
       '/v1/companies/{companyId}/financial-categories',
       '/v1/companies/{companyId}/financial-categories/{categoryId}',
+      '/v1/companies/{companyId}/financial-entries',
+      '/v1/companies/{companyId}/financial-entries/{entryId}/reversal',
       '/v1/companies/{companyId}/profiles',
       '/v1/health/live',
       '/v1/health/ready',

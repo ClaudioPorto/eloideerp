@@ -101,6 +101,8 @@ enum AuditAction {
   FINANCIAL_CATEGORY_RENAMED
   FINANCIAL_CATEGORY_ARCHIVED
   FINANCIAL_CATEGORY_RESTORED
+  FINANCIAL_ENTRY_CREATED
+  FINANCIAL_ENTRY_REVERSED
 
   @@map("audit_action")
   @@schema("public")
@@ -270,8 +272,10 @@ model FinancialAccount {
   archivedAt     DateTime?            @map("archived_at") @db.Timestamptz(3)
   createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   company        Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries        FinancialEntry[]
 
   @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
   @@index([tenantId, companyId])
   @@map("financial_account")
   @@schema("public")
@@ -299,8 +303,10 @@ model FinancialCategory {
   archivedAt DateTime?             @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   company    Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries    FinancialEntry[]
 
   @@id([tenantId, id])
+  @@unique([tenantId, companyId, id, kind])
   @@index([tenantId, companyId])
   @@map("financial_category")
   @@schema("public")
@@ -314,22 +320,72 @@ enum FinancialCategoryKind {
   @@schema("public")
 }
 
+/// Receita recebida ou despesa paga. Não é alterada nem apagada: o erro é corrigido por estorno.
+/// O que ainda não foi pago é um título, não um lançamento.
+model FinancialEntry {
+  tenantId       String                  @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique o lançamento.
+  id             String                  @db.Uuid
+  companyId      String                  @map("company_id") @db.Uuid
+  accountId      String                  @map("account_id") @db.Uuid
+  categoryId     String                  @map("category_id") @db.Uuid
+  /// Sempre igual ao tipo da categoria; a chave estrangeira garante.
+  kind           FinancialCategoryKind
+  /// Sempre positivo. O tipo diz se entra ou sai.
+  amount         Decimal                 @db.Decimal(15, 2)
+  description    String
+  /// Dia em que a venda ou a compra aconteceu.
+  competenceDate DateTime                @map("competence_date") @db.Date
+  /// Dia em que o dinheiro entrou ou saiu da conta.
+  paymentDate    DateTime                @map("payment_date") @db.Date
+  createdBy      String                  @map("created_by") @db.Uuid
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  account        FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
+  category       FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
+  author         User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  reversal       FinancialEntryReversal?
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId, paymentDate])
+  @@index([tenantId, accountId])
+  @@index([tenantId, categoryId])
+  @@map("financial_entry")
+  @@schema("public")
+}
+
+/// Anula um lançamento por inteiro, nas mesmas datas dele. Lançamento estornado não entra em soma.
+model FinancialEntryReversal {
+  tenantId  String         @map("tenant_id") @db.Uuid
+  entryId   String         @map("entry_id") @db.Uuid
+  reason    String
+  createdBy String         @map("created_by") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  entry     FinancialEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict)
+  author    User           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, entryId])
+  @@map("financial_entry_reversal")
+  @@schema("public")
+}
+
 // Identidade. Os nomes de modelos e campos são os que o Better Auth espera (ADR-0005).
 // Uma pessoa pode participar de vários tenants; por isso estas tabelas não têm tenant_id.
 
 model User {
-  id            String           @id @db.Uuid
-  name          String
-  email         String           @unique
-  emailVerified Boolean          @default(false) @map("email_verified")
-  image         String?
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  sessions      Session[]
-  accounts      Account[]
-  memberships   Membership[]
-  auditEvents   AuditEvent[]
-  profiles      CompanyProfile[]
+  id                 String                   @id @db.Uuid
+  name               String
+  email              String                   @unique
+  emailVerified      Boolean                  @default(false) @map("email_verified")
+  image              String?
+  createdAt          DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions           Session[]
+  accounts           Account[]
+  memberships        Membership[]
+  auditEvents        AuditEvent[]
+  profiles           CompanyProfile[]
+  financialEntries   FinancialEntry[]
+  financialReversals FinancialEntryReversal[]
 
   @@map("user")
   @@schema("identity")
