@@ -40,9 +40,11 @@ describe('papel da aplicação', () => {
   });
 
   it('não pode criar tabelas', async () => {
-    await expect(raw.query('CREATE TABLE invasao (id int)')).rejects.toMatchObject({
-      code: '42501',
-    });
+    for (const schema of ['public', 'identity']) {
+      await expect(raw.query(`CREATE TABLE ${schema}.invasao (id int)`)).rejects.toMatchObject({
+        code: '42501',
+      });
+    }
   });
 });
 
@@ -61,6 +63,72 @@ describe('RLS', () => {
 
   it('não mostra linhas sem tenant definido', async () => {
     expect((await raw.query('SELECT id FROM tenant')).rows).toEqual([]);
+  });
+});
+
+describe('schema identity', () => {
+  it('contém somente as tabelas sem tenant já justificadas', async () => {
+    const { rows } = await raw.query(
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'identity' ORDER BY tablename",
+    );
+    expect(rows).toEqual(
+      ['account', 'rate_limit', 'session', 'user', 'verification'].map((tablename) => ({
+        tablename,
+      })),
+    );
+  });
+
+  it('não permite à aplicação apagar usuários', async () => {
+    await expect(raw.query('DELETE FROM identity."user"')).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('vínculos', () => {
+  const [ana, bia] = [randomUUID(), randomUUID()];
+
+  beforeAll(async () => {
+    for (const id of [ana, bia]) {
+      await database.identity.user.create({
+        data: { id, name: 'Pessoa de Teste', email: `${id}@example.com` },
+      });
+    }
+    for (const [tenantId, userId] of [
+      [tenantA, ana],
+      [tenantA, bia],
+      [tenantB, bia],
+    ] as const) {
+      await database.withTenant(tenantId, (tx) =>
+        tx.membership.create({ data: { tenantId, userId, role: 'OWNER' } }),
+      );
+    }
+  });
+
+  it('o usuário só vê os próprios vínculos', async () => {
+    const rows = await database.withUser(ana, (tx) => tx.membership.findMany());
+    expect(rows.map((row) => [row.tenantId, row.userId])).toEqual([[tenantA, ana]]);
+  });
+
+  it('o tenant só vê os vínculos dele', async () => {
+    const rows = await database.withTenant(tenantB, (tx) => tx.membership.findMany());
+    expect(rows.map((row) => row.userId)).toEqual([bia]);
+  });
+
+  it('o usuário não cria vínculo para si mesmo', async () => {
+    const act = database.withUser(ana, (tx) =>
+      tx.membership.create({ data: { tenantId: tenantB, userId: ana, role: 'OWNER' } }),
+    );
+    await expect(act).rejects.toThrow(/row-level security/);
+  });
+
+  it('um tenant não cria vínculo em outro', async () => {
+    const act = database.withTenant(tenantA, (tx) =>
+      tx.membership.create({ data: { tenantId: tenantB, userId: ana, role: 'OWNER' } }),
+    );
+    await expect(act).rejects.toThrow(/row-level security/);
+  });
+
+  it('withUser não dá acesso aos dados do tenant', async () => {
+    expect(await database.withUser(bia, (tx) => tx.tenant.findMany())).toEqual([]);
   });
 });
 

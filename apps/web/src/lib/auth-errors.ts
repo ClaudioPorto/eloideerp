@@ -1,0 +1,15 @@
+const MESSAGES: Record<string, string> = {
+  INVALID_EMAIL: 'Informe um e-mail válido.',
+  INVALID_EMAIL_OR_PASSWORD: 'E-mail ou senha incorretos.',
+  EMAIL_NOT_VERIFIED: 'Confirme seu e-mail antes de entrar. Enviamos um novo link para você.',
+  PASSWORD_TOO_SHORT: 'A senha precisa ter pelo menos 10 caracteres.',
+  PASSWORD_TOO_LONG: 'A senha pode ter no máximo 128 caracteres.',
+  INVALID_TOKEN: 'Este link não é válido ou já foi usado.',
+  TOKEN_EXPIRED: 'Este link venceu.',
+};
+
+/** Converte a resposta de erro da API em uma mensagem para o usuário. */
+export function authErrorMessage(status: number, code?: string): string {
+  if (status === 429) return 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+  return (code && MESSAGES[code]) || 'Não foi possível concluir. Tente de novo em instantes.';
+}

@@ -52,6 +52,6 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm db:check
       - run: pnpm test:integration
-      - run: pnpm --filter @eloide/web build
+      - run: pnpm build
       - run: pnpm --filter @eloide/web exec playwright install --with-deps chromium-headless-shell
       - run: pnpm test:e2e

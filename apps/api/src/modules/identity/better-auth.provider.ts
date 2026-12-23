@@ -1,0 +1,152 @@
+import { randomUUID } from 'node:crypto';
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
+import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
+import { APP_CONFIG, type AppConfig } from '../../shared/config/config.ts';
+import { DatabaseService } from '../../shared/database/database.service.ts';
+import { type MailMessage, Mailer } from '../../shared/mail/mailer.ts';
+import { existingAccountMail, passwordResetMail, verificationMail } from './identity-mails.ts';
+import { type Identity, IdentityProvider } from './identity-provider.ts';
+
+/** Preenchido pelo controller com o IP já validado; o valor enviado pelo cliente é descartado. */
+export const CLIENT_IP_HEADER = 'x-eloide-client-ip';
+
+const ONE_HOUR = 60 * 60;
+const ONE_DAY = 24 * ONE_HOUR;
+
+function createAuth(
+  config: AppConfig,
+  database: DatabaseService,
+  logger: Logger,
+  send: (message: MailMessage) => Promise<void>,
+  runInBackground: (task: Promise<unknown>) => void,
+) {
+  const origin = config.WEB_ORIGIN;
+  return betterAuth({
+    appName: 'EloideERP',
+    baseURL: origin,
+    basePath: '/v1/auth',
+    secret: config.AUTH_SECRET,
+    trustedOrigins: [origin],
+    telemetry: { enabled: false },
+    logger: {
+      level: 'error',
+      log: (_level, message) => {
+        if (config.NODE_ENV !== 'test') logger.error(message);
+      },
+    },
+    database: prismaAdapter(database.identity, { provider: 'postgresql', transaction: true }),
+    emailAndPassword: {
+      enabled: true,
+      // Com a confirmação obrigatória, o cadastro responde igual para e-mail novo ou existente.
+      requireEmailVerification: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: ONE_HOUR,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: ({ user, token }) => send(passwordResetMail(origin, user.email, token)),
+      onExistingUserSignUp: ({ user }) => send(existingAccountMail(origin, user.email)),
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      sendOnSignIn: true,
+      expiresIn: ONE_HOUR,
+      sendVerificationEmail: ({ user, token }) => send(verificationMail(origin, user.email, token)),
+    },
+    session: {
+      // Prazo fixo: depois de sete dias é preciso entrar de novo, mesmo com uso diário.
+      expiresIn: 7 * ONE_DAY,
+      disableSessionRefresh: true,
+      // Com cache no cookie, uma sessão revogada continuaria aceita por algum tempo.
+      cookieCache: { enabled: false },
+      additionalFields: {
+        activeTenantId: { type: 'string', required: false, input: false },
+      },
+    },
+    verification: { storeIdentifier: 'hashed' },
+    rateLimit: {
+      enabled: true,
+      storage: 'database',
+      window: 60,
+      max: 60,
+      // O padrão (3 a cada 10 s) barra quem erra a senha em sequência e permite mais por hora.
+      customRules: { '/sign-in/email': { window: 60, max: 10 } },
+    },
+    advanced: {
+      cookiePrefix: 'eloide',
+      // Explícito porque a biblioteca desliga esta verificação quando detecta testes.
+      disableOriginCheck: false,
+      useSecureCookies: origin.startsWith('https:'),
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax' },
+      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      database: { generateId: () => randomUUID() },
+      // O e-mail sai depois da resposta: o tempo não revela se a conta existe.
+      backgroundTasks: { handler: runInBackground },
+    },
+  });
+}
+
+@Injectable()
+export class BetterAuthProvider extends IdentityProvider implements OnApplicationShutdown {
+  readonly #logger = new Logger(BetterAuthProvider.name);
+  readonly #pending = new Set<Promise<unknown>>();
+  readonly #auth: ReturnType<typeof createAuth>;
+  readonly #handler: ReturnType<typeof toNodeHandler>;
+
+  constructor(
+    @Inject(APP_CONFIG) config: AppConfig,
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(Mailer) private readonly mailer: Mailer,
+  ) {
+    super();
+    this.#auth = createAuth(
+      config,
+      database,
+      this.#logger,
+      (message) => this.#send(message),
+      (task) => {
+        const tracked = task.finally(() => this.#pending.delete(tracked));
+        this.#pending.add(tracked);
+      },
+    );
+    this.#handler = toNodeHandler(this.#auth);
+  }
+
+  async authenticate(headers: IncomingHttpHeaders): Promise<Identity | null> {
+    const result = await this.#auth.api.getSession({ headers: fromNodeHeaders(headers) });
+    if (!result) return null;
+    const { session, user } = result;
+    return {
+      sessionId: session.id,
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      activeTenantId: session.activeTenantId ?? null,
+    };
+  }
+
+  async setActiveTenant(sessionId: string, tenantId: string): Promise<void> {
+    await this.database.identity.session.update({
+      where: { id: sessionId },
+      data: { activeTenantId: tenantId },
+    });
+  }
+
+  handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    return this.#handler(request, response);
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await Promise.allSettled(this.#pending);
+  }
+
+  async #send(message: MailMessage): Promise<void> {
+    try {
+      await this.mailer.send(message);
+    } catch (error) {
+      this.#logger.error(`Falha ao enviar e-mail: ${message.subject}`, error);
+    }
+  }
+}

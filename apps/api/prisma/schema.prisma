@@ -8,13 +8,126 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  schemas  = ["public", "identity"]
 }
 
 /// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele virão
 /// Organization, Company e Establishment (F0-05).
 model Tenant {
-  id        String   @id @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String       @id @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships Membership[]
+  sessions    Session[]
 
   @@map("tenant")
+  @@schema("public")
+}
+
+/// Vínculo de um usuário com um tenant. Só ele concede acesso aos dados do tenant.
+model Membership {
+  tenantId  String         @map("tenant_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  role      MembershipRole
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, userId])
+  @@index([userId])
+  @@map("membership")
+  @@schema("public")
+}
+
+enum MembershipRole {
+  OWNER
+  MEMBER
+
+  @@map("membership_role")
+  @@schema("public")
+}
+
+// Identidade. Os nomes de modelos e campos são os que o Better Auth espera (ADR-0005).
+// Uma pessoa pode participar de vários tenants; por isso estas tabelas não têm tenant_id.
+
+model User {
+  id            String       @id @db.Uuid
+  name          String
+  email         String       @unique
+  emailVerified Boolean      @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions      Session[]
+  accounts      Account[]
+  memberships   Membership[]
+
+  @@map("user")
+  @@schema("identity")
+}
+
+model Session {
+  id             String   @id @db.Uuid
+  token          String   @unique
+  userId         String   @map("user_id") @db.Uuid
+  /// Tenant escolhido pelo usuário. Não concede acesso: o vínculo é conferido a cada requisição.
+  activeTenantId String?  @map("active_tenant_id") @db.Uuid
+  ipAddress      String?  @map("ip_address")
+  userAgent      String?  @map("user_agent")
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeTenant   Tenant?  @relation(fields: [activeTenantId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@map("session")
+  @@schema("identity")
+}
+
+/// Credencial de acesso. No login por senha, `password` guarda somente o hash.
+model Account {
+  id                    String    @id @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  password              String?
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz(3)
+  scope                 String?
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("account")
+  @@schema("identity")
+}
+
+/// Pedidos temporários, como a recuperação de senha. O identificador é guardado como hash.
+model Verification {
+  id         String   @id @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@map("verification")
+  @@schema("identity")
+}
+
+/// Contagem de tentativas, no banco para valer em todas as instâncias da API.
+model RateLimit {
+  id          String @id @db.Uuid
+  key         String @unique
+  count       Int
+  lastRequest BigInt @map("last_request")
+
+  @@map("rate_limit")
+  @@schema("identity")
 }

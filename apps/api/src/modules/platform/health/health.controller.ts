@@ -6,12 +6,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { DatabaseService } from '../../../shared/database/database.service.ts';
+import { Access } from '../../../shared/http/access.ts';
 
 export class HealthResponse {
   @ApiProperty({ enum: ['ok'] })
   status!: 'ok';
 }
 
+@Access('public')
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
