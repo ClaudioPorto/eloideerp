@@ -5,8 +5,8 @@
 | Ordem | ID     | Entrega                                          | Depende de     | Estado                     |
 | ----- | ------ | ------------------------------------------------ | -------------- | -------------------------- |
 | 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Concluído                  |
-| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Em revisão no pull request |
-| 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | A fazer                    |
+| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Concluído                  |
+| 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | Em revisão no pull request |
 | 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | A fazer                    |
 | 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | A fazer                    |
 | 6     | FIN-06 | Painel com dados reais (numeração deste arquivo) | FIN-04, FIN-05 | A fazer                    |
@@ -16,8 +16,8 @@
 - **FIN-01:** nome não se repete entre ativos; arquivar não apaga e pode ser desfeito; saldo inicial é exato, tem data e não muda; toda mudança gera auditoria.
 - **FIN-02:** todo lançamento tem conta, categoria e datas de competência e de pagamento separadas; correção é por estorno, sem apagar nem reescrever; repetir o pedido não duplica; conta ou categoria arquivada não recebe lançamento novo.
 - **FIN-03:** título é separado do lançamento; baixas parciais e totais não passam do valor em aberto nem contam em dobro, mesmo simultâneas; estorno da baixa reabre o título.
-- **FIN-04:** saldo final = saldo inicial + entradas liquidadas − saídas liquidadas, por conta e período; títulos em aberto não entram.
-- **FIN-05:** receitas menos despesas pela data de competência, por categoria; não se confunde com o saldo de caixa nem com a receita bruta fiscal.
+- **FIN-04:** saldo final = saldo inicial + entradas liquidadas − saídas liquidadas, por conta e período; títulos em aberto não entram; a baixa entra uma vez, pelo lançamento que ela cria.
+- **FIN-05:** receitas menos despesas pela data de competência, por categoria; o título conta pelo valor inteiro e as baixas dele não contam de novo; não se confunde com o saldo de caixa nem com a receita bruta fiscal.
 - **FIN-06:** o painel mostra só números calculados a partir dos lançamentos; sem dados, mostra o estado vazio.
 
 ### Gate

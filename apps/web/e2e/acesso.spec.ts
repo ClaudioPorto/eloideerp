@@ -160,6 +160,47 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(received).toContainText('R$ 0,00');
   await expectAccessible(page);
 
+  await page.getByRole('link', { name: 'A pagar e a receber' }).click();
+  await expect(page).toHaveURL('/financeiro/titulos');
+  await expect(page.getByText('Nada em aberto.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByLabel('Descrição').fill('Encomenda');
+  await page.getByLabel('Valor (R$)').fill('100,10');
+  await page.getByLabel('Vencimento').fill('2025-02-10');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Venceu em 10/02/2025')).toBeVisible();
+  const missing = page.getByText('Falta receber', { exact: true }).locator('..');
+  await expect(missing).toContainText('R$ 100,10');
+  await page.getByRole('button', { name: 'Registrar recebimento de Encomenda' }).click();
+  await expect(page.getByLabel('Valor (R$)')).toHaveValue('100,10');
+  await page.getByLabel('Valor (R$)').fill('40');
+  await expectAccessible(page);
+  // Também aqui a resposta se perde, e a segunda tentativa não pode baixar de novo.
+  await page.route('**/settlements', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem conexão' })).toBeVisible();
+  await page.unroute('**/settlements');
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('Ainda em aberto: R$ 60,10')).toBeVisible();
+  await expect(missing).toContainText('R$ 60,10');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: /^Estornar R\$ 40,00/ }).click();
+  await page.getByLabel('Motivo do estorno').fill('Conta errada');
+  await page.getByRole('button', { name: 'Confirmar estorno' }).click();
+  await expect(missing).toContainText('R$ 100,10');
+  await page.getByRole('button', { name: 'Cancelar Encomenda' }).click();
+  await page.getByLabel('Motivo do cancelamento').fill('Desistência');
+  await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await expect(page.getByText('Nada em aberto.')).toBeVisible();
+  await page.goto('/financeiro/titulos?mes=2025-02');
+  await expect(page.getByText('Cancelado. Motivo: Desistência')).toBeVisible();
+  await expectAccessible(page);
+
   await nav.getByRole('link', { name: 'Conta' }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
@@ -173,6 +214,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/empresa',
     '/financeiro',
     '/financeiro/cadastros',
+    '/financeiro/titulos',
     '/conta',
     '/cadastrar-empresa',
   ]) {

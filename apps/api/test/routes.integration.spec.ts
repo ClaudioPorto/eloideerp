@@ -81,6 +81,35 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-entries/${entryId}/reversal`,
     body: { reason: 'Valor errado' },
   }),
+  'GET /v1/companies/:companyId/financial-titles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-titles`,
+  }),
+  'POST /v1/companies/:companyId/financial-titles': ({ companyId, categoryId }) => ({
+    path: `/v1/companies/${companyId}/financial-titles`,
+    body: {
+      id: randomUUID(),
+      categoryId,
+      amount: '10',
+      description: 'Encomenda',
+      competenceDate: '2025-01-10',
+      dueDate: '2025-02-10',
+    },
+  }),
+  'POST /v1/companies/:companyId/financial-titles/:titleId/settlements': ({
+    companyId,
+    accountId,
+    titleId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/${titleId}/settlements`,
+    body: { id: randomUUID(), accountId, amount: '10', paymentDate: '2025-01-20' },
+  }),
+  'POST /v1/companies/:companyId/financial-titles/:titleId/cancellation': ({
+    companyId,
+    titleId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/${titleId}/cancellation`,
+    body: { reason: 'Lançado por engano' },
+  }),
 };
 
 interface Target {
@@ -88,6 +117,7 @@ interface Target {
   accountId: string;
   categoryId: string;
   entryId: string;
+  titleId: string;
 }
 
 let test: TestApp;
@@ -150,6 +180,7 @@ it.each(Object.entries(REQUESTS))(
       accountId: randomUUID(),
       categoryId: randomUUID(),
       entryId: randomUUID(),
+      titleId: randomUUID(),
     });
 
     const refused = await send(attacker, method, path, body);

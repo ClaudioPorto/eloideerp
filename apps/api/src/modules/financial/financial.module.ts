@@ -7,10 +7,12 @@ import { CategoriesController } from './categories/categories.controller.ts';
 import { CategoriesService } from './categories/categories.service.ts';
 import { EntriesController } from './entries/entries.controller.ts';
 import { EntriesService } from './entries/entries.service.ts';
+import { TitlesController } from './titles/titles.controller.ts';
+import { TitlesService } from './titles/titles.service.ts';
 
 @Module({
   imports: [EnterpriseModule, PlatformModule],
-  controllers: [AccountsController, CategoriesController, EntriesController],
-  providers: [AccountsService, CategoriesService, EntriesService],
+  controllers: [AccountsController, CategoriesController, EntriesController, TitlesController],
+  providers: [AccountsService, CategoriesService, EntriesService, TitlesService],
 })
 export class FinancialModule {}

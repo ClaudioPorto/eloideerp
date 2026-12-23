@@ -32,8 +32,8 @@ import {
   monthSchema,
   NewEntryRequest,
   newEntrySchema,
-  ReversalRequest,
-  reversalSchema,
+  ReasonRequest,
+  reasonSchema,
 } from './entry.dto.ts';
 
 @ApiTags('financeiro')
@@ -83,14 +83,14 @@ export class EntriesController {
   @Post(':entryId/reversal')
   @HttpCode(200)
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
-  @ApiBody({ type: ReversalRequest })
+  @ApiBody({ type: ReasonRequest })
   @ApiOkResponse({ type: EntryResponse })
   reverse(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('entryId', ParseUUIDPipe) entryId: string,
-    @Body(new ZodBodyPipe(reversalSchema)) data: { reason: string },
+    @Body(new ZodBodyPipe(reasonSchema)) data: { reason: string },
   ): Promise<EntryResponse> {
     return this.entries.reverse({ tenantId, companyId, userId }, entryId, data.reason);
   }

@@ -6,29 +6,33 @@ import { moneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import type { NewEntry } from './entries.service.ts';
 
-const MAX_TEXT = 140;
+export const MAX_TEXT = 140;
 const AMOUNT_MESSAGE = 'Informe o valor em reais, maior que zero e com até duas casas decimais.';
-const COMPETENCE_MESSAGE = 'Informe a data da venda ou da compra, entre 2000 e 2099.';
 const PAYMENT_MESSAGE = 'Informe a data do pagamento, até hoje.';
 
-export const newEntrySchema: z.ZodType<NewEntry> = z.object(
-  {
-    id: z.uuid('Identificador inválido.'),
-    accountId: z.uuid('Escolha a conta.'),
-    categoryId: z.uuid('Escolha a categoria.'),
-    amount: moneySchema(AMOUNT_MESSAGE).refine((amount) => amount.gt(0), AMOUNT_MESSAGE),
-    description: lineSchema(MAX_TEXT, `Informe a descrição, com até ${MAX_TEXT} caracteres.`),
-    competenceDate: z.iso
-      .date(COMPETENCE_MESSAGE)
-      .refine((date) => date >= '2000-01-01' && date <= '2099-12-31', COMPETENCE_MESSAGE),
-    paymentDate: z.iso
-      .date(PAYMENT_MESSAGE)
-      .refine((date) => date <= todayInBrazil(), PAYMENT_MESSAGE),
-  },
-  'Dados inválidos.',
-);
+export function anyDateSchema(message: string) {
+  return z.iso
+    .date(message)
+    .refine((date) => date >= '2000-01-01' && date <= '2099-12-31', message);
+}
 
-export const reversalSchema: z.ZodType<{ reason: string }> = z.object(
+/** Campos que lançamentos, títulos e baixas validam do mesmo jeito. */
+export const fields = {
+  id: z.uuid('Identificador inválido.'),
+  accountId: z.uuid('Escolha a conta.'),
+  categoryId: z.uuid('Escolha a categoria.'),
+  amount: moneySchema(AMOUNT_MESSAGE).refine((amount) => amount.gt(0), AMOUNT_MESSAGE),
+  description: lineSchema(MAX_TEXT, `Informe a descrição, com até ${MAX_TEXT} caracteres.`),
+  competenceDate: anyDateSchema('Informe a data da venda ou da compra, entre 2000 e 2099.'),
+  paymentDate: z.iso
+    .date(PAYMENT_MESSAGE)
+    .refine((date) => date <= todayInBrazil(), PAYMENT_MESSAGE),
+};
+
+export const newEntrySchema: z.ZodType<NewEntry> = z.object(fields, 'Dados inválidos.');
+
+/** Motivo de um estorno ou de um cancelamento. */
+export const reasonSchema: z.ZodType<{ reason: string }> = z.object(
   { reason: lineSchema(MAX_TEXT, `Informe o motivo, com até ${MAX_TEXT} caracteres.`) },
   'Dados inválidos.',
 );
@@ -63,7 +67,7 @@ export class NewEntryRequest extends EntryData {
   categoryId!: string;
 }
 
-export class ReversalRequest {
+export class ReasonRequest {
   @ApiProperty({ maxLength: MAX_TEXT })
   reason!: string;
 }
@@ -76,7 +80,7 @@ export class NamedReference {
   name!: string;
 }
 
-export class ReversalResponse extends ReversalRequest {
+export class ReasonResponse extends ReasonRequest {
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
 }
@@ -91,8 +95,16 @@ export class EntryResponse extends EntryData {
   @ApiProperty({ type: NamedReference })
   category!: NamedReference;
 
-  @ApiProperty({ type: ReversalResponse, nullable: true })
-  reversal!: ReversalResponse | null;
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Título de que este lançamento é a baixa',
+  })
+  titleId!: string | null;
+
+  @ApiProperty({ type: ReasonResponse, nullable: true })
+  reversal!: ReasonResponse | null;
 }
 
 export class EntriesMonthResponse {

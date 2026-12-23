@@ -1,0 +1,115 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBody,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { Access } from '../../../shared/http/access.ts';
+import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
+import type { Identity } from '../../identity/index.ts';
+import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
+import { monthSchema, ReasonRequest, reasonSchema } from '../entries/entry.dto.ts';
+import {
+  NewSettlementRequest,
+  newSettlementSchema,
+  NewTitleRequest,
+  newTitleSchema,
+  TitleResponse,
+  TitlesResponse,
+} from './title.dto.ts';
+import { type NewSettlement, type NewTitle, TitlesService } from './titles.service.ts';
+
+@ApiTags('financeiro')
+@ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
+@ApiForbiddenResponse({
+  description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
+})
+@ApiNotFoundResponse({
+  description: 'A empresa, a conta, a categoria ou o título não existe neste tenant',
+})
+@ApiBadRequestResponse({ description: 'Dados inválidos' })
+@Controller('companies/:companyId/financial-titles')
+export class TitlesController {
+  constructor(@Inject(TitlesService) private readonly titles: TitlesService) {}
+
+  /** Títulos em aberto ou, com `month`, todos os que vencem no mês. O mais antigo vem primeiro. */
+  @Get()
+  @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({ name: 'month', example: '2026-12', required: false })
+  @ApiOkResponse({ type: TitlesResponse })
+  list(
+    @CurrentScope() scope: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query('month', new ZodBodyPipe(monthSchema.optional())) month: string | undefined,
+  ): Promise<TitlesResponse> {
+    return this.titles.list(scope.tenantId, companyId, month);
+  }
+
+  /** Registra um valor a receber ou a pagar. Não movimenta conta nenhuma. */
+  @Post()
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: NewTitleRequest })
+  @ApiCreatedResponse({ type: TitleResponse })
+  @ApiConflictResponse({ description: 'Categoria arquivada ou `id` já usado com outros dados' })
+  create(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Body(new ZodBodyPipe(newTitleSchema)) data: NewTitle,
+  ): Promise<TitleResponse> {
+    return this.titles.create({ tenantId, companyId, userId }, data);
+  }
+
+  /** Baixa total ou parcial: cria o lançamento. Para desfazer, estorne esse lançamento. */
+  @Post(':titleId/settlements')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: NewSettlementRequest })
+  @ApiCreatedResponse({ type: TitleResponse })
+  @ApiConflictResponse({
+    description:
+      'Valor maior que o em aberto, título cancelado, conta arquivada ou `id` já usado com outros dados',
+  })
+  settle(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('titleId', ParseUUIDPipe) titleId: string,
+    @Body(new ZodBodyPipe(newSettlementSchema)) data: NewSettlement,
+  ): Promise<TitleResponse> {
+    return this.titles.settle({ tenantId, companyId, userId }, titleId, data);
+  }
+
+  /** Encerra um título lançado por engano. */
+  @Post(':titleId/cancellation')
+  @HttpCode(200)
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: ReasonRequest })
+  @ApiOkResponse({ type: TitleResponse })
+  @ApiConflictResponse({ description: 'O título tem baixas que não foram estornadas' })
+  cancel(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('titleId', ParseUUIDPipe) titleId: string,
+    @Body(new ZodBodyPipe(reasonSchema)) data: { reason: string },
+  ): Promise<TitleResponse> {
+    return this.titles.cancel({ tenantId, companyId, userId }, titleId, data.reason);
+  }
+}

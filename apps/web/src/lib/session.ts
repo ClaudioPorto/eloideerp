@@ -54,6 +54,8 @@ export interface Entry {
   paymentDate: string;
   account: { id: string; name: string };
   category: { id: string; name: string };
+  /** Preenchido quando o lançamento é o pagamento de um valor a pagar ou a receber. */
+  titleId: string | null;
   reversal: { reason: string; createdAt: string } | null;
 }
 
@@ -61,6 +63,30 @@ export interface EntriesMonth {
   income: string;
   expense: string;
   entries: Entry[];
+}
+
+/** Pagamento, total ou parcial. O `id` é o do lançamento. */
+export type Settlement = Pick<Entry, 'id' | 'amount' | 'paymentDate' | 'account' | 'reversal'>;
+
+/** Valor a pagar (despesa) ou a receber (receita). */
+export interface Title {
+  id: string;
+  kind: CategoryKind;
+  status: 'OPEN' | 'SETTLED' | 'CANCELLED';
+  amount: string;
+  openAmount: string;
+  description: string;
+  competenceDate: string;
+  dueDate: string;
+  category: { id: string; name: string };
+  settlements: Settlement[];
+  cancellation: { reason: string; createdAt: string } | null;
+}
+
+export interface Titles {
+  receivable: string;
+  payable: string;
+  titles: Title[];
 }
 
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
@@ -94,3 +120,7 @@ export const getCategories = async (companyId: string) =>
 /** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getEntries = (companyId: string, month: string) =>
   read<EntriesMonth>(`companies/${companyId}/financial-entries?month=${month}`);
+
+/** Títulos em aberto ou, com `month` (AAAA-MM), os que vencem nele. Só para componentes de servidor. */
+export const getTitles = (companyId: string, month?: string) =>
+  read<Titles>(`companies/${companyId}/financial-titles${month ? `?month=${month}` : ''}`);

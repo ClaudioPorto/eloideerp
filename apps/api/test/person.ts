@@ -70,10 +70,10 @@ export class Person {
     return { companyId: body[0].id, tenantId: scope.body.tenantId };
   }
 
-  /** Cadastra uma conta, uma categoria e um lançamento na empresa. */
+  /** Cadastra uma conta, uma categoria, um lançamento e um título em aberto na empresa. */
   async registerFinancials(
     companyId: string,
-  ): Promise<{ accountId: string; categoryId: string; entryId: string }> {
+  ): Promise<{ accountId: string; categoryId: string; entryId: string; titleId: string }> {
     const path = `/v1/companies/${companyId}`;
     const account = await this.http
       .post(`${path}/financial-accounts`)
@@ -95,7 +95,18 @@ export class Person {
         paymentDate: '2025-01-10',
       })
       .expect(201);
-    return { ...ids, entryId: entry.body.id };
+    const title = await this.http
+      .post(`${path}/financial-titles`)
+      .send({
+        id: randomUUID(),
+        categoryId: ids.categoryId,
+        amount: '100.00',
+        description: 'Encomenda fictícia',
+        competenceDate: '2025-01-10',
+        dueDate: '2025-02-10',
+      })
+      .expect(201);
+    return { ...ids, entryId: entry.body.id, titleId: title.body.id };
   }
 
   /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */
