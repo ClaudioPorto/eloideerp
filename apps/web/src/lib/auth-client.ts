@@ -1,25 +1,10 @@
+import { type ActionResult, type ApiError, callApi, jsonPost } from './api-client';
 import { authErrorMessage } from './auth-errors';
 
-export type AuthResult = { ok: true } | { ok: false; message: string };
+const toMessage = (status: number, { code }: ApiError) => authErrorMessage(status, code);
 
-async function call(path: string, init: RequestInit): Promise<AuthResult> {
-  try {
-    const response = await fetch(`/api/v1/auth/${path}`, init);
-    if (response.ok) return { ok: true };
-    const body = (await response.json().catch(() => null)) as { code?: string } | null;
-    return { ok: false, message: authErrorMessage(response.status, body?.code) };
-  } catch {
-    return { ok: false, message: 'Sem conexão com o servidor. Verifique a internet.' };
-  }
-}
-
-function post(path: string, data: object = {}): Promise<AuthResult> {
-  return call(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-}
+const post = (path: string, data: object = {}): Promise<ActionResult> =>
+  callApi(`auth/${path}`, jsonPost(data), toMessage);
 
 export const signUp = (data: { name: string; email: string; password: string }) =>
   post('sign-up/email', data);
@@ -31,4 +16,4 @@ export const requestPasswordReset = (data: { email: string }) =>
 export const resetPassword = (data: { token: string; newPassword: string }) =>
   post('reset-password', data);
 export const verifyEmail = (token: string) =>
-  call(`verify-email?token=${encodeURIComponent(token)}`, {});
+  callApi(`auth/verify-email?token=${encodeURIComponent(token)}`, {}, toMessage);

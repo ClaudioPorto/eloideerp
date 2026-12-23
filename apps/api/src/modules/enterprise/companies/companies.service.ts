@@ -1,0 +1,69 @@
+import { randomUUID } from 'node:crypto';
+import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { DatabaseService } from '../../../shared/database/database.service.ts';
+import { TenantsService } from '../../platform/index.ts';
+
+export interface NewCompany {
+  cnpj: string;
+  legalName: string;
+  tradeName: string | null;
+}
+
+@Injectable()
+export class CompaniesService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(TenantsService) private readonly tenants: TenantsService,
+  ) {}
+
+  /**
+   * Cria tenant, organização, empresa e estabelecimento em uma única transação.
+   * Repetir o pedido com o mesmo CNPJ devolve o cadastro existente, sem alterá-lo.
+   */
+  async register(userId: string, data: NewCompany): Promise<string> {
+    const { tenantId, created } = await this.tenants.provision(userId, async (tx, tenantId) => {
+      const organizationId = randomUUID();
+      const companyId = randomUUID();
+      await tx.organization.create({
+        data: { tenantId, id: organizationId, name: data.legalName },
+      });
+      await tx.company.create({
+        data: { tenantId, id: companyId, organizationId, legalName: data.legalName },
+      });
+      await tx.establishment.create({
+        data: {
+          tenantId,
+          id: randomUUID(),
+          companyId,
+          cnpj: data.cnpj,
+          tradeName: data.tradeName,
+        },
+      });
+    });
+    if (created) return tenantId;
+
+    const { cnpj } = data;
+    const existing = await this.database.withTenant(tenantId, (tx) =>
+      tx.establishment.findUnique({ where: { tenantId_cnpj: { tenantId, cnpj } } }),
+    );
+    if (!existing) throw new ConflictException('Sua conta já tem uma empresa com outro CNPJ.');
+    return tenantId;
+  }
+
+  list(tenantId: string) {
+    return this.database.withTenant(tenantId, (tx) =>
+      tx.company.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          legalName: true,
+          establishments: {
+            select: { id: true, cnpj: true, tradeName: true },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    );
+  }
+}

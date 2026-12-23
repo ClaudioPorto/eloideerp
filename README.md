@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes e contas de usuário (cadastro, entrada e recuperação de senha). Ainda não há cadastro de empresa nem telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha) e cadastro da empresa. Ainda não há telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 

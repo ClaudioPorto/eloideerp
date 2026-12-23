@@ -8,12 +8,24 @@ export interface Me {
   activeTenantId: string | null;
 }
 
-/** Usuário da sessão atual, ou `null` se não houver. Só para componentes de servidor. */
-export async function getMe(): Promise<Me | null> {
+export interface Company {
+  id: string;
+  legalName: string;
+  establishments: { id: string; cnpj: string; tradeName: string | null }[];
+}
+
+/** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
+async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
   if (!cookie) return null;
-  const response = await fetch(`${API_URL}/v1/me`, { headers: { cookie }, cache: 'no-store' });
+  const response = await fetch(`${API_URL}/v1/${path}`, { headers: { cookie }, cache: 'no-store' });
   if (response.status === 401) return null;
   if (!response.ok) throw new Error(`A API respondeu ${response.status}`);
-  return (await response.json()) as Me;
+  return (await response.json()) as T;
 }
+
+/** Usuário da sessão atual, ou `null` se não houver. Só para componentes de servidor. */
+export const getMe = () => read<Me>('me');
+
+/** Empresas do tenant ativo. Só para componentes de servidor. */
+export const getCompanies = async () => (await read<Company[]>('companies')) ?? [];

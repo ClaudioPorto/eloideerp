@@ -31,7 +31,8 @@ describe('API', () => {
 
   it('publica o contrato OpenAPI fora de produção', async () => {
     const { body } = await request(app.getHttpServer()).get('/docs-json').expect(200);
-    expect(Object.keys(body.paths)).toEqual([
+    expect(Object.keys(body.paths).sort()).toEqual([
+      '/v1/companies',
       '/v1/health/live',
       '/v1/health/ready',
       '/v1/me',
