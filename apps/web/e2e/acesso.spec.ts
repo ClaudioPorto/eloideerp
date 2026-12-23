@@ -104,6 +104,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await nav.getByRole('link', { name: 'Financeiro' }).click();
   await expect(page).toHaveURL('/financeiro');
+  await expect(page.getByText('Nenhum lançamento neste mês.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Contas e categorias' }).click();
+  await expect(page).toHaveURL('/financeiro/cadastros');
   await expect(page.getByText('Nenhuma conta ainda')).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar conta' }).click();
   await page.getByLabel('Nome').fill('Banco Fictício');
@@ -127,6 +131,35 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Vendas' })).toBeVisible();
   await expectAccessible(page);
 
+  await page.getByRole('button', { name: 'Reativar Banco Novo' }).click();
+  await expect(page.getByRole('button', { name: 'Arquivar Banco Novo' })).toBeVisible();
+  await page.getByRole('link', { name: 'Voltar aos lançamentos' }).click();
+  await page.getByRole('button', { name: 'Adicionar lançamento' }).click();
+  await page.getByLabel('Descrição').fill('Primeira venda');
+  await page.getByLabel('Valor (R$)').fill('99,90');
+  await page.getByLabel('Data da venda ou da compra').fill('2025-02-01');
+  await expectAccessible(page);
+  // A resposta se perde na primeira tentativa; a segunda não pode duplicar o lançamento.
+  await page.route('**/financial-entries', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem conexão' })).toBeVisible();
+  await page.unroute('**/financial-entries');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: 'Primeira venda' })).toHaveCount(1);
+  await expect(page.getByText('Venda em 01/02/2025')).toBeVisible();
+  const received = page.getByText('Recebido', { exact: true }).locator('..');
+  await expect(received).toContainText('R$ 99,90');
+  await page.getByRole('button', { name: 'Estornar Primeira venda' }).click();
+  await page.getByLabel('Motivo do estorno').fill('Teste');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar estorno' }).click();
+  await expect(page.getByText('Motivo: Teste')).toBeVisible();
+  await expect(received).toContainText('R$ 0,00');
+  await expectAccessible(page);
+
   await nav.getByRole('link', { name: 'Conta' }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
@@ -135,7 +168,14 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/entrar');
-  for (const path of ['/painel', '/empresa', '/financeiro', '/conta', '/cadastrar-empresa']) {
+  for (const path of [
+    '/painel',
+    '/empresa',
+    '/financeiro',
+    '/financeiro/cadastros',
+    '/conta',
+    '/cadastrar-empresa',
+  ]) {
     await page.goto(path);
     await expect(page).toHaveURL('/entrar');
   }

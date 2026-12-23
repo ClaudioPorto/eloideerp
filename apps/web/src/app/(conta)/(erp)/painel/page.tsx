@@ -17,7 +17,7 @@ export default async function PanelPage() {
         <h2 id="vazio" className="text-xl font-semibold">
           Sua empresa está cadastrada
         </h2>
-        <p>Seu painel ainda está vazio: as telas de gestão estão em desenvolvimento.</p>
+        <p>Seu painel ainda está vazio: os resumos estão em desenvolvimento.</p>
         <Link href="/empresa" className={secondaryButtonClass}>
           Ver dados da empresa
         </Link>

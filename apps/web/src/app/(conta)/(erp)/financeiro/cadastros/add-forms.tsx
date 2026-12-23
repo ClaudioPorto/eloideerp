@@ -1,13 +1,10 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
-import { Field, Form, SelectField, text } from '../../../../components/form';
-import { secondaryButtonClass } from '../../../../components/ui';
-import type { ActionResult } from '../../../../lib/api-client';
-import { createAccount, createCategory } from '../../../../lib/financial-client';
-import { parseReais } from '../../../../lib/money';
-import type { AccountKind, CategoryKind } from '../../../../lib/session';
+import { AddForm } from '../../../../../components/add-form';
+import { Field, SelectField, text } from '../../../../../components/form';
+import { createAccount, createCategory } from '../../../../../lib/financial-client';
+import { parseReais } from '../../../../../lib/money';
+import type { AccountKind, CategoryKind } from '../../../../../lib/session';
 import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
 
 export function AddAccount({ companyId }: { companyId: string }) {
@@ -60,42 +57,4 @@ export function AddCategory({ companyId }: { companyId: string }) {
 
 function NameField({ hint }: { hint: string }) {
   return <Field label="Nome" name="name" autoComplete="off" autoFocus maxLength={60} hint={hint} />;
-}
-
-interface AddFormProps {
-  label: string;
-  submit: (data: FormData) => Promise<ActionResult>;
-  children: ReactNode;
-}
-
-/** Botão que abre o formulário. Ao salvar, o formulário fecha e a lista é atualizada. */
-function AddForm({ label, submit, children }: AddFormProps) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="flex w-full max-w-md flex-col items-start gap-4">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={secondaryButtonClass}
-      >
-        {label}
-      </button>
-      {open && (
-        <div className="w-full">
-          <Form
-            submitLabel="Salvar"
-            submit={submit}
-            onSuccess={() => {
-              setOpen(false);
-              router.refresh();
-            }}
-          >
-            {children}
-          </Form>
-        </div>
-      )}
-    </div>
-  );
 }

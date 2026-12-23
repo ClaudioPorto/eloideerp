@@ -1,4 +1,4 @@
-import type { AccountKind, CategoryKind } from '../../../../lib/session';
+import type { AccountKind, CategoryKind } from '../../../../../lib/session';
 
 export const ACCOUNT_KINDS: Record<AccountKind, string> = {
   CASH: 'Dinheiro em caixa',

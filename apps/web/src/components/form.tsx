@@ -46,10 +46,12 @@ interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   name: string;
   label: string;
   /** Valor enviado e texto exibido de cada opção. */
-  options: Record<string, string>;
+  options?: Record<string, string>;
+  /** Opções separadas em grupos, pelo título de cada um. */
+  groups?: Record<string, Record<string, string>>;
 }
 
-export function SelectField({ label, options, ...select }: SelectFieldProps) {
+export function SelectField({ label, options = {}, groups = {}, ...select }: SelectFieldProps) {
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -57,14 +59,23 @@ export function SelectField({ label, options, ...select }: SelectFieldProps) {
         {label}
       </label>
       <select id={id} required className={controlClass} {...select}>
-        {Object.entries(options).map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
+        <Options options={options} />
+        {Object.entries(groups).map(([title, items]) => (
+          <optgroup key={title} label={title}>
+            <Options options={items} />
+          </optgroup>
         ))}
       </select>
     </div>
   );
+}
+
+function Options({ options }: { options: Record<string, string> }) {
+  return Object.entries(options).map(([value, text]) => (
+    <option key={value} value={value}>
+      {text}
+    </option>
+  ));
 }
 
 interface FormProps {

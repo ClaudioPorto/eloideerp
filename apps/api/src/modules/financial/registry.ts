@@ -1,17 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
+import { lineSchema } from '../../shared/http/line-schema.ts';
 
 /** O que contas e categorias têm em comum: nome, arquivamento e pertencer a uma empresa. */
 
 const MAX_NAME = 60;
-const NAME_MESSAGE = `Informe o nome, com até ${MAX_NAME} caracteres.`;
 
-export const nameSchema = z
-  .string(NAME_MESSAGE)
-  .trim()
-  .min(1, NAME_MESSAGE)
-  .max(MAX_NAME, NAME_MESSAGE)
-  .regex(/^\P{Cc}*$/u, NAME_MESSAGE);
+export const nameSchema = lineSchema(MAX_NAME, `Informe o nome, com até ${MAX_NAME} caracteres.`);
 
 export interface RegistryChange {
   name?: string | undefined;

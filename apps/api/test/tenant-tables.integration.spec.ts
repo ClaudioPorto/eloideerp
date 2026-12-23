@@ -107,7 +107,11 @@ let attacker: string;
 async function populate(): Promise<string> {
   const person = await new Person(test).join();
   const { companyId, tenantId } = await person.registerCompany();
-  await person.registerFinancials(companyId);
+  const { entryId } = await person.registerFinancials(companyId);
+  await person.http
+    .post(`/v1/companies/${companyId}/financial-entries/${entryId}/reversal`)
+    .send({ reason: 'Teste' })
+    .expect(200);
   return tenantId;
 }
 
@@ -178,11 +182,11 @@ describe('referência cruzada', () => {
     const row = await firstRow(from, attacker);
     const own = { ...row, id: randomUUID(), ...UNIQUE_VALUES[from] };
     const target = await firstRow(to, victim);
-    const crossed = columns.flatMap((column, index) =>
-      column === 'tenant_id' ? [] : [[column, target[targets[index]!]]],
-    );
-    await expect(
-      as(attacker, () => insert(from, { ...own, ...Object.fromEntries(crossed) })),
-    ).rejects.toMatchObject({ code: '23503', constraint: reference.name });
+    // Só o identificador vem do outro tenant: assim, é esta referência que precisa recusar.
+    const crossed = { [columns[targets.indexOf('id')]!]: target.id };
+    await expect(as(attacker, () => insert(from, { ...own, ...crossed }))).rejects.toMatchObject({
+      code: '23503',
+      constraint: reference.name,
+    });
   });
 });
