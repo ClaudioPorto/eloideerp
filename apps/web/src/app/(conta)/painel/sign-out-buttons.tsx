@@ -3,14 +3,15 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { secondaryButtonClass } from '../../../components/ui';
-import { type AuthResult, signOut, signOutEverywhere } from '../../../lib/auth-client';
+import type { ActionResult } from '../../../lib/api-client';
+import { signOut, signOutEverywhere } from '../../../lib/auth-client';
 
 export function SignOutButtons() {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 
-  async function run(action: () => Promise<AuthResult>) {
+  async function run(action: () => Promise<ActionResult>) {
     setPending(true);
     setError(undefined);
     const result = await action();

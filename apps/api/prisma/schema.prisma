@@ -11,13 +11,14 @@ datasource db {
   schemas  = ["public", "identity"]
 }
 
-/// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele virão
-/// Organization, Company e Establishment (F0-05).
+/// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele ficam
+/// Organization, Company e Establishment.
 model Tenant {
-  id          String       @id @db.Uuid
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships Membership[]
-  sessions    Session[]
+  id            String         @id @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships   Membership[]
+  sessions      Session[]
+  organizations Organization[]
 
   @@map("tenant")
   @@schema("public")
@@ -43,6 +44,54 @@ enum MembershipRole {
   MEMBER
 
   @@map("membership_role")
+  @@schema("public")
+}
+
+/// Grupo de empresas de um cliente. No MEI há só um, criado junto com a empresa.
+model Organization {
+  tenantId  String    @map("tenant_id") @db.Uuid
+  id        String    @db.Uuid
+  name      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  companies Company[]
+
+  @@id([tenantId, id])
+  @@map("organization")
+  @@schema("public")
+}
+
+/// Pessoa jurídica ou empresário individual.
+model Company {
+  tenantId       String          @map("tenant_id") @db.Uuid
+  id             String          @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  legalName      String          @map("legal_name")
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization    @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
+  establishments Establishment[]
+
+  @@id([tenantId, id])
+  @@index([tenantId, organizationId])
+  @@map("company")
+  @@schema("public")
+}
+
+/// Local de atuação da empresa, identificado pelo CNPJ completo.
+model Establishment {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  id        String   @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  /// 14 caracteres, sem pontuação e em maiúsculas. Pode ter letras.
+  cnpj      String
+  tradeName String?  @map("trade_name")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  company   Company  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, cnpj])
+  @@index([tenantId, companyId])
+  @@map("establishment")
   @@schema("public")
 }
 

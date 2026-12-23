@@ -1,7 +1,7 @@
 'use client';
 
 import { type InputHTMLAttributes, type ReactNode, type SubmitEvent, useId, useState } from 'react';
-import type { AuthResult } from '../lib/auth-client';
+import type { ActionResult } from '../lib/api-client';
 import { primaryButtonClass } from './ui';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -36,7 +36,7 @@ export function Field({ label, hint, ...input }: FieldProps) {
 interface FormProps {
   children: ReactNode;
   submitLabel: string;
-  submit: (data: FormData) => Promise<AuthResult>;
+  submit: (data: FormData) => Promise<ActionResult>;
   onSuccess: () => void;
 }
 

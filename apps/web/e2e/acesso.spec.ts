@@ -38,7 +38,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Entrar' }).click();
 }
 
-test('cadastro, confirmação, entrada, saída e nova senha', async ({ page, request }) => {
+test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   const email = `e2e-${randomUUID()}@example.com`;
 
   await page.goto('/');
@@ -61,8 +61,20 @@ test('cadastro, confirmação, entrada, saída e nova senha', async ({ page, req
   await page.getByRole('status').getByRole('link', { name: 'Entrar' }).click();
 
   await signIn(page, email, 'primeira-senha-1');
+  await expect(page).toHaveURL('/cadastrar-empresa');
+  await expectNoOverflow(page);
+  await page.getByLabel('CNPJ').fill('12.abc.345/01de-36');
+  await page.getByLabel('Nome empresarial').fill('Empresa Fictícia');
+  await page.getByLabel('Nome fantasia').fill('Loja Fictícia');
+  await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'CNPJ inválido' })).toBeVisible();
+  await page.getByLabel('CNPJ').fill('12.abc.345/01de-35');
+  await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
+
   await expect(page).toHaveURL('/painel');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Pessoa de Teste');
+  await expect(page.getByText('Loja Fictícia')).toBeVisible();
+  await expect(page.getByText('CNPJ 12.ABC.345/01DE-35')).toBeVisible();
   await expectNoOverflow(page);
   expect(await page.evaluate(() => document.cookie)).toBe('');
 
