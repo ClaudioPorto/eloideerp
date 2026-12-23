@@ -2,9 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { secondaryButtonClass } from '../../../components/ui';
-import type { ActionResult } from '../../../lib/api-client';
-import { signOut, signOutEverywhere } from '../../../lib/auth-client';
+import { secondaryButtonClass } from '../../../../components/ui';
+import type { ActionResult } from '../../../../lib/api-client';
+import { signOut, signOutEverywhere } from '../../../../lib/auth-client';
 
 export function SignOutButtons() {
   const router = useRouter();

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Criar conta' };
 
 export default function Page() {
   return (
-    <AuthPage title="Criar conta">
+    <AuthPage title="Criar conta" step="Passo 1 de 2">
       <SignUpForm />
     </AuthPage>
   );

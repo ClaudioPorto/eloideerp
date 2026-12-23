@@ -9,8 +9,8 @@
 | 5     | F0-05 | Cadastro atômico da empresa             | F0-04         | Concluído                                    |
 | 6     | F0-06 | Perfil temporal e catálogo MEI          | F0-05         | Concluído                                    |
 | 7     | F0-07 | Capacidades e autorização               | F0-04, F0-06  | Concluído                                    |
-| 8     | F0-08 | Consolidação dos testes negativos       | F0-04 a F0-07 | Em revisão no pull request                   |
-| 9     | F0-09 | Shell web e onboarding                  | F0-05, F0-07  | A fazer                                      |
+| 8     | F0-08 | Consolidação dos testes negativos       | F0-04 a F0-07 | Concluído                                    |
+| 9     | F0-09 | Shell web e onboarding                  | F0-05, F0-07  | Em revisão no pull request                   |
 
 ## Critérios de aceitação
 
@@ -25,6 +25,6 @@
 
 - [x] Executa localmente a partir de um clone limpo
 - [x] Migrações recriam o banco do zero
-- [ ] Onboarding completo passa em teste ponta a ponta
+- [x] Onboarding completo passa em teste ponta a ponta
 - [x] Testes de isolamento passam no CI
-- [ ] ADRs, README e backlog refletem o estado real
+- [x] ADRs, README e backlog refletem o estado real
