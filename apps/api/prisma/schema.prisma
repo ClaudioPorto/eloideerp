@@ -14,11 +14,14 @@ datasource db {
 /// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele ficam
 /// Organization, Company e Establishment.
 model Tenant {
-  id            String         @id @db.Uuid
-  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  id            String              @id @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   memberships   Membership[]
   sessions      Session[]
   organizations Organization[]
+  capabilities  TenantCapability[]
+  entitlements  TenantEntitlement[]
+  auditEvents   AuditEvent[]
 
   @@map("tenant")
   @@schema("public")
@@ -44,6 +47,73 @@ enum MembershipRole {
   MEMBER
 
   @@map("membership_role")
+  @@schema("public")
+}
+
+/// Recurso do produto que pode ser ligado e contratado por cliente.
+enum Capability {
+  /// Cadastro e perfil da empresa.
+  COMPANY
+
+  @@map("capability")
+  @@schema("public")
+}
+
+/// Recurso ligado para o tenant. Não diz se ele foi contratado.
+model TenantCapability {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  capability Capability
+  enabledAt  DateTime   @default(now()) @map("enabled_at") @db.Timestamptz(3)
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, capability])
+  @@map("tenant_capability")
+  @@schema("public")
+}
+
+/// Direito contratual de usar um recurso. Não diz se ele está ligado.
+/// O módulo Billing passará a manter estes registros.
+model TenantEntitlement {
+  tenantId   String     @map("tenant_id") @db.Uuid
+  id         String     @db.Uuid
+  capability Capability
+  validFrom  DateTime   @default(now()) @map("valid_from") @db.Timestamptz(3)
+  /// Instante em que o direito acaba. Nulo quando não há prazo.
+  validTo    DateTime?  @map("valid_to") @db.Timestamptz(3)
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, capability])
+  @@map("tenant_entitlement")
+  @@schema("public")
+}
+
+enum AuditAction {
+  COMPANY_REGISTERED
+  COMPANY_PROFILE_CHANGED
+
+  @@map("audit_action")
+  @@schema("public")
+}
+
+/// Registro de ação sensível, gravado na mesma transação da ação. Não é alterado nem apagado.
+model AuditEvent {
+  tenantId   String      @map("tenant_id") @db.Uuid
+  id         String      @db.Uuid
+  action     AuditAction
+  /// Autor da ação.
+  userId     String      @map("user_id") @db.Uuid
+  /// Registro afetado.
+  subjectId  String      @map("subject_id") @db.Uuid
+  /// Identifica a requisição; é o mesmo valor do cabeçalho X-Request-Id.
+  requestId  String      @map("request_id") @db.Uuid
+  occurredAt DateTime    @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, occurredAt])
+  @@map("audit_event")
   @@schema("public")
 }
 
@@ -188,6 +258,7 @@ model User {
   sessions      Session[]
   accounts      Account[]
   memberships   Membership[]
+  auditEvents   AuditEvent[]
   profiles      CompanyProfile[]
 
   @@map("user")

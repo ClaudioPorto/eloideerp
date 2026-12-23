@@ -21,8 +21,8 @@ function required(key: 'identity' | 'scope') {
   };
 }
 
-/** Usuário da sessão. Exige `@Access('user')` ou o nível padrão. */
+/** Usuário da sessão. Não existe em rotas `public`. */
 export const CurrentIdentity = createParamDecorator(required('identity'));
 
-/** Tenant e papel conferidos nesta requisição. Exige o nível padrão. */
+/** Tenant e papel conferidos nesta requisição. Não existe em rotas `public` e `user`. */
 export const CurrentScope = createParamDecorator(required('scope'));

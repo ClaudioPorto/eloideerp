@@ -1,13 +1,4 @@
-import {
-  Body,
-  Controller,
-  ForbiddenException,
-  Get,
-  Inject,
-  Param,
-  ParseUUIDPipe,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -19,6 +10,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
@@ -27,7 +19,9 @@ import { type NewProfile, ProfilesService } from './profiles.service.ts';
 
 @ApiTags('empresa')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
-@ApiForbiddenResponse({ description: 'Sem acesso ao tenant ou sem o papel exigido' })
+@ApiForbiddenResponse({
+  description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
+})
 @ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
 @Controller('companies/:companyId/profiles')
 export class ProfilesController {
@@ -35,6 +29,7 @@ export class ProfilesController {
 
   /** Perfis da empresa, do mais recente para o mais antigo. */
   @Get()
+  @Access({ permission: 'company.read', capability: 'COMPANY' })
   @ApiOkResponse({ type: [ProfileResponse] })
   history(
     @CurrentScope() scope: MembershipSummary,
@@ -45,6 +40,7 @@ export class ProfilesController {
 
   /** Registra uma mudança, como a de MEI para ME, e devolve o histórico. Só para o dono. */
   @Post()
+  @Access({ permission: 'company.profile.change', capability: 'COMPANY' })
   @ApiBody({ type: NewProfileRequest })
   @ApiCreatedResponse({ type: [ProfileResponse] })
   @ApiBadRequestResponse({ description: 'Dados inválidos ou incompatíveis entre si' })
@@ -55,9 +51,6 @@ export class ProfilesController {
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Body(new ZodBodyPipe(newProfileSchema)) data: NewProfile,
   ): Promise<ProfileResponse[]> {
-    if (scope.role !== 'OWNER') {
-      throw new ForbiddenException('Só o dono da conta pode mudar o perfil da empresa.');
-    }
     const { tenantId } = scope;
     await this.profiles.change({ tenantId, companyId, userId: identity.userId }, data);
     return this.profiles.history(tenantId, companyId);

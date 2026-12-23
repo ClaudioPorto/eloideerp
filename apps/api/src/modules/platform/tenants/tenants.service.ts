@@ -1,11 +1,14 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import type { Capability } from '../../../generated/prisma/enums.ts';
 import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
 import { MembershipsService } from '../access/memberships.service.ts';
+
+const BASE_CAPABILITIES: Capability[] = ['COMPANY'];
 
 /**
  * Identificador do tenant criado por um usuário. Por ser sempre o mesmo, a chave primária
@@ -40,6 +43,13 @@ export class TenantsService {
       await this.database.withTenant(tenantId, async (tx) => {
         await tx.tenant.create({ data: { id: tenantId } });
         await tx.membership.create({ data: { tenantId, userId, role: 'OWNER' } });
+        // Todo tenant começa com os recursos básicos ligados e com direito a eles.
+        await tx.tenantCapability.createMany({
+          data: BASE_CAPABILITIES.map((capability) => ({ tenantId, capability })),
+        });
+        await tx.tenantEntitlement.createMany({
+          data: BASE_CAPABILITIES.map((capability) => ({ tenantId, id: randomUUID(), capability })),
+        });
         await work(tx, tenantId);
       });
       return { tenantId, created: true };

@@ -64,6 +64,10 @@ docs/adr    Decisões de arquitetura
 
 As variáveis da API estão em `.env.example`. Em produção, ela só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build. Na Vercel, sem `API_URL`, as telas de conta e os botões da página inicial ficam desativados.
 
+## Acesso e auditoria
+
+Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
+
 ## Banco e isolamento
 
 São dois papéis no PostgreSQL. `eloide_owner` é dono das tabelas e só executa migrações. `eloide_app` é usado pela API e obedece à RLS. Consultas de negócio passam sempre por `DatabaseService.withTenant`. O tenant vem da sessão, e o vínculo do usuário é conferido a cada requisição.
