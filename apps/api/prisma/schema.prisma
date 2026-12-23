@@ -8,7 +8,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["public", "identity"]
+  schemas  = ["public", "identity", "catalog"]
 }
 
 /// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele ficam
@@ -63,13 +63,14 @@ model Organization {
 
 /// Pessoa jurídica ou empresário individual.
 model Company {
-  tenantId       String          @map("tenant_id") @db.Uuid
-  id             String          @db.Uuid
-  organizationId String          @map("organization_id") @db.Uuid
-  legalName      String          @map("legal_name")
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  organization   Organization    @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
+  tenantId       String           @map("tenant_id") @db.Uuid
+  id             String           @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  legalName      String           @map("legal_name")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization   Organization     @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
   establishments Establishment[]
+  profiles       CompanyProfile[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -95,20 +96,99 @@ model Establishment {
   @@schema("public")
 }
 
+/// Classificação da empresa em um período. Um novo período encerra o anterior e não o altera.
+/// Natureza, enquadramento, porte, regime e sistemática são independentes entre si.
+/// A migração garante, por exclusão, que os períodos da mesma empresa não se sobreponham.
+model CompanyProfile {
+  tenantId        String      @map("tenant_id") @db.Uuid
+  id              String      @db.Uuid
+  companyId       String      @map("company_id") @db.Uuid
+  /// Primeiro dia de validade.
+  validFrom       DateTime    @map("valid_from") @db.Date
+  /// Primeiro dia em que deixa de valer. Nulo enquanto não houver período seguinte.
+  validTo         DateTime?   @map("valid_to") @db.Date
+  legalNatureCode String      @map("legal_nature_code") @db.Char(4)
+  framework       Framework
+  size            CompanySize
+  taxRegime       TaxRegime   @map("tax_regime")
+  taxMethod       TaxMethod?  @map("tax_method")
+  createdBy       String      @map("created_by") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company     @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  legalNature     LegalNature @relation(fields: [legalNatureCode], references: [code], onDelete: Restrict)
+  author          User        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@map("company_profile")
+  @@schema("public")
+}
+
+/// Enquadramento (LC 123/2006). O MEI é uma modalidade de microempresa.
+enum Framework {
+  MEI
+  ME
+  EPP
+  NONE
+
+  @@map("framework")
+  @@schema("public")
+}
+
+/// Porte no cadastro CNPJ. O do MEI é ME.
+enum CompanySize {
+  ME
+  EPP
+  OTHER
+
+  @@map("company_size")
+  @@schema("public")
+}
+
+enum TaxRegime {
+  SIMPLES_NACIONAL
+  LUCRO_PRESUMIDO
+  LUCRO_REAL
+
+  @@map("tax_regime")
+  @@schema("public")
+}
+
+/// Forma de recolhimento dentro do regime. Nula quando não há uma especial.
+enum TaxMethod {
+  SIMEI
+
+  @@map("tax_method")
+  @@schema("public")
+}
+
+/// Natureza jurídica oficial. Igual para todos os clientes: a aplicação só lê.
+model LegalNature {
+  /// Código oficial, sem hífen.
+  code      String           @id @db.Char(4)
+  name      String
+  sourceUrl String           @map("source_url")
+  checkedOn DateTime         @map("checked_on") @db.Date
+  profiles  CompanyProfile[]
+
+  @@map("legal_nature")
+  @@schema("catalog")
+}
+
 // Identidade. Os nomes de modelos e campos são os que o Better Auth espera (ADR-0005).
 // Uma pessoa pode participar de vários tenants; por isso estas tabelas não têm tenant_id.
 
 model User {
-  id            String       @id @db.Uuid
+  id            String           @id @db.Uuid
   name          String
-  email         String       @unique
-  emailVerified Boolean      @default(false) @map("email_verified")
+  email         String           @unique
+  emailVerified Boolean          @default(false) @map("email_verified")
   image         String?
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions      Session[]
   accounts      Account[]
   memberships   Membership[]
+  profiles      CompanyProfile[]
 
   @@map("user")
   @@schema("identity")
