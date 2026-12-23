@@ -61,11 +61,24 @@ export class Person {
   }
 
   /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */
-  async ownTenant(role: MembershipRole = 'OWNER', tenantId: string = randomUUID()) {
+  async ownTenant(
+    role: MembershipRole = 'OWNER',
+    tenantId: string = randomUUID(),
+    company: { enabled?: boolean; entitledUntil?: Date | null } = {},
+  ) {
+    const { enabled = true, entitledUntil = null } = company;
     const userId = await this.userId();
     await this.test.database.withTenant(tenantId, async (tx) => {
       const exists = await tx.tenant.findUnique({ where: { id: tenantId } });
-      if (!exists) await tx.tenant.create({ data: { id: tenantId } });
+      if (!exists) {
+        const capability = 'COMPANY';
+        await tx.tenant.create({ data: { id: tenantId } });
+        if (enabled) await tx.tenantCapability.create({ data: { tenantId, capability } });
+        const validFrom = new Date('2020-01-01');
+        await tx.tenantEntitlement.create({
+          data: { tenantId, id: randomUUID(), capability, validFrom, validTo: entitledUntil },
+        });
+      }
       await tx.membership.create({ data: { tenantId, userId, role } });
     });
     return tenantId;

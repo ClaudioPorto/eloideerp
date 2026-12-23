@@ -129,6 +129,7 @@ export class CompaniesController {
 
   /** Empresas do tenant ativo. */
   @Get()
+  @Access({ permission: 'company.read', capability: 'COMPANY' })
   @ApiOkResponse({ type: [CompanyResponse] })
   @ApiForbiddenResponse({ description: 'Nenhum tenant disponível ou escolhido' })
   list(@CurrentScope() scope: MembershipSummary): Promise<CompanyResponse[]> {

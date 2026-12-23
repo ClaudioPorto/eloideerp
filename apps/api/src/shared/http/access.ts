@@ -1,14 +1,21 @@
 import { SetMetadata } from '@nestjs/common';
+import type { Capability } from '../../generated/prisma/enums.ts';
+
+/** O que um usuário pode fazer dentro do tenant. Quem tem cada uma está em `permissions.ts`. */
+export type Permission = 'company.read' | 'company.profile.change';
 
 /**
  * Exigência de uma rota:
  * - `public`: qualquer pessoa;
  * - `user`: sessão válida, com ou sem tenant;
- * - `tenant`: sessão válida e vínculo atual com um tenant.
+ * - `member`: sessão válida e vínculo atual com um tenant;
+ * - permissão e recurso: além do vínculo, o papel precisa ter a permissão, e o tenant precisa
+ *   ter o recurso ligado e contratado.
  */
-export type AccessLevel = 'public' | 'user' | 'tenant';
+export type AccessRule =
+  'public' | 'user' | 'member' | { permission: Permission; capability: Capability };
 
-export const ACCESS_LEVEL = 'eloide:access-level';
+export const ACCESS_RULE = 'eloide:access-rule';
 
-/** Rotas sem esta declaração exigem `tenant`, o nível mais restrito. */
-export const Access = (level: AccessLevel) => SetMetadata(ACCESS_LEVEL, level);
+/** Obrigatório em toda rota. Sem esta declaração, o acesso é negado. */
+export const Access = (rule: AccessRule) => SetMetadata(ACCESS_RULE, rule);

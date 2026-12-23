@@ -23,14 +23,48 @@ afterAll(() => test.app.close());
 const activate = (person: Person, tenantId: unknown) =>
   person.http.post('/v1/me/active-tenant').send({ tenantId });
 
-describe('acesso padrão', () => {
-  it('rota sem declaração exige sessão e vínculo', async () => {
-    const person = new Person(test);
-    await person.http.get('/v1/sem-declaracao').expect(401);
-    await person.join();
-    await person.http.get('/v1/sem-declaracao').expect(403);
+describe('negação por padrão', () => {
+  it('rota sem declaração é negada até para o dono', async () => {
+    await new Person(test).http.get('/v1/sem-declaracao').expect(403);
+    const person = await new Person(test).join();
     await person.ownTenant();
-    await person.http.get('/v1/sem-declaracao').expect(200);
+    const { body } = await person.http.get('/v1/sem-declaracao').expect(403);
+    expect(body.code).toBe('ACCESS_NOT_DECLARED');
+  });
+});
+
+describe('permissão, recurso e direito contratual', () => {
+  const COMPANIES = '/v1/companies';
+
+  it('com os três, o acesso é liberado', async () => {
+    const person = await new Person(test).join();
+    await person.ownTenant();
+    await person.http.get(COMPANIES).expect(200, []);
+  });
+
+  it('sem permissão no papel, nega mesmo com o recurso ligado e contratado', async () => {
+    const person = await new Person(test).join();
+    await person.ownTenant('MEMBER');
+    await person.http.get(COMPANIES).expect(200);
+    const { body } = await person.http
+      .post(`${COMPANIES}/${randomUUID()}/profiles`)
+      .send({})
+      .expect(403);
+    expect(body.code).toBe('PERMISSION_DENIED');
+  });
+
+  it('com o recurso desligado, nega mesmo ao dono com direito contratual', async () => {
+    const person = await new Person(test).join();
+    await person.ownTenant('OWNER', undefined, { enabled: false });
+    const { body } = await person.http.get(COMPANIES).expect(403);
+    expect(body.code).toBe('CAPABILITY_DISABLED');
+  });
+
+  it('com o direito contratual vencido, nega mesmo com o recurso ligado', async () => {
+    const person = await new Person(test).join();
+    await person.ownTenant('OWNER', undefined, { entitledUntil: new Date('2021-01-01') });
+    const { body } = await person.http.get(COMPANIES).expect(403);
+    expect(body.code).toBe('NOT_ENTITLED');
   });
 });
 

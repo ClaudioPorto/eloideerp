@@ -99,6 +99,7 @@ export class MeController {
 
   /** Tenant e papel que valem para as rotas de negócio. */
   @Get('scope')
+  @Access('member')
   @ApiOkResponse({ type: ScopeResponse })
   @ApiForbiddenResponse({ description: 'Nenhum tenant disponível ou escolhido' })
   scope(@CurrentScope() scope: MembershipSummary): ScopeResponse {

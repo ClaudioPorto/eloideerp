@@ -12,6 +12,7 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { fromDbDate, toDbDate, todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { AuditService } from '../../platform/index.ts';
 import { type Classification, MEI, taxMethodFor } from './profile.ts';
 
 export interface NewProfile extends Classification {
@@ -26,7 +27,10 @@ interface Target {
 
 @Injectable()
 export class ProfilesService {
-  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
 
   /** Primeiro perfil da empresa, gravado na mesma transação do cadastro. */
   async createMei(tx: TenantTransaction, target: Target, since: string): Promise<void> {
@@ -61,7 +65,13 @@ export class ProfilesService {
         // Outra pessoa encerrou o mesmo período enquanto esta transação esperava.
         if (count === 0) throw new ConflictException('O perfil acabou de mudar. Confira e repita.');
       }
-      await this.#insert(tx, target, next);
+      const profileId = await this.#insert(tx, target, next);
+      await this.audit.record(tx, {
+        tenantId,
+        userId: target.userId,
+        action: 'COMPANY_PROFILE_CHANGED',
+        subjectId: profileId,
+      });
     });
   }
 
@@ -78,11 +88,12 @@ export class ProfilesService {
     });
   }
 
-  async #insert(tx: TenantTransaction, target: Target, profile: NewProfile): Promise<void> {
+  async #insert(tx: TenantTransaction, target: Target, profile: NewProfile): Promise<string> {
+    const id = randomUUID();
     await tx.companyProfile.create({
       data: {
         tenantId: target.tenantId,
-        id: randomUUID(),
+        id,
         companyId: target.companyId,
         validFrom: toDbDate(profile.validFrom),
         legalNatureCode: profile.legalNature,
@@ -93,6 +104,7 @@ export class ProfilesService {
         createdBy: target.userId,
       },
     });
+    return id;
   }
 }
 

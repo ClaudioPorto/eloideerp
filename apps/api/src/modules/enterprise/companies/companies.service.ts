@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../../../shared/database/database.service.ts';
-import { TenantsService } from '../../platform/index.ts';
+import { AuditService, TenantsService } from '../../platform/index.ts';
 import { ProfilesService, toProfileView, validToday } from '../profiles/profiles.service.ts';
 
 export interface NewCompany {
@@ -18,6 +18,7 @@ export class CompaniesService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(TenantsService) private readonly tenants: TenantsService,
     @Inject(ProfilesService) private readonly profiles: ProfilesService,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /**
@@ -44,6 +45,12 @@ export class CompaniesService {
         },
       });
       await this.profiles.createMei(tx, { tenantId, companyId, userId }, data.meiSince);
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'COMPANY_REGISTERED',
+        subjectId: companyId,
+      });
     });
     if (created) return tenantId;
 
