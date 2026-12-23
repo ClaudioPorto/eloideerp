@@ -128,11 +128,14 @@ it('sem sessão, só as rotas públicas respondem', async () => {
   expect(open.sort()).toEqual(PUBLIC.sort());
 });
 
-it('o identificador de outro tenant responde como inexistente em toda rota', async () => {
+it('toda rota que recebe um identificador tem um pedido de teste', () => {
   const withParameter = routes.filter(({ path }) => path.includes(':')).map(({ key }) => key);
   expect(Object.keys(REQUESTS).sort()).toEqual(withParameter.sort());
+});
 
-  for (const [key, build] of Object.entries(REQUESTS)) {
+it.each(Object.entries(REQUESTS))(
+  'o identificador de outro tenant responde como inexistente em %s',
+  async (key, build) => {
     const [victim, attacker] = await Promise.all([
       new Person(test).join(),
       new Person(test).join(),
@@ -150,11 +153,11 @@ it('o identificador de outro tenant responde como inexistente em toda rota', asy
     });
 
     const refused = await send(attacker, method, path, body);
-    expect(refused.status, key).toBe(404);
+    expect(refused.status).toBe(404);
     // A resposta não pode revelar que o registro existe.
     const unknown = await send(attacker, method, missing.path, missing.body);
-    expect(unknown.body, key).toEqual(refused.body);
+    expect(unknown.body).toEqual(refused.body);
     // O mesmo pedido funciona para o dono: a recusa vem do isolamento, não de um pedido inválido.
-    expect((await send(victim, method, path, body)).ok, key).toBe(true);
-  }
-});
+    expect((await send(victim, method, path, body)).ok).toBe(true);
+  },
+);
