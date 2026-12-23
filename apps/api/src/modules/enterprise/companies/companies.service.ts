@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { AuditService, TenantsService } from '../../platform/index.ts';
 import { ProfilesService, toProfileView, validToday } from '../profiles/profiles.service.ts';
 
@@ -60,6 +63,12 @@ export class CompaniesService {
     );
     if (!existing) throw new ConflictException('Sua conta já tem uma empresa com outro CNPJ.');
     return tenantId;
+  }
+
+  /** Recusa empresa que não é do tenant, com a mesma resposta de uma inexistente. */
+  async requireCompany(tx: TenantTransaction, tenantId: string, companyId: string): Promise<void> {
+    const count = await tx.company.count({ where: { tenantId, id: companyId } });
+    if (count === 0) throw new NotFoundException('Empresa não encontrada.');
   }
 
   async list(tenantId: string) {

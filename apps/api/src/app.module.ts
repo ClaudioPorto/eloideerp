@@ -5,6 +5,7 @@ import {
   type NestModule,
 } from '@nestjs/common';
 import { EnterpriseModule } from './modules/enterprise/index.ts';
+import { FinancialModule } from './modules/financial/index.ts';
 import { PlatformModule } from './modules/platform/index.ts';
 import type { AppConfig } from './shared/config/config.ts';
 import { ConfigModule } from './shared/config/config.module.ts';
@@ -27,6 +28,7 @@ export class AppModule implements NestModule {
         MailModule,
         PlatformModule,
         EnterpriseModule,
+        FinancialModule,
       ],
     };
   }

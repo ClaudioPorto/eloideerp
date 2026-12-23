@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 0. Prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. Ainda não há telas de gestão. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 1 (Financeiro), com contas financeiras e categorias. Já prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. Ainda não há lançamentos nem relatórios. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 
@@ -72,6 +72,10 @@ As variáveis da API estão em `.env.example`. Em produção, ela só inicia com
 ## Acesso e auditoria
 
 Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
+
+## Dinheiro
+
+Valores trafegam na API como texto, por exemplo `"1234.56"`, e ficam no banco como `DECIMAL(15,2)`. A proposta está na [ADR-0006](docs/adr/0006-dinheiro.md).
 
 ## Banco e isolamento
 

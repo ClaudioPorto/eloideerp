@@ -34,11 +34,37 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
       taxRegime: 'SIMPLES_NACIONAL',
     },
   }),
+  'GET /v1/companies/:companyId/financial-accounts': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-accounts`,
+  }),
+  'POST /v1/companies/:companyId/financial-accounts': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-accounts`,
+    body: { name: 'Banco', kind: 'CHECKING', openingBalance: '0', openingDate: '2025-01-01' },
+  }),
+  'PATCH /v1/companies/:companyId/financial-accounts/:accountId': ({ companyId, accountId }) => ({
+    path: `/v1/companies/${companyId}/financial-accounts/${accountId}`,
+    body: { archived: true },
+  }),
+  'GET /v1/companies/:companyId/financial-categories': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-categories`,
+  }),
+  'POST /v1/companies/:companyId/financial-categories': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-categories`,
+    body: { name: 'Aluguel', kind: 'EXPENSE' },
+  }),
+  'PATCH /v1/companies/:companyId/financial-categories/:categoryId': ({
+    companyId,
+    categoryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-categories/${categoryId}`,
+    body: { archived: true },
+  }),
 };
 
 interface Target {
   companyId: string;
-  tenantId: string;
+  accountId: string;
+  categoryId: string;
 }
 
 let test: TestApp;
@@ -88,11 +114,16 @@ it('o identificador de outro tenant responde como inexistente em toda rota', asy
       new Person(test).join(),
       new Person(test).join(),
     ]);
-    const target = await victim.registerCompany();
+    const { companyId } = await victim.registerCompany();
+    const target = { companyId, ...(await victim.registerFinancials(companyId)) };
     await attacker.registerCompany();
     const method = key.split(' ')[0]!;
     const { path, body } = build(target);
-    const missing = build({ companyId: randomUUID(), tenantId: randomUUID() });
+    const missing = build({
+      companyId: randomUUID(),
+      accountId: randomUUID(),
+      categoryId: randomUUID(),
+    });
 
     const refused = await send(attacker, method, path, body);
     expect(refused.status, key).toBe(404);

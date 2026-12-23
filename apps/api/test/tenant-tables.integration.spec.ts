@@ -103,13 +103,17 @@ let test: TestApp;
 let victim: string;
 let attacker: string;
 
+/** Cria um tenant com linhas em todas as tabelas. */
+async function populate(): Promise<string> {
+  const person = await new Person(test).join();
+  const { companyId, tenantId } = await person.registerCompany();
+  await person.registerFinancials(companyId);
+  return tenantId;
+}
+
 beforeAll(async () => {
   test = await startTestApp();
-  [victim, attacker] = (await Promise.all(
-    [new Person(test), new Person(test)].map(
-      async (person) => (await (await person.join()).registerCompany()).tenantId,
-    ),
-  )) as [string, string];
+  [victim, attacker] = await Promise.all([populate(), populate()]);
 });
 afterAll(async () => {
   await raw.end();

@@ -7,20 +7,22 @@ import { usePathname } from 'next/navigation';
 const ITEMS = [
   { href: '/painel', label: 'Início' },
   { href: '/empresa', label: 'Empresa' },
+  { href: '/financeiro', label: 'Financeiro' },
   { href: '/conta', label: 'Conta' },
 ];
 
-export function MainNav() {
+export function MainNav({ showFinancial }: { showFinancial: boolean }) {
   const pathname = usePathname();
+  const items = ITEMS.filter(({ href }) => showFinancial || href !== '/financeiro');
   return (
     <nav aria-label="Principal">
       <ul className="flex gap-1 lg:flex-col">
-        {ITEMS.map(({ href, label }) => (
+        {items.map(({ href, label }) => (
           <li key={href} className="flex-1">
             <Link
               href={href}
               aria-current={pathname === href ? 'page' : undefined}
-              className="flex min-h-11 items-center justify-center rounded-lg px-4 font-medium hover:bg-areia aria-[current]:bg-primaria aria-[current]:text-white lg:justify-start"
+              className="flex min-h-11 items-center justify-center rounded-lg px-2 font-medium lg:px-4 hover:bg-areia aria-[current]:bg-primaria aria-[current]:text-white lg:justify-start"
             >
               {label}
             </Link>
