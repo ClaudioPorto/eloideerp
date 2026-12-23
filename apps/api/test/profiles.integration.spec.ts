@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CompanyProfileUncheckedCreateInput } from '../src/generated/prisma/models.ts';
+import { AuditService } from '../src/modules/platform/index.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
@@ -27,12 +28,7 @@ interface Owner {
 
 async function owner(): Promise<Owner> {
   const person = await new Person(test).join();
-  const { body } = await person.http
-    .post('/v1/companies')
-    .send({ cnpj: '12ABC34501DE35', legalName: 'Empresa Fictícia', meiSince: '2024-03-15' })
-    .expect(201);
-  const scope = await person.http.get('/v1/scope').expect(200);
-  return { person, companyId: body[0].id, tenantId: scope.body.tenantId };
+  return { person, ...(await person.registerCompany()) };
 }
 
 const change = ({ person, companyId }: Owner, body: object = ME) =>
@@ -117,6 +113,20 @@ describe('mudança de perfil', () => {
     const target = await owner();
     await change(target, { ...ME, ...data }).expect(400);
     expect(await history(target)).toHaveLength(1);
+  });
+});
+
+describe('atomicidade', () => {
+  it('sem o registro de auditoria, o perfil em aberto não é encerrado', async () => {
+    const target = await owner();
+    const before = await periods(target);
+    const audit = test.app.get(AuditService, { strict: false });
+    const record = vi.spyOn(audit, 'record').mockRejectedValueOnce(new Error('falha simulada'));
+    await change(target).expect(500);
+    expect(record).toHaveBeenCalledOnce();
+    record.mockRestore();
+    expect(await periods(target)).toEqual(before);
+    await change(target).expect(201);
   });
 });
 

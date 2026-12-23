@@ -60,13 +60,23 @@ export class Person {
     return user!.id;
   }
 
+  /** Cadastra a empresa pela API, como na tela. */
+  async registerCompany(): Promise<{ companyId: string; tenantId: string }> {
+    const { body } = await this.http
+      .post('/v1/companies')
+      .send({ cnpj: '12ABC34501DE35', legalName: 'Empresa Fictícia', meiSince: '2024-03-15' })
+      .expect(201);
+    const scope = await this.http.get('/v1/scope').expect(200);
+    return { companyId: body[0].id, tenantId: scope.body.tenantId };
+  }
+
   /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */
   async ownTenant(
     role: MembershipRole = 'OWNER',
     tenantId: string = randomUUID(),
-    company: { enabled?: boolean; entitledUntil?: Date | null } = {},
+    company: { enabled?: boolean; entitledFrom?: Date; entitledUntil?: Date | null } = {},
   ) {
-    const { enabled = true, entitledUntil = null } = company;
+    const { enabled = true, entitledFrom = new Date('2020-01-01'), entitledUntil = null } = company;
     const userId = await this.userId();
     await this.test.database.withTenant(tenantId, async (tx) => {
       const exists = await tx.tenant.findUnique({ where: { id: tenantId } });
@@ -74,9 +84,14 @@ export class Person {
         const capability = 'COMPANY';
         await tx.tenant.create({ data: { id: tenantId } });
         if (enabled) await tx.tenantCapability.create({ data: { tenantId, capability } });
-        const validFrom = new Date('2020-01-01');
         await tx.tenantEntitlement.create({
-          data: { tenantId, id: randomUUID(), capability, validFrom, validTo: entitledUntil },
+          data: {
+            tenantId,
+            id: randomUUID(),
+            capability,
+            validFrom: entitledFrom,
+            validTo: entitledUntil,
+          },
         });
       }
       await tx.membership.create({ data: { tenantId, userId, role } });

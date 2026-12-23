@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CompaniesService } from '../src/modules/enterprise/companies/companies.service.ts';
+import { AuditService } from '../src/modules/platform/index.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
@@ -93,9 +94,9 @@ describe('cadastro da empresa', () => {
 });
 
 describe('atomicidade', () => {
-  it('falha na última etapa não deixa registros, e uma nova tentativa funciona', async () => {
+  it('falha ao gravar o perfil não deixa registros, e uma nova tentativa funciona', async () => {
     const person = await new Person(test).join();
-    // Sem a validação da API, o banco recusa a data só ao gravar o perfil, que é o último passo.
+    // Sem a validação da API, o banco recusa a data só ao gravar o perfil.
     const act = test.app
       .get(CompaniesService)
       .register(await person.userId(), { ...data, cnpj: '12ABC34501DE35', meiSince: 'invalida' });
@@ -105,6 +106,17 @@ describe('atomicidade', () => {
 
     await register(person).expect(201);
     expect(await countRows(await onlyTenant(person))).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it('sem o registro de auditoria, o cadastro não acontece', async () => {
+    const person = await new Person(test).join();
+    const audit = test.app.get(AuditService, { strict: false });
+    const record = vi.spyOn(audit, 'record').mockRejectedValueOnce(new Error('falha simulada'));
+    await register(person).expect(500);
+    expect(record).toHaveBeenCalledOnce();
+    record.mockRestore();
+    const me = await person.http.get('/v1/me').expect(200);
+    expect(me.body.memberships).toEqual([]);
   });
 });
 

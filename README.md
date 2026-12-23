@@ -50,6 +50,11 @@ No Linux ou macOS, troque a primeira linha por `cp .env.example .env`.
 
 Antes do primeiro `test:e2e`, instale o navegador: `pnpm --filter @eloide/web exec playwright install chromium-headless-shell`.
 
+Dois testes de integração descobrem sozinhos o que verificar. Uma tabela nova sem linhas de exemplo ou uma rota nova com identificador faz o teste falhar até ser incluída:
+
+- `tenant-tables.integration.spec.ts`: em toda tabela de negócio, um tenant não lê, altera, apaga nem referencia dados de outro.
+- `routes.integration.spec.ts`: toda rota fora da lista pública exige sessão e trata o identificador de outro tenant como inexistente.
+
 Os testes de integração e de navegador criam usuários e tenants fictícios e não os apagam, porque a aplicação não tem permissão para isso. Use-os apenas em banco local.
 
 ## Estrutura

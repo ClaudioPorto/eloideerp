@@ -66,6 +66,13 @@ describe('permissão, recurso e direito contratual', () => {
     const { body } = await person.http.get(COMPANIES).expect(403);
     expect(body.code).toBe('NOT_ENTITLED');
   });
+
+  it('com o direito contratual ainda por começar, nega', async () => {
+    const person = await new Person(test).join();
+    await person.ownTenant('OWNER', undefined, { entitledFrom: new Date('2999-01-01') });
+    const { body } = await person.http.get(COMPANIES).expect(403);
+    expect(body.code).toBe('NOT_ENTITLED');
+  });
 });
 
 describe('escopo', () => {
@@ -95,6 +102,22 @@ describe('escopo', () => {
     const other = person.device();
     await person.signIn(undefined, other).expect(200);
     await other.get('/v1/scope').expect(403);
+  });
+
+  it('ao trocar de tenant, os dados do anterior deixam de responder', async () => {
+    const person = await new Person(test).join();
+    const first = await person.registerCompany();
+    const second = await person.ownTenant();
+    const profiles = `/v1/companies/${first.companyId}/profiles`;
+
+    await activate(person, second).expect(204);
+    await person.http.get('/v1/companies').expect(200, []);
+    await person.http.get(profiles).expect(404);
+
+    await activate(person, first.tenantId).expect(204);
+    const { body } = await person.http.get('/v1/companies').expect(200);
+    expect(body).toEqual([expect.objectContaining({ id: first.companyId })]);
+    await person.http.get(profiles).expect(200);
   });
 });
 

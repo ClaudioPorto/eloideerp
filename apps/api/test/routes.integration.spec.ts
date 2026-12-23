@@ -1,0 +1,105 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { Person } from './person.ts';
+import { startTestApp, type TestApp } from './test-app.ts';
+
+/** Rotas abertas de propósito. Qualquer outra precisa recusar quem não tem sessão. */
+const PUBLIC = [
+  'GET /v1/auth/verify-email',
+  'POST /v1/auth/request-password-reset',
+  'POST /v1/auth/reset-password',
+  'POST /v1/auth/send-verification-email',
+  'POST /v1/auth/sign-in/email',
+  'POST /v1/auth/sign-out',
+  'POST /v1/auth/sign-up/email',
+  'GET /v1/health/live',
+  'GET /v1/health/ready',
+];
+
+/**
+ * Como chamar cada rota que recebe um identificador. Uma rota nova com parâmetro faz o teste
+ * falhar até ganhar um pedido aqui.
+ */
+const REQUESTS: Record<string, (target: Target) => { path: string; body?: object }> = {
+  'GET /v1/companies/:companyId/profiles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/profiles`,
+  }),
+  'POST /v1/companies/:companyId/profiles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/profiles`,
+    body: {
+      validFrom: '2025-01-01',
+      legalNature: '213-5',
+      framework: 'ME',
+      size: 'ME',
+      taxRegime: 'SIMPLES_NACIONAL',
+    },
+  }),
+};
+
+interface Target {
+  companyId: string;
+  tenantId: string;
+}
+
+let test: TestApp;
+let routes: { method: string; path: string; key: string }[];
+
+beforeAll(async () => {
+  test = await startTestApp();
+  const { router } = test.app.getHttpAdapter().getInstance();
+  routes = router.stack
+    .flatMap(({ route }) => (route ? [route] : []))
+    .flatMap((route) =>
+      route.stack.flatMap(({ method }) =>
+        [route.path].flat().map((path: string) => {
+          const verb = method.toUpperCase();
+          return { method: verb, path, key: `${verb} ${path}` };
+        }),
+      ),
+    )
+    .filter(({ path }) => path.startsWith('/v1/'));
+});
+afterAll(() => test.app.close());
+
+const send = (person: Person, method: string, path: string, body?: object) => {
+  const call = person.http[method.toLowerCase() as 'get'](path);
+  return body ? call.send(body) : call;
+};
+
+it('sem sessão, só as rotas públicas respondem', async () => {
+  const open: string[] = [];
+  for (const { method, path, key } of routes) {
+    const { status } = await send(
+      new Person(test),
+      method,
+      path.replace(/:\w+/g, () => randomUUID()),
+    );
+    if (status !== 401) open.push(key);
+  }
+  expect(open.sort()).toEqual(PUBLIC.sort());
+});
+
+it('o identificador de outro tenant responde como inexistente em toda rota', async () => {
+  const withParameter = routes.filter(({ path }) => path.includes(':')).map(({ key }) => key);
+  expect(Object.keys(REQUESTS).sort()).toEqual(withParameter.sort());
+
+  for (const [key, build] of Object.entries(REQUESTS)) {
+    const [victim, attacker] = await Promise.all([
+      new Person(test).join(),
+      new Person(test).join(),
+    ]);
+    const target = await victim.registerCompany();
+    await attacker.registerCompany();
+    const method = key.split(' ')[0]!;
+    const { path, body } = build(target);
+    const missing = build({ companyId: randomUUID(), tenantId: randomUUID() });
+
+    const refused = await send(attacker, method, path, body);
+    expect(refused.status, key).toBe(404);
+    // A resposta não pode revelar que o registro existe.
+    const unknown = await send(attacker, method, missing.path, missing.body);
+    expect(unknown.body, key).toEqual(refused.body);
+    // O mesmo pedido funciona para o dono: a recusa vem do isolamento, não de um pedido inválido.
+    expect((await send(victim, method, path, body)).ok, key).toBe(true);
+  }
+});
