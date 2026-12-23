@@ -21,6 +21,29 @@ export const reverseEntry = (companyId: string, id: string, reason: string) =>
     apiErrorMessage,
   );
 
+const titles = (companyId: string) => `companies/${companyId}/financial-titles`;
+
+export const createTitle = (
+  companyId: string,
+  data: {
+    id: string;
+    categoryId: string;
+    amount: string;
+    description: string;
+    competenceDate: string;
+    dueDate: string;
+  },
+) => callApi(titles(companyId), jsonPost(data), apiErrorMessage);
+
+export const settleTitle = (
+  companyId: string,
+  titleId: string,
+  data: { id: string; accountId: string; amount: string; paymentDate: string },
+) => callApi(`${titles(companyId)}/${titleId}/settlements`, jsonPost(data), apiErrorMessage);
+
+export const cancelTitle = (companyId: string, titleId: string, reason: string) =>
+  callApi(`${titles(companyId)}/${titleId}/cancellation`, jsonPost({ reason }), apiErrorMessage);
+
 export type Resource = 'financial-accounts' | 'financial-categories';
 
 const path = (companyId: string, resource: Resource) => `companies/${companyId}/${resource}`;

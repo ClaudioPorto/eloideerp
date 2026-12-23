@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import type { FinancialCategoryModel } from '../../../generated/prisma/models.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
@@ -31,6 +34,16 @@ export class CategoriesService {
       });
       return categories.map(toView);
     });
+  }
+
+  /** Categoria que pode receber registros novos. */
+  async requireActive(tx: TenantTransaction, tenantId: string, companyId: string, id: string) {
+    const category = await tx.financialCategory.findFirst({ where: { tenantId, companyId, id } });
+    if (!category) throw new NotFoundException('Categoria não encontrada.');
+    if (category.archivedAt) {
+      throw new ConflictException('A categoria está arquivada. Reative-a ou escolha outra.');
+    }
+    return category;
   }
 
   async create({ tenantId, companyId, userId }: CompanyTarget, data: NewCategory) {

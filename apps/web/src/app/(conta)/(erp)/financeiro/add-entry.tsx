@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
 import { AddForm } from '../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../components/form';
 import { createEntry } from '../../../../lib/financial-client';
 import { parseReais } from '../../../../lib/money';
-import type { Account, Category, CategoryKind } from '../../../../lib/session';
+import type { Account, Category } from '../../../../lib/session';
+import { useRequestId } from '../../../../lib/use-request-id';
+import { byId, categoryGroups, INVALID_AMOUNT } from './options';
 
 interface AddEntryProps {
   companyId: string;
@@ -14,47 +15,29 @@ interface AddEntryProps {
   today: string;
 }
 
-const byId = (items: { id: string; name: string }[]) =>
-  Object.fromEntries(items.map(({ id, name }) => [id, name]));
-
 export function AddEntry({ companyId, accounts, categories, today }: AddEntryProps) {
-  // Muda só depois de salvar: tentar de novo após uma falha de conexão não duplica o lançamento.
-  const [id, setId] = useState<string>();
-  const ofKind = (kind: CategoryKind) => byId(categories.filter((item) => item.kind === kind));
-
+  const withRequestId = useRequestId();
   return (
     <AddForm
       label="Adicionar lançamento"
       submit={async (data) => {
         const amount = parseReais(text(data, 'amount'));
-        if (amount === null) {
-          return { ok: false, message: 'Informe o valor em reais, como 1.234,56.' };
-        }
-        const entryId = id ?? crypto.randomUUID();
-        setId(entryId);
-        const result = await createEntry(companyId, {
-          id: entryId,
-          accountId: text(data, 'accountId'),
-          categoryId: text(data, 'categoryId'),
-          amount,
-          description: text(data, 'description'),
-          competenceDate: text(data, 'competenceDate'),
-          paymentDate: text(data, 'paymentDate'),
-        });
-        if (result.ok) setId(undefined);
-        return result;
+        if (amount === null) return INVALID_AMOUNT;
+        return withRequestId((id) =>
+          createEntry(companyId, {
+            id,
+            accountId: text(data, 'accountId'),
+            categoryId: text(data, 'categoryId'),
+            amount,
+            description: text(data, 'description'),
+            competenceDate: text(data, 'competenceDate'),
+            paymentDate: text(data, 'paymentDate'),
+          }),
+        );
       }}
     >
       <Field label="Descrição" name="description" autoComplete="off" autoFocus maxLength={140} />
-      <SelectField
-        label="Categoria"
-        name="categoryId"
-        groups={Object.fromEntries(
-          Object.entries({ Receitas: ofKind('INCOME'), Despesas: ofKind('EXPENSE') }).filter(
-            ([, items]) => Object.keys(items).length > 0,
-          ),
-        )}
-      />
+      <SelectField label="Categoria" name="categoryId" groups={categoryGroups(categories)} />
       <Field label="Valor (R$)" name="amount" autoComplete="off" maxLength={24} />
       <SelectField label="Conta" name="accountId" options={byId(accounts)} />
       <Field
