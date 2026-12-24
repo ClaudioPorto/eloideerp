@@ -108,6 +108,8 @@ enum AuditAction {
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
   REVENUE_CATEGORY_CLASSIFIED
+  MEI_OBLIGATION_MARKED
+  MEI_OBLIGATION_UNMARKED
 
   @@map("audit_action")
   @@schema("public")
@@ -150,16 +152,17 @@ model Organization {
 
 /// Pessoa jurídica ou empresário individual.
 model Company {
-  tenantId            String              @map("tenant_id") @db.Uuid
-  id                  String              @db.Uuid
-  organizationId      String              @map("organization_id") @db.Uuid
-  legalName           String              @map("legal_name")
-  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  organization        Organization        @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
-  establishments      Establishment[]
-  profiles            CompanyProfile[]
-  financialAccounts   FinancialAccount[]
-  financialCategories FinancialCategory[]
+  tenantId             String                @map("tenant_id") @db.Uuid
+  id                   String                @db.Uuid
+  organizationId       String                @map("organization_id") @db.Uuid
+  legalName            String                @map("legal_name")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  organization         Organization          @relation(fields: [tenantId, organizationId], references: [tenantId, id], onDelete: Restrict)
+  establishments       Establishment[]
+  profiles             CompanyProfile[]
+  financialAccounts    FinancialAccount[]
+  financialCategories  FinancialCategory[]
+  meiObligationRecords MeiObligationRecord[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -564,4 +567,51 @@ model MeiRevenueLimit {
 
   @@map("mei_revenue_limit")
   @@schema("catalog")
+}
+
+/// Obrigação do MEI com prazo.
+enum MeiObligation {
+  /// Guia mensal de pagamento.
+  DAS
+  /// Declaração anual da receita bruta.
+  DASN_SIMEI
+
+  @@map("mei_obligation")
+  @@schema("public")
+}
+
+/// Prazo de uma obrigação, para períodos do ano informado em diante. Igual para todos os clientes:
+/// a aplicação só lê.
+model MeiObligationRule {
+  obligation         MeiObligation
+  fromYear           Int           @map("from_year") @db.SmallInt
+  /// Mês do vencimento, no ano seguinte ao do período. Nulo nas mensais: vencem no mês seguinte.
+  dueMonth           Int?          @map("due_month") @db.SmallInt
+  /// Nulo quando é o último dia do mês.
+  dueDay             Int?          @map("due_day") @db.SmallInt
+  movesToBusinessDay Boolean       @map("moves_to_business_day")
+  sourceName         String        @map("source_name")
+  sourceUrl          String        @map("source_url")
+  checkedOn          DateTime      @map("checked_on") @db.Date
+
+  @@id([obligation, fromYear])
+  @@map("mei_obligation_rule")
+  @@schema("catalog")
+}
+
+/// O que o usuário informou ter cumprido. O sistema não paga nem transmite.
+model MeiObligationRecord {
+  tenantId   String        @map("tenant_id") @db.Uuid
+  companyId  String        @map("company_id") @db.Uuid
+  obligation MeiObligation
+  /// Primeiro dia do mês ou do ano a que a obrigação se refere.
+  period     DateTime      @db.Date
+  /// Dia do pagamento ou da entrega. Nulo quando o registro foi desfeito.
+  doneOn     DateTime?     @map("done_on") @db.Date
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  company    Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, companyId, obligation, period])
+  @@map("mei_obligation_record")
+  @@schema("public")
 }

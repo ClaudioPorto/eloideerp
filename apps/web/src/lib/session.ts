@@ -143,7 +143,21 @@ export interface MeiLimit {
   sourceUrl: string;
 }
 
+/** Obrigação do MEI. `doneOn` é o que o usuário informou; nada vem da Receita Federal. */
+export interface Obligation {
+  obligation: 'DAS' | 'DASN_SIMEI';
+  /** Primeiro dia do mês ou do ano a que se refere. */
+  period: string;
+  dueDate: string;
+  doneOn: string | null;
+  status: 'DONE' | 'PENDING' | 'PAST_DUE';
+  sourceName: string;
+  sourceUrl: string;
+}
+
 export interface GrossRevenue extends RevenueAmounts {
+  /** Comércio mais indústria, juntos como na declaração anual. */
+  goods: string;
   /** `null` se a empresa não era MEI no fim do ano ou se não há limite cadastrado. */
   meiLimit: MeiLimit | null;
   months: (RevenueAmounts & { month: string })[];
@@ -197,3 +211,7 @@ export const getResult = (companyId: string, month: string) =>
 /** Receita bruta do ano, ou `null` sem sessão. Só para componentes de servidor. */
 export const getGrossRevenue = (companyId: string, year: number) =>
   read<GrossRevenue>(`companies/${companyId}/gross-revenue?year=${year}`);
+
+/** Obrigações do MEI que vencem no ano. Só para componentes de servidor. */
+export const getObligations = async (companyId: string, year: number) =>
+  (await read<Obligation[]>(`companies/${companyId}/mei-obligations?year=${year}`)) ?? [];

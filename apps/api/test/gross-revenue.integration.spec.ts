@@ -115,6 +115,7 @@ it('separa por atividade e mês, pela data da venda, do primeiro ao último dia 
     service: '50.50',
     total: '90.80',
     pending: '0.00',
+    goods: '40.30',
   });
   expect(limit?.status).toBe('WITHIN');
   expect(months).toHaveLength(12);

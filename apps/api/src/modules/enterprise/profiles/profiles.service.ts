@@ -109,6 +109,18 @@ export class ProfilesService {
     return fromDbDate(first.validFrom);
   }
 
+  /** Tempos em que a empresa é ou foi MEI. `to` é o primeiro dia fora de cada um. */
+  async meiPeriods(tx: TenantTransaction, tenantId: string, companyId: string) {
+    const profiles = await tx.companyProfile.findMany({
+      where: { tenantId, companyId, framework: 'MEI' },
+      orderBy: { validFrom: 'asc' },
+    });
+    return profiles.map(({ validFrom, validTo }) => ({
+      from: fromDbDate(validFrom),
+      to: validTo && fromDbDate(validTo),
+    }));
+  }
+
   async #insert(tx: TenantTransaction, target: Target, profile: NewProfile): Promise<string> {
     const id = randomUUID();
     await tx.companyProfile.create({

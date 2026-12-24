@@ -5,8 +5,8 @@
 | Ordem | ID     | Entrega                                                | Depende de    | Estado                     |
 | ----- | ------ | ------------------------------------------------------ | ------------- | -------------------------- |
 | 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Concluído                  |
-| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Em revisão no pull request |
-| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | A fazer                    |
+| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Concluído                  |
+| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | Em revisão no pull request |
 
 ### Critérios de aceitação
 
@@ -40,9 +40,23 @@ Consultadas em 24/12/2026. Os valores ficam na tabela `catalog.mei_revenue_limit
 - Transição de 2026: quem faturou até R$ 110.000,00 pode voltar ao MEI em 2027. A nota do Portal do Simples Nacional, de 18/12/2026, só foi lida por [fonte secundária](https://www.esimplesauditoria.com/reenquadramento-mei-2027).
 - O aviso a partir de 80% é escolha do produto, e não regra fiscal.
 
+### Fontes das obrigações
+
+Consultadas em 24/12/2026. Os prazos ficam na tabela `catalog.mei_obligation_rule`, para períodos a partir de 2024.
+
+| Obrigação  | Prazo                                                              | Fonte                                                                                                                            |
+| ---------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| DAS        | Dia 20 do mês seguinte; sem expediente bancário, dia útil seguinte | [Manual do PGMEI](https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/manual_pgmei_2018.pdf)                     |
+| DASN-Simei | Último dia de maio do ano seguinte, sem mudar no fim de semana     | [Perguntas e respostas do MEI](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoMEI.pdf), 3.9 e 3.10 |
+
+Os campos do resumo anual seguem o [manual da DASN-Simei](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/manual_dasn-simei.pdf), seção 4.4.
+
 ### Limites conhecidos
 
 - O transportador autônomo de cargas tem outro limite (R$ 251.600,00 por ano, LC 188/2021), que o sistema ainda não trata. A tela avisa.
+- Os prazos não consideram feriados nem prorrogações, nem a declaração de baixa do CNPJ, que tem outro prazo.
+- Obrigações de quem tem empregado, como o eSocial, não são acompanhadas.
+- O sistema não sabe o que foi pago ou entregue fora dele: vale o que o usuário registra.
 - O início da atividade é o começo do primeiro perfil da empresa, informado no cadastro.
 - O sistema usa a data da venda informada no lançamento e não conhece notas fiscais. A partir de 2027, essa data precisa ser a da emissão do documento.
 - Devolução de mercadoria, que se deduz no mês da devolução, ainda não tem registro próprio; o estorno anula no mês original.

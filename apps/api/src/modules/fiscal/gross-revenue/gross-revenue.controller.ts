@@ -24,11 +24,11 @@ import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
+import { yearQuerySchema } from '../year.ts';
 import {
   ClassificationRequest,
   classificationSchema,
   GrossRevenueResponse,
-  yearQuerySchema,
 } from './gross-revenue.dto.ts';
 import { type Classification, GrossRevenueService } from './gross-revenue.service.ts';
 
