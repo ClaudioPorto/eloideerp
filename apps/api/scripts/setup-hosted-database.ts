@@ -197,7 +197,7 @@ const region = /^aws-\d+-(.+)\.pooler\.supabase\.com$/.exec(input.admin.hostname
 if (region && region !== 'us-east-1') {
   console.warn(`
 Atenção: este banco fica em ${region}, e a API roda perto de us-east-1. As telas vão ficar lentas.
-Mude `regions` em apps/api/vercel.json e apps/web/vercel.json para a região do banco.`);
+Mude "regions" em apps/api/vercel.json e apps/web/vercel.json para a região do banco.`);
 }
 
 const variables = {
