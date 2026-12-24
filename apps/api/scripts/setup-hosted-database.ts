@@ -3,79 +3,32 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseEnv } from 'node:util';
-import { Client, escapeIdentifier, escapeLiteral } from 'pg';
+import { parseArgs, parseEnv } from 'node:util';
+import { type Client, escapeIdentifier, escapeLiteral } from 'pg';
 import { databaseConnection, isLocalDatabase } from '../src/shared/database/connection.ts';
 import { SUPABASE_CA } from '../src/shared/database/supabase-ca.ts';
+import { APP, connect, OWNER, readManifest, restoreBackup } from './lib/backup.ts';
+import { API_DIR, readAdminUrl, readInput, ROOT, stop } from './lib/hosted.ts';
 
 /**
  * Prepara o banco de testes hospedado: cria os papéis, aplica as migrações, confere o isolamento
  * e grava as variáveis da API para a Vercel. Pode ser executado de novo para aplicar migrações;
  * mantém a senha que a API já usa e não apaga dados. Nenhuma senha é mostrada na tela.
+ *
+ * Com `--restaurar <pasta>`, traz antes os dados de um backup. Só aceita um banco vazio.
  */
-const OWNER = 'eloide_owner';
-const APP = 'eloide_app';
-const API_DIR = resolve(import.meta.dirname, '..');
-const ROOT = resolve(API_DIR, '../..');
-const INPUT = join(ROOT, '.env.hospedagem');
 const OUTPUT = join(ROOT, '.env.vercel');
 
-const TEMPLATE = `# Preencha e rode de novo: pnpm db:setup:hosted
-# Este arquivo tem senhas. O Git o ignora; não envie a ninguém.
-
-# No Supabase: botão Connect, opção "Session pooler". Troque [YOUR-PASSWORD] pela senha do banco.
-ADMIN_DATABASE_URL=
-
-# Endereço do site.
-WEB_ORIGIN=https://eloideerp.vercel.app
-
-# Serviço de e-mail, no formato smtps://usuario:senha@servidor:465
-# No Resend: smtps://resend:SUA_CHAVE@smtp.resend.com:465
-SMTP_URL=
-MAIL_FROM="EloideERP <onboarding@resend.dev>"
-`;
-
-function stop(message: string): never {
-  console.error(message);
-  process.exit(1);
-}
-
-function readInput() {
-  if (!existsSync(INPUT)) {
-    writeFileSync(INPUT, TEMPLATE, { mode: 0o600 });
-    stop(
-      'Criei o arquivo .env.hospedagem na raiz do projeto. Preencha e rode este comando de novo.',
-    );
-  }
-  const values = parseEnv(readFileSync(INPUT, 'utf8'));
-  const read = (name: string): string =>
-    values[name] || stop(`Preencha ${name} no arquivo .env.hospedagem.`);
-  const readUrl = (name: string): URL => {
-    const value = read(name);
-    return URL.canParse(value)
-      ? new URL(value)
-      : stop(
-          `${name} não é um endereço válido. Se a senha tem símbolos, codifique-os: "@" vira "%40".`,
-        );
-  };
-  const admin = readUrl('ADMIN_DATABASE_URL');
-  if (decodeURIComponent(admin.password).includes('YOUR-PASSWORD')) {
-    stop('Troque [YOUR-PASSWORD] pela senha do banco em ADMIN_DATABASE_URL.');
-  }
-  if (admin.port === '6543') stop('Use o endereço "Session pooler", com a porta 5432.');
-  const webOrigin = readUrl('WEB_ORIGIN').origin;
-  if (!/^smtps?:$/.test(readUrl('SMTP_URL').protocol)) {
+function readSettings() {
+  const input = readInput();
+  const admin = readAdminUrl(input);
+  const webOrigin = input.readUrl('WEB_ORIGIN').origin;
+  if (!/^smtps?:$/.test(input.readUrl('SMTP_URL').protocol)) {
     stop(
       'SMTP_URL precisa começar com smtps://, como no modelo smtps://usuario:senha@servidor:465.',
     );
   }
-  return { admin, webOrigin, smtpUrl: read('SMTP_URL'), mailFrom: read('MAIL_FROM') };
-}
-
-async function connect(url: URL): Promise<Client> {
-  const client = new Client({ ...databaseConnection(url.href), connectionTimeoutMillis: 10_000 });
-  await client.connect();
-  return client;
+  return { admin, webOrigin, smtpUrl: input.read('SMTP_URL'), mailFrom: input.read('MAIL_FROM') };
 }
 
 /** O pooler do Supabase identifica o projeto pelo sufixo do usuário: `postgres.<projeto>`. */
@@ -194,7 +147,13 @@ async function verify(admin: Client, app: URL): Promise<void> {
   if (problems.length) stop(`Não use este banco. Problemas:\n- ${problems.join('\n- ')}`);
 }
 
-const input = readInput();
+const { restaurar } = parseArgs({ options: { restaurar: { type: 'string' } } }).values;
+// O pnpm roda o script dentro de `apps/api`; o caminho é relativo à raiz do projeto.
+const backup = restaurar === undefined ? undefined : resolve(ROOT, restaurar);
+if (backup && !existsSync(join(backup, 'conferencia.json'))) {
+  stop(`Não encontrei um backup em ${backup}.`);
+}
+const input = readSettings();
 // Numa nova execução, o que a API já usa é mantido: só o papel das migrações troca de senha.
 const previous = existsSync(OUTPUT) ? parseEnv(readFileSync(OUTPUT, 'utf8')) : {};
 const previousApp = URL.canParse(previous.DATABASE_URL ?? '')
@@ -216,10 +175,28 @@ const admin = await connect(input.admin).catch((error: Error) =>
 try {
   await refuseForeignDatabase(admin);
   await createRoles(admin, passwords);
-  migrate(urlFor(input.admin, OWNER, passwords[OWNER]));
+  const owner = urlFor(input.admin, OWNER, passwords[OWNER]);
+  if (backup) {
+    const started = Date.now();
+    await restoreBackup(input.admin, owner, backup).catch((error: Error) =>
+      stop(`A restauração falhou. ${error.message}`),
+    );
+    console.log(
+      `Backup de ${readManifest(backup).createdAt} restaurado e conferido em ${((Date.now() - started) / 1000).toFixed(1)} s.`,
+    );
+  }
+  migrate(owner);
   await verify(admin, app);
 } finally {
   await admin.end();
+}
+
+// ADR-0007: longe da API, que roda em São Paulo, cada consulta demora mais de 100 ms.
+const region = /^aws-\d+-(.+)\.pooler\.supabase\.com$/.exec(input.admin.hostname)?.[1];
+if (region && region !== 'sa-east-1') {
+  console.warn(`
+Atenção: este banco fica em ${region}, e não em São Paulo (sa-east-1). As telas vão ficar lentas.
+O README explica como levar os dados para um projeto na região certa.`);
 }
 
 const variables = {
