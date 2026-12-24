@@ -21,7 +21,7 @@ export function MainNav({ isOwner }: { isOwner: boolean }) {
   const items = ITEMS.filter(({ ownerOnly }) => isOwner || !ownerOnly);
   return (
     <nav aria-label="Principal">
-      <ul className="flex flex-wrap gap-1 lg:flex-col">
+      <ul className="flex flex-wrap text-sm sm:gap-1 sm:text-base lg:flex-col">
         {items.map(({ href, label }) => (
           <li key={href} className="flex-1">
             <Link
