@@ -2,6 +2,7 @@
 
 - Status: **Aceita** por Claudio em 24/12/2026 para a API, o banco e o e-mail, em modo de teste. A produção continua em aberto
 - Data: 2026-12-24
+- Alterada em 24/12/2026: na fase de testes, API e web rodam perto do banco, fora do Brasil
 
 ## Contexto
 
@@ -13,8 +14,8 @@ A web já está na Vercel, mas a API e o banco só rodam localmente. Por isso, e
 
 ## Decisão
 
-- **API e web:** Vercel, plano gratuito, na região de São Paulo (`gru1`). São dois projetos ligados ao mesmo repositório.
-- **Banco:** Supabase, plano gratuito, na região de São Paulo (`sa-east-1`). É usado só como PostgreSQL: a Data API e o Supabase Auth não são usados. O login continua no Better Auth (ADR-0005).
+- **API e web:** Vercel, plano gratuito, no leste dos Estados Unidos (`iad1`), perto do banco. São dois projetos ligados ao mesmo repositório.
+- **Banco:** Supabase, plano gratuito, no projeto já criado por Claudio. É usado só como PostgreSQL: a Data API e o Supabase Auth não são usados. O login continua no Better Auth (ADR-0005).
 - **E-mail:** Resend, plano gratuito. Sem domínio próprio, só o dono da conta recebe as mensagens, então só essa pessoa consegue criar acesso.
 - **Só dados fictícios.** O ambiente é de teste e não recebe clientes.
 
@@ -53,7 +54,16 @@ Antes do primeiro cliente, os dois precisam de plano pago: Vercel Pro (US$ 20 po
 | 4. Nenhuma resposta da API fica em cache                                                                | Provado nas rotas testadas: `cache-control: no-store` e `x-vercel-cache: MISS`                                  |
 | 5. O e-mail sai mesmo depois de a resposta ter sido enviada                                             | Provado: Claudio recebeu a confirmação e entrou                                                                 |
 
-A consulta mais simples ao banco leva 116 ms, tempo de um banco fora de São Paulo. A região do projeto no Supabase precisa ser conferida.
+## Região na fase de testes
+
+O plano era usar São Paulo, mas o projeto do Supabase foi criado em outra região, e Claudio decidiu mantê-lo durante o desenvolvimento. Cada tela faz várias consultas em sequência, então a distância entre a API e o banco pesa mais do que a distância até o usuário. Por isso, a API e a web foram para perto do banco.
+
+| API                    | Consulta mais simples ao banco, com a conexão aberta |
+| ---------------------- | ---------------------------------------------------- |
+| São Paulo (`gru1`)     | 116 e 126 ms                                         |
+| Leste dos EUA (`iad1`) | 5 e 6 ms                                             |
+
+Os 5 ms indicam que o banco está em `us-east-1`. Com dados fictícios, não há transferência internacional de dados de clientes. Na produção, a preferência continua sendo o Brasil, com banco, API e web na mesma região.
 
 ## Alternativas
 
