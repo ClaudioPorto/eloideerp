@@ -13,4 +13,6 @@ const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(c
   logger: appLogger(config),
   abortOnError: false,
 });
-await configureApp(app, config).listen(config.PORT);
+// Sem `await`: a Vercel só atende depois de carregar este arquivo e não avisa o fim do `listen`.
+// Com ele, a API ficava presa ao iniciar.
+void configureApp(app, config).listen(config.PORT);

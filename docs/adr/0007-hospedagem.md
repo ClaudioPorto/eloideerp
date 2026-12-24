@@ -1,6 +1,6 @@
 # ADR-0007: Hospedagem de teste na Vercel com banco no Supabase
 
-- Status: **Aceita** por Claudio em 24/12/2026 para a API e o banco, em modo de teste. O e-mail e a produção continuam em aberto
+- Status: **Aceita** por Claudio em 24/12/2026 para a API, o banco e o e-mail, em modo de teste. A produção continua em aberto
 - Data: 2026-12-24
 
 ## Contexto
@@ -15,6 +15,7 @@ A web já está na Vercel, mas a API e o banco só rodam localmente. Por isso, e
 
 - **API e web:** Vercel, plano gratuito, na região de São Paulo (`gru1`). São dois projetos ligados ao mesmo repositório.
 - **Banco:** Supabase, plano gratuito, na região de São Paulo (`sa-east-1`). É usado só como PostgreSQL: a Data API e o Supabase Auth não são usados. O login continua no Better Auth (ADR-0005).
+- **E-mail:** Resend, plano gratuito. Sem domínio próprio, só o dono da conta recebe as mensagens, então só essa pessoa consegue criar acesso.
 - **Só dados fictícios.** O ambiente é de teste e não recebe clientes.
 
 ## Limites do plano gratuito
