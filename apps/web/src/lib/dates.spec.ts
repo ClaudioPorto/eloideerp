@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addDays, addMonths, formatMonth, isMonth, todayInBrazil } from './dates';
+import { addDays, addMonths, formatMonth, isMonth, isYear, todayInBrazil } from './dates';
 
 it('usa o dia de Brasília, e não o de UTC', () => {
   expect(todayInBrazil(new Date('2027-01-01T02:59:00Z'))).toBe('2026-12-31');
@@ -16,6 +16,13 @@ it('escreve o mês por extenso', () => {
 
 it.each(['2026-13', '1999-12', '2026-1', '', undefined, ['2026-12']])('%j não é mês', (value) => {
   expect(isMonth(value)).toBe(false);
+});
+
+it('aceita ano de 2000 a 2099', () => {
+  expect(['2000', '2099', '1999', '26', '', undefined].map(isYear)).toEqual([
+    ...[true, true],
+    ...[false, false, false, false],
+  ]);
 });
 
 it('soma dias na virada do mês e do ano', () => {

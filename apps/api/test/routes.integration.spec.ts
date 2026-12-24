@@ -116,6 +116,16 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/${titleId}/cancellation`,
     body: { reason: 'Lançado por engano' },
   }),
+  'GET /v1/companies/:companyId/gross-revenue': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/gross-revenue?year=2025`,
+  }),
+  'PUT /v1/companies/:companyId/gross-revenue/categories/:categoryId': ({
+    companyId,
+    categoryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/gross-revenue/categories/${categoryId}`,
+    body: { fromYear: 2025, activity: 'COMMERCE' },
+  }),
 };
 
 interface Target {

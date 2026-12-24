@@ -214,6 +214,20 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(figure('Falta receber')).toContainText('R$ 60,10');
   await expect(page.getByText('Venceu em 10/02/2025')).toBeVisible();
   await expectAccessible(page);
+  // Para o imposto, a venda conta depois que a categoria é classificada.
+  await nav.getByRole('link', { name: 'Fiscal' }).click();
+  await expect(page).toHaveURL('/fiscal');
+  await expect(page.getByText('R$ 100,10 ainda não entraram na conta')).toBeVisible();
+  await expect(figure('Receita bruta do ano')).toContainText('R$ 0,00');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Classificar Vendas' }).click();
+  await page.getByLabel('Como esta receita conta').selectOption('Comércio');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(figure('Receita bruta do ano')).toContainText('R$ 100,10');
+  await expect(page.getByText('ainda não entraram na conta')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Mudar classificação de Vendas' })).toBeVisible();
+  await expectAccessible(page);
   await page.goto('/financeiro/titulos');
   await expectAccessible(page);
   await page.getByRole('button', { name: /^Estornar R\$ 40,00/ }).click();
@@ -244,6 +258,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/titulos',
     '/financeiro/fluxo',
     '/financeiro/resultado',
+    '/fiscal',
     '/conta',
     '/cadastrar-empresa',
   ]) {

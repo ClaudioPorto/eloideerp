@@ -107,13 +107,17 @@ let attacker: string;
 async function populate(): Promise<string> {
   const person = await new Person(test).join();
   const { companyId, tenantId } = await person.registerCompany();
-  const { entryId, titleId } = await person.registerFinancials(companyId);
+  const { categoryId, entryId, titleId } = await person.registerFinancials(companyId);
   for (const path of [`entries/${entryId}/reversal`, `titles/${titleId}/cancellation`]) {
     await person.http
       .post(`/v1/companies/${companyId}/financial-${path}`)
       .send({ reason: 'Teste' })
       .expect(200);
   }
+  await person.http
+    .put(`/v1/companies/${companyId}/gross-revenue/categories/${categoryId}`)
+    .send({ fromYear: 2025, activity: 'COMMERCE' })
+    .expect(204);
   return tenantId;
 }
 

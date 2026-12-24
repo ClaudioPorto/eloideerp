@@ -29,6 +29,7 @@ export function apiErrorMessage(status: number, { message }: ApiError): string {
 }
 
 export const jsonPost = (data: object) => json('POST', data);
+export const jsonPut = (data: object) => json('PUT', data);
 export const jsonPatch = (data: object) => json('PATCH', data);
 
 function json(method: string, data: object): RequestInit {

@@ -56,6 +56,8 @@ enum Capability {
   COMPANY
   /// Contas, categorias e movimentação financeira.
   FINANCIAL
+  /// Receita bruta e obrigações do MEI.
+  FISCAL
 
   @@map("capability")
   @@schema("public")
@@ -105,6 +107,7 @@ enum AuditAction {
   FINANCIAL_ENTRY_REVERSED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
+  REVENUE_CATEGORY_CLASSIFIED
 
   @@map("audit_action")
   @@schema("public")
@@ -297,16 +300,17 @@ enum FinancialAccountKind {
 /// Classificação de receitas ou despesas. Não é apagada, só arquivada.
 /// A migração garante que o nome não se repita entre as ativas do mesmo tipo.
 model FinancialCategory {
-  tenantId   String                @map("tenant_id") @db.Uuid
-  id         String                @db.Uuid
-  companyId  String                @map("company_id") @db.Uuid
-  name       String
-  kind       FinancialCategoryKind
-  archivedAt DateTime?             @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  company    Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  entries    FinancialEntry[]
-  titles     FinancialTitle[]
+  tenantId               String                  @map("tenant_id") @db.Uuid
+  id                     String                  @db.Uuid
+  companyId              String                  @map("company_id") @db.Uuid
+  name                   String
+  kind                   FinancialCategoryKind
+  archivedAt             DateTime?               @map("archived_at") @db.Timestamptz(3)
+  createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  company                Company                 @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries                FinancialEntry[]
+  titles                 FinancialTitle[]
+  revenueClassifications RevenueClassification[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, kind])
@@ -512,4 +516,35 @@ model RateLimit {
 
   @@map("rate_limit")
   @@schema("identity")
+}
+
+/// Atividade do MEI a que a receita pertence.
+enum RevenueActivity {
+  COMMERCE
+  INDUSTRY
+  SERVICE
+  /// Entrou dinheiro, mas não é receita bruta para fins fiscais.
+  NOT_GROSS_REVENUE
+
+  @@map("revenue_activity")
+  @@schema("public")
+}
+
+/// Como uma categoria de receita conta na receita bruta, a partir de um ano. As regras mudam na
+/// virada do ano; por isso, uma classificação nova não altera os anos anteriores.
+model RevenueClassification {
+  tenantId   String                @map("tenant_id") @db.Uuid
+  categoryId String                @map("category_id") @db.Uuid
+  fromYear   Int                   @map("from_year") @db.SmallInt
+  companyId  String                @map("company_id") @db.Uuid
+  /// Sempre receita; faz parte da referência à categoria.
+  kind       FinancialCategoryKind @default(INCOME)
+  activity   RevenueActivity
+  createdAt  DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  category   FinancialCategory     @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "revenue_classification_category_fkey")
+
+  @@id([tenantId, categoryId, fromYear])
+  @@index([tenantId, companyId])
+  @@map("revenue_classification")
+  @@schema("public")
 }
