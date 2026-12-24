@@ -62,3 +62,49 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @eloide/web exec playwright install --with-deps chromium-headless-shell
       - run: pnpm test:e2e
+
+  app:
+    env:
+      FLUTTER_VERSION: 3.50.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --disable-analytics
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/mobile
+      - run: dart format --output=none --set-exit-if-changed lib test test_live
+        working-directory: apps/mobile
+      - run: flutter analyze
+        working-directory: apps/mobile
+      - run: flutter test
+        working-directory: apps/mobile
+      # O app contra a API de verdade, com as credenciais fictícias do exemplo.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: cp .env.example .env
+      - run: pnpm db:up
+      - run: pnpm db:setup
+      - run: pnpm db:migrate
+      - run: pnpm build
+      - run: |
+          pnpm --filter @eloide/api start &
+          pnpm --filter @eloide/web start &
+          curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3001/v1/health/ready
+          curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000
+          cd apps/mobile && flutter test test_live
+      - run: flutter build apk --release
+        working-directory: apps/mobile
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eloideerp-android
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14

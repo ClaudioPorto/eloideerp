@@ -1,0 +1,147 @@
+import 'dart:convert';
+
+import 'package:eloide_mobile/api/api_client.dart';
+import 'package:eloide_mobile/api/session_store.dart';
+import 'package:eloide_mobile/format.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+const cookie = '__Secure-eloide.session_token=abc.def%3D';
+
+class MemoryStore implements SessionStore {
+  MemoryStore([this.value]);
+
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String? cookie) async => value = cookie;
+}
+
+/// API de mentira: responde pelo caminho e guarda o que recebeu.
+class FakeApi {
+  FakeApi([Map<String, Object?> overrides = const {}]) : routes = {..._routes(), ...overrides};
+
+  /// Resposta por "MÉTODO caminho". Um `http.Response` é devolvido como está.
+  final Map<String, Object?> routes;
+  final List<http.Request> requests = [];
+  bool offline = false;
+
+  late final ApiClient client = ApiClient(
+    site: Uri.parse('https://site.exemplo'),
+    store: store,
+    client: MockClient(_answer),
+  );
+  final MemoryStore store = MemoryStore(cookie);
+
+  Future<http.Response> _answer(http.Request request) async {
+    requests.add(request);
+    if (offline) throw http.ClientException('sem rede');
+    final path = request.url.path.replaceFirst('/api/v1/', '');
+    final answer = routes['${request.method} $path'];
+    if (answer is http.Response) return answer;
+    if (answer == null) return json({'message': 'Não encontrado'}, 404);
+    return json(answer);
+  }
+
+  Iterable<http.Request> sent(String method, String path) =>
+      requests.where((request) => request.method == method && request.url.path == '/api/v1/$path');
+}
+
+http.Response json(Object? body, [int status = 200, Map<String, String> headers = const {}]) =>
+    http.Response.bytes(utf8.encode(jsonEncode(body)), status, headers: headers);
+
+/// Dia a `days` de hoje, no formato da API.
+String day(int days) {
+  final today = todayInBrazil();
+  return toApiDate(DateTime(today.year, today.month, today.day + days));
+}
+
+Map<String, Object?> _routes() => {
+  'GET me': {
+    'name': 'Marina Souza',
+    'email': 'marina@example.com',
+    'memberships': [
+      {'tenantId': 't1', 'role': 'OWNER'},
+    ],
+    'activeTenantId': 't1',
+  },
+  'GET contract': {
+    'capabilities': ['COMPANY', 'FINANCIAL', 'FISCAL'],
+    'contract': null,
+  },
+  'GET companies': [
+    {
+      'id': 'c1',
+      'legalName': 'Marina Souza Doces',
+      'establishments': [
+        {'id': 'e1', 'cnpj': '12ABC34501DE35', 'tradeName': 'Doces da Marina'},
+      ],
+    },
+  ],
+  'GET companies/c1/financial-result': {
+    'income': '9380.00',
+    'expense': '3496.40',
+    'result': '5883.60',
+    'categories': <Object>[],
+  },
+  'GET companies/c1/financial-cash-flow': {
+    'total': {'opening': '0.00', 'income': '0.00', 'expense': '0.00', 'closing': '24567.00'},
+    'accounts': <Object>[],
+  },
+  'GET companies/c1/financial-titles': {
+    'receivable': '960.00',
+    'payable': '415.90',
+    'titles': [
+      _title('Doces para formatura', 'INCOME', '320.00', day(-1)),
+      _title('Fornecedor de chocolate', 'EXPENSE', '415.90', day(6)),
+      _title('Bolo de março', 'INCOME', '640.00', day(40)),
+    ],
+  },
+  'GET companies/c1/financial-entries': {
+    'income': '0.00',
+    'expense': '0.00',
+    'entries': [
+      _entry('Cestas de Natal', 'INCOME', '3180.00'),
+      _entry('Conta de luz', 'EXPENSE', '190.50'),
+      {
+        ..._entry('Venda errada', 'INCOME', '10.00'),
+        'reversal': {'reason': 'Engano', 'createdAt': ''},
+      },
+    ],
+  },
+  'GET companies/c1/gross-revenue': {
+    'total': '38500.00',
+    'meiLimit': {
+      'amount': '81000.00',
+      'usedPercent': '47.5',
+      'remaining': '42500.00',
+      'status': 'WITHIN',
+    },
+  },
+  'GET companies/c1/financial-accounts': [
+    {'id': 'a1', 'name': 'Banco', 'kind': 'CHECKING', 'archived': false},
+    {'id': 'a2', 'name': 'Conta antiga', 'kind': 'CASH', 'archived': true},
+  ],
+  'GET companies/c1/financial-categories': [
+    {'id': 'g1', 'name': 'Vendas', 'kind': 'INCOME', 'archived': false},
+    {'id': 'g2', 'name': 'Aluguel', 'kind': 'EXPENSE', 'archived': false},
+  ],
+};
+
+Map<String, Object?> _title(String description, String kind, String amount, String dueDate) => {
+  'description': description,
+  'kind': kind,
+  'openAmount': amount,
+  'dueDate': dueDate,
+};
+
+Map<String, Object?> _entry(String description, String kind, String amount) => {
+  'description': description,
+  'kind': kind,
+  'amount': amount,
+  'paymentDate': day(0),
+  'reversal': null,
+};

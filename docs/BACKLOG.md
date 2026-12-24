@@ -9,8 +9,8 @@
 | 3     | OPS-03 | Backup e restauração ensaiados                        | OPS-02                     | Ensaiado localmente; falta repetir no Supabase |
 | 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso | F0-07                      | Concluído                                      |
 | 5     | SEG-01 | Limite de tentativas de entrada também por conta      | F0-04                      | Concluído                                      |
-| 6     | WEB-01 | Design do site e do sistema conforme as imagens       | F0-09                      | Em revisão no pull request                     |
-| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | A fazer                                        |
+| 6     | WEB-01 | Design do site e do sistema conforme as imagens       | F0-09                      | Concluído                                      |
+| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | Em revisão no pull request                     |
 | 8     | LGP-01 | Exportação, exclusão e retenção de dados              | Revisão jurídica           | A fazer                                        |
 | 9     | COB-01 | Cobrança dos planos                                   | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                     |
 | 10    | OPS-04 | Abertura da produção                                  | Todos os anteriores        | A fazer                                        |
