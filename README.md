@@ -73,7 +73,7 @@ As variáveis da API estão em `.env.example`. Em produção, ela só inicia com
 
 Web e API ficam na Vercel, e o banco, no Supabase ([ADR-0007](docs/adr/0007-hospedagem.md)). Use só dados fictícios.
 
-1. No Supabase, crie um projeto novo na região South America (São Paulo). Na criação, desligue a Data API.
+1. No Supabase, crie um projeto novo na região East US (North Virginia), a mesma da API e da web na fase de testes. Na criação, desligue a Data API.
 2. Rode `pnpm db:setup:hosted`. Na primeira vez, ele cria o arquivo `.env.hospedagem`; preencha e rode de novo.
 3. Na Vercel, no projeto da API (pasta `apps/api`), importe o arquivo `.env.vercel` em Settings > Environment Variables, só para Production, e publique de novo.
 4. No projeto da web, defina `API_URL` com o endereço da API e publique de novo.

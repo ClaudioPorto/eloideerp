@@ -191,12 +191,13 @@ try {
   await admin.end();
 }
 
-// ADR-0007: longe da API, que roda em São Paulo, cada consulta demora mais de 100 ms.
+// ADR-0007: longe da API, cada consulta demora mais de 100 ms. Muda junto com `regions` dos
+// arquivos vercel.json: us-east-1 é iad1, e sa-east-1 é gru1.
 const region = /^aws-\d+-(.+)\.pooler\.supabase\.com$/.exec(input.admin.hostname)?.[1];
-if (region && region !== 'sa-east-1') {
+if (region && region !== 'us-east-1') {
   console.warn(`
-Atenção: este banco fica em ${region}, e não em São Paulo (sa-east-1). As telas vão ficar lentas.
-O README explica como levar os dados para um projeto na região certa.`);
+Atenção: este banco fica em ${region}, e a API roda perto de us-east-1. As telas vão ficar lentas.
+Mude `regions` em apps/api/vercel.json e apps/web/vercel.json para a região do banco.`);
 }
 
 const variables = {
