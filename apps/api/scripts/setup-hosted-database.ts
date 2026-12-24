@@ -30,6 +30,7 @@ ADMIN_DATABASE_URL=
 WEB_ORIGIN=https://eloideerp.vercel.app
 
 # Serviço de e-mail, no formato smtps://usuario:senha@servidor:465
+# No Resend: smtps://resend:SUA_CHAVE@smtp.resend.com:465
 SMTP_URL=
 MAIL_FROM="EloideERP <onboarding@resend.dev>"
 `;
@@ -63,7 +64,11 @@ function readInput() {
   }
   if (admin.port === '6543') stop('Use o endereço "Session pooler", com a porta 5432.');
   const webOrigin = readUrl('WEB_ORIGIN').origin;
-  readUrl('SMTP_URL');
+  if (!/^smtps?:$/.test(readUrl('SMTP_URL').protocol)) {
+    stop(
+      'SMTP_URL precisa começar com smtps://, como no modelo smtps://usuario:senha@servidor:465.',
+    );
+  }
   return { admin, webOrigin, smtpUrl: read('SMTP_URL'), mailFrom: read('MAIL_FROM') };
 }
 
