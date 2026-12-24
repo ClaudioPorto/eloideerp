@@ -118,6 +118,10 @@ async function populate(): Promise<string> {
     .put(`/v1/companies/${companyId}/gross-revenue/categories/${categoryId}`)
     .send({ fromYear: 2025, activity: 'COMMERCE' })
     .expect(204);
+  await person.http
+    .put(`/v1/companies/${companyId}/mei-obligations/DAS/2025-01-01`)
+    .send({ doneOn: '2025-02-20' })
+    .expect(204);
   return tenantId;
 }
 

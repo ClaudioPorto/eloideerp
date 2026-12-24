@@ -10,6 +10,7 @@ import { OwnerOnly } from '../financeiro/owner-only';
 import { ACTIVITIES } from './activities';
 import { ClassifyCategory } from './classify-category';
 import { LimitUse } from './limit-use';
+import { YearNav } from './year-nav';
 
 export const metadata: Metadata = { title: 'Receita bruta' };
 
@@ -20,6 +21,11 @@ export default async function GrossRevenuePage({ searchParams }: PageProps<'/fis
   return (
     <>
       <h1 className="text-3xl font-bold">Receita bruta</h1>
+      {isOwner && (
+        <Link href="/fiscal/obrigacoes" className={`${linkClass} self-start`}>
+          Obrigações e declaração anual
+        </Link>
+      )}
       <p>
         Tudo o que a empresa vendeu, pela data da venda, mesmo que ainda não tenha recebido. Vendas
         canceladas e estornadas ficam de fora.
@@ -47,15 +53,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         <h2 id="ano" className="text-xl font-semibold">
           {year}
         </h2>
-        <nav aria-label="Anos" className="flex flex-wrap gap-x-6 gap-y-2">
-          {[year - 1, year + 1]
-            .filter((target) => isYear(String(target)))
-            .map((target) => (
-              <Link key={target} href={`/fiscal?ano=${target}`} className={linkClass}>
-                {target}
-              </Link>
-            ))}
-        </nav>
+        <YearNav path="/fiscal" year={year} />
         {pending !== '0.00' && (
           <p className="rounded-lg border border-primaria p-4">
             <strong>{formatReais(pending)} ainda não entraram na conta.</strong> Classifique abaixo

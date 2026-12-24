@@ -126,6 +126,13 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/gross-revenue/categories/${categoryId}`,
     body: { fromYear: 2025, activity: 'COMMERCE' },
   }),
+  'GET /v1/companies/:companyId/mei-obligations': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/mei-obligations?year=2025`,
+  }),
+  'PUT /v1/companies/:companyId/mei-obligations/:obligation/:period': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/mei-obligations/DAS/2025-01-01`,
+    body: { doneOn: '2025-02-20' },
+  }),
 };
 
 interface Target {

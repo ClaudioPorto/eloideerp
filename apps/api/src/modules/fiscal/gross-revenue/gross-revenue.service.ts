@@ -73,6 +73,7 @@ export class GrossRevenueService {
 
       return {
         ...toView(total),
+        goods: moneyToJson(total.COMMERCE.plus(total.INDUSTRY)),
         meiLimit: await this.#meiLimit(tx, tenantId, companyId, year, grossRevenue(total)),
         months: [...months].map(([month, amounts]) => ({ month, ...toView(amounts) })),
         categories: categories

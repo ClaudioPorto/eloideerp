@@ -2,14 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { RevenueActivity } from '../../../generated/prisma/enums.ts';
 import { LIMIT_STATUSES, type LimitStatus } from '../mei-limit/mei-limit.ts';
+import { INVALID_YEAR } from '../year.ts';
 import type { Classification } from './gross-revenue.service.ts';
-
-const INVALID_YEAR = 'Informe o ano com quatro dígitos, entre 2000 e 2099.';
-
-export const yearQuerySchema: z.ZodType<number> = z
-  .string(INVALID_YEAR)
-  .regex(/^20\d{2}$/, INVALID_YEAR)
-  .transform(Number);
 
 export const classificationSchema: z.ZodType<Classification> = z.object(
   {
@@ -99,6 +93,12 @@ class MeiLimitResponse {
 }
 
 export class GrossRevenueResponse extends RevenueAmountsResponse {
+  @ApiProperty({
+    example: '1000.00',
+    description: 'Comércio mais indústria, juntos como na declaração anual (DASN-Simei)',
+  })
+  goods!: string;
+
   @ApiProperty({
     type: MeiLimitResponse,
     nullable: true,

@@ -244,6 +244,22 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('Você passou do limite do MEI em R$ 0,01')).toBeVisible();
   await expectAccessible(page);
+  // A declaração de 2025 vence em 2026 e usa os valores classificados.
+  await page.getByRole('link', { name: 'Obrigações e declaração anual' }).click();
+  await expect(page).toHaveURL('/fiscal/obrigacoes');
+  await page.goto('/fiscal/obrigacoes?ano=2026');
+  await expect(figure('Comércio e indústria')).toContainText('R$ 81.000,01');
+  await expectAccessible(page);
+  const das = page.getByRole('listitem').filter({ hasText: 'DAS de dezembro de 2025' });
+  await expect(das).toContainText('Venceu em 20/01/2026 e está sem registro');
+  await das.getByRole('button', { name: 'Registrar pagamento' }).click();
+  await das.getByLabel('Dia do pagamento').fill('2026-01-19');
+  await expectAccessible(page);
+  await das.getByRole('button', { name: 'Salvar' }).click();
+  await expect(das).toContainText('Pago em 19/01/2026');
+  await das.getByRole('button', { name: 'Desfazer registro' }).click();
+  await das.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(das).toContainText('está sem registro');
   await page.goto('/financeiro/titulos');
   await page.getByRole('button', { name: 'Cancelar Venda grande' }).click();
   await page.getByLabel('Motivo do cancelamento').fill('Teste');
@@ -280,6 +296,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/fluxo',
     '/financeiro/resultado',
     '/fiscal',
+    '/fiscal/obrigacoes',
     '/conta',
     '/cadastrar-empresa',
   ]) {
