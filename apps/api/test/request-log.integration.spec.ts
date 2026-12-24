@@ -47,7 +47,7 @@ const requestRecord = (requestId: string | undefined) =>
     );
     if (!found) throw new Error('registro ainda não gravado');
     return found;
-  });
+  }, 5_000);
 
 it('registra o modelo da rota, sem identificador nem parâmetros', async () => {
   const id = '6f1f7c1e-8f0a-4c52-9a43-0f5b8b7c1a11';
