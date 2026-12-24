@@ -8,7 +8,7 @@
 | 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail       | ADR-0007                   | No ar; falta a prova 3 da ADR-0007 e a região do banco |
 | 3     | OPS-03 | Backup e restauração ensaiados                        | OPS-02                     | Ensaiado localmente; falta repetir no Supabase         |
 | 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso | F0-07                      | A fazer                                                |
-| 5     | SEG-01 | Limite de tentativas de entrada também por conta      | F0-04                      | A fazer                                                |
+| 5     | SEG-01 | Limite de tentativas de entrada também por conta      | F0-04                      | Em revisão no pull request                             |
 | 6     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | A fazer                                                |
 | 7     | LGP-01 | Exportação, exclusão e retenção de dados              | Revisão jurídica           | A fazer                                                |
 | 8     | COB-01 | Cobrança dos planos                                   | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                             |
