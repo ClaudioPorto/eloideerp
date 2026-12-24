@@ -9,6 +9,7 @@ import { requireWorkspace } from '../../../../lib/workspace';
 import { OwnerOnly } from '../financeiro/owner-only';
 import { ACTIVITIES } from './activities';
 import { ClassifyCategory } from './classify-category';
+import { LimitUse } from './limit-use';
 
 export const metadata: Metadata = { title: 'Receita bruta' };
 
@@ -39,7 +40,7 @@ export default async function GrossRevenuePage({ searchParams }: PageProps<'/fis
 async function YearRevenue({ company, year }: { company: Company; year: number }) {
   const revenue = await getGrossRevenue(company.id, year);
   if (!revenue) return null;
-  const { commerce, industry, service, total, pending, months, categories } = revenue;
+  const { commerce, industry, service, total, pending, meiLimit, months, categories } = revenue;
   return (
     <>
       <section aria-labelledby="ano" className="flex flex-col gap-6">
@@ -71,6 +72,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         />
         <Months months={months} />
       </section>
+      <LimitUse limit={meiLimit} revenue={total} year={year} />
       <section aria-labelledby="categorias" className="flex flex-col gap-4">
         <h2 id="categorias" className="text-xl font-semibold">
           Categorias de receita

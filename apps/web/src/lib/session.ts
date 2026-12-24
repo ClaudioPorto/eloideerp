@@ -129,7 +129,23 @@ export interface RevenueCategory {
   amount: string;
 }
 
+/** Limite do MEI no ano e o quanto dele a receita bruta já usou. */
+export interface MeiLimit {
+  amount: string;
+  /** Meses que formaram o limite: menos de 12 no ano de abertura. */
+  months: number;
+  usedPercent: string;
+  /** Negativo depois do limite. */
+  remaining: string;
+  status: 'WITHIN' | 'NEAR' | 'EXCEEDED' | 'EXCEEDED_TOLERANCE';
+  tolerancePercent: number;
+  legalBasis: string;
+  sourceUrl: string;
+}
+
 export interface GrossRevenue extends RevenueAmounts {
+  /** `null` se a empresa não era MEI no fim do ano ou se não há limite cadastrado. */
+  meiLimit: MeiLimit | null;
   months: (RevenueAmounts & { month: string })[];
   categories: RevenueCategory[];
 }

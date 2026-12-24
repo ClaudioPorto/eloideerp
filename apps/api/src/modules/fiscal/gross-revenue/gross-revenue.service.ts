@@ -6,9 +6,10 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { CompaniesService } from '../../enterprise/index.ts';
+import { CompaniesService, ProfilesService } from '../../enterprise/index.ts';
 import { CategoriesService, ResultService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { useOfLimit } from '../mei-limit/mei-limit.ts';
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -33,6 +34,7 @@ export class GrossRevenueService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
+    @Inject(ProfilesService) private readonly profiles: ProfilesService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ResultService) private readonly result: ResultService,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -71,6 +73,7 @@ export class GrossRevenueService {
 
       return {
         ...toView(total),
+        meiLimit: await this.#meiLimit(tx, tenantId, companyId, year, grossRevenue(total)),
         months: [...months].map(([month, amounts]) => ({ month, ...toView(amounts) })),
         categories: categories
           .filter(({ id, archived }) => !archived || byCategory.has(id))
@@ -116,6 +119,38 @@ export class GrossRevenueService {
     });
   }
 
+  /** `null` se a empresa não era MEI no fim do ano ou se não há limite cadastrado para ele. */
+  async #meiLimit(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    year: number,
+    revenue: Prisma.Decimal,
+  ) {
+    const startedOn = await this.profiles.meiSince(tx, tenantId, companyId, year);
+    const rule = await tx.meiRevenueLimit.findFirst({
+      where: { fromYear: { lte: year } },
+      orderBy: { fromYear: 'desc' },
+    });
+    if (!startedOn || !rule) return null;
+    const { amount, months, usedPercent, remaining, status } = useOfLimit(
+      rule,
+      year,
+      startedOn,
+      revenue,
+    );
+    return {
+      amount: moneyToJson(amount),
+      months,
+      usedPercent: usedPercent.toFixed(1),
+      remaining: moneyToJson(remaining),
+      status,
+      tolerancePercent: rule.tolerancePercent,
+      legalBasis: rule.legalBasis,
+      sourceUrl: rule.sourceUrl,
+    };
+  }
+
   /** Atividade de cada categoria no ano: vale a classificação mais recente até ele. */
   async #activities(tx: TenantTransaction, tenantId: string, companyId: string, year: number) {
     const classifications = await tx.revenueClassification.findMany({
@@ -126,13 +161,16 @@ export class GrossRevenueService {
   }
 }
 
+const grossRevenue = ({ COMMERCE, INDUSTRY, SERVICE }: Amounts) =>
+  COMMERCE.plus(INDUSTRY).plus(SERVICE);
+
 function toView(amounts: Amounts) {
   const { COMMERCE, INDUSTRY, SERVICE, PENDING } = amounts;
   return {
     commerce: moneyToJson(COMMERCE),
     industry: moneyToJson(INDUSTRY),
     service: moneyToJson(SERVICE),
-    total: moneyToJson(COMMERCE.plus(INDUSTRY).plus(SERVICE)),
+    total: moneyToJson(grossRevenue(amounts)),
     pending: moneyToJson(PENDING),
   };
 }

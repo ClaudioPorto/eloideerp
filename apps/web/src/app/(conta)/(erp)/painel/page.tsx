@@ -8,10 +8,12 @@ import { formatReais } from '../../../../lib/money';
 import {
   type Company,
   getCashFlow,
+  getGrossRevenue,
   getResult,
   getTitles,
   type Title,
 } from '../../../../lib/session';
+import { limitHeadline } from '../../../../lib/mei-limit';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
@@ -39,12 +41,13 @@ export default async function PanelPage() {
 async function Summary({ company }: { company: Company }) {
   const today = todayInBrazil();
   const month = today.slice(0, 7);
-  const [cashFlow, result, open] = await Promise.all([
+  const [cashFlow, result, open, revenue] = await Promise.all([
     getCashFlow(company.id, month),
     getResult(company.id, month),
     getTitles(company.id),
+    getGrossRevenue(company.id, Number(today.slice(0, 4))),
   ]);
-  if (!cashFlow || !result || !open) return null;
+  if (!cashFlow || !result || !open || !revenue) return null;
   if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
     return (
       <Notice
@@ -59,8 +62,14 @@ async function Summary({ company }: { company: Company }) {
   }
 
   const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
+  const { meiLimit } = revenue;
   return (
     <>
+      {meiLimit && meiLimit.status !== 'WITHIN' && (
+        <Notice title={limitHeadline(meiLimit)} href="/fiscal" action="Ver limite do MEI">
+          O limite deste ano é {formatReais(meiLimit.amount)}.
+        </Notice>
+      )}
       <Section
         id="caixa"
         title={`Dinheiro em ${formatMonth(month)}`}

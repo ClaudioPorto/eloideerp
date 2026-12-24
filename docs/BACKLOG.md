@@ -4,8 +4,8 @@
 
 | Ordem | ID     | Entrega                                                | Depende de    | Estado                     |
 | ----- | ------ | ------------------------------------------------------ | ------------- | -------------------------- |
-| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Em revisão no pull request |
-| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | A fazer                    |
+| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Concluído                  |
+| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Em revisão no pull request |
 | 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | A fazer                    |
 
 ### Critérios de aceitação
@@ -26,8 +26,24 @@ Consultadas em 24/12/2026. Todas dependem de revisão contábil.
 
 Pendente: ler a cláusula de vigência e as revogações das Resoluções CGSN 190, 195 e 196/2026 no Diário Oficial.
 
+### Fontes dos limites do MEI
+
+Consultadas em 24/12/2026. Os valores ficam na tabela `catalog.mei_revenue_limit`.
+
+| Ano            | Limite anual  | Por mês, no ano de abertura | Fonte                                                                                   |
+| -------------- | ------------- | --------------------------- | --------------------------------------------------------------------------------------- |
+| 2018 a 2026    | R$ 81.000,00  | R$ 6.750,00                 | [LC 155/2016](https://www.planalto.gov.br/ccivil_03/leis/lcp/lcp155.htm)                |
+| 2027           | R$ 110.000,00 | R$ 9.166,67                 | [LC 238/2026, art. 2º](https://www.planalto.gov.br/ccivil_03/Leis/LCP/Lcp238.htm)       |
+| 2028 em diante | R$ 140.000,00 | R$ 11.666,67                | [LC 238/2026, arts. 1º e 10](https://www.planalto.gov.br/ccivil_03/Leis/LCP/Lcp238.htm) |
+
+- Passar do limite em até 20% ou em mais de 20% muda a data de saída do MEI: [Perguntas e respostas do MEI](https://www8.receita.fazenda.gov.br/SimplesNacional/Arquivos/manual/PerguntaoMEI.pdf), 6.4 e 6.8. A pesquisa não achou mudança desses 20% para 2027; a confirmar com o contador.
+- Transição de 2026: quem faturou até R$ 110.000,00 pode voltar ao MEI em 2027. A nota do Portal do Simples Nacional, de 18/12/2026, só foi lida por [fonte secundária](https://www.esimplesauditoria.com/reenquadramento-mei-2027).
+- O aviso a partir de 80% é escolha do produto, e não regra fiscal.
+
 ### Limites conhecidos
 
+- O transportador autônomo de cargas tem outro limite (R$ 251.600,00 por ano, LC 188/2021), que o sistema ainda não trata. A tela avisa.
+- O início da atividade é o começo do primeiro perfil da empresa, informado no cadastro.
 - O sistema usa a data da venda informada no lançamento e não conhece notas fiscais. A partir de 2027, essa data precisa ser a da emissão do documento.
 - Devolução de mercadoria, que se deduz no mês da devolução, ainda não tem registro próprio; o estorno anula no mês original.
 - A receita não é separada entre com e sem documento fiscal; por isso, a tela não substitui o Relatório Mensal das Receitas Brutas.

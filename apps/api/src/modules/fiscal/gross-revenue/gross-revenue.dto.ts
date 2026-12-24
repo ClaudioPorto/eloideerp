@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { RevenueActivity } from '../../../generated/prisma/enums.ts';
+import { LIMIT_STATUSES, type LimitStatus } from '../mei-limit/mei-limit.ts';
 import type { Classification } from './gross-revenue.service.ts';
 
 const INVALID_YEAR = 'Informe o ano com quatro dígitos, entre 2000 e 2099.';
@@ -68,7 +69,43 @@ class RevenueCategoryResponse {
   amount!: string;
 }
 
+class MeiLimitResponse {
+  @ApiProperty({ example: '81000.00', description: 'Proporcional no ano de abertura' })
+  amount!: string;
+
+  @ApiProperty({ example: 12, description: 'Meses que formaram o limite' })
+  months!: number;
+
+  @ApiProperty({
+    example: '64.3',
+    description: 'Quanto do limite foi usado, arredondado para baixo',
+  })
+  usedPercent!: string;
+
+  @ApiProperty({ example: '28900.00', description: 'Negativo depois do limite' })
+  remaining!: string;
+
+  @ApiProperty({ enum: LIMIT_STATUSES })
+  status!: LimitStatus;
+
+  @ApiProperty({ example: 20 })
+  tolerancePercent!: number;
+
+  @ApiProperty()
+  legalBasis!: string;
+
+  @ApiProperty({ format: 'uri' })
+  sourceUrl!: string;
+}
+
 export class GrossRevenueResponse extends RevenueAmountsResponse {
+  @ApiProperty({
+    type: MeiLimitResponse,
+    nullable: true,
+    description: 'Nulo se a empresa não era MEI no fim do ano ou se não há limite cadastrado',
+  })
+  meiLimit!: MeiLimitResponse | null;
+
   @ApiProperty({ type: [MonthRevenueResponse], description: 'Os doze meses do ano' })
   months!: MonthRevenueResponse[];
 
