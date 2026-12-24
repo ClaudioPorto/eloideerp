@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Totals } from '../../../../components/totals';
 import { linkClass, secondaryButtonClass } from '../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
@@ -15,7 +16,6 @@ import { AddEntry } from './add-entry';
 import { MonthNav } from './month-nav';
 import { OwnerOnly } from './owner-only';
 import { ReverseEntry } from './reverse-entry';
-import { Totals } from './totals';
 
 export const metadata: Metadata = { title: 'Financeiro' };
 

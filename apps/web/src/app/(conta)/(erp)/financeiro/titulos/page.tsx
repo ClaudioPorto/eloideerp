@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Totals } from '../../../../../components/totals';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
@@ -16,7 +17,6 @@ import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
 import { OwnerOnly } from '../owner-only';
 import { ReverseEntry } from '../reverse-entry';
-import { Totals } from '../totals';
 import { AddTitle, CancelTitle, SettleTitle } from './title-forms';
 
 export const metadata: Metadata = { title: 'A pagar e a receber' };

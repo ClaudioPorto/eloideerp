@@ -1,27 +1,167 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { secondaryButtonClass } from '../../../../components/ui';
+import type { ReactNode } from 'react';
+import { Totals } from '../../../../components/totals';
+import { linkClass, secondaryButtonClass } from '../../../../components/ui';
+import { addDays, formatDate, formatMonth, todayInBrazil } from '../../../../lib/dates';
+import { formatReais } from '../../../../lib/money';
+import {
+  type Company,
+  getCashFlow,
+  getResult,
+  getTitles,
+  type Title,
+} from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
 
+/** Quantos dias à frente o painel avisa de um vencimento, e quantos avisos cabem nele. */
+const DUE_SOON_DAYS = 7;
+const MAX_DUE = 5;
+
 export default async function PanelPage() {
-  const { me } = await requireWorkspace();
+  const { me, companies, isOwner } = await requireWorkspace();
   return (
     <>
       <h1 className="text-3xl font-bold wrap-anywhere">Olá, {me.name}</h1>
-      <section
-        aria-labelledby="vazio"
-        className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6"
-      >
-        <h2 id="vazio" className="text-xl font-semibold">
-          Sua empresa está cadastrada
-        </h2>
-        <p>Seu painel ainda está vazio: os resumos estão em desenvolvimento.</p>
-        <Link href="/empresa" className={secondaryButtonClass}>
-          Ver dados da empresa
-        </Link>
-      </section>
+      {isOwner ? (
+        companies.map((company) => <Summary key={company.id} company={company} />)
+      ) : (
+        <Notice title="Sua empresa está cadastrada" href="/empresa" action="Ver dados da empresa">
+          Os resumos do financeiro aparecem só para quem cadastrou a empresa.
+        </Notice>
+      )}
     </>
+  );
+}
+
+async function Summary({ company }: { company: Company }) {
+  const today = todayInBrazil();
+  const month = today.slice(0, 7);
+  const [cashFlow, result, open] = await Promise.all([
+    getCashFlow(company.id, month),
+    getResult(company.id, month),
+    getTitles(company.id),
+  ]);
+  if (!cashFlow || !result || !open) return null;
+  if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
+    return (
+      <Notice
+        title="Seu painel ainda está vazio"
+        href="/financeiro/cadastros"
+        action="Cadastrar contas e categorias"
+      >
+        Cadastre onde o dinheiro da empresa fica e as categorias de receitas e despesas. Os resumos
+        aparecem aqui conforme você lança.
+      </Notice>
+    );
+  }
+
+  const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
+  return (
+    <>
+      <Section
+        id="caixa"
+        title={`Dinheiro em ${formatMonth(month)}`}
+        href="/financeiro/fluxo"
+        action="Ver fluxo de caixa"
+      >
+        <Totals
+          items={{
+            'Saldo das contas': cashFlow.total.closing,
+            Recebido: cashFlow.total.income,
+            Pago: cashFlow.total.expense,
+          }}
+        />
+      </Section>
+      <Section
+        id="resultado"
+        title={`Vendas e compras de ${formatMonth(month)}`}
+        href="/financeiro/resultado"
+        action="Ver resultado por categoria"
+      >
+        <Totals
+          items={{ Receitas: result.income, Despesas: result.expense, Resultado: result.result }}
+        />
+        <p className="text-sm">Pela data da venda ou da compra, mesmo que ainda não paga.</p>
+      </Section>
+      <Section
+        id="aberto"
+        title="Em aberto"
+        href="/financeiro/titulos"
+        action="Ver tudo a pagar e a receber"
+      >
+        <Totals items={{ 'Falta receber': open.receivable, 'Falta pagar': open.payable }} />
+        {due.length > 0 ? (
+          <>
+            <h3 className="font-semibold">Vencidos e a vencer em {DUE_SOON_DAYS} dias</h3>
+            <ul className="flex flex-col divide-y divide-areia">
+              {due.slice(0, MAX_DUE).map((title) => (
+                <DueItem key={title.id} title={title} today={today} />
+              ))}
+            </ul>
+            {due.length > MAX_DUE && <p>E mais {due.length - MAX_DUE}.</p>}
+          </>
+        ) : (
+          <p>Nada vencido nem a vencer em {DUE_SOON_DAYS} dias.</p>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function DueItem({ title, today }: { title: Title; today: string }) {
+  const { kind, description, openAmount, dueDate } = title;
+  return (
+    <li className="flex flex-wrap justify-between gap-x-4 py-3 wrap-anywhere">
+      <div>
+        <p>{description}</p>
+        <p className={dueDate < today ? 'text-sm font-medium' : 'text-sm'}>
+          {dueDate < today ? 'Venceu' : 'Vence'} em {formatDate(dueDate)}
+        </p>
+      </div>
+      <p>
+        {formatReais(openAmount)} a {kind === 'EXPENSE' ? 'pagar' : 'receber'}
+      </p>
+    </li>
+  );
+}
+
+interface LinkedProps {
+  title: string;
+  href: string;
+  action: string;
+  children: ReactNode;
+}
+
+function Section({ id, title, href, action, children }: LinkedProps & { id: string }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-4">
+      <h2 id={id} className="text-xl font-semibold">
+        {title}
+      </h2>
+      {children}
+      <Link href={href} className={`${linkClass} self-start`}>
+        {action}
+      </Link>
+    </section>
+  );
+}
+
+function Notice({ title, href, action, children }: LinkedProps) {
+  return (
+    <section
+      aria-labelledby="aviso"
+      className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6"
+    >
+      <h2 id="aviso" className="text-xl font-semibold">
+        {title}
+      </h2>
+      <p>{children}</p>
+      <Link href={href} className={secondaryButtonClass}>
+        {action}
+      </Link>
+    </section>
   );
 }
