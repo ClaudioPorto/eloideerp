@@ -40,6 +40,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/financial-categories/{categoryId}',
       '/v1/companies/{companyId}/financial-entries',
       '/v1/companies/{companyId}/financial-entries/{entryId}/reversal',
+      '/v1/companies/{companyId}/financial-result',
       '/v1/companies/{companyId}/financial-titles',
       '/v1/companies/{companyId}/financial-titles/{titleId}/cancellation',
       '/v1/companies/{companyId}/financial-titles/{titleId}/settlements',

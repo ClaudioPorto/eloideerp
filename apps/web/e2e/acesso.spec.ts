@@ -198,6 +198,13 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText('Ainda em aberto: R$ 60,10')).toBeVisible();
   await expect(missing).toContainText('R$ 60,10');
+  // O resultado conta a venda inteira, mesmo recebida só em parte.
+  await page.goto('/financeiro/resultado');
+  await expect(page.getByText('Vendas', { exact: true }).locator('..')).toContainText('R$ 100,10');
+  await expectAccessible(page);
+  await page.goto('/financeiro/resultado?mes=2024-01');
+  await expect(page.getByText('Nenhuma receita ou despesa neste mês.')).toBeVisible();
+  await page.goto('/financeiro/titulos');
   await expectAccessible(page);
   await page.getByRole('button', { name: /^Estornar R\$ 40,00/ }).click();
   await page.getByLabel('Motivo do estorno').fill('Conta errada');
@@ -226,6 +233,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/cadastros',
     '/financeiro/titulos',
     '/financeiro/fluxo',
+    '/financeiro/resultado',
     '/conta',
     '/cadastrar-empresa',
   ]) {

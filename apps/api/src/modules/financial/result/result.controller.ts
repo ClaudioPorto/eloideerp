@@ -1,0 +1,70 @@
+import { Controller, Get, Inject, Param, ParseUUIDPipe, Query } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiProperty,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
+import { Access } from '../../../shared/http/access.ts';
+import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
+import { CurrentScope, type MembershipSummary } from '../../platform/index.ts';
+import { monthSchema, NamedReference } from '../entries/entry.dto.ts';
+import { ResultService } from './result.service.ts';
+
+class CategoryAmountResponse extends NamedReference {
+  @ApiProperty({ enum: FinancialCategoryKind })
+  kind!: FinancialCategoryKind;
+
+  @ApiProperty({ example: '1234.56' })
+  amount!: string;
+}
+
+class ResultResponse {
+  @ApiProperty({ example: '1000.00' })
+  income!: string;
+
+  @ApiProperty({ example: '400.00' })
+  expense!: string;
+
+  @ApiProperty({ example: '600.00', description: 'Receitas menos despesas; pode ser negativo' })
+  result!: string;
+
+  @ApiProperty({
+    type: [CategoryAmountResponse],
+    description: 'Só as categorias com valor no mês, arquivadas ou não',
+  })
+  categories!: CategoryAmountResponse[];
+}
+
+@ApiTags('financeiro')
+@Controller('companies/:companyId/financial-result')
+export class ResultController {
+  constructor(@Inject(ResultService) private readonly result: ResultService) {}
+
+  /**
+   * Resultado gerencial do mês, pela data da venda ou da compra. Não é o saldo de caixa nem a
+   * receita bruta para fins fiscais.
+   */
+  @Get()
+  @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({ name: 'month', example: '2026-12' })
+  @ApiOkResponse({ type: ResultResponse })
+  @ApiBadRequestResponse({ description: 'Mês inválido' })
+  @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
+  @ApiForbiddenResponse({
+    description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
+  })
+  @ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
+  month(
+    @CurrentScope() scope: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query('month', new ZodBodyPipe(monthSchema)) month: string,
+  ): Promise<ResultResponse> {
+    return this.result.month(scope.tenantId, companyId, month);
+  }
+}

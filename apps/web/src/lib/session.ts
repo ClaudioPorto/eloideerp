@@ -102,6 +102,14 @@ export interface CashFlow {
   accounts: (Balance & { id: string; name: string; openingDate: string })[];
 }
 
+/** Receitas menos despesas do mês, pela data da venda ou da compra. */
+export interface Result {
+  income: string;
+  expense: string;
+  result: string;
+  categories: { id: string; name: string; kind: CategoryKind; amount: string }[];
+}
+
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
 async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
@@ -141,3 +149,7 @@ export const getTitles = (companyId: string, month?: string) =>
 /** Fluxo de caixa do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getCashFlow = (companyId: string, month: string) =>
   read<CashFlow>(`companies/${companyId}/financial-cash-flow?month=${month}`);
+
+/** Resultado do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
+export const getResult = (companyId: string, month: string) =>
+  read<Result>(`companies/${companyId}/financial-result?month=${month}`);

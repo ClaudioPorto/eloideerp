@@ -7,8 +7,8 @@
 | 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Concluído                  |
 | 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Concluído                  |
 | 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | Concluído                  |
-| 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | Em revisão no pull request |
-| 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | A fazer                    |
+| 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | Concluído                  |
+| 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | Em revisão no pull request |
 | 6     | FIN-06 | Painel com dados reais (numeração deste arquivo) | FIN-04, FIN-05 | A fazer                    |
 
 ### Critérios de aceitação
