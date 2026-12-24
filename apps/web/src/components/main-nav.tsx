@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import type { Capability } from '../lib/session';
 
 /** Só entram aqui telas que existem. */
-const ITEMS = [
+const ITEMS: { href: string; label: string; ownerNeeds?: Capability }[] = [
   { href: '/painel', label: 'Início' },
   { href: '/empresa', label: 'Empresa' },
-  { href: '/financeiro', label: 'Financeiro', ownerOnly: true },
-  { href: '/fiscal', label: 'Fiscal', ownerOnly: true },
+  { href: '/financeiro', label: 'Financeiro', ownerNeeds: 'FINANCIAL' },
+  { href: '/fiscal', label: 'Fiscal', ownerNeeds: 'FISCAL' },
   { href: '/conta', label: 'Conta' },
 ];
 
@@ -16,9 +17,16 @@ const ITEMS = [
 const isWithin = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export function MainNav({ isOwner }: { isOwner: boolean }) {
+interface MainNavProps {
+  isOwner: boolean;
+  capabilities: Capability[];
+}
+
+export function MainNav({ isOwner, capabilities }: MainNavProps) {
   const pathname = usePathname();
-  const items = ITEMS.filter(({ ownerOnly }) => isOwner || !ownerOnly);
+  const items = ITEMS.filter(
+    ({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)),
+  );
   return (
     <nav aria-label="Principal">
       <ul className="flex flex-wrap text-sm sm:gap-1 sm:text-base lg:flex-col">

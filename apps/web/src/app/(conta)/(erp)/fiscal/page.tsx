@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../components/area';
 import { Totals } from '../../../../components/totals';
 import { linkClass } from '../../../../components/ui';
 import { formatMonth, isYear, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import { type Company, getGrossRevenue, type GrossRevenue } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
-import { OwnerOnly } from '../financeiro/owner-only';
 import { ACTIVITIES } from './activities';
 import { ClassifyCategory } from './classify-category';
 import { LimitUse } from './limit-use';
@@ -15,13 +15,13 @@ import { YearNav } from './year-nav';
 export const metadata: Metadata = { title: 'Receita bruta' };
 
 export default async function GrossRevenuePage({ searchParams }: PageProps<'/fiscal'>) {
-  const { companies, isOwner } = await requireWorkspace();
+  const { isOwner, capabilities } = await requireWorkspace();
   const { ano } = await searchParams;
   const year = Number(isYear(ano) ? ano : todayInBrazil().slice(0, 4));
   return (
     <>
       <h1 className="text-3xl font-bold">Receita bruta</h1>
-      {isOwner && (
+      {isOwner && capabilities.includes('FISCAL') && (
         <Link href="/fiscal/obrigacoes" className={`${linkClass} self-start`}>
           Obrigações e declaração anual
         </Link>
@@ -34,11 +34,9 @@ export default async function GrossRevenuePage({ searchParams }: PageProps<'/fis
         Use para conferir seus números. Não é uma declaração, e as regras ainda não passaram pela
         revisão de um contador.
       </p>
-      {isOwner ? (
-        companies.map((company) => <YearRevenue key={company.id} company={company} year={year} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FISCAL">
+        {(company) => <YearRevenue key={company.id} company={company} year={year} />}
+      </Area>
     </>
   );
 }

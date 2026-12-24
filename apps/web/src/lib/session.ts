@@ -8,6 +8,15 @@ export interface Me {
   activeTenantId: string | null;
 }
 
+export type Capability = 'COMPANY' | 'FINANCIAL' | 'FISCAL';
+
+export interface Contract {
+  /** Recursos que podem ser usados agora. */
+  capabilities: Capability[];
+  /** `null` se nenhum contrato vale agora. `validTo` é o instante em que o prazo acaba. */
+  contract: { validFrom: string; validTo: string | null } | null;
+}
+
 export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
 
 export interface Company {
@@ -176,6 +185,9 @@ async function read<T>(path: string): Promise<T | null> {
 
 /** Usuário da sessão atual, ou `null` se não houver. Só para componentes de servidor. */
 export const getMe = () => read<Me>('me');
+
+/** Contrato e recursos do tenant ativo. Só para componentes de servidor. */
+export const getContract = () => read<Contract>('contract');
 
 /** Empresas do tenant ativo. Só para componentes de servidor. */
 export const getCompanies = async () => (await read<Company[]>('companies')) ?? [];

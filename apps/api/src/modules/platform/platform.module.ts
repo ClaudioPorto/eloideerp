@@ -19,6 +19,6 @@ import { HealthController } from './health/health.controller.ts';
     MembershipsService,
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
-  exports: [AuditService, TenantsService],
+  exports: [AuditService, CapabilitiesService, TenantsService],
 })
 export class PlatformModule {}

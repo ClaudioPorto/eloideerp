@@ -28,32 +28,36 @@ const MAX_DUE = 5;
 const PAST_DUE_DAYS = 30;
 
 export default async function PanelPage() {
-  const { me, companies, isOwner } = await requireWorkspace();
+  const { me, companies, isOwner, capabilities } = await requireWorkspace();
   return (
     <>
       <h1 className="text-3xl font-bold wrap-anywhere">Olá, {me.name}</h1>
-      {isOwner ? (
-        companies.map((company) => <Summary key={company.id} company={company} />)
+      {isOwner && capabilities.includes('FINANCIAL') ? (
+        companies.map((company) => (
+          <Summary key={company.id} company={company} fiscal={capabilities.includes('FISCAL')} />
+        ))
       ) : (
         <Notice title="Sua empresa está cadastrada" href="/empresa" action="Ver dados da empresa">
-          Os resumos do financeiro aparecem só para quem cadastrou a empresa.
+          {isOwner
+            ? 'Os resumos do financeiro não fazem parte do seu contrato.'
+            : 'Os resumos do financeiro aparecem só para quem cadastrou a empresa.'}
         </Notice>
       )}
     </>
   );
 }
 
-async function Summary({ company }: { company: Company }) {
+async function Summary({ company, fiscal }: { company: Company; fiscal: boolean }) {
   const today = todayInBrazil();
   const month = today.slice(0, 7);
   const [cashFlow, result, open, revenue, obligations] = await Promise.all([
     getCashFlow(company.id, month),
     getResult(company.id, month),
     getTitles(company.id),
-    getGrossRevenue(company.id, Number(today.slice(0, 4))),
-    getOpenObligations(company.id, today),
+    fiscal ? getGrossRevenue(company.id, Number(today.slice(0, 4))) : null,
+    fiscal ? getOpenObligations(company.id, today) : [],
   ]);
-  if (!cashFlow || !result || !open || !revenue) return null;
+  if (!cashFlow || !result || !open) return null;
   if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
     return (
       <Notice
@@ -68,7 +72,7 @@ async function Summary({ company }: { company: Company }) {
   }
 
   const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
-  const { meiLimit } = revenue;
+  const meiLimit = revenue?.meiLimit;
   return (
     <>
       {meiLimit && meiLimit.status !== 'WITHIN' && (

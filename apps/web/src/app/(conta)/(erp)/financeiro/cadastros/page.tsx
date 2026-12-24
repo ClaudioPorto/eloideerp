@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../../components/area';
 import type { ReactNode } from 'react';
 import { linkClass } from '../../../../../components/ui';
 import { formatDate } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { type Company, getAccounts, getCategories } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
-import { OwnerOnly } from '../owner-only';
 import { AddAccount, AddCategory } from './add-forms';
 import { ItemActions } from './item-actions';
 import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
@@ -14,18 +14,16 @@ import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
 export const metadata: Metadata = { title: 'Contas e categorias' };
 
 export default async function RegistriesPage() {
-  const { companies, isOwner } = await requireWorkspace();
+  await requireWorkspace();
   return (
     <>
       <Link href="/financeiro" className={`${linkClass} self-start`}>
         Voltar aos lançamentos
       </Link>
       <h1 className="text-3xl font-bold">Contas e categorias</h1>
-      {isOwner ? (
-        companies.map((company) => <Registry key={company.id} company={company} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FINANCIAL">
+        {(company) => <Registry key={company.id} company={company} />}
+      </Area>
     </>
   );
 }

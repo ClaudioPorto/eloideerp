@@ -6,7 +6,7 @@ import { formatCnpj } from '../../../lib/cnpj';
 import { requireWorkspace } from '../../../lib/workspace';
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const { companies, isOwner } = await requireWorkspace();
+  const { companies, isOwner, capabilities } = await requireWorkspace();
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
       <a
@@ -30,7 +30,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             </p>
           )),
         )}
-        <MainNav isOwner={isOwner} />
+        <MainNav isOwner={isOwner} capabilities={capabilities} />
       </header>
       <main
         id="conteudo"

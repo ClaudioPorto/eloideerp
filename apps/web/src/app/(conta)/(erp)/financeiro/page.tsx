@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../components/area';
 import { Totals } from '../../../../components/totals';
 import { linkClass, secondaryButtonClass } from '../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
@@ -14,23 +15,20 @@ import {
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddEntry } from './add-entry';
 import { MonthNav } from './month-nav';
-import { OwnerOnly } from './owner-only';
 import { ReverseEntry } from './reverse-entry';
 
 export const metadata: Metadata = { title: 'Financeiro' };
 
 export default async function FinancialPage({ searchParams }: PageProps<'/financeiro'>) {
-  const { companies, isOwner } = await requireWorkspace();
+  await requireWorkspace();
   const { mes } = await searchParams;
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
       <h1 className="text-3xl font-bold">Financeiro</h1>
-      {isOwner ? (
-        companies.map((company) => <Month key={company.id} company={company} month={month} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FINANCIAL">
+        {(company) => <Month key={company.id} company={company} month={month} />}
+      </Area>
     </>
   );
 }

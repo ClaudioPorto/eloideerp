@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setContract } from '../scripts/lib/contract.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 import { testConfig } from './test-config.ts';
@@ -11,6 +12,8 @@ import { testConfig } from './test-config.ts';
  */
 const raw = new Client({ connectionString: testConfig().DATABASE_URL });
 await raw.connect();
+const owner = new Client({ connectionString: process.env.MIGRATION_DATABASE_URL });
+await owner.connect();
 
 /** `tenant` é a raiz: o próprio `id` faz o papel de `tenant_id`. */
 const ROOT = 'tenant';
@@ -122,15 +125,19 @@ async function populate(): Promise<string> {
     .put(`/v1/companies/${companyId}/mei-obligations/DAS/2025-01-01`)
     .send({ doneOn: '2025-02-20' })
     .expect(204);
+  await setContract(owner, { email: person.email, resources: ['financeiro', 'fiscal'] });
   return tenantId;
 }
 
 beforeAll(async () => {
   test = await startTestApp();
-  [victim, attacker] = await Promise.all([populate(), populate()]);
+  // Um de cada vez: os contratos usam a mesma conexão.
+  victim = await populate();
+  attacker = await populate();
 });
 afterAll(async () => {
   await raw.end();
+  await owner.end();
   await test.app.close();
 });
 

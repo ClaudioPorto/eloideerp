@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 
@@ -37,6 +39,19 @@ async function expectAccessible(page: Page) {
     .analyze();
   expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
 }
+
+const API_DIR = resolve(import.meta.dirname, '../../api');
+
+/** Roda o comando de contrato como quem opera o sistema, no banco local. */
+const setContract = (email: string, ...options: string[]) =>
+  execFileSync('node', ['scripts/set-contract.ts', '--email', email, ...options], {
+    cwd: API_DIR,
+    encoding: 'utf8',
+  });
+
+/** Faz o prazo do contrato já ter passado. Não há comando para isso fora dos testes. */
+const expireContract = (email: string) =>
+  execFileSync('node', ['test/expire-contract.ts', email], { cwd: API_DIR });
 
 async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('E-mail').fill(email);
@@ -283,7 +298,38 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
   await expect(page.getByRole('main').getByText(email)).toBeVisible();
+  await expect(page.getByText('Acesso inicial, sem contrato e sem prazo.')).toBeVisible();
   await expectAccessible(page);
+
+  // O contrato muda na hora o que aparece, sem apagar o que foi lançado.
+  const output = setContract(email, '--recursos', 'financeiro', '--ate', '2090-12-31');
+  expect(output).toContain('Recursos: COMPANY, FINANCIAL');
+  await page.reload();
+  await expect(page.getByText('Vale até 31/12/2090, inclusive.')).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Financeiro' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Fiscal' })).toBeHidden();
+  await expectAccessible(page);
+  await page.goto('/fiscal');
+  await expect(page.getByText('Seu contrato não inclui esta área.')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/painel');
+  await expect(page.getByText('Saldo das contas')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Obrigações do MEI' })).toBeHidden();
+  setContract(email, '--recursos', 'nenhum', '--ate', '2090-12-31');
+  await page.goto('/painel');
+  await expect(page.getByText('não fazem parte do seu contrato')).toBeVisible();
+  await expectAccessible(page);
+
+  expireContract(email);
+  await page.goto('/financeiro');
+  await expect(page).toHaveURL('/sem-contrato');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('sem contrato ativo');
+  await expectAccessible(page);
+  setContract(email, '--recursos', 'financeiro,fiscal');
+  await page.goto('/sem-contrato');
+  await expect(page).toHaveURL('/painel');
+  await page.goto('/conta');
+  await expect(page.getByText('Sem prazo para acabar.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/entrar');
@@ -298,6 +344,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',
+    '/sem-contrato',
     '/cadastrar-empresa',
   ]) {
     await page.goto(path);

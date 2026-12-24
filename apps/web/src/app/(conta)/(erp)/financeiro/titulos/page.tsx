@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../../components/area';
 import { Totals } from '../../../../../components/totals';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
@@ -15,7 +16,6 @@ import {
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
-import { OwnerOnly } from '../owner-only';
 import { ReverseEntry } from '../reverse-entry';
 import { AddTitle, CancelTitle, SettleTitle } from './title-forms';
 
@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: 'A pagar e a receber' };
 const PATH = '/financeiro/titulos';
 
 export default async function TitlesPage({ searchParams }: PageProps<'/financeiro/titulos'>) {
-  const { companies, isOwner } = await requireWorkspace();
+  await requireWorkspace();
   const { mes } = await searchParams;
   const month = isMonth(mes) ? mes : undefined;
   return (
@@ -33,11 +33,9 @@ export default async function TitlesPage({ searchParams }: PageProps<'/financeir
         Voltar aos lançamentos
       </Link>
       <h1 className="text-3xl font-bold">A pagar e a receber</h1>
-      {isOwner ? (
-        companies.map((company) => <Titles key={company.id} company={company} month={month} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FINANCIAL">
+        {(company) => <Titles key={company.id} company={company} month={month} />}
+      </Area>
     </>
   );
 }
