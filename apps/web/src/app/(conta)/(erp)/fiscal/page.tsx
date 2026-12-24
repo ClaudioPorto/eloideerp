@@ -1,8 +1,10 @@
+import { Landmark } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
+import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
-import { linkClass } from '../../../../components/ui';
+import { cardClass, cardTitleClass, linkClass } from '../../../../components/ui';
 import { formatMonth, isYear, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import { type Company, getGrossRevenue, type GrossRevenue } from '../../../../lib/session';
@@ -15,21 +17,15 @@ import { YearNav } from './year-nav';
 export const metadata: Metadata = { title: 'Receita bruta' };
 
 export default async function GrossRevenuePage({ searchParams }: PageProps<'/fiscal'>) {
-  const { isOwner, capabilities } = await requireWorkspace();
+  await requireWorkspace();
   const { ano } = await searchParams;
   const year = Number(isYear(ano) ? ano : todayInBrazil().slice(0, 4));
   return (
     <>
-      <h1 className="text-3xl font-bold">Receita bruta</h1>
-      {isOwner && capabilities.includes('FISCAL') && (
-        <Link href="/fiscal/obrigacoes" className={`${linkClass} self-start`}>
-          Obrigações e declaração anual
-        </Link>
-      )}
-      <p>
+      <PageHeader icon={Landmark} title="Receita bruta">
         Tudo o que a empresa vendeu, pela data da venda, mesmo que ainda não tenha recebido. Vendas
         canceladas e estornadas ficam de fora.
-      </p>
+      </PageHeader>
       <p>
         Use para conferir seus números. Não é uma declaração, e as regras ainda não passaram pela
         revisão de um contador.
@@ -53,18 +49,18 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         </h2>
         <YearNav path="/fiscal" year={year} />
         {pending !== '0.00' && (
-          <p className="rounded-lg border border-primaria p-4">
+          <p className="rounded-2xl bg-alerta-claro p-4">
             <strong>{formatReais(pending)} ainda não entraram na conta.</strong> Classifique abaixo
             as categorias dessas receitas.
           </p>
         )}
         <Totals
-          items={{
-            'Receita bruta do ano': total,
-            Comércio: commerce,
-            Indústria: industry,
-            Serviços: service,
-          }}
+          items={[
+            { label: 'Receita bruta do ano', value: total, look: 'revenue' },
+            { label: 'Comércio', value: commerce, look: 'commerce' },
+            { label: 'Indústria', value: industry, look: 'industry' },
+            { label: 'Serviços', value: service, look: 'service' },
+          ]}
         />
         <Months months={months} />
       </section>
@@ -87,10 +83,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         ) : (
           <ul className="flex flex-col gap-3">
             {categories.map((category) => (
-              <li
-                key={category.id}
-                className="flex flex-col gap-1 rounded-lg border border-areia p-4 wrap-anywhere"
-              >
+              <li key={category.id} className={`${cardClass} flex flex-col gap-1 wrap-anywhere`}>
                 <h3 className="font-semibold">
                   {category.name}
                   {category.archived && <span className="font-normal"> (arquivada)</span>}
@@ -119,8 +112,8 @@ function Months({ months }: { months: GrossRevenue['months'] }) {
   const filled = months.filter(({ total, pending }) => total !== '0.00' || pending !== '0.00');
   if (filled.length === 0) return <p>Nenhuma receita neste ano.</p>;
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-semibold">Por mês</h3>
+    <div className={`${cardClass} flex flex-col gap-2`}>
+      <h3 className={cardTitleClass}>Por mês</h3>
       <dl className="flex flex-col divide-y divide-areia">
         {filled.map(({ month, total, pending }) => (
           <div key={month} className="flex flex-wrap justify-between gap-x-4 py-2">

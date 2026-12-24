@@ -1,13 +1,23 @@
 import { expect, test } from '@playwright/test';
+import { expectAccessible } from './accessible';
 
-test('a página inicial abre em português e sem rolagem horizontal', async ({ page }) => {
+test('o site abre em português, acessível e sem rolagem horizontal', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('lang', 'pt-BR');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Mais organização para quem faz acontecer.',
   );
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  await expectAccessible(page);
+
+  const nav = page.getByRole('navigation', { name: 'Principal' });
+  await nav.getByRole('link', { name: 'Sobre' }).click();
+  await expect(page).toHaveURL('/sobre');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'A história por trás do EloideERP',
   );
-  expect(overflow).toBe(0);
+  await expectAccessible(page);
+
+  await nav.getByRole('link', { name: 'Recursos' }).click();
+  await expect(page).toHaveURL('/#recursos');
+  await expect(page.getByRole('heading', { name: /^Principais recursos/ })).toBeInViewport();
 });

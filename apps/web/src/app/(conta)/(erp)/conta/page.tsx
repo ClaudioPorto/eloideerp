@@ -1,5 +1,8 @@
+import { CircleUserRound } from 'lucide-react';
 import type { Metadata } from 'next';
+import { PageHeader } from '../../../../components/page-header';
 import { SignOutButtons } from '../../../../components/sign-out-buttons';
+import { cardClass } from '../../../../components/ui';
 import { contractTerm } from '../../../../lib/contract';
 import type { Capability } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -16,11 +19,10 @@ export default async function AccountPage() {
   const { me, capabilities, contract } = await requireWorkspace();
   return (
     <>
-      <h1 className="text-3xl font-bold">Conta</h1>
-      <p className="wrap-anywhere">
+      <PageHeader icon={CircleUserRound} title="Conta">
         Você entrou como {me.name} ({me.email}).
-      </p>
-      <section aria-labelledby="contrato" className="flex flex-col gap-2">
+      </PageHeader>
+      <section aria-labelledby="contrato" className={`${cardClass} flex flex-col gap-2`}>
         <h2 id="contrato" className="text-xl font-semibold">
           Contrato
         </h2>

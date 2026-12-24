@@ -8,6 +8,7 @@ import {
   useId,
   useState,
 } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import type { ActionResult } from '../lib/api-client';
 import { primaryButtonClass } from './ui';
 
@@ -17,22 +18,43 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
 }
 
-const controlClass = 'min-h-11 rounded-lg border border-primaria bg-white px-3 py-2 text-base';
+const controlClass =
+  'min-h-12 w-full rounded-xl border border-primaria/60 bg-white px-4 py-2 text-base';
 
-export function Field({ label, hint, ...input }: FieldProps) {
+export function Field({ label, hint, type, ...input }: FieldProps) {
   const id = useId();
+  const [visible, setVisible] = useState(false);
+  const isPassword = type === 'password';
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
-      <input
-        id={id}
-        required
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        className={controlClass}
-        {...input}
-      />
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? 'text' : type}
+          required
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          className={`${controlClass} ${isPassword ? 'pr-12' : ''}`}
+          {...input}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            aria-pressed={visible}
+            aria-label="Mostrar o que foi digitado"
+            onClick={() => setVisible(!visible)}
+            className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-xl text-primaria"
+          >
+            {visible ? (
+              <EyeOff aria-hidden="true" className="size-5" />
+            ) : (
+              <Eye aria-hidden="true" className="size-5" />
+            )}
+          </button>
+        )}
+      </div>
       {hint && (
         <p id={`${id}-hint`} className="text-sm">
           {hint}

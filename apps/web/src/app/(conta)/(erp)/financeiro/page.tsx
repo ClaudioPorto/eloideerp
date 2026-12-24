@@ -1,8 +1,11 @@
+import { ArrowDownRight, ArrowUpRight, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
+import { IconTile } from '../../../../components/icon-tile';
+import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
-import { linkClass, secondaryButtonClass } from '../../../../components/ui';
+import { cardClass, secondaryButtonClass } from '../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import {
@@ -25,7 +28,7 @@ export default async function FinancialPage({ searchParams }: PageProps<'/financ
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
-      <h1 className="text-3xl font-bold">Financeiro</h1>
+      <PageHeader icon={Wallet} title="Financeiro" />
       <Area capability="FINANCIAL">
         {(company) => <Month key={company.id} company={company} month={month} />}
       </Area>
@@ -54,37 +57,26 @@ async function Month({ company, month }: { company: Company; month: string }) {
           today={todayInBrazil()}
         />
       ) : (
-        <div className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6">
+        <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
           <p>Para lançar receitas e despesas, tenha pelo menos uma conta e uma categoria ativas.</p>
           <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
             Contas e categorias
           </Link>
         </div>
       )}
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
-        <Link href="/financeiro/titulos" className={linkClass}>
-          A pagar e a receber
-        </Link>
-        <Link href="/financeiro/fluxo" className={linkClass}>
-          Fluxo de caixa
-        </Link>
-        <Link href="/financeiro/resultado" className={linkClass}>
-          Resultado
-        </Link>
-        {ready && (
-          <Link href="/financeiro/cadastros" className={linkClass}>
-            Contas e categorias
-          </Link>
-        )}
-      </div>
       <section aria-labelledby="mes" className="flex flex-col gap-4">
         <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
           {formatMonth(month)}
         </h2>
         <MonthNav path="/financeiro" month={month} />
-        <Totals items={{ Recebido: income, Pago: expense }} />
+        <Totals
+          items={[
+            { label: 'Recebido', value: income, look: 'in' },
+            { label: 'Pago', value: expense, look: 'out' },
+          ]}
+        />
         {entries.length > 0 ? (
-          <ul className="flex flex-col divide-y divide-areia">
+          <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
             {entries.map((entry) => (
               <EntryItem key={entry.id} companyId={company.id} entry={entry} />
             ))}
@@ -102,39 +94,45 @@ function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
   const isExpense = kind === 'EXPENSE';
   const paid = isExpense ? 'Pago' : 'Recebido';
   return (
-    <li className="flex flex-col gap-1 py-4 wrap-anywhere">
-      <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-        <h3>{description}</h3>
-        <p className={reversal ? 'line-through' : ''}>
-          {formatReais(isExpense ? `-${amount}` : amount)}
-        </p>
-      </div>
-      <p>
-        {isExpense ? 'Despesa' : 'Receita'}: {entry.category.name}
-      </p>
-      <p>
-        {paid} em {formatDate(paymentDate)}, na conta {entry.account.name}
-      </p>
-      {titleId && <p>Estava em “A {isExpense ? 'pagar' : 'receber'}”</p>}
-      {competenceDate !== paymentDate && (
+    <li className="flex gap-4 py-4 wrap-anywhere">
+      <IconTile
+        icon={isExpense ? ArrowDownRight : ArrowUpRight}
+        tone={reversal ? 'neutral' : isExpense ? 'action' : 'success'}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
+          <h3>{description}</h3>
+          <p className={reversal ? 'line-through' : ''}>
+            {formatReais(isExpense ? `-${amount}` : amount)}
+          </p>
+        </div>
         <p>
-          {isExpense ? 'Compra' : 'Venda'} em {formatDate(competenceDate)}
+          {isExpense ? 'Despesa' : 'Receita'}: {entry.category.name}
         </p>
-      )}
-      {reversal ? (
-        <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
-      ) : (
-        <ReverseEntry
-          companyId={companyId}
-          id={id}
-          item={description}
-          hint={
-            titleId
-              ? 'O lançamento sai dos totais, e o valor volta a ficar em aberto.'
-              : 'O lançamento sai dos totais e continua na lista.'
-          }
-        />
-      )}
+        <p>
+          {paid} em {formatDate(paymentDate)}, na conta {entry.account.name}
+        </p>
+        {titleId && <p>Estava em “A {isExpense ? 'pagar' : 'receber'}”</p>}
+        {competenceDate !== paymentDate && (
+          <p>
+            {isExpense ? 'Compra' : 'Venda'} em {formatDate(competenceDate)}
+          </p>
+        )}
+        {reversal ? (
+          <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
+        ) : (
+          <ReverseEntry
+            companyId={companyId}
+            id={id}
+            item={description}
+            hint={
+              titleId
+                ? 'O lançamento sai dos totais, e o valor volta a ficar em aberto.'
+                : 'O lançamento sai dos totais e continua na lista.'
+            }
+          />
+        )}
+      </div>
     </li>
   );
 }

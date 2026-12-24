@@ -1,8 +1,8 @@
+import { ArrowLeftRight } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { linkClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { type Balance, type Company, getCashFlow } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
@@ -18,14 +18,14 @@ export default async function CashFlowPage({ searchParams }: PageProps<'/finance
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
-      <Link href="/financeiro" className={`${linkClass} self-start`}>
-        Voltar aos lançamentos
-      </Link>
-      <h1 className="text-3xl font-bold">Fluxo de caixa</h1>
-      <p>
+      <PageHeader
+        icon={ArrowLeftRight}
+        title="Fluxo de caixa"
+        parent={{ href: '/financeiro', label: 'Financeiro' }}
+      >
         O dinheiro que entrou e saiu das contas, pela data do pagamento. Valores ainda em aberto não
         aparecem aqui.
-      </p>
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <CashFlow key={company.id} company={company} month={month} />}
       </Area>
@@ -71,12 +71,12 @@ function BalanceItem({ title, balance, note }: BalanceItemProps) {
     <div className="flex flex-col gap-2">
       <h3 className="font-semibold wrap-anywhere">{title}</h3>
       <Totals
-        items={{
-          'Saldo inicial': opening,
-          Entradas: income,
-          Saídas: expense,
-          'Saldo final': closing,
-        }}
+        items={[
+          { label: 'Saldo inicial', value: opening, look: 'balance' },
+          { label: 'Entradas', value: income, look: 'in' },
+          { label: 'Saídas', value: expense, look: 'out' },
+          { label: 'Saldo final', value: closing, look: 'balance' },
+        ]}
       />
       {note && <p className="text-sm">{note}</p>}
     </div>

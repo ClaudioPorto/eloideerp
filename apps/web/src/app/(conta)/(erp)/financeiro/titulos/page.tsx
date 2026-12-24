@@ -1,8 +1,11 @@
+import { ArrowDownRight, ArrowUpRight, HandCoins } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { Chip, IconTile } from '../../../../../components/icon-tile';
+import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
+import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import {
@@ -29,10 +32,11 @@ export default async function TitlesPage({ searchParams }: PageProps<'/financeir
   const month = isMonth(mes) ? mes : undefined;
   return (
     <>
-      <Link href="/financeiro" className={`${linkClass} self-start`}>
-        Voltar aos lançamentos
-      </Link>
-      <h1 className="text-3xl font-bold">A pagar e a receber</h1>
+      <PageHeader
+        icon={HandCoins}
+        title="A pagar e a receber"
+        parent={{ href: '/financeiro', label: 'Financeiro' }}
+      />
       <Area capability="FINANCIAL">
         {(company) => <Titles key={company.id} company={company} month={month} />}
       </Area>
@@ -56,7 +60,7 @@ async function Titles({ company, month }: { company: Company; month: string | un
       {activeCategories.length > 0 ? (
         <AddTitle companyId={company.id} categories={activeCategories} today={today} />
       ) : (
-        <div className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6">
+        <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
           <p>Para registrar valores a pagar e a receber, tenha pelo menos uma categoria ativa.</p>
           <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
             Contas e categorias
@@ -79,9 +83,14 @@ async function Titles({ company, month }: { company: Company; month: string | un
             Ver todos por mês de vencimento
           </Link>
         )}
-        <Totals items={{ 'Falta receber': receivable, 'Falta pagar': payable }} />
+        <Totals
+          items={[
+            { label: 'Falta receber', value: receivable, look: 'in' },
+            { label: 'Falta pagar', value: payable, look: 'out' },
+          ]}
+        />
         {titles.length > 0 ? (
-          <ul className="flex flex-col divide-y divide-areia">
+          <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
             {titles.map((title) => (
               <TitleItem
                 key={title.id}
@@ -113,54 +122,65 @@ function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
   const isOpen = status === 'OPEN';
   const hasPayments = title.settlements.some(({ reversal }) => !reversal);
   return (
-    <li className="flex flex-col gap-1 py-4 wrap-anywhere">
-      <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-        <h3>{description}</h3>
-        <p className={status === 'CANCELLED' ? 'line-through' : ''}>{formatReais(amount)}</p>
-      </div>
-      <p>
-        {isExpense ? 'A pagar' : 'A receber'}: {category.name}
-      </p>
-      <p className={isOpen && dueDate < today ? 'font-medium' : ''}>
-        {isOpen && dueDate < today ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
-      </p>
-      {isOpen && hasPayments && (
-        <p className="font-medium">Ainda em aberto: {formatReais(openAmount)}</p>
-      )}
-      {status === 'SETTLED' && (
-        <p className="font-medium">{isExpense ? 'Pago' : 'Recebido'} por inteiro</p>
-      )}
-      {title.cancellation && (
-        <p className="font-medium">Cancelado. Motivo: {title.cancellation.reason}</p>
-      )}
-      {title.settlements.length > 0 && (
-        <ul className="ml-4 flex list-disc flex-col gap-1">
-          {title.settlements.map((settlement) => (
-            <SettlementItem
-              key={settlement.id}
-              companyId={companyId}
-              title={title}
-              settlement={settlement}
-            />
-          ))}
-        </ul>
-      )}
-      {isOpen && (
-        <div className="flex flex-col">
-          {accounts.length > 0 ? (
-            <SettleTitle companyId={companyId} title={title} accounts={accounts} today={today} />
-          ) : (
-            <p>
-              Para registrar o pagamento,{' '}
-              <Link href="/financeiro/cadastros" className={linkClass}>
-                tenha uma conta ativa
-              </Link>
-              .
-            </p>
-          )}
-          {!hasPayments && <CancelTitle companyId={companyId} title={title} />}
+    <li className="flex gap-4 py-4 wrap-anywhere">
+      <IconTile
+        icon={isExpense ? ArrowDownRight : ArrowUpRight}
+        tone={isExpense ? 'action' : 'success'}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3>{description}</h3>
+            {isOpen && dueDate < today && <Chip tone="action">Vencido</Chip>}
+            {status === 'SETTLED' && <Chip tone="success">Quitado</Chip>}
+            {status === 'CANCELLED' && <Chip tone="neutral">Cancelado</Chip>}
+          </div>
+          <p className={status === 'CANCELLED' ? 'line-through' : ''}>{formatReais(amount)}</p>
         </div>
-      )}
+        <p>
+          {isExpense ? 'A pagar' : 'A receber'}: {category.name}
+        </p>
+        <p className={isOpen && dueDate < today ? 'font-medium' : ''}>
+          {isOpen && dueDate < today ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
+        </p>
+        {isOpen && hasPayments && (
+          <p className="font-medium">Ainda em aberto: {formatReais(openAmount)}</p>
+        )}
+        {status === 'SETTLED' && (
+          <p className="font-medium">{isExpense ? 'Pago' : 'Recebido'} por inteiro</p>
+        )}
+        {title.cancellation && (
+          <p className="font-medium">Cancelado. Motivo: {title.cancellation.reason}</p>
+        )}
+        {title.settlements.length > 0 && (
+          <ul className="ml-4 flex list-disc flex-col gap-1">
+            {title.settlements.map((settlement) => (
+              <SettlementItem
+                key={settlement.id}
+                companyId={companyId}
+                title={title}
+                settlement={settlement}
+              />
+            ))}
+          </ul>
+        )}
+        {isOpen && (
+          <div className="flex flex-col">
+            {accounts.length > 0 ? (
+              <SettleTitle companyId={companyId} title={title} accounts={accounts} today={today} />
+            ) : (
+              <p>
+                Para registrar o pagamento,{' '}
+                <Link href="/financeiro/cadastros" className={linkClass}>
+                  tenha uma conta ativa
+                </Link>
+                .
+              </p>
+            )}
+            {!hasPayments && <CancelTitle companyId={companyId} title={title} />}
+          </div>
+        )}
+      </div>
     </li>
   );
 }

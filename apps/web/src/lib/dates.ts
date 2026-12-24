@@ -40,3 +40,21 @@ const MONTH_NAME = new Intl.DateTimeFormat('pt-BR', {
 /** "2026-12" vira "dezembro de 2026". */
 export const formatMonth = (month: string): string =>
   MONTH_NAME.format(new Date(`${month}-01T00:00:00Z`));
+
+const MONTH_SHORT = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'short' });
+
+/** "2026-12" vira "dez". */
+export const formatShortMonth = (month: string): string =>
+  MONTH_SHORT.format(new Date(`${month}-01T00:00:00Z`)).replace('.', '');
+
+const LONG_DAY = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'UTC',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+
+/** "2026-12-24" vira "quinta-feira, 24 de dezembro de 2026". */
+export const formatLongDay = (date: string): string =>
+  LONG_DAY.format(new Date(`${date}T00:00:00Z`));

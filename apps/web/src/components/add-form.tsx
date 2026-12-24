@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import type { ActionResult } from '../lib/api-client';
 import { Form } from './form';
-import { secondaryButtonClass } from './ui';
+import { cardClass, primaryButtonClass } from './ui';
 
 interface AddFormProps {
   label: string;
@@ -22,12 +22,12 @@ export function AddForm({ label, submit, children }: AddFormProps) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={secondaryButtonClass}
+        className={primaryButtonClass}
       >
         {label}
       </button>
       {open && (
-        <div className="w-full">
+        <div className={`${cardClass} w-full`}>
           <Form
             submitLabel="Salvar"
             submit={submit}
