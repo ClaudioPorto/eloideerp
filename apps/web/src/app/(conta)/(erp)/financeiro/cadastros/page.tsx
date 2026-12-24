@@ -1,8 +1,9 @@
+import { Tags } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Area } from '../../../../../components/area';
 import type { ReactNode } from 'react';
-import { linkClass } from '../../../../../components/ui';
+import { PageHeader } from '../../../../../components/page-header';
+import { cardClass } from '../../../../../components/ui';
 import { formatDate } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { type Company, getAccounts, getCategories } from '../../../../../lib/session';
@@ -17,10 +18,11 @@ export default async function RegistriesPage() {
   await requireWorkspace();
   return (
     <>
-      <Link href="/financeiro" className={`${linkClass} self-start`}>
-        Voltar aos lançamentos
-      </Link>
-      <h1 className="text-3xl font-bold">Contas e categorias</h1>
+      <PageHeader
+        icon={Tags}
+        title="Contas e categorias"
+        parent={{ href: '/financeiro', label: 'Financeiro' }}
+      />
       <Area capability="FINANCIAL">
         {(company) => <Registry key={company.id} company={company} />}
       </Area>
@@ -96,7 +98,7 @@ function Section({ id, title, empty, add, children }: SectionProps) {
         {title}
       </h2>
       {children.length > 0 ? (
-        <ul className="flex w-full flex-col gap-3">{children}</ul>
+        <ul className="grid w-full gap-4 md:grid-cols-2">{children}</ul>
       ) : (
         <p>{empty}</p>
       )}
@@ -116,7 +118,7 @@ function Item({
 }) {
   return (
     <li
-      className={`flex flex-col gap-1 rounded-lg border border-areia p-4 wrap-anywhere ${archived ? '' : 'bg-areia'}`}
+      className={`${cardClass} flex flex-col gap-1 wrap-anywhere ${archived ? 'border-dashed' : ''}`}
     >
       <h3 className="font-semibold">
         {name}

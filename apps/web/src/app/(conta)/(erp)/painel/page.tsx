@@ -1,13 +1,39 @@
+import {
+  ArrowLeftRight,
+  CalendarCheck,
+  ChartColumn,
+  HandCoins,
+  type LucideIcon,
+  Tags,
+  Target,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { AmountBars } from '../../../../components/amount-bars';
+import { LimitBar } from '../../../../components/limit-bar';
+import { MonthChart } from '../../../../components/month-chart';
+import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
-import { linkClass, secondaryButtonClass } from '../../../../components/ui';
-import { addDays, formatDate, formatMonth, todayInBrazil } from '../../../../lib/dates';
+import {
+  cardClass,
+  cardTitleClass,
+  linkClass,
+  secondaryButtonClass,
+} from '../../../../components/ui';
+import {
+  addDays,
+  addMonths,
+  formatDate,
+  formatLongDay,
+  formatMonth,
+  todayInBrazil,
+} from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import {
   type Company,
   getCashFlow,
+  getEntries,
   getGrossRevenue,
   getObligations,
   getResult,
@@ -20,9 +46,12 @@ import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
 
-/** Quantos dias à frente o painel avisa de um vencimento, e quantos avisos cabem nele. */
+/** Quantos dias à frente o painel avisa de um vencimento, e quantos itens cabem em cada lista. */
 const DUE_SOON_DAYS = 7;
-const MAX_DUE = 5;
+const MAX_ITEMS = 5;
+
+/** Quantos meses o gráfico mostra, contando o atual. */
+const CHART_MONTHS = 6;
 
 /** Por quantos dias o painel lembra uma obrigação vencida e sem registro. */
 const PAST_DUE_DAYS = 30;
@@ -31,7 +60,9 @@ export default async function PanelPage() {
   const { me, companies, isOwner, capabilities } = await requireWorkspace();
   return (
     <>
-      <h1 className="text-3xl font-bold wrap-anywhere">Olá, {me.name}</h1>
+      <PageHeader icon={ChartColumn} title={`Olá, ${me.name}`}>
+        Hoje é {formatLongDay(todayInBrazil())}.
+      </PageHeader>
       {isOwner && capabilities.includes('FINANCIAL') ? (
         companies.map((company) => (
           <Summary key={company.id} company={company} fiscal={capabilities.includes('FISCAL')} />
@@ -50,14 +81,19 @@ export default async function PanelPage() {
 async function Summary({ company, fiscal }: { company: Company; fiscal: boolean }) {
   const today = todayInBrazil();
   const month = today.slice(0, 7);
-  const [cashFlow, result, open, revenue, obligations] = await Promise.all([
+  const months = Array.from({ length: CHART_MONTHS }, (_, index) =>
+    addMonths(month, index - CHART_MONTHS + 1),
+  );
+  const [cashFlow, results, open, entries, revenue, obligations] = await Promise.all([
     getCashFlow(company.id, month),
-    getResult(company.id, month),
+    Promise.all(months.map((item) => getResult(company.id, item))),
     getTitles(company.id),
+    getEntries(company.id, month),
     fiscal ? getGrossRevenue(company.id, Number(today.slice(0, 4))) : null,
     fiscal ? getOpenObligations(company.id, today) : [],
   ]);
-  if (!cashFlow || !result || !open) return null;
+  const result = results.at(-1);
+  if (!cashFlow || !result || !open || !entries) return null;
   if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
     return (
       <Notice
@@ -72,6 +108,8 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   }
 
   const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
+  const latest = entries.entries.filter(({ reversal }) => !reversal).slice(0, MAX_ITEMS);
+  const expenses = result.categories.filter(({ kind }) => kind === 'EXPENSE');
   const meiLimit = revenue?.meiLimit;
   return (
     <>
@@ -80,73 +118,157 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           O limite deste ano é {formatReais(meiLimit.amount)}.
         </Notice>
       )}
-      <Section
-        id="caixa"
-        title={`Dinheiro em ${formatMonth(month)}`}
-        href="/financeiro/fluxo"
-        action="Ver fluxo de caixa"
-      >
+      <section aria-labelledby="mes" className="flex flex-col gap-3">
+        <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
+          {formatMonth(month)}
+        </h2>
         <Totals
-          items={{
-            'Saldo das contas': cashFlow.total.closing,
-            Recebido: cashFlow.total.income,
-            Pago: cashFlow.total.expense,
-          }}
+          items={[
+            { label: 'Receitas', value: result.income, look: 'in' },
+            { label: 'Despesas', value: result.expense, look: 'out' },
+            { label: 'Resultado', value: result.result, look: 'result' },
+            { label: 'Saldo das contas', value: cashFlow.total.closing, look: 'balance' },
+          ]}
         />
-      </Section>
-      <Section
-        id="resultado"
-        title={`Vendas e compras de ${formatMonth(month)}`}
-        href="/financeiro/resultado"
-        action="Ver resultado por categoria"
-      >
-        <Totals
-          items={{ Receitas: result.income, Despesas: result.expense, Resultado: result.result }}
-        />
-        <p className="text-sm">Pela data da venda ou da compra, mesmo que ainda não paga.</p>
-      </Section>
-      {obligations.length > 0 && (
-        <Section
-          id="obrigacoes"
-          title="Obrigações do MEI"
-          href="/fiscal/obrigacoes"
-          action="Ver obrigações"
+        <p className="text-sm">
+          Receitas e despesas contam pela data da venda ou da compra, mesmo que ainda não pagas.
+        </p>
+      </section>
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+        <Panel
+          id="evolucao"
+          icon={ChartColumn}
+          title="Receitas e despesas"
+          href="/financeiro/resultado"
+          action="Ver resultado"
+          className="xl:col-span-2"
         >
-          <ul className="flex flex-col divide-y divide-areia">
-            {obligations.map((item) => (
-              <li key={`${item.obligation}-${item.period}`} className="py-3">
-                <p>{obligationName(item)}</p>
-                <p className={item.dueDate < today ? 'text-sm font-medium' : 'text-sm'}>
-                  {item.dueDate < today
-                    ? `Venceu em ${formatDate(item.dueDate)} e está sem registro`
-                    : `Vence em ${formatDate(item.dueDate)}`}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-      <Section
-        id="aberto"
-        title="Em aberto"
-        href="/financeiro/titulos"
-        action="Ver tudo a pagar e a receber"
-      >
-        <Totals items={{ 'Falta receber': open.receivable, 'Falta pagar': open.payable }} />
-        {due.length > 0 ? (
-          <>
-            <h3 className="font-semibold">Vencidos e a vencer em {DUE_SOON_DAYS} dias</h3>
-            <ul className="flex flex-col divide-y divide-areia">
-              {due.slice(0, MAX_DUE).map((title) => (
-                <DueItem key={title.id} title={title} today={today} />
-              ))}
-            </ul>
-            {due.length > MAX_DUE && <p>E mais {due.length - MAX_DUE}.</p>}
-          </>
-        ) : (
-          <p>Nada vencido nem a vencer em {DUE_SOON_DAYS} dias.</p>
-        )}
-      </Section>
+          <MonthChart
+            months={results.map((item, index) => ({
+              month: months[index] ?? month,
+              income: item?.income ?? '0.00',
+              expense: item?.expense ?? '0.00',
+            }))}
+          />
+        </Panel>
+        <Panel
+          id="categorias"
+          icon={Tags}
+          title="Despesas por categoria"
+          href="/financeiro/resultado"
+          action="Ver todas"
+        >
+          {expenses.length > 0 ? (
+            <AmountBars items={expenses} max={MAX_ITEMS} />
+          ) : (
+            <p>Nenhuma despesa neste mês.</p>
+          )}
+        </Panel>
+      </div>
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Panel
+          id="aberto"
+          icon={HandCoins}
+          title="Em aberto"
+          href="/financeiro/titulos"
+          action="Ver tudo"
+        >
+          <Values
+            items={[
+              ['Falta receber', open.receivable],
+              ['Falta pagar', open.payable],
+            ]}
+          />
+          {due.length > 0 ? (
+            <>
+              <h3 className="font-semibold">Vencidos e a vencer em {DUE_SOON_DAYS} dias</h3>
+              <ul className="flex flex-col divide-y divide-areia">
+                {due.slice(0, MAX_ITEMS).map((title) => (
+                  <DueItem key={title.id} title={title} today={today} />
+                ))}
+              </ul>
+              {due.length > MAX_ITEMS && <p>E mais {due.length - MAX_ITEMS}.</p>}
+            </>
+          ) : (
+            <p>Nada vencido nem a vencer em {DUE_SOON_DAYS} dias.</p>
+          )}
+        </Panel>
+        <Panel
+          id="caixa"
+          icon={ArrowLeftRight}
+          title="Dinheiro no mês"
+          href="/financeiro"
+          action="Ver lançamentos"
+        >
+          <Values
+            items={[
+              ['Recebido', cashFlow.total.income],
+              ['Pago', cashFlow.total.expense],
+            ]}
+          />
+          {latest.length > 0 && (
+            <>
+              <h3 className="font-semibold">Últimos lançamentos</h3>
+              <ul className="flex flex-col divide-y divide-areia">
+                {latest.map(({ id, kind, description, amount, paymentDate }) => (
+                  <li
+                    key={id}
+                    className="flex justify-between gap-4 py-3 wrap-anywhere first:pt-0 last:pb-0"
+                  >
+                    <div>
+                      <p>{description}</p>
+                      <p className="text-sm">{formatDate(paymentDate)}</p>
+                    </div>
+                    <p className="shrink-0 font-medium">
+                      {formatReais(kind === 'EXPENSE' ? `-${amount}` : amount)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
+        <div className="flex flex-col gap-4 md:max-xl:col-span-2">
+          {revenue && meiLimit && (
+            <Panel
+              id="limite"
+              icon={Target}
+              title="Limite do MEI"
+              href="/fiscal"
+              action="Ver receita"
+            >
+              <LimitBar limit={meiLimit} revenue={revenue.total} />
+            </Panel>
+          )}
+          {obligations.length > 0 && (
+            <Panel
+              id="obrigacoes"
+              icon={CalendarCheck}
+              title="Obrigações do MEI"
+              href="/fiscal/obrigacoes"
+              action="Ver todas"
+            >
+              <ul className="flex flex-col divide-y divide-areia">
+                {obligations.map((item) => (
+                  <li
+                    key={`${item.obligation}-${item.period}`}
+                    className="py-3 first:pt-0 last:pb-0"
+                  >
+                    <p>{obligationName(item)}</p>
+                    <p
+                      className={item.dueDate < today ? 'text-sm font-medium text-acao' : 'text-sm'}
+                    >
+                      {item.dueDate < today
+                        ? `Venceu em ${formatDate(item.dueDate)} e está sem registro`
+                        : `Vence em ${formatDate(item.dueDate)}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -162,17 +284,33 @@ async function getOpenObligations(companyId: string, today: string) {
 function DueItem({ title, today }: { title: Title; today: string }) {
   const { kind, description, openAmount, dueDate } = title;
   return (
-    <li className="flex flex-wrap justify-between gap-x-4 py-3 wrap-anywhere">
+    <li className="flex justify-between gap-4 py-3 wrap-anywhere first:pt-0 last:pb-0">
       <div>
         <p>{description}</p>
-        <p className={dueDate < today ? 'text-sm font-medium' : 'text-sm'}>
+        <p className={dueDate < today ? 'text-sm font-medium text-acao' : 'text-sm'}>
           {dueDate < today ? 'Venceu' : 'Vence'} em {formatDate(dueDate)}
         </p>
       </div>
-      <p>
-        {formatReais(openAmount)} a {kind === 'EXPENSE' ? 'pagar' : 'receber'}
+      <p className="shrink-0 text-right font-medium">
+        {formatReais(openAmount)}{' '}
+        <span className="block text-sm font-normal">
+          a {kind === 'EXPENSE' ? 'pagar' : 'receber'}
+        </span>
       </p>
     </li>
+  );
+}
+
+function Values({ items }: { items: [label: string, value: string][] }) {
+  return (
+    <dl className="flex flex-col divide-y divide-areia">
+      {items.map(([label, value]) => (
+        <div key={label} className="flex flex-wrap justify-between gap-x-4 py-2">
+          <dt>{label}</dt>
+          <dd className="font-bold">{formatReais(value)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -183,16 +321,28 @@ interface LinkedProps {
   children: ReactNode;
 }
 
-function Section({ id, title, href, action, children }: LinkedProps & { id: string }) {
+interface PanelProps extends LinkedProps {
+  id: string;
+  icon: LucideIcon;
+  className?: string;
+}
+
+function Panel({ id, icon: Icon, title, href, action, className = '', children }: PanelProps) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4">
-      <h2 id={id} className="text-xl font-semibold">
-        {title}
-      </h2>
+    <section
+      aria-labelledby={id}
+      className={`${cardClass} flex min-w-0 flex-col gap-4 ${className}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id={id} className={`${cardTitleClass} flex items-center gap-2`}>
+          <Icon aria-hidden="true" className="size-5 text-acao" />
+          {title}
+        </h2>
+        <Link href={href} className={`${linkClass} text-sm`}>
+          {action}
+        </Link>
+      </div>
       {children}
-      <Link href={href} className={`${linkClass} self-start`}>
-        {action}
-      </Link>
     </section>
   );
 }
@@ -201,7 +351,7 @@ function Notice({ title, href, action, children }: LinkedProps) {
   return (
     <section
       aria-labelledby="aviso"
-      className="flex flex-col items-start gap-4 rounded-lg bg-areia p-6"
+      className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6"
     >
       <h2 id="aviso" className="text-xl font-semibold">
         {title}

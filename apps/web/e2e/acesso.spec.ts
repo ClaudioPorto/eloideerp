@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { expectAccessible } from './accessible';
 
 const MAILPIT = 'http://localhost:8025/api/v1';
 
@@ -28,18 +28,6 @@ async function mailLink(request: APIRequestContext, email: string, path: string)
   return link;
 }
 
-/** Sem rolagem horizontal e sem falhas detectáveis das regras WCAG A e AA, contraste incluído. */
-async function expectAccessible(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(violations.map(({ id, nodes }) => [id, nodes.map(({ html }) => html)])).toEqual([]);
-}
-
 const API_DIR = resolve(import.meta.dirname, '../../api');
 
 /** Roda o comando de contrato como quem opera o sistema, no banco local. */
@@ -63,13 +51,15 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   const email = `e2e-${randomUUID()}@example.com`;
 
   await page.goto('/');
-  await page.getByRole('link', { name: 'Criar conta' }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Criar minha conta' }).first().click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Criar conta');
   await expectAccessible(page);
   await page.getByLabel('Nome').fill('Pessoa de Teste');
   await page.getByLabel('E-mail').fill(email);
   await page.getByLabel('Senha', { exact: true }).fill('primeira-senha-1');
-  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Mostrar o que foi digitado' }).click();
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByLabel('Senha', { exact: true }).press('Enter');
   await expect(page.getByRole('status')).toContainText('Enviamos um e-mail');
 
   await page.goto('/entrar');
@@ -115,6 +105,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(content.getByText('12.ABC.345/01DE-35')).toBeVisible();
   await expect(content.getByText('Desde 15/03/2024')).toBeVisible();
   const nav = page.getByRole('navigation', { name: 'Principal' });
+  const trail = page.getByRole('navigation', { name: 'Você está em' });
   await expect(nav.getByRole('link', { name: 'Empresa' })).toHaveAttribute('aria-current', 'page');
   await expectAccessible(page);
 
@@ -122,7 +113,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page).toHaveURL('/financeiro');
   await expect(page.getByText('Nenhum lançamento neste mês.')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('link', { name: 'Contas e categorias' }).click();
+  await content.getByRole('link', { name: 'Contas e categorias' }).click();
   await expect(page).toHaveURL('/financeiro/cadastros');
   await expect(page.getByText('Nenhuma conta ainda')).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar conta' }).click();
@@ -149,7 +140,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await page.getByRole('button', { name: 'Reativar Banco Novo' }).click();
   await expect(page.getByRole('button', { name: 'Arquivar Banco Novo' })).toBeVisible();
-  await page.getByRole('link', { name: 'Voltar aos lançamentos' }).click();
+  await trail.getByRole('link', { name: 'Financeiro' }).click();
   await page.getByRole('button', { name: 'Adicionar lançamento' }).click();
   await page.getByLabel('Descrição').fill('Primeira venda');
   await page.getByLabel('Valor (R$)').fill('99,90');
@@ -184,7 +175,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.goto('/financeiro/fluxo?mes=2024-12');
   await expect(page.getByText('Nenhuma conta tinha saldo inicial até este mês.')).toBeVisible();
-  await page.getByRole('link', { name: 'Voltar aos lançamentos' }).click();
+  await trail.getByRole('link', { name: 'Financeiro' }).click();
 
   await page.getByRole('link', { name: 'A pagar e a receber' }).click();
   await expect(page).toHaveURL('/financeiro/titulos');
@@ -260,7 +251,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Você passou do limite do MEI em R$ 0,01')).toBeVisible();
   await expectAccessible(page);
   // A declaração de 2025 vence em 2026 e usa os valores classificados.
-  await page.getByRole('link', { name: 'Obrigações e declaração anual' }).click();
+  await page.getByRole('link', { name: 'Obrigações do MEI' }).click();
   await expect(page).toHaveURL('/fiscal/obrigacoes');
   await page.goto('/fiscal/obrigacoes?ano=2026');
   await expect(figure('Comércio e indústria')).toContainText('R$ 81.000,01');
@@ -294,7 +285,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Cancelado. Motivo: Desistência')).toBeVisible();
   await expectAccessible(page);
 
-  await nav.getByRole('link', { name: 'Conta' }).focus();
+  await nav.getByRole('link', { name: 'Conta', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
   await expect(page.getByRole('main').getByText(email)).toBeVisible();

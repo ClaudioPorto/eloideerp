@@ -29,6 +29,11 @@ it.each([
   ['texto', 'areia'],
   ['primaria', 'fundo'],
   ['acao', 'fundo'],
+  ['primaria', 'primaria-claro'],
+  ['texto', 'primaria-claro'],
+  ['acao', 'acao-claro'],
+  ['sucesso', 'sucesso-claro'],
+  ['alerta', 'alerta-claro'],
 ])('%s sobre %s atende ao contraste AA', (foreground, background) => {
   expect(contrast(token(foreground), token(background))).toBeGreaterThanOrEqual(4.5);
 });
@@ -39,6 +44,9 @@ it('o ícone do navegador usa as cores da marca', () => {
   expect(colors).toEqual([token('destaque'), token('primaria')]);
 });
 
-it.each(['primaria', 'acao'])('branco sobre %s atende ao contraste AA', (background) => {
-  expect(contrast('#ffffff', token(background))).toBeGreaterThanOrEqual(4.5);
-});
+it.each(['primaria', 'acao', 'painel', 'sucesso'])(
+  'branco sobre %s atende ao contraste AA',
+  (background) => {
+    expect(contrast('#ffffff', token(background))).toBeGreaterThanOrEqual(4.5);
+  },
+);

@@ -1,10 +1,11 @@
+import { Scale } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { AmountBars } from '../../../../../components/amount-bars';
+import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { linkClass } from '../../../../../components/ui';
+import { cardClass, cardTitleClass } from '../../../../../components/ui';
 import { formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
-import { formatReais } from '../../../../../lib/money';
 import { type Company, getResult, type Result } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
@@ -19,14 +20,14 @@ export default async function ResultPage({ searchParams }: PageProps<'/financeir
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
-      <Link href="/financeiro" className={`${linkClass} self-start`}>
-        Voltar aos lançamentos
-      </Link>
-      <h1 className="text-3xl font-bold">Resultado</h1>
-      <p>
+      <PageHeader
+        icon={Scale}
+        title="Resultado"
+        parent={{ href: '/financeiro', label: 'Financeiro' }}
+      >
         Receitas menos despesas, pela data da venda ou da compra, mesmo que ainda não tenham sido
         pagas. Não é o saldo das contas nem o faturamento para fins de imposto.
-      </p>
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <MonthResult key={company.id} company={company} month={month} />}
       </Area>
@@ -43,16 +44,24 @@ async function MonthResult({ company, month }: { company: Company; month: string
         {formatMonth(month)}
       </h2>
       <MonthNav path={PATH} month={month} />
-      <Totals items={{ Receitas: income, Despesas: expense, Resultado: result }} />
+      <Totals
+        items={[
+          { label: 'Receitas', value: income, look: 'in' },
+          { label: 'Despesas', value: expense, look: 'out' },
+          { label: 'Resultado', value: result, look: 'result' },
+        ]}
+      />
       {categories.length === 0 && <p>Nenhuma receita ou despesa neste mês.</p>}
-      <Categories
-        title="Receitas por categoria"
-        items={categories.filter(({ kind }) => kind === 'INCOME')}
-      />
-      <Categories
-        title="Despesas por categoria"
-        items={categories.filter(({ kind }) => kind === 'EXPENSE')}
-      />
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Categories
+          title="Receitas por categoria"
+          items={categories.filter(({ kind }) => kind === 'INCOME')}
+        />
+        <Categories
+          title="Despesas por categoria"
+          items={categories.filter(({ kind }) => kind === 'EXPENSE')}
+        />
+      </div>
     </section>
   );
 }
@@ -60,16 +69,9 @@ async function MonthResult({ company, month }: { company: Company; month: string
 function Categories({ title, items }: { title: string; items: Result['categories'] }) {
   if (items.length === 0) return null;
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-semibold">{title}</h3>
-      <dl className="flex flex-col divide-y divide-areia">
-        {items.map(({ id, name, amount }) => (
-          <div key={id} className="flex flex-wrap justify-between gap-x-4 py-2 wrap-anywhere">
-            <dt>{name}</dt>
-            <dd>{formatReais(amount)}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className={`${cardClass} flex flex-col gap-4`}>
+      <h3 className={cardTitleClass}>{title}</h3>
+      <AmountBars items={items} />
     </div>
   );
 }

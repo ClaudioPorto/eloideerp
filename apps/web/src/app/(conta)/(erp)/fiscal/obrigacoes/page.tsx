@@ -1,8 +1,11 @@
+import { CalendarCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { Chip } from '../../../../../components/icon-tile';
+import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { linkClass } from '../../../../../components/ui';
+import { cardClass, linkClass } from '../../../../../components/ui';
 import { formatDate, isYear, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { obligationName } from '../../../../../lib/obligations';
@@ -27,14 +30,14 @@ export default async function ObligationsPage({ searchParams }: PageProps<'/fisc
   const year = Number(isYear(ano) ? ano : todayInBrazil().slice(0, 4));
   return (
     <>
-      <Link href="/fiscal" className={`${linkClass} self-start`}>
-        Voltar à receita bruta
-      </Link>
-      <h1 className="text-3xl font-bold">Obrigações do MEI</h1>
-      <p>
+      <PageHeader
+        icon={CalendarCheck}
+        title="Obrigações do MEI"
+        parent={{ href: '/fiscal', label: 'Fiscal' }}
+      >
         Acompanhe aqui o que você já pagou e entregou. O EloideERP não emite a guia, não paga e não
         envia a declaração: isso é feito nos sites do governo.
-      </p>
+      </PageHeader>
       <Area capability="FISCAL">
         {(company) => <YearDue key={company.id} company={company} year={year} />}
       </Area>
@@ -56,7 +59,7 @@ async function YearDue({ company, year }: { company: Company; year: number }) {
         {items.length === 0 ? (
           <p>Nenhuma obrigação do MEI para mostrar neste ano.</p>
         ) : (
-          <ul className="flex flex-col gap-3">
+          <ul className="grid gap-4 md:grid-cols-2">
             {items.map((item) => (
               <Item key={`${item.obligation}-${item.period}`} companyId={company.id} item={item} />
             ))}
@@ -95,10 +98,11 @@ async function YearDue({ company, year }: { company: Company; year: number }) {
 function Item({ companyId, item }: { companyId: string; item: Obligation }) {
   const { status, dueDate, doneOn, obligation } = item;
   return (
-    <li
-      className={`flex flex-col gap-1 rounded-lg border border-areia p-4 ${status === 'DONE' ? 'bg-areia' : ''}`}
-    >
-      <h3 className="font-semibold">{obligationName(item)}</h3>
+    <li className={`${cardClass} flex flex-col gap-1`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{obligationName(item)}</h3>
+        <StatusChip status={status} />
+      </div>
       <p>
         {status === 'PAST_DUE' ? 'Venceu' : 'Vence'} em {formatDate(dueDate)}
         {status === 'PAST_DUE' && ' e está sem registro'}
@@ -111,6 +115,12 @@ function Item({ companyId, item }: { companyId: string; item: Obligation }) {
       <MarkObligation companyId={companyId} item={item} today={todayInBrazil()} />
     </li>
   );
+}
+
+function StatusChip({ status }: { status: Obligation['status'] }) {
+  if (status === 'DONE') return <Chip tone="success">Registrada</Chip>;
+  if (status === 'PAST_DUE') return <Chip tone="action">Vencida</Chip>;
+  return <Chip tone="neutral">A vencer</Chip>;
 }
 
 /** Os valores dos campos da DASN-Simei, para copiar. Manual da Receita Federal, seção 4.4. */
@@ -127,7 +137,7 @@ async function DeclarationSupport({ company, year }: { company: Company; year: n
         <p>O ano ainda não acabou, então estes valores são parciais.</p>
       )}
       {pending !== '0.00' && (
-        <p className="rounded-lg border border-primaria p-4">
+        <p className="rounded-2xl bg-alerta-claro p-4">
           <strong>Faltam {formatReais(pending)} sem classificação.</strong>{' '}
           <Link href={`/fiscal?ano=${year}`} className={linkClass}>
             Classificar receitas
@@ -135,11 +145,11 @@ async function DeclarationSupport({ company, year }: { company: Company; year: n
         </p>
       )}
       <Totals
-        items={{
-          'Comércio e indústria': goods,
-          'Prestação de serviços': service,
-          'Receita bruta total': total,
-        }}
+        items={[
+          { label: 'Comércio e indústria', value: goods, look: 'commerce' },
+          { label: 'Prestação de serviços', value: service, look: 'service' },
+          { label: 'Receita bruta total', value: total, look: 'revenue' },
+        ]}
       />
       <p>
         Na declaração, refeições e transporte entre cidades ou estados entram no campo de comércio e

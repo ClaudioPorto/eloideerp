@@ -1,6 +1,15 @@
-export const linkClass = 'font-medium text-acao underline underline-offset-4';
+export const linkClass =
+  'font-medium text-acao underline underline-offset-4 hover:decoration-2 decoration-acao/50';
 
 const button =
-  'inline-flex min-h-11 items-center justify-center rounded-lg px-5 py-2 font-semibold disabled:opacity-60 hover:underline disabled:no-underline';
-export const primaryButtonClass = `${button} bg-acao text-white`;
-export const secondaryButtonClass = `${button} border border-primaria bg-fundo text-primaria`;
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2 font-semibold transition-colors disabled:opacity-60';
+export const primaryButtonClass = `${button} bg-acao text-white shadow-sm enabled:hover:bg-texto [a&]:hover:bg-texto`;
+export const secondaryButtonClass = `${button} border border-primaria bg-white text-primaria enabled:hover:bg-primaria-claro [a&]:hover:bg-primaria-claro`;
+
+/** Passa para o mês ou o ano ao lado; um par cabe em uma linha no celular. */
+export const stepClass =
+  'inline-flex min-h-11 items-center gap-1 rounded-xl border border-primaria/40 bg-white px-2.5 text-sm font-medium text-primaria transition-colors hover:bg-primaria-claro sm:px-4';
+
+/** Bloco branco das telas internas e do site. */
+export const cardClass = 'rounded-2xl border border-areia bg-white p-5 shadow-sm';
+export const cardTitleClass = 'text-lg font-semibold';

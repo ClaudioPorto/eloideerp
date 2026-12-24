@@ -1,6 +1,5 @@
-import { linkClass } from '../../../../components/ui';
-import { limitHeadline } from '../../../../lib/mei-limit';
-import { formatReais } from '../../../../lib/money';
+import { LimitBar } from '../../../../components/limit-bar';
+import { cardClass, linkClass } from '../../../../components/ui';
 import type { MeiLimit } from '../../../../lib/session';
 
 interface LimitUseProps {
@@ -26,27 +25,14 @@ function NoLimit() {
 }
 
 function Use({ limit, revenue, year }: LimitUseProps & { limit: MeiLimit }) {
-  const { amount, months, status, usedPercent, remaining, legalBasis, sourceUrl } = limit;
+  const { months, status, legalBasis, sourceUrl } = limit;
   const exceeded = status === 'EXCEEDED' || status === 'EXCEEDED_TOLERANCE';
   return (
     <>
       <div
-        className={`flex flex-col gap-3 rounded-lg p-4 ${status === 'WITHIN' ? 'bg-areia' : 'border-2 border-acao'}`}
+        className={`flex flex-col gap-3 ${cardClass} ${status === 'WITHIN' ? '' : 'border-2 border-acao'}`}
       >
-        <p className="font-semibold">{limitHeadline(limit)}</p>
-        <div
-          aria-hidden
-          className="h-3 overflow-hidden rounded-full border border-primaria bg-fundo"
-        >
-          <div
-            className={`h-full ${exceeded ? 'bg-acao' : 'bg-primaria'}`}
-            style={{ width: `${Math.min(Number(usedPercent), 100)}%` }}
-          />
-        </div>
-        <p>
-          {formatReais(revenue)} de {formatReais(amount)}.
-          {!exceeded && ` Ainda cabem ${formatReais(remaining)}.`}
-        </p>
+        <LimitBar limit={limit} revenue={revenue} />
         {months < 12 && (
           <p>
             No ano de abertura, o limite é proporcional: {months} {months === 1 ? 'mês' : 'meses'}{' '}
