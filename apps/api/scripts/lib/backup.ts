@@ -47,10 +47,10 @@ async function serverMajor(client: Client): Promise<number> {
 }
 
 /**
- * O administrador do Supabase não é superusuário: ignora o RLS, mas só lê as tabelas enquanto
+ * O administrador do Supabase não é superusuário: ignora o RLS, mas só usa as tabelas enquanto
  * herda o papel que é dono delas. A permissão dura o tempo de `work`.
  */
-async function readingAsOwner<T>(admin: Client, work: () => Promise<T>): Promise<T> {
+export async function asOwner<T>(admin: Client, work: () => Promise<T>): Promise<T> {
   const { rows } = await admin.query<{ super: boolean; bypass: boolean }>(
     'SELECT rolsuper AS super, rolbypassrls AS bypass FROM pg_roles WHERE rolname = current_user',
   );
@@ -167,7 +167,7 @@ function inTemporaryDirectory(work: (directory: string) => void): void {
 export async function createBackup(url: URL, target: string): Promise<Manifest> {
   const admin = await connect(url);
   try {
-    return await readingAsOwner(admin, async () => {
+    return await asOwner(admin, async () => {
       await admin.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       try {
         const { rows } = await admin.query<{ snapshot: string; now: Date }>(
@@ -243,7 +243,7 @@ export async function restoreBackup(adminUrl: URL, ownerUrl: URL, source: string
       ]);
     });
 
-    const restored = await readingAsOwner(admin, async () => {
+    const restored = await asOwner(admin, async () => {
       await admin.query('BEGIN READ ONLY');
       try {
         return await fingerprint(admin);

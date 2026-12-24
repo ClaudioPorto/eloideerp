@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../../components/area';
 import { Totals } from '../../../../../components/totals';
 import { linkClass } from '../../../../../components/ui';
 import { formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
@@ -7,14 +8,13 @@ import { formatReais } from '../../../../../lib/money';
 import { type Company, getResult, type Result } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
-import { OwnerOnly } from '../owner-only';
 
 export const metadata: Metadata = { title: 'Resultado' };
 
 const PATH = '/financeiro/resultado';
 
 export default async function ResultPage({ searchParams }: PageProps<'/financeiro/resultado'>) {
-  const { companies, isOwner } = await requireWorkspace();
+  await requireWorkspace();
   const { mes } = await searchParams;
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
@@ -27,11 +27,9 @@ export default async function ResultPage({ searchParams }: PageProps<'/financeir
         Receitas menos despesas, pela data da venda ou da compra, mesmo que ainda não tenham sido
         pagas. Não é o saldo das contas nem o faturamento para fins de imposto.
       </p>
-      {isOwner ? (
-        companies.map((company) => <MonthResult key={company.id} company={company} month={month} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FINANCIAL">
+        {(company) => <MonthResult key={company.id} company={company} month={month} />}
+      </Area>
     </>
   );
 }

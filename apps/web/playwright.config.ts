@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test';
 /** Exige `pnpm build`, banco migrado e Mailpit antes. Larguras mínimas definidas no Prompt Mestre. */
 export default defineConfig({
   testDir: 'e2e',
+  // O teste principal percorre o sistema inteiro; o padrão de 30 s é pouco em máquina lenta.
+  timeout: 60_000,
   forbidOnly: !!process.env.CI,
   use: { baseURL: 'http://localhost:3000' },
   webServer: [

@@ -94,6 +94,21 @@ Para restaurar, ou para levar os dados a um projeto em outra região:
 
 As sessões não entram no backup: todos precisam entrar de novo. O que mudou depois do backup se perde.
 
+## Contratos
+
+O contrato define os recursos de um cliente e, se houver, o prazo. Ainda não existem planos, preços nem cobrança. Quem cadastra a empresa começa com todos os recursos, sem contrato e sem prazo. Para definir ou trocar o contrato:
+
+```
+pnpm contract:set --email pessoa@exemplo.com --recursos financeiro,fiscal --ate 2027-12-31
+```
+
+- O e-mail é o de quem cadastrou a empresa. Sem `--ate`, não há prazo.
+- O cadastro da empresa entra em todo contrato. Para deixar só ele, use `--recursos nenhum`.
+- O contrato vale na hora e substitui o anterior, que fica no histórico. Nenhum dado do cliente é apagado.
+- O comando atua no banco local. Com `--hospedado`, usa o banco do `.env.hospedagem`.
+
+A API só lê o contrato; ela não tem permissão no banco para mudá-lo. O comando não grava em `audit_event`, que registra ações de usuários; o histórico fica na tabela `contract`.
+
 ## Acesso e auditoria
 
 Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.

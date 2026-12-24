@@ -1,16 +1,25 @@
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import { getCompanies, getMe } from './session';
+import { getCompanies, getContract, getMe } from './session';
 
 /**
- * Usuário e empresas das telas internas. Leva à etapa que falta quem não entrou ou não cadastrou
- * a empresa. Toda página interna chama esta função, porque o layout não é refeito a cada navegação.
+ * Usuário, empresas e recursos das telas internas. Leva à etapa que falta quem não entrou, não
+ * cadastrou a empresa ou ficou sem contrato. Toda página interna chama esta função, porque o
+ * layout não é refeito a cada navegação.
  */
 export const requireWorkspace = cache(async () => {
   const me = await getMe();
   if (!me) redirect('/entrar');
   if (me.memberships.length === 0) redirect('/cadastrar-empresa');
+  const contract = await getContract();
+  if (!contract) redirect('/entrar');
+  if (!contract.capabilities.includes('COMPANY')) redirect('/sem-contrato');
   const active = me.memberships.find(({ tenantId }) => tenantId === me.activeTenantId);
   // Só decide o que mostrar. Quem autoriza é a API.
-  return { me, isOwner: active?.role === 'OWNER', companies: await getCompanies() };
+  return {
+    me,
+    isOwner: active?.role === 'OWNER',
+    ...contract,
+    companies: await getCompanies(),
+  };
 });

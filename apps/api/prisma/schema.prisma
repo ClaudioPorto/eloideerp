@@ -21,6 +21,7 @@ model Tenant {
   organizations Organization[]
   capabilities  TenantCapability[]
   entitlements  TenantEntitlement[]
+  contracts     Contract[]
   auditEvents   AuditEvent[]
 
   @@map("tenant")
@@ -75,8 +76,25 @@ model TenantCapability {
   @@schema("public")
 }
 
+/// O que o cliente contratou e por quanto tempo. Os recursos ficam em `TenantEntitlement`.
+/// No banco, dois contratos do mesmo cliente não valem ao mesmo tempo.
+model Contract {
+  tenantId     String              @map("tenant_id") @db.Uuid
+  id           String              @db.Uuid
+  validFrom    DateTime            @default(now()) @map("valid_from") @db.Timestamptz(3)
+  /// Instante em que o prazo combinado acaba. Nulo quando não há prazo.
+  validTo      DateTime?           @map("valid_to") @db.Timestamptz(3)
+  /// Quando foi encerrado antes do prazo, inclusive por um contrato novo.
+  endedAt      DateTime?           @map("ended_at") @db.Timestamptz(3)
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  entitlements TenantEntitlement[]
+
+  @@id([tenantId, id])
+  @@map("contract")
+  @@schema("public")
+}
+
 /// Direito contratual de usar um recurso. Não diz se ele está ligado.
-/// O módulo Billing passará a manter estes registros.
 model TenantEntitlement {
   tenantId   String     @map("tenant_id") @db.Uuid
   id         String     @db.Uuid
@@ -84,7 +102,10 @@ model TenantEntitlement {
   validFrom  DateTime   @default(now()) @map("valid_from") @db.Timestamptz(3)
   /// Instante em que o direito acaba. Nulo quando não há prazo.
   validTo    DateTime?  @map("valid_to") @db.Timestamptz(3)
+  /// Nulo no direito inicial, dado no cadastro da empresa sem contrato.
+  contractId String?    @map("contract_id") @db.Uuid
   tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  contract   Contract?  @relation(fields: [tenantId, contractId], references: [tenantId, id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, capability])

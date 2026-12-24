@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Area } from '../../../../../components/area';
 import { Totals } from '../../../../../components/totals';
 import { linkClass } from '../../../../../components/ui';
 import { formatDate, isYear, todayInBrazil } from '../../../../../lib/dates';
@@ -12,7 +13,6 @@ import {
   type Obligation,
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
-import { OwnerOnly } from '../../financeiro/owner-only';
 import { YearNav } from '../year-nav';
 import { MarkObligation } from './mark-obligation';
 
@@ -22,7 +22,7 @@ const PATH = '/fiscal/obrigacoes';
 const DECLARATION = 'https://www.gov.br/pt-br/servicos/declarar-receita-bruta-anual-para-o-mei';
 
 export default async function ObligationsPage({ searchParams }: PageProps<'/fiscal/obrigacoes'>) {
-  const { companies, isOwner } = await requireWorkspace();
+  await requireWorkspace();
   const { ano } = await searchParams;
   const year = Number(isYear(ano) ? ano : todayInBrazil().slice(0, 4));
   return (
@@ -35,11 +35,9 @@ export default async function ObligationsPage({ searchParams }: PageProps<'/fisc
         Acompanhe aqui o que você já pagou e entregou. O EloideERP não emite a guia, não paga e não
         envia a declaração: isso é feito nos sites do governo.
       </p>
-      {isOwner ? (
-        companies.map((company) => <YearDue key={company.id} company={company} year={year} />)
-      ) : (
-        <OwnerOnly />
-      )}
+      <Area capability="FISCAL">
+        {(company) => <YearDue key={company.id} company={company} year={year} />}
+      </Area>
     </>
   );
 }
