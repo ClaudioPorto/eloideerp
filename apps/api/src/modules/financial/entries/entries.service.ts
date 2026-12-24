@@ -13,7 +13,7 @@ import {
 } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { firstDayOfNextMonth, fromDbDate, toDbDate } from '../../../shared/time/civil-date.ts';
+import { fromDbDate, monthRange, toDbDate } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
@@ -59,10 +59,7 @@ export class EntriesService {
       const where = {
         tenantId,
         companyId,
-        paymentDate: {
-          gte: toDbDate(`${month}-01`),
-          lt: toDbDate(firstDayOfNextMonth(month)),
-        },
+        paymentDate: monthRange(month),
       };
       const entries = await tx.financialEntry.findMany({
         where,

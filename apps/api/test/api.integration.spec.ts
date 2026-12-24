@@ -35,6 +35,7 @@ describe('API', () => {
       '/v1/companies',
       '/v1/companies/{companyId}/financial-accounts',
       '/v1/companies/{companyId}/financial-accounts/{accountId}',
+      '/v1/companies/{companyId}/financial-cash-flow',
       '/v1/companies/{companyId}/financial-categories',
       '/v1/companies/{companyId}/financial-categories/{categoryId}',
       '/v1/companies/{companyId}/financial-entries',

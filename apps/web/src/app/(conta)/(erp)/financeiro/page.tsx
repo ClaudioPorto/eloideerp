@@ -67,6 +67,9 @@ async function Month({ company, month }: { company: Company; month: string }) {
         <Link href="/financeiro/titulos" className={linkClass}>
           A pagar e a receber
         </Link>
+        <Link href="/financeiro/fluxo" className={linkClass}>
+          Fluxo de caixa
+        </Link>
         {ready && (
           <Link href="/financeiro/cadastros" className={linkClass}>
             Contas e categorias

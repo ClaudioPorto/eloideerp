@@ -21,9 +21,9 @@ export function fromDbDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** `month` é AAAA-MM. */
-export function firstDayOfNextMonth(month: string): string {
+/** Do primeiro dia do mês (AAAA-MM) até antes do primeiro dia do seguinte, para filtrar datas. */
+export function monthRange(month: string): { gte: Date; lt: Date } {
   const [year, number] = month.split('-').map(Number) as [number, number];
   // O mês do `Date.UTC` começa em zero; por isso, `number` já é o seguinte.
-  return fromDbDate(new Date(Date.UTC(year, number, 1)));
+  return { gte: toDbDate(`${month}-01`), lt: new Date(Date.UTC(year, number, 1)) };
 }
