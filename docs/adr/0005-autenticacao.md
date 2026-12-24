@@ -31,7 +31,9 @@ Os cinco fluxos funcionam com Better Auth 1.7, NestJS 12 e Prisma 7. Estão em `
 - Só as rotas listadas em `identity.controller.ts` são publicadas.
 - As tabelas ficam no schema `identity`, sem `tenant_id`: a mesma pessoa pode participar de vários tenants.
 
-Limite conhecido: as tentativas são contadas por IP, não por conta. Em produção, o proxy de entrada precisa definir `X-Forwarded-For`, descartando o valor do cliente, e `TRUST_PROXY` precisa listar os proxies.
+As tentativas de entrada são limitadas por IP (10 por minuto) e por conta (20 a cada 15 minutos, somando todos os IPs). Entrar ou redefinir a senha zera a contagem da conta.
+
+Limite conhecido: quem conhece um e-mail pode errar a senha de propósito e impedir novas entradas naquela conta por até 15 minutos de cada vez. Quem já está dentro não é afetado, e redefinir a senha libera a entrada. Em produção, o proxy de entrada precisa definir `X-Forwarded-For`, descartando o valor do cliente, e `TRUST_PROXY` precisa listar os proxies.
 
 ## Alternativas
 

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PASSWORD, Person } from './person.ts';
+import { ACCOUNT_RULE } from '../src/modules/identity/sign-in-limit.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
 let test: TestApp;
@@ -189,6 +190,77 @@ describe('proteções', () => {
       statuses.push(status);
     }
     expect(statuses).toEqual([...Array<number>(10).fill(401), 429]);
+  });
+
+  describe('limite por conta', () => {
+    /** Uma tentativa por IP, para que só o limite da conta possa barrar. */
+    const attempt = (email: string, password: string) =>
+      new Person(test).http.post('/v1/auth/sign-in/email').send({ email, password });
+    const guess = async (email: string, times: number) => {
+      const responses = await Promise.all(
+        Array.from({ length: times }, () => attempt(email, 'senha-errada-123')),
+      );
+      return responses.map(({ status }) => status).sort();
+    };
+    const blocked = [...Array<number>(ACCOUNT_RULE.max).fill(401), 429, 429];
+
+    it('freia tentativas vindas de vários IPs, até com a senha certa', async () => {
+      const person = await new Person(test).join();
+      expect(await guess(person.email, ACCOUNT_RULE.max + 2)).toEqual(blocked);
+      const { body } = await attempt(person.email.toUpperCase(), PASSWORD).expect(429);
+      expect(body.code).toBe('ACCOUNT_RATE_LIMITED');
+      // Quem já entrou continua usando o sistema.
+      await person.http.get('/v1/me').expect(200);
+    });
+
+    it('responde igual para e-mail sem cadastro', async () => {
+      const { email } = new Person(test);
+      expect(await guess(email, ACCOUNT_RULE.max + 2)).toEqual(blocked);
+      const { body } = await attempt(email, PASSWORD).expect(429);
+      expect(body.code).toBe('ACCOUNT_RATE_LIMITED');
+    });
+
+    it('volta a aceitar depois do prazo', async () => {
+      const person = await new Person(test).join();
+      await guess(person.email, ACCOUNT_RULE.max);
+      await attempt(person.email, PASSWORD).expect(429);
+      const now = Date.now();
+      vi.spyOn(Date, 'now').mockImplementation(() => now + ACCOUNT_RULE.window * 1000);
+      try {
+        await attempt(person.email, PASSWORD).expect(200);
+      } finally {
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('entrar zera a contagem', async () => {
+      const person = await new Person(test).join();
+      await guess(person.email, ACCOUNT_RULE.max - 1);
+      await attempt(person.email, PASSWORD).expect(200);
+      expect(await guess(person.email, ACCOUNT_RULE.max)).not.toContain(429);
+    });
+
+    it('redefinir a senha libera a conta', async () => {
+      const person = await new Person(test).join();
+      await guess(person.email, ACCOUNT_RULE.max);
+      await person.http
+        .post('/v1/auth/request-password-reset')
+        .send({ email: person.email })
+        .expect(200);
+      const token = await person.mailToken('/redefinir-senha');
+      const newPassword = 'outra-senha-segura';
+      await person.http.post('/v1/auth/reset-password').send({ token, newPassword }).expect(200);
+      await attempt(person.email, newPassword).expect(200);
+    });
+
+    it('não guarda o e-mail legível', async () => {
+      const { email } = new Person(test);
+      await attempt(email, 'senha-errada-123').expect(401);
+      const rows = await test.database.identity.rateLimit.findMany({
+        where: { key: { contains: email } },
+      });
+      expect(rows).toEqual([]);
+    });
   });
 
   it('recusa chamada de outra origem', async () => {

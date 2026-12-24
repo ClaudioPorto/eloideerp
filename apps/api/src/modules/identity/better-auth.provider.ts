@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/config.ts';
 import { DatabaseService } from '../../shared/database/database.service.ts';
@@ -10,6 +11,7 @@ import { keepAliveUntil } from '../../shared/http/keep-alive.ts';
 import { type MailMessage, Mailer } from '../../shared/mail/mailer.ts';
 import { existingAccountMail, passwordResetMail, verificationMail } from './identity-mails.ts';
 import { type Identity, IdentityProvider } from './identity-provider.ts';
+import { ACCOUNT_RULE, SignInLimit } from './sign-in-limit.ts';
 
 /** Preenchido pelo controller com o IP já validado; o valor enviado pelo cliente é descartado. */
 export const CLIENT_IP_HEADER = 'x-eloide-client-ip';
@@ -25,6 +27,11 @@ function createAuth(
   runInBackground: (task: Promise<unknown>) => void,
 ) {
   const origin = config.WEB_ORIGIN;
+  const limit = new SignInLimit(database.identity.rateLimit, config.AUTH_SECRET);
+  const signInEmail = ({ path, body }: { path: string; body: unknown }): string | undefined => {
+    const email = path === '/sign-in/email' && (body as { email?: unknown } | undefined)?.email;
+    return typeof email === 'string' ? email : undefined;
+  };
   return betterAuth({
     appName: 'EloideERP',
     baseURL: origin,
@@ -48,6 +55,7 @@ function createAuth(
       resetPasswordTokenExpiresIn: ONE_HOUR,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: ({ user, token }) => send(passwordResetMail(origin, user.email, token)),
+      onPasswordReset: ({ user }) => limit.reset(user.email),
       onExistingUserSignUp: ({ user }) => send(existingAccountMail(origin, user.email)),
     },
     emailVerification: {
@@ -73,7 +81,26 @@ function createAuth(
       window: 60,
       max: 60,
       // O padrão (3 a cada 10 s) barra quem erra a senha em sequência e permite mais por hora.
-      customRules: { '/sign-in/email': { window: 60, max: 10 } },
+      customRules: {
+        '/sign-in/email': { window: 60, max: 10 },
+        // Não é uma rota. A biblioteca apaga registros mais antigos que a maior janela daqui.
+        '/limite-por-conta': ACCOUNT_RULE,
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (context) => {
+        const email = signInEmail(context);
+        if (email && !(await limit.allow(email))) {
+          throw new APIError('TOO_MANY_REQUESTS', {
+            code: 'ACCOUNT_RATE_LIMITED',
+            message: 'Muitas tentativas nesta conta.',
+          });
+        }
+      }),
+      after: createAuthMiddleware(async (context) => {
+        const email = signInEmail(context);
+        if (email && context.context.newSession) await limit.reset(email);
+      }),
     },
     advanced: {
       cookiePrefix: 'eloide',

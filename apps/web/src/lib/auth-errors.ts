@@ -1,4 +1,6 @@
 const MESSAGES: Record<string, string> = {
+  ACCOUNT_RATE_LIMITED:
+    'Muitas tentativas nesta conta. Aguarde 15 minutos ou redefina a senha para entrar agora.',
   INVALID_EMAIL: 'Informe um e-mail válido.',
   INVALID_EMAIL_OR_PASSWORD: 'E-mail ou senha incorretos.',
   EMAIL_NOT_VERIFIED: 'Confirme seu e-mail antes de entrar. Enviamos um novo link para você.',
@@ -10,6 +12,7 @@ const MESSAGES: Record<string, string> = {
 
 /** Converte a resposta de erro da API em uma mensagem para o usuário. */
 export function authErrorMessage(status: number, code?: string): string {
-  if (status === 429) return 'Muitas tentativas. Aguarde um minuto e tente de novo.';
+  if (status === 429 && code !== 'ACCOUNT_RATE_LIMITED')
+    return 'Muitas tentativas. Aguarde um minuto e tente de novo.';
   return (code && MESSAGES[code]) || 'Não foi possível concluir. Tente de novo em instantes.';
 }

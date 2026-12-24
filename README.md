@@ -80,6 +80,20 @@ Web e API ficam na Vercel, e o banco, no Supabase ([ADR-0007](docs/adr/0007-hosp
 
 Rode o passo 2 de novo sempre que houver migração. Se você guardou o `.env.vercel`, a senha da API não muda, e o passo 3 não precisa ser repetido. Os arquivos `.env.*` têm senhas e ficam fora do Git.
 
+### Backup e restauração
+
+O plano gratuito do Supabase não faz backup. `pnpm db:backup:hosted` copia o banco para uma pasta com data em `backups/`, fora do Git. Precisa do Docker aberto ou do PostgreSQL instalado, na versão do servidor ou mais nova. Guarde uma cópia fora do computador: ela tem dados pessoais e não é cifrada.
+
+Para restaurar, ou para levar os dados a um projeto em outra região:
+
+1. Se o banco atual ainda responde, rode `pnpm db:backup:hosted`.
+2. Crie um projeto novo no Supabase e troque o `ADMIN_DATABASE_URL` no `.env.hospedagem`.
+3. Rode `pnpm db:setup:hosted --restaurar backups/<data>`. O comando só aceita um banco vazio e compara cada tabela com o backup.
+4. Importe o `.env.vercel` de novo no projeto da API e publique.
+5. Confira o site antes de apagar o projeto antigo.
+
+As sessões não entram no backup: todos precisam entrar de novo. O que mudou depois do backup se perde.
+
 ## Acesso e auditoria
 
 Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.

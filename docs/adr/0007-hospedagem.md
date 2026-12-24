@@ -35,13 +35,25 @@ Antes do primeiro cliente, os dois precisam de plano pago: Vercel Pro (US$ 20 po
 - O comando se recusa a usar um banco que já tenha tabelas de outro sistema.
 - O Supabase usa PostgreSQL 17; a documentação consultada não oferece a versão 18, do ambiente local. Por isso, o CI testa as duas, em vez da versão única prevista na ADR-0004.
 
+## Backup
+
+- `pnpm db:backup:hosted` usa o `pg_dump` e grava, do mesmo instante, o número de linhas e um resumo do conteúdo de cada tabela. A restauração recalcula os dois e falha se houver diferença.
+- A cópia inclui permissões, políticas e o histórico de migrações, mas não senhas do banco, sessões nem códigos temporários. Os papéis são criados de novo na restauração.
+- **Perda máxima:** tudo o que mudou desde o último backup. Ele é manual, o que só serve para dados fictícios.
+- **Tempo medido** em 24/12/2026, entre dois bancos locais que imitam o Supabase: 1 s com 62 mil linhas e 10 s com 562 mil. Pela internet demora mais; falta medir com o Supabase.
+- Na produção, o backup precisa ser automático, cifrado e guardado em outro fornecedor.
+
 ## A provar no ambiente hospedado
 
-1. Cadastro, confirmação de e-mail, entrada e saída funcionam pelo site.
-2. O isolamento entre clientes vale com o papel real.
-3. O limite de tentativas usa o IP de quem acessa. A web chama a API por outro projeto da Vercel; é preciso conferir qual IP chega.
-4. Nenhuma resposta da API fica em cache.
-5. O e-mail sai mesmo depois de a resposta ter sido enviada.
+| Prova                                                                                                   | Resultado em 24/12/2026                                                                                         |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1. Cadastro, confirmação de e-mail, entrada e saída funcionam pelo site                                 | Provado: teste de Claudio, com entrada e saída nos logs                                                         |
+| 2. O isolamento entre clientes vale com o papel real                                                    | Provado: `pnpm db:setup:hosted` só gera as variáveis se o papel da API, sem cliente definido, não enxergar nada |
+| 3. O limite de tentativas usa o IP de quem acessa, embora a web chame a API por outro projeto da Vercel | Em parte: bloqueou na 11ª tentativa; falta provar que outra rede não é bloqueada junto                          |
+| 4. Nenhuma resposta da API fica em cache                                                                | Provado nas rotas testadas: `cache-control: no-store` e `x-vercel-cache: MISS`                                  |
+| 5. O e-mail sai mesmo depois de a resposta ter sido enviada                                             | Provado: Claudio recebeu a confirmação e entrou                                                                 |
+
+A consulta mais simples ao banco leva 116 ms, tempo de um banco fora de São Paulo. A região do projeto no Supabase precisa ser conferida.
 
 ## Alternativas
 
