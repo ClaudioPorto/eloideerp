@@ -8,7 +8,16 @@ export default defineConfig({
   test: {
     projects: [
       { plugins, test: { name: 'unit', include: ['src/**/*.spec.ts'] } },
-      { plugins, test: { name: 'integration', include: ['test/**/*.integration.spec.ts'] } },
+      {
+        plugins,
+        test: {
+          name: 'integration',
+          include: ['test/**/*.integration.spec.ts'],
+          // Um teste cadastra várias pessoas, com senha cifrada de propósito devagar. O padrão de
+          // 5 s estourou no CI quando a máquina ficou lenta.
+          testTimeout: 20_000,
+        },
+      },
     ],
   },
 });

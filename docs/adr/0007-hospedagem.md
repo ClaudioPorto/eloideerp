@@ -1,0 +1,73 @@
+# ADR-0007: Hospedagem de teste na Vercel com banco no Supabase
+
+- Status: **Aceita** por Claudio em 24/12/2026 para a API e o banco, em modo de teste. O e-mail e a produção continuam em aberto
+- Data: 2026-12-24
+
+## Contexto
+
+A web já está na Vercel, mas a API e o banco só rodam localmente. Por isso, entrar e criar conta ainda não funcionam no site. O projeto exige:
+
+- Node.js 26 e PostgreSQL.
+- Dois papéis no banco, sendo o da aplicação sem `BYPASSRLS` (ADR-0003).
+- Servidores no Brasil, de preferência: menos latência e menos transferência internacional de dados pessoais.
+
+## Decisão
+
+- **API e web:** Vercel, plano gratuito, na região de São Paulo (`gru1`). São dois projetos ligados ao mesmo repositório.
+- **Banco:** Supabase, plano gratuito, na região de São Paulo (`sa-east-1`). É usado só como PostgreSQL: a Data API e o Supabase Auth não são usados. O login continua no Better Auth (ADR-0005).
+- **Só dados fictícios.** O ambiente é de teste e não recebe clientes.
+
+## Limites do plano gratuito
+
+| Serviço  | Limite                                                                             |
+| -------- | ---------------------------------------------------------------------------------- |
+| Supabase | Pausa após uma semana sem uso, 500 MB, sem backup automático, dois projetos ativos |
+| Vercel   | Só uso pessoal e não comercial; uma hora de logs                                   |
+
+Antes do primeiro cliente, os dois precisam de plano pago: Vercel Pro (US$ 20 por mês) e Supabase Pro (a partir de US$ 25 por mês, com backup diário guardado por 7 dias). A restauração para um momento exato custa mais US$ 100 por mês no Supabase. A abertura da produção será decidida à parte.
+
+## Como fica
+
+- `pnpm db:setup:hosted` cria os papéis, aplica as migrações, confere o isolamento e grava as variáveis da API em um arquivo local. As senhas não passam pelo repositório nem pela conversa do projeto.
+- A API entra no banco com `eloide_app` pelo pooler por transação, e as migrações usam `eloide_owner` em conexão de sessão. O papel administrador do Supabase nunca vai para a Vercel.
+- A conexão é cifrada e confere o certificado do servidor.
+- O comando se recusa a usar um banco que já tenha tabelas de outro sistema.
+- O Supabase usa PostgreSQL 17; a documentação consultada não oferece a versão 18, do ambiente local. Por isso, o CI testa as duas, em vez da versão única prevista na ADR-0004.
+
+## A provar no ambiente hospedado
+
+1. Cadastro, confirmação de e-mail, entrada e saída funcionam pelo site.
+2. O isolamento entre clientes vale com o papel real.
+3. O limite de tentativas usa o IP de quem acessa. A web chama a API por outro projeto da Vercel; é preciso conferir qual IP chega.
+4. Nenhuma resposta da API fica em cache.
+5. O e-mail sai mesmo depois de a resposta ter sido enviada.
+
+## Alternativas
+
+| Alternativa                  | Custo inicial por mês                  | Por que não agora                                                                                |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Neon no lugar do Supabase    | Gratuito; em produção, cerca de US$ 20 | Era a recomendação, por ter PostgreSQL 18 e restauração mais barata; Claudio escolheu o Supabase |
+| Google Cloud Run e Cloud SQL | US$ 38 só pelo banco `g1-small`        | Não tem opção gratuita e exige mais operação                                                     |
+| Fly.io                       | A partir de US$ 4                      | Vai fechar São Paulo entre janeiro e março de 2027                                               |
+| Render e Railway             | Não comparado                          | Não têm região na América do Sul                                                                 |
+
+## Consequências
+
+- A Vercel e o Supabase operam os dados. Antes de receber dados reais, os contratos e a eventual transferência internacional precisam de análise jurídica (LGPD e [Resolução CD/ANPD 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024)).
+- A região do banco não muda depois de criada.
+- A API continua um servidor NestJS comum, e o banco, PostgreSQL comum. Trocar de fornecedor não exige reescrever o código.
+
+## Revisar quando
+
+For a hora de abrir a produção, ou o plano gratuito atrapalhar os testes.
+
+## Fontes
+
+Consultadas em 24/12/2026:
+
+- Vercel: [plano gratuito](https://vercel.com/docs/plans/hobby), [plano Pro](https://vercel.com/docs/plans/pro-plan), [NestJS](https://vercel.com/docs/frameworks/backend/nestjs), [Node.js](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), [cabeçalhos](https://vercel.com/docs/headers/request-headers) e [cache em rewrites](https://vercel.com/docs/rewrites)
+- Supabase: [preços](https://supabase.com/pricing), [regiões](https://supabase.com/docs/guides/platform/regions), [conexões](https://supabase.com/docs/guides/database/connecting-to-postgres), [TLS](https://supabase.com/docs/guides/platform/ssl-enforcement) e [versões](https://supabase.com/docs/guides/platform/migrating-and-upgrading-projects)
+- [Planos do Neon](https://neon.com/docs/introduction/plans)
+- [Fechamento de regiões da Fly.io](https://fly.io/changelog/2027-region-consolidation.md)
+- Regiões do [Render](https://render.com/docs/regions) e do [Railway](https://docs.railway.com/deployments/regions)
+- [Preço do Cloud SQL em São Paulo](https://www.bytebase.com/dbcost/cloudsql/instance/db-g1-small.md) (fonte secundária)

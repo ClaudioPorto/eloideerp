@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { type Prisma, PrismaClient } from '../../generated/prisma/client.ts';
+import { databaseConnection } from './connection.ts';
 import { APP_CONFIG, type AppConfig } from '../config/config.ts';
 
 export type TenantTransaction = Prisma.TransactionClient;
@@ -25,7 +26,8 @@ export class DatabaseService implements OnApplicationShutdown {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.#prisma = new PrismaClient({
       adapter: new PrismaPg({
-        connectionString: config.DATABASE_URL,
+        ...databaseConnection(config.DATABASE_URL),
+        max: config.DATABASE_POOL_MAX,
         connectionTimeoutMillis: 5_000,
       }),
     });

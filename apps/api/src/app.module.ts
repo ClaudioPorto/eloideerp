@@ -12,12 +12,15 @@ import type { AppConfig } from './shared/config/config.ts';
 import { ConfigModule } from './shared/config/config.module.ts';
 import { DatabaseModule } from './shared/database/database.module.ts';
 import { requestIdMiddleware } from './shared/http/request-id.ts';
+import { noStoreMiddleware, requestLogMiddleware } from './shared/http/request-log.ts';
 import { MailModule } from './shared/mail/mail.module.ts';
 
 @Module({})
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(requestIdMiddleware).forRoutes('{*path}');
+    consumer
+      .apply(requestIdMiddleware, requestLogMiddleware, noStoreMiddleware)
+      .forRoutes('{*path}');
   }
 
   static forRoot(config: AppConfig): DynamicModule {

@@ -6,6 +6,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import { APP_CONFIG, type AppConfig } from '../../shared/config/config.ts';
 import { DatabaseService } from '../../shared/database/database.service.ts';
+import { keepAliveUntil } from '../../shared/http/keep-alive.ts';
 import { type MailMessage, Mailer } from '../../shared/mail/mailer.ts';
 import { existingAccountMail, passwordResetMail, verificationMail } from './identity-mails.ts';
 import { type Identity, IdentityProvider } from './identity-provider.ts';
@@ -109,6 +110,7 @@ export class BetterAuthProvider extends IdentityProvider implements OnApplicatio
       (task) => {
         const tracked = task.finally(() => this.#pending.delete(tracked));
         this.#pending.add(tracked);
+        keepAliveUntil(tracked);
       },
     );
     this.#handler = toNodeHandler(this.#auth);

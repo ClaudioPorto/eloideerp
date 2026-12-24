@@ -35,6 +35,13 @@ jobs:
       - run: pnpm build
 
   integracao:
+    strategy:
+      fail-fast: false
+      matrix:
+        # 17 é a versão do banco hospedado (ADR-0007); 18, a do ambiente local.
+        postgres: [17, 18]
+    env:
+      POSTGRES_VERSION: ${{ matrix.postgres }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

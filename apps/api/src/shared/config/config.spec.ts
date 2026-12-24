@@ -17,6 +17,10 @@ describe('parseConfig', () => {
     });
   });
 
+  it('aceita a quantidade de proxies como número', () => {
+    expect(parseConfig({ ...valid, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+  });
+
   it('informa todas as variáveis inválidas sem revelar valores', () => {
     const act = () => parseConfig({ DATABASE_URL: 'mysql://user:segredo@host/db' });
     expect(act).toThrow(/WEB_ORIGIN.*DATABASE_URL.*AUTH_SECRET/);

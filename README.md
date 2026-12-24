@@ -69,9 +69,24 @@ docs/adr    Decisões de arquitetura
 
 As variáveis da API estão em `.env.example`. Em produção, ela só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build. Na Vercel, sem `API_URL`, as telas de conta e os botões da página inicial ficam desativados.
 
+## Ambiente de testes hospedado
+
+Web e API ficam na Vercel, e o banco, no Supabase ([ADR-0007](docs/adr/0007-hospedagem.md)). Use só dados fictícios.
+
+1. No Supabase, crie um projeto novo na região South America (São Paulo). Na criação, desligue a Data API.
+2. Rode `pnpm db:setup:hosted`. Na primeira vez, ele cria o arquivo `.env.hospedagem`; preencha e rode de novo.
+3. Na Vercel, no projeto da API (pasta `apps/api`), importe o arquivo `.env.vercel` em Settings > Environment Variables, só para Production, e publique de novo.
+4. No projeto da web, defina `API_URL` com o endereço da API e publique de novo.
+
+Rode o passo 2 de novo sempre que houver migração. Se você guardou o `.env.vercel`, a senha da API não muda, e o passo 3 não precisa ser repetido. Os arquivos `.env.*` têm senhas e ficam fora do Git.
+
 ## Acesso e auditoria
 
 Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
+
+## Logs
+
+Em produção, a API grava uma linha de JSON por registro, com o mesmo identificador de `X-Request-Id` e de `audit_event`. Cada requisição informa método, modelo da rota, resultado e duração. O endereço recebido, o corpo e a mensagem original de um erro ficam de fora, porque podem conter dados pessoais; do erro ficam o tipo, o código e as linhas de chamada. No desenvolvimento, o log é texto e mostra o erro inteiro.
 
 ## Dinheiro
 

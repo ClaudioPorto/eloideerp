@@ -1,7 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { AppModule } from '../src/app.module.ts';
-import { configureApp } from '../src/create-app.ts';
+import { configureApp } from '../src/configure-app.ts';
 import type { AppConfig } from '../src/shared/config/config.ts';
 import { DatabaseService } from '../src/shared/database/database.service.ts';
 import { type MailMessage, Mailer } from '../src/shared/mail/mailer.ts';

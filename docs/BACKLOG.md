@@ -1,12 +1,53 @@
 # Backlog
 
+## Sprint 3 — SaaS e mobile
+
+| Ordem | ID     | Entrega                                               | Depende de                 | Estado                                            |
+| ----- | ------ | ----------------------------------------------------- | -------------------------- | ------------------------------------------------- |
+| 1     | OPS-01 | Logs estruturados, sem dados pessoais                 | F0-07                      | Em revisão no pull request                        |
+| 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail       | ADR-0007                   | Código em revisão no pull request; falta publicar |
+| 3     | OPS-03 | Backup e restauração ensaiados                        | OPS-02                     | A fazer                                           |
+| 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso | F0-07                      | A fazer                                           |
+| 5     | SEG-01 | Limite de tentativas de entrada também por conta      | F0-04                      | A fazer                                           |
+| 6     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | A fazer                                           |
+| 7     | LGP-01 | Exportação, exclusão e retenção de dados              | Revisão jurídica           | A fazer                                           |
+| 8     | COB-01 | Cobrança dos planos                                   | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                        |
+| 9     | OPS-04 | Abertura da produção                                  | Todos os anteriores        | A fazer                                           |
+
+A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
+
+### Critérios de aceitação
+
+- **OPS-01:** cada requisição gera uma linha em JSON com identificador, método, modelo da rota, resultado e duração; nomes, e-mails, documentos, valores e segredos nunca aparecem.
+- **OPS-02:** cadastro, entrada e isolamento entre clientes funcionam no ambiente hospedado, só com dados fictícios; os cinco pontos da [ADR-0007](adr/0007-hospedagem.md) são provados.
+- **OPS-03:** um banco é restaurado em outro lugar, com saldos, papéis e RLS conferidos; o tempo e a perda máxima de dados são medidos.
+- **SAA-01:** o contrato define os recursos e o prazo de cada cliente; sem direito, a API nega; nenhum preço ou plano é publicado antes de Claudio definir.
+- **SEG-01:** muitas tentativas na mesma conta são freadas mesmo vindas de IPs diferentes, sem revelar se o e-mail existe.
+- **MOB-01:** o app usa a mesma API e as mesmas permissões; funciona só com internet, e o uso offline fica para depois de especificar os conflitos.
+- **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado.
+- **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
+- **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos.
+
+### Decisões pendentes
+
+- Serviço de e-mail do ambiente de testes e hospedagem da produção: [ADR-0007](adr/0007-hospedagem.md).
+- Planos: nomes, recursos e preços.
+- Fornecedor de cobrança.
+
+### Gate
+
+- [ ] Autorização contratual testada
+- [ ] Recuperação de backup validada
+- [ ] Fluxos móveis aceitos
+- [ ] Requisitos de produção atendidos
+
 ## Sprint 2 — Fiscal MEI
 
-| Ordem | ID     | Entrega                                                | Depende de    | Estado                     |
-| ----- | ------ | ------------------------------------------------------ | ------------- | -------------------------- |
-| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Concluído                  |
-| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Concluído                  |
-| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | Em revisão no pull request |
+| Ordem | ID     | Entrega                                                | Depende de    | Estado    |
+| ----- | ------ | ------------------------------------------------------ | ------------- | --------- |
+| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Concluído |
+| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Concluído |
+| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | Concluído |
 
 ### Critérios de aceitação
 
@@ -66,7 +107,7 @@ Os campos do resumo anual seguem o [manual da DASN-Simei](https://www8.receita.f
 
 - [ ] Fontes e regras verificadas
 - [ ] Revisão profissional feita onde é necessária
-- [ ] Vigências e limites testados
+- [x] Vigências e limites testados
 
 ## Sprint 1 — Financeiro (concluída)
 

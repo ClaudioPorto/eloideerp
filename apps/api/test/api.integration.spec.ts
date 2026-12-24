@@ -1,12 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/create-app.ts';
+import { startTestApp } from './test-app.ts';
 import { testConfig } from './test-config.ts';
 
 async function start(overrides = {}): Promise<NestExpressApplication> {
-  const app = await createApp({ ...testConfig(), ...overrides });
-  return app.init();
+  return (await startTestApp({ config: overrides })).app;
 }
 
 describe('API', () => {

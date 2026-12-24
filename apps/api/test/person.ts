@@ -41,7 +41,7 @@ export class Person {
       const token = texts.join('\n').match(new RegExp(`${path}\\?token=(\\S+)`))?.[1];
       if (!token) throw new Error(`Nenhum e-mail com link para ${path}`);
       return decodeURIComponent(token);
-    });
+    }, 5_000);
   }
 
   /** Cadastra, confirma o e-mail e entra. */

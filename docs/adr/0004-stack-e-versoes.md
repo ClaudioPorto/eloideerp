@@ -6,16 +6,16 @@
 
 ## Decisão
 
-| Tecnologia                             | Versão inicial             | Observação                                        |
-| -------------------------------------- | -------------------------- | ------------------------------------------------- |
-| Node.js                                | 26 LTS                     | Suporte até abril de 2029                         |
-| TypeScript                             | 6.0.x                      | Não usar a 7 por enquanto                         |
-| pnpm                                   | 12.x                       | Workspaces; lockfile obrigatório                  |
-| Next.js e React                        | 16.5.x e 19.x              | Web                                               |
-| Tailwind CSS, shadcn/ui e lucide-react | Tailwind 4.3.x             | Interface e ícones                                |
-| NestJS                                 | 12.7.x                     | API                                               |
-| Prisma                                 | 7.10.x                     | Fixar `prisma` e `@prisma/client` na mesma versão |
-| PostgreSQL                             | A definir com a hospedagem | Local e produção na mesma versão principal        |
+| Tecnologia                             | Versão inicial | Observação                                           |
+| -------------------------------------- | -------------- | ---------------------------------------------------- |
+| Node.js                                | 26 LTS         | Suporte até abril de 2029                            |
+| TypeScript                             | 6.0.x          | Não usar a 7 por enquanto                            |
+| pnpm                                   | 12.x           | Workspaces; lockfile obrigatório                     |
+| Next.js e React                        | 16.5.x e 19.x  | Web                                                  |
+| Tailwind CSS, shadcn/ui e lucide-react | Tailwind 4.3.x | Interface e ícones                                   |
+| NestJS                                 | 12.7.x         | API                                                  |
+| Prisma                                 | 7.10.x         | Fixar `prisma` e `@prisma/client` na mesma versão    |
+| PostgreSQL                             | 17 e 18        | 17 no banco hospedado (ADR-0007); o CI testa as duas |
 
 As versões exatas são fixadas no lockfile durante a F0-02.
 
