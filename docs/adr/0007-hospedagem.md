@@ -1,81 +1,73 @@
-# ADR-0007: Hospedagem da API, do banco e do e-mail
+# ADR-0007: Hospedagem de teste na Vercel com banco no Supabase
 
-- Status: **Proposta**; aguarda aprovação de Claudio
+- Status: **Aceita** por Claudio em 24/12/2026 para a API e o banco, em modo de teste. O e-mail e a produção continuam em aberto
 - Data: 2026-12-24
 
 ## Contexto
 
 A web já está na Vercel, mas a API e o banco só rodam localmente. Por isso, entrar e criar conta ainda não funcionam no site. O projeto exige:
 
-- Node.js 26 e PostgreSQL 18, a versão usada nos testes.
+- Node.js 26 e PostgreSQL.
 - Dois papéis no banco, sendo o da aplicação sem `BYPASSRLS` (ADR-0003).
 - Servidores no Brasil, de preferência: menos latência e menos transferência internacional de dados pessoais.
-- Restauração do banco para um momento anterior.
-- Pouca operação manual e custo baixo no início.
 
-## Proposta
+## Decisão
 
-- **API:** Vercel, na região de São Paulo (`gru1`), no mesmo repositório da web.
-- **Banco:** Neon, PostgreSQL 18, na região de São Paulo (`aws-sa-east-1`).
-- **E-mail:** Resend, por SMTP, que a API já usa.
-- **Dois ambientes separados:** homologação, só com dados fictícios, e produção.
+- **API e web:** Vercel, plano gratuito, na região de São Paulo (`gru1`). São dois projetos ligados ao mesmo repositório.
+- **Banco:** Supabase, plano gratuito, na região de São Paulo (`sa-east-1`). É usado só como PostgreSQL: a Data API e o Supabase Auth não são usados. O login continua no Better Auth (ADR-0005).
+- **Só dados fictícios.** O ambiente é de teste e não recebe clientes.
 
-A homologação vem primeiro. A produção só abre quando os itens de produção da Sprint 3 estiverem prontos.
+## Limites do plano gratuito
 
-## Custo estimado
+| Serviço  | Limite                                                                             |
+| -------- | ---------------------------------------------------------------------------------- |
+| Supabase | Pausa após uma semana sem uso, 500 MB, sem backup automático, dois projetos ativos |
+| Vercel   | Só uso pessoal e não comercial; uma hora de logs                                   |
 
-Em dólares por mês, sem impostos. Preços consultados em 24/12/2026.
+Antes do primeiro cliente, os dois precisam de plano pago: Vercel Pro (US$ 20 por mês) e Supabase Pro (a partir de US$ 25 por mês, com backup diário guardado por 7 dias). A restauração para um momento exato custa mais US$ 100 por mês no Supabase. A abertura da produção será decidida à parte.
 
-| Item                               | Homologação | Produção no início |
-| ---------------------------------- | ----------- | ------------------ |
-| Vercel (Hobby e depois Pro)        | 0           | 20                 |
-| Neon (Free e depois Launch)        | 0           | cerca de 20        |
-| Resend (até 3.000 e-mails por mês) | 0           | 0                  |
-| **Total**                          | **0**       | **cerca de 40**    |
+## Como fica
 
-- O Pro da Vercel inclui US$ 20 de uso, que deve cobrir a API com poucos clientes. É uma estimativa, ainda sem medição.
-- O valor do Neon supõe 0,25 CU ligada o mês todo (730 h × 0,25 × US$ 0,106 = US$ 19,35) e 1 GB. O histórico para restauração custa US$ 0,20 por GB.
-- O plano Hobby é só para uso pessoal e não comercial. O Pro é necessário antes do primeiro cliente.
-- O Resend gratuito limita a 100 e-mails por dia. Acima disso, US$ 20 por mês.
+- `pnpm db:setup:hosted` cria os papéis, aplica as migrações, confere o isolamento e grava as variáveis da API em um arquivo local. As senhas não passam pelo repositório nem pela conversa do projeto.
+- A API entra no banco com `eloide_app` pelo pooler por transação, e as migrações usam `eloide_owner` em conexão de sessão. O papel administrador do Supabase nunca vai para a Vercel.
+- A conexão é cifrada e confere o certificado do servidor.
+- O comando se recusa a usar um banco que já tenha tabelas de outro sistema.
+- O Supabase usa PostgreSQL 17; a documentação consultada não oferece a versão 18, do ambiente local. Por isso, o CI testa as duas, em vez da versão única prevista na ADR-0004.
+
+## A provar no ambiente hospedado
+
+1. Cadastro, confirmação de e-mail, entrada e saída funcionam pelo site.
+2. O isolamento entre clientes vale com o papel real.
+3. O limite de tentativas usa o IP de quem acessa. A web chama a API por outro projeto da Vercel; é preciso conferir qual IP chega.
+4. Nenhuma resposta da API fica em cache.
+5. O e-mail sai mesmo depois de a resposta ter sido enviada.
 
 ## Alternativas
 
-| Alternativa                  | Custo inicial por mês                        | Por que não agora                                                                               |
-| ---------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Google Cloud Run e Cloud SQL | US$ 38 só pelo banco `g1-small`              | Fica em São Paulo e é a melhor saída se a Vercel não servir; exige mais configuração e operação |
-| Supabase no lugar do Neon    | US$ 25; restauração por minuto, mais US$ 100 | Tem mais do que o projeto usa, e a consulta não confirmou PostgreSQL 18                         |
-| Fly.io                       | A partir de US$ 4                            | Vai fechar São Paulo: as cargas mudam para a Califórnia entre janeiro e março de 2027           |
-| Render e Railway             | Não comparado                                | Não têm região na América do Sul                                                                |
-
-## A provar na homologação
-
-Se um destes pontos falhar, a decisão volta para discussão.
-
-1. A API NestJS inicia e atende na Vercel com Node.js 26.
-2. `eloide_app`, criado por SQL no Neon, não tem `BYPASSRLS`, e os testes de isolamento passam com ele.
-3. O limite de tentativas usa o IP real do cliente. A Vercel sobrescreve `X-Forwarded-For`, e a web chama a API por outro projeto; é preciso conferir qual IP chega.
-4. Nenhuma resposta da API fica em cache na CDN.
-5. As migrações rodam com `eloide_owner` por conexão direta, sem expor a credencial à API.
-6. Um banco é restaurado para um momento anterior, e o tempo é medido.
+| Alternativa                  | Custo inicial por mês                  | Por que não agora                                                                                |
+| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Neon no lugar do Supabase    | Gratuito; em produção, cerca de US$ 20 | Era a recomendação, por ter PostgreSQL 18 e restauração mais barata; Claudio escolheu o Supabase |
+| Google Cloud Run e Cloud SQL | US$ 38 só pelo banco `g1-small`        | Não tem opção gratuita e exige mais operação                                                     |
+| Fly.io                       | A partir de US$ 4                      | Vai fechar São Paulo entre janeiro e março de 2027                                               |
+| Render e Railway             | Não comparado                          | Não têm região na América do Sul                                                                 |
 
 ## Consequências
 
-- A Vercel e o Neon passam a ser operadores de dados pessoais. Os contratos e a eventual transferência internacional precisam de análise jurídica (LGPD e [Resolução CD/ANPD 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024)), mesmo com servidores no Brasil.
-- A região do banco não muda depois de criada; trocar exige migrar os dados.
-- A API continua um servidor NestJS comum, e o banco, PostgreSQL comum. Sair de um dos dois não exige reescrever o código.
-- A Vercel permite juntar web e API em um só projeto (Services), mas isso ainda é beta. Usamos dois projetos.
+- A Vercel e o Supabase operam os dados. Antes de receber dados reais, os contratos e a eventual transferência internacional precisam de análise jurídica (LGPD e [Resolução CD/ANPD 19/2024](https://www.gov.br/anpd/pt-br/acesso-a-informacao/institucional/atos-normativos/regulamentacoes_anpd/resolucao-cd-anpd-no-19-de-23-de-agosto-de-2024)).
+- A região do banco não muda depois de criada.
+- A API continua um servidor NestJS comum, e o banco, PostgreSQL comum. Trocar de fornecedor não exige reescrever o código.
 
 ## Revisar quando
 
-O custo passar de US$ 150 por mês, a API precisar de tarefas longas, ou um dos fornecedores sair de São Paulo.
+For a hora de abrir a produção, ou o plano gratuito atrapalhar os testes.
 
 ## Fontes
 
 Consultadas em 24/12/2026:
 
-- Vercel: [preços em São Paulo](https://vercel.com/docs/pricing/regional-pricing/gru1), [plano Pro](https://vercel.com/docs/plans/pro-plan), [NestJS](https://vercel.com/docs/frameworks/backend/nestjs), [Node.js](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), [cabeçalhos](https://vercel.com/docs/headers/request-headers), [cache em rewrites](https://vercel.com/docs/rewrites) e [Services](https://vercel.com/docs/services)
-- Neon: [planos](https://neon.com/docs/introduction/plans), [regiões](https://neon.com/docs/introduction/regions) e [compatibilidade](https://neon.com/docs/reference/compatibility)
-- [Preços do Resend](https://resend.com/pricing) e [do Supabase](https://supabase.com/pricing)
+- Vercel: [plano gratuito](https://vercel.com/docs/plans/hobby), [plano Pro](https://vercel.com/docs/plans/pro-plan), [NestJS](https://vercel.com/docs/frameworks/backend/nestjs), [Node.js](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions), [cabeçalhos](https://vercel.com/docs/headers/request-headers) e [cache em rewrites](https://vercel.com/docs/rewrites)
+- Supabase: [preços](https://supabase.com/pricing), [regiões](https://supabase.com/docs/guides/platform/regions), [conexões](https://supabase.com/docs/guides/database/connecting-to-postgres), [TLS](https://supabase.com/docs/guides/platform/ssl-enforcement) e [versões](https://supabase.com/docs/guides/platform/migrating-and-upgrading-projects)
+- [Planos do Neon](https://neon.com/docs/introduction/plans)
 - [Fechamento de regiões da Fly.io](https://fly.io/changelog/2027-region-consolidation.md)
 - Regiões do [Render](https://render.com/docs/regions) e do [Railway](https://docs.railway.com/deployments/regions)
 - [Preço do Cloud SQL em São Paulo](https://www.bytebase.com/dbcost/cloudsql/instance/db-g1-small.md) (fonte secundária)

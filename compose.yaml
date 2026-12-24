@@ -2,7 +2,7 @@ name: eloide
 
 services:
   postgres:
-    image: postgres:18
+    image: postgres:${POSTGRES_VERSION:-18}
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copie .env.example para .env}
     ports:

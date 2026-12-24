@@ -9,13 +9,22 @@ const schema = z
     PORT: z.coerce.number().int().min(0).max(65535).default(3001),
     WEB_ORIGIN: z.url({ protocol: /^https?$/ }).transform((value) => new URL(value).origin),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /** Conexões simultâneas de cada processo. Na Vercel há vários; use um valor baixo. */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     /** Assina cookies e links de confirmação. Trocar o valor encerra todas as sessões. */
     AUTH_SECRET: z.string().min(32),
     /** Sem valor, as mensagens aparecem no log. Obrigatória em produção. */
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().min(3).default('EloideERP <nao-responda@localhost>'),
-    /** Proxies que podem informar o IP do cliente, no formato do Express. */
-    TRUST_PROXY: z.string().min(1).default('loopback'),
+    /**
+     * Proxies que podem informar o IP do cliente, no formato do Express. Um número é a quantidade
+     * de proxies na frente da API; na Vercel, 1.
+     */
+    TRUST_PROXY: z
+      .string()
+      .min(1)
+      .default('loopback')
+      .transform((value) => (/^\d+$/.test(value) ? Number(value) : value)),
   })
   .superRefine((config, context) => {
     if (config.NODE_ENV !== 'production') return;

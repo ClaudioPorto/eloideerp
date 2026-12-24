@@ -6,6 +6,7 @@
   "scripts": {
     "db:generate": "prisma generate",
     "db:setup": "node scripts/setup-database.ts",
+    "db:setup:hosted": "node scripts/setup-hosted-database.ts",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
