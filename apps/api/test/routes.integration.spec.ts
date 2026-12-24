@@ -84,6 +84,9 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   'GET /v1/companies/:companyId/financial-cash-flow': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-cash-flow?month=2025-01`,
   }),
+  'GET /v1/companies/:companyId/financial-result': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-result?month=2025-01`,
+  }),
   'GET /v1/companies/:companyId/financial-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-titles`,
   }),

@@ -9,6 +9,8 @@ import { CategoriesController } from './categories/categories.controller.ts';
 import { CategoriesService } from './categories/categories.service.ts';
 import { EntriesController } from './entries/entries.controller.ts';
 import { EntriesService } from './entries/entries.service.ts';
+import { ResultController } from './result/result.controller.ts';
+import { ResultService } from './result/result.service.ts';
 import { TitlesController } from './titles/titles.controller.ts';
 import { TitlesService } from './titles/titles.service.ts';
 
@@ -20,7 +22,15 @@ import { TitlesService } from './titles/titles.service.ts';
     EntriesController,
     TitlesController,
     CashFlowController,
+    ResultController,
   ],
-  providers: [AccountsService, CategoriesService, EntriesService, TitlesService, CashFlowService],
+  providers: [
+    AccountsService,
+    CategoriesService,
+    EntriesService,
+    TitlesService,
+    CashFlowService,
+    ResultService,
+  ],
 })
 export class FinancialModule {}

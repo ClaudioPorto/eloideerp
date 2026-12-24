@@ -1,0 +1,149 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { Person } from './person.ts';
+import { startTestApp, type TestApp } from './test-app.ts';
+
+let test: TestApp;
+
+beforeAll(async () => {
+  test = await startTestApp();
+});
+afterAll(() => test.app.close());
+
+interface Result {
+  income: string;
+  expense: string;
+  result: string;
+  categories: { id: string; name: string; kind: string; amount: string }[];
+}
+
+const EMPTY: Result = { income: '0.00', expense: '0.00', result: '0.00', categories: [] };
+
+/** Tudo é pago em março; as datas de competência ficam em janeiro ou fevereiro. */
+async function owner() {
+  const person = await new Person(test).join();
+  const { companyId, tenantId } = await person.registerCompany();
+  const base = `/v1/companies/${companyId}`;
+  const post = async (path: string, body: object, status = 201) =>
+    (await person.http.post(`${base}/${path}`).send(body).expect(status)).body as { id: string };
+  const category = async (name: string, kind: string) =>
+    (await post('financial-categories', { name, kind })).id;
+  const { id: accountId } = await post('financial-accounts', {
+    name: 'Banco',
+    kind: 'CHECKING',
+    openingBalance: '500',
+    openingDate: '2025-01-01',
+  });
+  const sales = await category('Vendas', 'INCOME');
+  const services = await category('Serviços', 'INCOME');
+  const rent = await category('Aluguel', 'EXPENSE');
+  return {
+    person,
+    companyId,
+    tenantId,
+    sales,
+    services,
+    rent,
+    entry: async (categoryId: string, amount: string, competenceDate: string) =>
+      (
+        await post('financial-entries', {
+          id: randomUUID(),
+          accountId,
+          categoryId,
+          amount,
+          description: 'Movimento fictício',
+          competenceDate,
+          paymentDate: '2025-03-10',
+        })
+      ).id,
+    title: async (categoryId: string, amount: string, competenceDate: string) =>
+      (
+        await post('financial-titles', {
+          id: randomUUID(),
+          categoryId,
+          amount,
+          description: 'Encomenda fictícia',
+          competenceDate,
+          dueDate: '2025-03-10',
+        })
+      ).id,
+    settle: async (titleId: string, amount: string) => {
+      const id = randomUUID();
+      const body = { id, accountId, amount, paymentDate: '2025-03-10' };
+      await post(`financial-titles/${titleId}/settlements`, body);
+      return id;
+    },
+    reverse: (id: string) =>
+      post(`financial-entries/${id}/reversal`, { reason: 'Valor errado' }, 200),
+    cancel: (id: string) =>
+      post(`financial-titles/${id}/cancellation`, { reason: 'Desistência' }, 200),
+    result: async (month: string) =>
+      (await person.http.get(`${base}/financial-result`).query({ month }).expect(200))
+        .body as Result,
+  };
+}
+
+it('soma por categoria no mês da venda ou da compra, e não no do pagamento', async () => {
+  const { sales, services, rent, entry, result } = await owner();
+  await entry(sales, '0.10', '2025-01-01');
+  await entry(sales, '0.20', '2025-01-31');
+  await entry(services, '50', '2025-01-15');
+  await entry(rent, '80.40', '2025-01-05');
+  await entry(sales, '7', '2025-02-01');
+  expect(await result('2025-01')).toEqual({
+    income: '50.30',
+    expense: '80.40',
+    result: '-30.10',
+    categories: [
+      { id: rent, name: 'Aluguel', kind: 'EXPENSE', amount: '80.40' },
+      { id: services, name: 'Serviços', kind: 'INCOME', amount: '50.00' },
+      { id: sales, name: 'Vendas', kind: 'INCOME', amount: '0.30' },
+    ],
+  });
+  expect(await result('2025-02')).toMatchObject({ income: '7.00', result: '7.00' });
+  // Nem o pagamento nem o saldo inicial da conta são receita.
+  expect(await result('2025-03')).toEqual(EMPTY);
+});
+
+it('o título conta uma vez, pelo valor inteiro, esteja em aberto, pago em parte ou liquidado', async () => {
+  const { sales, title, entry, settle, reverse, result } = await owner();
+  const id = await title(sales, '100.10', '2025-01-20');
+  await entry(sales, '5', '2025-01-20');
+  const january = { income: '105.10', result: '105.10', categories: [{ amount: '105.10' }] };
+  expect(await result('2025-01')).toMatchObject(january);
+  await settle(id, '40');
+  expect(await result('2025-01')).toMatchObject(january);
+  const last = await settle(id, '60.10');
+  expect(await result('2025-01')).toMatchObject(january);
+  // Estornar o pagamento reabre o valor, mas a venda continua existindo.
+  await reverse(last);
+  expect(await result('2025-01')).toMatchObject(january);
+  expect(await result('2025-03')).toEqual(EMPTY);
+});
+
+it('lançamento estornado e título cancelado não contam', async () => {
+  const { sales, rent, entry, title, reverse, cancel, result } = await owner();
+  await reverse(await entry(sales, '10', '2025-01-10'));
+  await cancel(await title(rent, '20', '2025-01-10'));
+  expect(await result('2025-01')).toEqual(EMPTY);
+});
+
+it('categoria arquivada continua no resultado', async () => {
+  const { sales, entry, result, person, companyId } = await owner();
+  await entry(sales, '10', '2025-01-10');
+  await person.http
+    .patch(`/v1/companies/${companyId}/financial-categories/${sales}`)
+    .send({ archived: true })
+    .expect(200);
+  expect(await result('2025-01')).toMatchObject({ income: '10.00' });
+});
+
+it('recusa mês inválido e quem não tem permissão', async () => {
+  const { person, companyId, tenantId } = await owner();
+  const path = `/v1/companies/${companyId}/financial-result`;
+  await person.http.get(path).expect(400);
+  await person.http.get(path).query({ month: '2025-13' }).expect(400);
+  const member = await new Person(test).join();
+  await member.ownTenant('MEMBER', tenantId);
+  await member.http.get(path).query({ month: '2025-01' }).expect(403);
+});
