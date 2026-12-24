@@ -1,4 +1,4 @@
-import { formatReais } from '../../../../lib/money';
+import { formatReais } from '../lib/money';
 
 /** Totais lado a lado, com valores no formato da API. */
 export function Totals({ items }: { items: Record<string, string> }) {

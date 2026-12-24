@@ -21,6 +21,12 @@ export function addMonths(month: string, count: number): string {
   return new Date(Date.UTC(year, number - 1 + count, 1)).toISOString().slice(0, 7);
 }
 
+/** Avança ou volta `count` dias a partir de um dia AAAA-MM-DD. */
+export function addDays(date: string, count: number): string {
+  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(year, month - 1, day + count)).toISOString().slice(0, 10);
+}
+
 const MONTH_NAME = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'UTC',
   month: 'long',

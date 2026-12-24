@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Totals } from '../../../../../components/totals';
 import { linkClass } from '../../../../../components/ui';
 import { formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
@@ -7,7 +8,6 @@ import { type Company, getResult, type Result } from '../../../../../lib/session
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
 import { OwnerOnly } from '../owner-only';
-import { Totals } from '../totals';
 
 export const metadata: Metadata = { title: 'Resultado' };
 

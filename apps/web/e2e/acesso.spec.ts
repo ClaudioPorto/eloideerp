@@ -91,7 +91,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Ver dados da empresa' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Cadastrar contas e categorias' })).toBeFocused();
+  await page.getByRole('link', { name: 'Empresa', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/empresa');
   const content = page.getByRole('main');
@@ -204,6 +205,15 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.goto('/financeiro/resultado?mes=2024-01');
   await expect(page.getByText('Nenhuma receita ou despesa neste mês.')).toBeVisible();
+  // O painel junta os mesmos números: 1.234,56 da conta mais 40,00 recebidos.
+  await page.goto('/painel');
+  const figure = (label: string) => page.getByText(label, { exact: true }).locator('..');
+  await expect(figure('Saldo das contas')).toContainText('R$ 1.274,56');
+  await expect(figure('Recebido')).toContainText('R$ 40,00');
+  await expect(figure('Resultado')).toContainText('R$ 100,10');
+  await expect(figure('Falta receber')).toContainText('R$ 60,10');
+  await expect(page.getByText('Venceu em 10/02/2025')).toBeVisible();
+  await expectAccessible(page);
   await page.goto('/financeiro/titulos');
   await expectAccessible(page);
   await page.getByRole('button', { name: /^Estornar R\$ 40,00/ }).click();
