@@ -227,7 +227,28 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(figure('Receita bruta do ano')).toContainText('R$ 100,10');
   await expect(page.getByText('ainda não entraram na conta')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Mudar classificação de Vendas' })).toBeVisible();
+  await expect(page.getByText(/Você usou 0,\d% do limite/)).toBeVisible();
   await expectAccessible(page);
+  // Uma venda acima do limite de R$ 81.000,00 de 2025 mostra a conta e o que fazer.
+  await page.goto('/financeiro/titulos');
+  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByLabel('Descrição').fill('Venda grande');
+  await page.getByLabel('Valor (R$)').fill('81.000,01');
+  await page.getByLabel('Data da venda ou da compra').fill('2025-03-10');
+  await page.getByLabel('Vencimento').fill('2025-03-10');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: 'Venda grande' })).toBeVisible();
+  await page.goto('/fiscal?ano=2025');
+  await page.getByRole('button', { name: 'Classificar Vendas' }).click();
+  await page.getByLabel('Como esta receita conta').selectOption('Comércio');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Você passou do limite do MEI em R$ 0,01')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro/titulos');
+  await page.getByRole('button', { name: 'Cancelar Venda grande' }).click();
+  await page.getByLabel('Motivo do cancelamento').fill('Teste');
+  await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await expect(page.getByRole('heading', { name: 'Venda grande' })).toBeHidden();
   await page.goto('/financeiro/titulos');
   await expectAccessible(page);
   await page.getByRole('button', { name: /^Estornar R\$ 40,00/ }).click();

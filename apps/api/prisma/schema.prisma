@@ -548,3 +548,20 @@ model RevenueClassification {
   @@map("revenue_classification")
   @@schema("public")
 }
+
+/// Limite de receita bruta do MEI, do ano informado em diante. Igual para todos os clientes: a
+/// aplicação só lê.
+model MeiRevenueLimit {
+  fromYear         Int      @id @map("from_year") @db.SmallInt
+  annualAmount     Decimal  @map("annual_amount") @db.Decimal(15, 2)
+  /// Por mês de atividade, no ano de abertura.
+  monthlyAmount    Decimal  @map("monthly_amount") @db.Decimal(15, 2)
+  /// Quanto acima do limite muda o efeito do excesso.
+  tolerancePercent Int      @map("tolerance_percent") @db.SmallInt
+  legalBasis       String   @map("legal_basis")
+  sourceUrl        String   @map("source_url")
+  checkedOn        DateTime @map("checked_on") @db.Date
+
+  @@map("mei_revenue_limit")
+  @@schema("catalog")
+}

@@ -19,6 +19,7 @@ interface Amounts {
 }
 
 interface GrossRevenue extends Amounts {
+  meiLimit: { amount: string; months: number; status: string } | null;
   months: (Amounts & { month: string })[];
   categories: { id: string; name: string; activity: string | null; amount: string }[];
 }
@@ -107,7 +108,7 @@ it('separa por atividade e mês, pela data da venda, do primeiro ao último dia 
   await entry(loan, '5000', '2025-01-10');
   await entry(rent, '80', '2025-01-10');
 
-  const { months, categories, ...year } = await revenue();
+  const { months, categories, meiLimit: limit, ...year } = await revenue();
   expect(year).toEqual({
     commerce: '0.30',
     industry: '40.00',
@@ -115,6 +116,7 @@ it('separa por atividade e mês, pela data da venda, do primeiro ao último dia 
     total: '90.80',
     pending: '0.00',
   });
+  expect(limit?.status).toBe('WITHIN');
   expect(months).toHaveLength(12);
   expect(months[0]).toEqual({
     ...NOTHING,
@@ -232,4 +234,50 @@ it('o banco recusa classificar despesa e apagar classificação', async () => {
       tx.$executeRawUnsafe('DELETE FROM revenue_classification'),
     ),
   ).rejects.toThrow(/permission/);
+});
+
+it('usa o limite do MEI que vale em cada ano, sem mudar os anteriores', async () => {
+  // A empresa de teste abriu em 15/03/2024: dez meses de R$ 6.750,00.
+  const { revenue } = await owner();
+  const limits = await Promise.all([2023, 2024, 2025, 2026, 2027, 2028, 2030].map(revenue));
+  expect(limits.map(({ meiLimit }) => meiLimit && [meiLimit.amount, meiLimit.months])).toEqual([
+    null,
+    ['67500.00', 10],
+    ['81000.00', 12],
+    ['81000.00', 12],
+    ['110000.00', 12],
+    ['140000.00', 12],
+    ['140000.00', 12],
+  ]);
+});
+
+it('compara o limite só com a receita bruta, e não com o que falta classificar', async () => {
+  const { category, title, classify, revenue } = await owner();
+  const sales = await category('Vendas');
+  await title(sales, '81000.01', '2025-06-10');
+  expect((await revenue()).meiLimit).toMatchObject({ status: 'WITHIN', usedPercent: '0.0' });
+  await classify(sales, 'COMMERCE').expect(204);
+  expect((await revenue()).meiLimit).toMatchObject({
+    status: 'EXCEEDED',
+    usedPercent: '100.0',
+    remaining: '-0.01',
+    tolerancePercent: 20,
+  });
+  await title(sales, '16200', '2025-07-10');
+  expect((await revenue()).meiLimit).toMatchObject({ status: 'EXCEEDED_TOLERANCE' });
+});
+
+it('sem limite do MEI no ano em que a empresa deixou de ser MEI, e com ele no anterior', async () => {
+  const { base, person, revenue } = await owner();
+  const change = (validFrom: string) =>
+    person.http.post(`${base}/profiles`).send({
+      validFrom,
+      legalNature: '213-5',
+      framework: 'ME',
+      size: 'ME',
+      taxRegime: 'SIMPLES_NACIONAL',
+    });
+  await change('2026-01-01').expect(201);
+  expect((await revenue(2025)).meiLimit).toMatchObject({ amount: '81000.00' });
+  expect((await revenue(2026)).meiLimit).toBeNull();
 });

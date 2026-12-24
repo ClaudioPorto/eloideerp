@@ -88,6 +88,27 @@ export class ProfilesService {
     });
   }
 
+  /**
+   * Início da atividade da empresa que era MEI no fim do ano, ou `null` se ela não era. É o começo
+   * do primeiro perfil registrado.
+   */
+  async meiSince(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    year: number,
+  ): Promise<string | null> {
+    const lastDay = toDbDate(`${year}-12-31`);
+    const profiles = await tx.companyProfile.findMany({
+      where: { tenantId, companyId, validFrom: { lte: lastDay } },
+      orderBy: { validFrom: 'asc' },
+    });
+    const [first, last] = [profiles.at(0), profiles.at(-1)];
+    if (!first || !last || last.framework !== 'MEI') return null;
+    if (last.validTo && last.validTo <= lastDay) return null;
+    return fromDbDate(first.validFrom);
+  }
+
   async #insert(tx: TenantTransaction, target: Target, profile: NewProfile): Promise<string> {
     const id = randomUUID();
     await tx.companyProfile.create({
