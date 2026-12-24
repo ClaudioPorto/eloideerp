@@ -4,7 +4,7 @@
 
 | Ordem | ID     | Entrega                                               | Depende de                 | Estado                     |
 | ----- | ------ | ----------------------------------------------------- | -------------------------- | -------------------------- |
-| 1     | OPS-01 | Logs estruturados, sem dados pessoais                 | F0-07                      | A fazer                    |
+| 1     | OPS-01 | Logs estruturados, sem dados pessoais                 | F0-07                      | Em revisão no pull request |
 | 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail       | ADR-0007 aprovada          | Aguarda decisão de Claudio |
 | 3     | OPS-03 | Backup e restauração ensaiados                        | OPS-02                     | A fazer                    |
 | 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso | F0-07                      | A fazer                    |
@@ -18,7 +18,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 
 ### Critérios de aceitação
 
-- **OPS-01:** cada requisição gera uma linha em JSON com identificador, método, caminho, resultado e duração; nomes, e-mails, documentos, valores e segredos nunca aparecem.
+- **OPS-01:** cada requisição gera uma linha em JSON com identificador, método, modelo da rota, resultado e duração; nomes, e-mails, documentos, valores e segredos nunca aparecem.
 - **OPS-02:** cadastro, entrada e isolamento entre clientes funcionam no ambiente hospedado, só com dados fictícios; os seis pontos da [ADR-0007](adr/0007-hospedagem.md) são provados.
 - **OPS-03:** um banco é restaurado em outro lugar, com saldos, papéis e RLS conferidos; o tempo e a perda máxima de dados são medidos.
 - **SAA-01:** o contrato define os recursos e o prazo de cada cliente; sem direito, a API nega; nenhum preço ou plano é publicado antes de Claudio definir.

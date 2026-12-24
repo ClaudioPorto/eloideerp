@@ -15,7 +15,12 @@ export function requestIdMiddleware(
   storage.run(id, next);
 }
 
+/** Identificador da requisição atual, ou `undefined` fora de uma requisição. */
+export function activeRequestId(): string | undefined {
+  return storage.getStore();
+}
+
 /** Identificador da requisição atual. Fora de uma requisição, gera um novo. */
 export function currentRequestId(): string {
-  return storage.getStore() ?? randomUUID();
+  return activeRequestId() ?? randomUUID();
 }

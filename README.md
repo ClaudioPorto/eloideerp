@@ -73,6 +73,10 @@ As variáveis da API estão em `.env.example`. Em produção, ela só inicia com
 
 Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
 
+## Logs
+
+Em produção, a API grava uma linha de JSON por registro, com o mesmo identificador de `X-Request-Id` e de `audit_event`. Cada requisição informa método, modelo da rota, resultado e duração. O endereço recebido, o corpo e a mensagem original de um erro ficam de fora, porque podem conter dados pessoais; do erro ficam o tipo, o código e as linhas de chamada. No desenvolvimento, o log é texto e mostra o erro inteiro.
+
 ## Dinheiro
 
 Valores trafegam na API como texto, por exemplo `"1234.56"`, e ficam no banco como `DECIMAL(15,2)`. A decisão, com a regra de arredondamento, está na [ADR-0006](docs/adr/0006-dinheiro.md).
