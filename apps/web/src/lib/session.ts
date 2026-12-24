@@ -110,6 +110,30 @@ export interface Result {
   categories: { id: string; name: string; kind: CategoryKind; amount: string }[];
 }
 
+export type RevenueActivity = 'COMMERCE' | 'INDUSTRY' | 'SERVICE' | 'NOT_GROSS_REVENUE';
+
+/** Receita bruta por atividade. `pending` é a receita de categorias ainda sem classificação. */
+export interface RevenueAmounts {
+  commerce: string;
+  industry: string;
+  service: string;
+  total: string;
+  pending: string;
+}
+
+export interface RevenueCategory {
+  id: string;
+  name: string;
+  archived: boolean;
+  activity: RevenueActivity | null;
+  amount: string;
+}
+
+export interface GrossRevenue extends RevenueAmounts {
+  months: (RevenueAmounts & { month: string })[];
+  categories: RevenueCategory[];
+}
+
 /** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
 async function read<T>(path: string): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
@@ -153,3 +177,7 @@ export const getCashFlow = (companyId: string, month: string) =>
 /** Resultado do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getResult = (companyId: string, month: string) =>
   read<Result>(`companies/${companyId}/financial-result?month=${month}`);
+
+/** Receita bruta do ano, ou `null` sem sessão. Só para componentes de servidor. */
+export const getGrossRevenue = (companyId: string, year: number) =>
+  read<GrossRevenue>(`companies/${companyId}/gross-revenue?year=${year}`);

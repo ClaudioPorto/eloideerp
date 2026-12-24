@@ -3,7 +3,12 @@ import type { Capability } from '../../generated/prisma/enums.ts';
 
 /** O que um usuário pode fazer dentro do tenant. Quem tem cada uma está em `permissions.ts`. */
 export type Permission =
-  'company.read' | 'company.profile.change' | 'financial.read' | 'financial.manage';
+  | 'company.read'
+  | 'company.profile.change'
+  | 'financial.read'
+  | 'financial.manage'
+  | 'fiscal.read'
+  | 'fiscal.manage';
 
 /**
  * Exigência de uma rota:

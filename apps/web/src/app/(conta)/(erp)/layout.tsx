@@ -30,7 +30,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             </p>
           )),
         )}
-        <MainNav showFinancial={isOwner} />
+        <MainNav isOwner={isOwner} />
       </header>
       <main
         id="conteudo"

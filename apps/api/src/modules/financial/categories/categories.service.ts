@@ -36,6 +36,15 @@ export class CategoriesService {
     });
   }
 
+  /** Categorias de receita, com as arquivadas. */
+  async income(tx: TenantTransaction, tenantId: string, companyId: string) {
+    const categories = await tx.financialCategory.findMany({
+      where: { tenantId, companyId, kind: 'INCOME' },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return categories.map(toView);
+  }
+
   /** Categoria que pode receber registros novos. */
   async requireActive(tx: TenantTransaction, tenantId: string, companyId: string, id: string) {
     const category = await tx.financialCategory.findFirst({ where: { tenantId, companyId, id } });

@@ -1,15 +1,53 @@
 # Backlog
 
-## Sprint 1 — Financeiro
+## Sprint 2 — Fiscal MEI
 
-| Ordem | ID     | Entrega                                          | Depende de     | Estado                     |
-| ----- | ------ | ------------------------------------------------ | -------------- | -------------------------- |
-| 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Concluído                  |
-| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Concluído                  |
-| 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | Concluído                  |
-| 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | Concluído                  |
-| 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | Concluído                  |
-| 6     | FIN-06 | Painel com dados reais (numeração deste arquivo) | FIN-04, FIN-05 | Em revisão no pull request |
+| Ordem | ID     | Entrega                                                | Depende de    | Estado                     |
+| ----- | ------ | ------------------------------------------------------ | ------------- | -------------------------- |
+| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Em revisão no pull request |
+| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | A fazer                    |
+| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | A fazer                    |
+
+### Critérios de aceitação
+
+- **FIS-01:** a receita bruta de cada mês e do ano segue a data da venda, separada do caixa e por atividade; receita sem classificação aparece como pendente, nunca some; mudar a classificação não altera os anos anteriores.
+- **FIS-02:** limites ficam no banco, com vigência e fonte, proporcionais no ano de abertura; o alerta mostra a conta que fez; nada desenquadra a empresa automaticamente.
+- **FIS-03:** cada obrigação tem prazo, vigência e fonte; o resumo anual serve só de apoio, e o sistema não emite guia nem transmite declaração.
+
+### Fontes da receita bruta
+
+Consultadas em 24/12/2026. Todas dependem de revisão contábil.
+
+| Fonte                                                                                                                          | Vigência                                                                                                                                                                                                                                                                                | Uso aqui                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| [LC 123/2006, art. 3º, § 1º](https://planalto.gov.br/ccivil_03/leis/lcp/Lcp123.htm)                                            | Redação da LC 214/2025                                                                                                                                                                                                                                                                  | O que é receita bruta; vendas canceladas e descontos incondicionais ficam fora                     |
+| [Resolução CGSN 140/2018, art. 2º](https://guiatributario.net/wp-content/uploads/2026/08/resolucao140.pdf) (cópia não oficial) | Até 31/12/2026                                                                                                                                                                                                                                                                          | Conta no faturamento, na entrega ou na prestação, o que vier primeiro; juros por atraso ficam fora |
+| [Resolução CGSN 190/2026](https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm) (cópia não oficial)          | A partir de 01/01/2027, segundo o [material da Receita Federal](https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf) | Conta na emissão do documento fiscal; juros e multas por atraso entram                             |
+
+Pendente: ler a cláusula de vigência e as revogações das Resoluções CGSN 190, 195 e 196/2026 no Diário Oficial.
+
+### Limites conhecidos
+
+- O sistema usa a data da venda informada no lançamento e não conhece notas fiscais. A partir de 2027, essa data precisa ser a da emissão do documento.
+- Devolução de mercadoria, que se deduz no mês da devolução, ainda não tem registro próprio; o estorno anula no mês original.
+- A receita não é separada entre com e sem documento fiscal; por isso, a tela não substitui o Relatório Mensal das Receitas Brutas.
+
+### Gate
+
+- [ ] Fontes e regras verificadas
+- [ ] Revisão profissional feita onde é necessária
+- [ ] Vigências e limites testados
+
+## Sprint 1 — Financeiro (concluída)
+
+| Ordem | ID     | Entrega                                          | Depende de     | Estado    |
+| ----- | ------ | ------------------------------------------------ | -------------- | --------- |
+| 1     | FIN-01 | Contas e categorias, com arquivamento            | F0-07          | Concluído |
+| 2     | FIN-02 | Receitas e despesas rastreáveis                  | FIN-01         | Concluído |
+| 3     | FIN-03 | Títulos a pagar e a receber, com baixas          | FIN-02         | Concluído |
+| 4     | FIN-04 | Fluxo de caixa                                   | FIN-02, FIN-03 | Concluído |
+| 5     | FIN-05 | Resultado gerencial por competência              | FIN-02, FIN-03 | Concluído |
+| 6     | FIN-06 | Painel com dados reais (numeração deste arquivo) | FIN-04, FIN-05 | Concluído |
 
 ### Critérios de aceitação
 

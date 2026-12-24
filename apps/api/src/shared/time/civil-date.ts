@@ -27,3 +27,8 @@ export function monthRange(month: string): { gte: Date; lt: Date } {
   // O mês do `Date.UTC` começa em zero; por isso, `number` já é o seguinte.
   return { gte: toDbDate(`${month}-01`), lt: new Date(Date.UTC(year, number, 1)) };
 }
+
+/** Do primeiro dia do ano até antes do primeiro dia do seguinte, para filtrar datas. */
+export function yearRange(year: number): { gte: Date; lt: Date } {
+  return { gte: toDbDate(`${year}-01-01`), lt: toDbDate(`${year + 1}-01-01`) };
+}

@@ -32,5 +32,6 @@ import { TitlesService } from './titles/titles.service.ts';
     CashFlowService,
     ResultService,
   ],
+  exports: [CategoriesService, ResultService],
 })
 export class FinancialModule {}

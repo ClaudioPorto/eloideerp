@@ -1,11 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { monthRange } from '../../../shared/time/civil-date.ts';
+import { fromDbDate, monthRange, yearRange } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 
 const ZERO = new Prisma.Decimal(0);
+
+/** O título conta pelo valor inteiro; as baixas dele e o que foi anulado ficam de fora. */
+const COUNTED_ENTRY = { titleId: null, reversal: null } as const;
+const COUNTED_TITLE = { cancellation: null } as const;
+
+/** Receita de uma categoria em um mês (AAAA-MM). */
+export interface MonthIncome {
+  categoryId: string;
+  month: string;
+  amount: Prisma.Decimal;
+}
 
 @Injectable()
 export class ResultService {
@@ -24,12 +38,12 @@ export class ResultService {
       const where = { tenantId, companyId, competenceDate: monthRange(month) };
       const entries = await tx.financialEntry.groupBy({
         by: ['categoryId'],
-        where: { ...where, titleId: null, reversal: null },
+        where: { ...where, ...COUNTED_ENTRY },
         _sum: { amount: true },
       });
       const titles = await tx.financialTitle.groupBy({
         by: ['categoryId'],
-        where: { ...where, cancellation: null },
+        where: { ...where, ...COUNTED_TITLE },
         _sum: { amount: true },
       });
       const amounts = new Map<string, Prisma.Decimal>();
@@ -59,5 +73,38 @@ export class ResultService {
         categories: lines.map((line) => ({ ...line, amount: moneyToJson(line.amount) })),
       };
     });
+  }
+
+  /**
+   * Receitas do ano por categoria e mês, com o mesmo critério do resultado. A mesma categoria e o
+   * mesmo mês podem aparecer mais de uma vez; quem usa soma.
+   */
+  async yearIncome(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    year: number,
+  ): Promise<MonthIncome[]> {
+    const where = {
+      tenantId,
+      companyId,
+      kind: 'INCOME',
+      competenceDate: yearRange(year),
+    } as const;
+    const entries = await tx.financialEntry.groupBy({
+      by: ['categoryId', 'competenceDate'],
+      where: { ...where, ...COUNTED_ENTRY },
+      _sum: { amount: true },
+    });
+    const titles = await tx.financialTitle.groupBy({
+      by: ['categoryId', 'competenceDate'],
+      where: { ...where, ...COUNTED_TITLE },
+      _sum: { amount: true },
+    });
+    return [...entries, ...titles].map(({ categoryId, competenceDate, _sum }) => ({
+      categoryId,
+      month: fromDbDate(competenceDate).slice(0, 7),
+      amount: _sum.amount ?? ZERO,
+    }));
   }
 }

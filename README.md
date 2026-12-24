@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 1 (Financeiro), com contas financeiras, categorias, receitas, despesas, valores a pagar e a receber, fluxo de caixa e resultado por competência. Já prontos: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 2 (Fiscal MEI), com a receita bruta por mês e ano, ainda sem revisão de contador. Já pronto na Sprint 1 (Financeiro): contas financeiras, categorias, receitas, despesas, valores a pagar e a receber, fluxo de caixa e resultado por competência. Da fundação: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 

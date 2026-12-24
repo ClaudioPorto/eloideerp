@@ -15,6 +15,10 @@ export const todayInBrazil = (now = new Date()): string => SAO_PAULO.format(now)
 export const isMonth = (value: unknown): value is string =>
   typeof value === 'string' && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value);
 
+/** Aceita um ano entre 2000 e 2099, os limites da API. */
+export const isYear = (value: unknown): value is string =>
+  typeof value === 'string' && /^20\d{2}$/.test(value);
+
 /** Avança ou volta `count` meses a partir de um mês AAAA-MM. */
 export function addMonths(month: string, count: number): string {
   const [year, number] = month.split('-').map(Number) as [number, number];

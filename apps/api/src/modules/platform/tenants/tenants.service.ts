@@ -8,7 +8,7 @@ import {
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
 import { MembershipsService } from '../access/memberships.service.ts';
 
-const BASE_CAPABILITIES: Capability[] = ['COMPANY', 'FINANCIAL'];
+const BASE_CAPABILITIES: Capability[] = ['COMPANY', 'FINANCIAL', 'FISCAL'];
 
 /**
  * Identificador do tenant criado por um usuário. Por ser sempre o mesmo, a chave primária
