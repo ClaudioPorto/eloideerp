@@ -71,7 +71,13 @@ docs        Backlog, operação e inventário de dados pessoais
 
 O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Estornos e cancelamentos também são feitos nele.
 
-**Para testar sem instalar nada:** cada execução do CI gera o app para Android. No GitHub, abra Actions, escolha a execução e baixe `eloideerp-android`. Dentro do arquivo está o `app-release.apk`; copie para o celular e autorize a instalação. Ele acessa o ambiente de testes hospedado: use só dados fictícios. A assinatura é provisória e muda a cada execução, então desinstale a versão anterior antes de instalar outra.
+**Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
+
+- Depois de cada merge que muda `apps/mobile`, o CI publica o APK como uma [release](https://github.com/ClaudioPorto/eloideerp/releases), e a página passa a oferecer a versão nova em poucos minutos. Ela instala por cima da anterior.
+- Para testar um PR antes do merge, abra a execução em Actions e baixe o artefato `eloideerp-android`. Ele exige login no GitHub.
+- A chave de assinatura (`apps/mobile/android/app/teste.p12`) é só de testes e está no repositório de propósito: qualquer pessoa pode assinar com ela. Instale apenas o que vier da página ou do CI. A chave de publicação será outra e nunca entra no Git.
+- Se o repositório ficar privado, o download da página para de funcionar e o arquivo precisa ir para outro lugar.
+- A partir de 2027, o Android deve exigir o [cadastro do desenvolvedor](https://developer.android.com/developer-verification) também para apps baixados fora das lojas.
 
 **Para desenvolver**, instale o [Flutter 3.50.4](https://docs.flutter.dev/get-started) e, em `apps/mobile`:
 

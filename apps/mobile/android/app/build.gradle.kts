@@ -28,10 +28,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // Chave só de testes, pública de propósito: com ela, cada versão instala por cima da
+        // anterior. A de publicação entra com a abertura da produção (OPS-04), fora do Git.
+        create("teste") {
+            storeFile = file("teste.p12")
+            storePassword = "eloide-teste"
+            keyAlias = "teste"
+            keyPassword = "eloide-teste"
+        }
+    }
+
     buildTypes {
         release {
-            // Assinatura de testes. A de publicação entra com a abertura da produção (OPS-04).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("teste")
         }
     }
 }
