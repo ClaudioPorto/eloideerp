@@ -24,7 +24,8 @@ class MemoryStore implements SessionStore {
 class FakeApi {
   FakeApi([Map<String, Object?> overrides = const {}]) : routes = {..._routes(), ...overrides};
 
-  /// Resposta por "MÉTODO caminho". Um `http.Response` é devolvido como está.
+  /// Resposta por "MÉTODO caminho". Um `http.Response` é devolvido como está,
+  /// e uma função recebe os parâmetros do endereço.
   final Map<String, Object?> routes;
   final List<http.Request> requests = [];
   bool offline = false;
@@ -42,6 +43,7 @@ class FakeApi {
     final path = request.url.path.replaceFirst('/api/v1/', '');
     final answer = routes['${request.method} $path'];
     if (answer is http.Response) return answer;
+    if (answer is Function) return json(answer(request.url.queryParameters));
     if (answer == null) return json({'message': 'Não encontrado'}, 404);
     return json(answer);
   }
@@ -95,11 +97,17 @@ Map<String, Object?> _routes() => {
     'receivable': '960.00',
     'payable': '415.90',
     'titles': [
-      _title('Doces para formatura', 'INCOME', '320.00', day(-1)),
-      _title('Fornecedor de chocolate', 'EXPENSE', '415.90', day(6)),
-      _title('Bolo de março', 'INCOME', '640.00', day(40)),
+      _title('t1', 'Doces para formatura', 'INCOME', '320.00', day(-1)),
+      _title('t2', 'Fornecedor de chocolate', 'EXPENSE', '415.90', day(6)),
+      _title('t3', 'Bolo de março', 'INCOME', '640.00', day(40)),
     ],
   },
+  'GET companies/c1/mei-obligations': obligations([
+    obligation('DASN_SIMEI', '2025-01-01', day(-200), 'DONE'),
+    obligation('DAS', '2026-10-01', day(-60), 'PAST_DUE'),
+    obligation('DAS', '2026-11-01', day(-5), 'PAST_DUE'),
+    obligation('DAS', '2026-12-01', day(3), 'PENDING'),
+  ]),
   'GET companies/c1/financial-entries': {
     'income': '0.00',
     'expense': '0.00',
@@ -131,7 +139,29 @@ Map<String, Object?> _routes() => {
   ],
 };
 
-Map<String, Object?> _title(String description, String kind, String amount, String dueDate) => {
+/// Como a API, devolve só as que vencem no ano pedido.
+Object Function(Map<String, String>) obligations(List<Map<String, Object?>> items) =>
+    (query) =>
+        items.where((item) => (item['dueDate']! as String).startsWith(query['year']!)).toList();
+
+Map<String, Object?> obligation(String code, String period, String dueDate, String status) => {
+  'obligation': code,
+  'period': period,
+  'dueDate': dueDate,
+  'doneOn': status == 'DONE' ? dueDate : null,
+  'status': status,
+};
+
+Map<String, Object?> _title(
+  String id,
+  String description,
+  String kind,
+  String amount,
+  String dueDate,
+) => {
+  'id': id,
+  'category': {'id': 'g1', 'name': 'Vendas'},
+  'amount': amount,
   'description': description,
   'kind': kind,
   'openAmount': amount,

@@ -79,12 +79,13 @@ class Workspace {
 
   Future<Summary> summary(DateTime today) async {
     final month = toApiDate(today).substring(0, 7);
-    final [result, cashFlow, titles, entries, revenue] = await Future.wait([
+    final [result, cashFlow, titles, entries, revenue, obligations] = await Future.wait([
       api.get('$_company/financial-result?month=$month'),
       api.get('$_company/financial-cash-flow?month=$month'),
       api.get('$_company/financial-titles'),
       api.get('$_company/financial-entries?month=$month'),
       fiscal ? api.get('$_company/gross-revenue?year=${today.year}') : Future.value(),
+      fiscal ? _obligations(today) : Future.value(),
     ]);
     return Summary.fromJson(
       result: result,
@@ -92,16 +93,26 @@ class Workspace {
       titles: titles,
       entries: entries,
       revenue: revenue,
+      obligations: obligations,
     );
   }
 
-  Future<(List<Option> accounts, List<Option> categories)> entryOptions() async {
-    final [accounts, categories] = await Future.wait([
-      api.get('$_company/financial-accounts'),
-      api.get('$_company/financial-categories'),
+  Future<List<Obligation>> _obligations(DateTime today) async {
+    final years = await Future.wait([
+      for (final year in Obligation.yearsToLoad(today))
+        api.get('$_company/mei-obligations?year=$year'),
     ]);
-    return (Option.accounts(accounts), Option.categories(categories));
+    return years
+        .expand(Obligation.list)
+        .where((item) => item.dueDate.startsWith('${today.year}-') || item.isNear(today))
+        .toList();
   }
+
+  Future<List<Option>> accounts() async =>
+      Option.accounts(await api.get('$_company/financial-accounts'));
+
+  Future<List<Option>> categories() async =>
+      Option.categories(await api.get('$_company/financial-categories'));
 
   /// `id` identifica o pedido: repetir o mesmo depois de uma falha não duplica o lançamento.
   Future<void> createEntry({
@@ -121,4 +132,41 @@ class Workspace {
     'paymentDate': toApiDate(paymentDate),
     'competenceDate': toApiDate(competenceDate),
   });
+
+  /// `id` identifica o pedido, como em `createEntry`.
+  Future<void> createTitle({
+    required String id,
+    required String categoryId,
+    required String amount,
+    required String description,
+    required DateTime dueDate,
+    required DateTime competenceDate,
+  }) => api.post('$_company/financial-titles', {
+    'id': id,
+    'categoryId': categoryId,
+    'amount': amount,
+    'description': description,
+    'dueDate': toApiDate(dueDate),
+    'competenceDate': toApiDate(competenceDate),
+  });
+
+  /// Registra o pagamento ou o recebimento, total ou parcial. `id` como em `createEntry`.
+  Future<void> settle(
+    OpenTitle title, {
+    required String id,
+    required String accountId,
+    required String amount,
+    required DateTime paymentDate,
+  }) => api.post('$_company/financial-titles/${title.id}/settlements', {
+    'id': id,
+    'accountId': accountId,
+    'amount': amount,
+    'paymentDate': toApiDate(paymentDate),
+  });
+
+  /// Guarda o dia em que a pessoa pagou ou entregou; `null` desfaz.
+  Future<void> mark(Obligation obligation, DateTime? doneOn) => api.put(
+    '$_company/mei-obligations/${obligation.code}/${obligation.period}',
+    {'doneOn': doneOn == null ? null : toApiDate(doneOn)},
+  );
 }

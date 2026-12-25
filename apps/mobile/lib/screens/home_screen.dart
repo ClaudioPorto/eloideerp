@@ -7,9 +7,25 @@ import '../format.dart';
 import '../widgets/message.dart';
 import 'account_screen.dart';
 import 'entry_screen.dart';
+import 'obligation_screen.dart';
+import 'obligations_view.dart';
+import 'settle_screen.dart';
 import 'summary_view.dart';
+import 'title_screen.dart';
+import 'titles_view.dart';
 
-/// Resumo do mês, com o botão de lançar.
+enum _Tab {
+  summary('Resumo', Icons.home_outlined),
+  titles('Em aberto', Icons.event_note_outlined),
+  obligations('Obrigações', Icons.fact_check_outlined);
+
+  const _Tab(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
+/// Resumo do mês, valores em aberto e obrigações do MEI.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.api});
 
@@ -23,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Workspace? _workspace;
   Summary? _summary;
   Object? _error;
+  _Tab _tab = _Tab.summary;
 
   @override
   void initState() {
@@ -58,18 +75,25 @@ class _HomeScreenState extends State<HomeScreen> {
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _addEntry() async {
+  /// Abre um formulário. Se ele gravou algo, avisa e lê os números de novo.
+  Future<void> _open(Widget Function(Workspace workspace) screen) async {
     final saved = await Navigator.of(context)
-        .push<bool>(MaterialPageRoute(builder: (_) => EntryScreen(workspace: _workspace!)));
-    if (saved != true || !mounted) return;
-    _notify('Lançamento salvo.');
+        .push<String>(MaterialPageRoute(builder: (_) => screen(_workspace!)));
+    if (saved == null || !mounted) return;
+    _notify(saved);
     await _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final workspace = _workspace;
-    final summary = _summary;
+    final summary = _workspace?.blocker == null ? _summary : null;
+    final tabs = [
+      for (final tab in _Tab.values)
+        if (tab != _Tab.obligations || summary?.obligations != null) tab,
+    ];
+    // O recurso fiscal pode ter saído do contrato com a aba aberta.
+    final tab = tabs.contains(_tab) ? _tab : _Tab.summary;
     return Scaffold(
       appBar: AppBar(
         title: Text(switch (workspace?.companyName) {
@@ -88,12 +112,29 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton: summary == null
+      floatingActionButton: switch (tab) {
+        _ when summary == null => null,
+        _Tab.summary => FloatingActionButton.extended(
+          onPressed: () => _open((workspace) => EntryScreen(workspace: workspace)),
+          icon: const Icon(Icons.add),
+          label: const Text('Lançar'),
+        ),
+        _Tab.titles => FloatingActionButton.extended(
+          onPressed: () => _open((workspace) => TitleScreen(workspace: workspace)),
+          icon: const Icon(Icons.add),
+          label: const Text('Adicionar'),
+        ),
+        _Tab.obligations => null,
+      },
+      bottomNavigationBar: summary == null
           ? null
-          : FloatingActionButton.extended(
-              onPressed: _addEntry,
-              icon: const Icon(Icons.add),
-              label: const Text('Lançar'),
+          : NavigationBar(
+              selectedIndex: tabs.indexOf(tab),
+              onDestinationSelected: (index) => setState(() => _tab = tabs[index]),
+              destinations: [
+                for (final tab in tabs)
+                  NavigationDestination(icon: Icon(tab.icon), label: tab.label),
+              ],
             ),
       body: switch ((workspace?.blocker, summary)) {
         _ when _error != null => FullMessage(title: errorText(_error), onAction: _load),
@@ -104,7 +145,25 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         (_, final summary?) => RefreshIndicator(
           onRefresh: _load,
-          child: SummaryView(summary: summary, name: workspace!.name, today: todayInBrazil()),
+          child: switch (tab) {
+            _Tab.summary => SummaryView(
+              summary: summary,
+              name: workspace!.name,
+              today: todayInBrazil(),
+            ),
+            _Tab.titles => TitlesView(
+              summary: summary,
+              today: todayInBrazil(),
+              onOpen: (title) =>
+                  _open((workspace) => SettleScreen(workspace: workspace, title: title)),
+            ),
+            _Tab.obligations => ObligationsView(
+              obligations: summary.obligations!,
+              today: todayInBrazil(),
+              onOpen: (item) =>
+                  _open((workspace) => ObligationScreen(workspace: workspace, obligation: item)),
+            ),
+          },
         ),
         _ => const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando')),
       },

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:eloide_mobile/app.dart';
+import 'package:eloide_mobile/widgets/form.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -172,6 +173,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Últimos lançamentos'), 200);
     expect(find.textContaining('Limite do MEI'), findsNothing);
     expect(api.sent('GET', 'companies/c1/gross-revenue'), isEmpty);
+    expect(api.sent('GET', 'companies/c1/mei-obligations'), isEmpty);
+    expect(find.text('Obrigações'), findsNothing);
   });
 
   testWidgets('sem internet, avisa e deixa tentar de novo', (tester) async {
@@ -211,6 +214,20 @@ void main() {
     final api = FakeApi();
     await open(tester, api, textScale: 2);
     await tester.scrollUntilVisible(find.text('Conta de luz'), 200);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Bolo de março'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bolo de março'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registrar recebimento'), findsOneWidget);
+    await tester.tap(find.byTooltip('Voltar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Obrigações'));
+    await tester.pumpAndSettle();
+    expect(find.text('Obrigações'), findsWidgets);
+    await tester.tap(find.text('Resumo'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Lançar'));
     await tester.pumpAndSettle();
     expect(find.text('Novo lançamento'), findsOneWidget);
@@ -218,5 +235,114 @@ void main() {
     final signedOut = FakeApi()..store.value = null;
     await open(tester, signedOut, textScale: 2);
     expect(find.widgetWithText(FilledButton, 'Entrar'), findsOneWidget);
+  });
+
+  testWidgets('registra um pagamento parcial e não paga duas vezes ao tentar de novo', (
+    tester,
+  ) async {
+    const path = 'companies/c1/financial-titles/t2/settlements';
+    final api = FakeApi({'POST $path': json({}, 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Bolo de março'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.tap(find.text('Fornecedor de chocolate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registrar pagamento'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, '415,90'), findsOneWidget);
+    await expectAccessible(tester);
+
+    await tester.enterText(field('Valor (R\$)'), '100');
+    api.offline = true;
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem conexão'), findsOneWidget);
+    api.offline = false;
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pagamento registrado.'), findsOneWidget);
+    // Volta para a lista, e não para o resumo.
+    expect(find.text('Bolo de março'), findsOneWidget);
+
+    final [first, second] = api
+        .sent('POST', path)
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
+    expect(second, first);
+    expect(second..remove('id'), {'accountId': 'a1', 'amount': '100', 'paymentDate': day(0)});
+    expect(api.sent('GET', 'companies/c1/financial-titles'), hasLength(2));
+  });
+
+  testWidgets('cadastra um valor a receber', (tester) async {
+    final api = FakeApi({'POST companies/c1/financial-titles': json({}, 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adicionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A receber'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escolha a data.'), findsOneWidget);
+    expect(api.sent('POST', 'companies/c1/financial-titles'), isEmpty);
+    await expectAccessible(tester);
+
+    await tester.enterText(field('Valor (R\$)'), '640,00');
+    await tester.enterText(field('Descrição'), 'Bolo de casamento');
+    await choose(tester, 'Categoria', 'Vendas');
+    await tester.tap(find.widgetWithText(DateField, 'Vencimento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('28').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Valor salvo.'), findsOneWidget);
+    final body = jsonDecode(api.sent('POST', 'companies/c1/financial-titles').single.body);
+    expect(body..remove('id'), {
+      'categoryId': 'g1',
+      'amount': '640.00',
+      'description': 'Bolo de casamento',
+      'dueDate': '${day(0).substring(0, 8)}28',
+      'competenceDate': day(0),
+    });
+  });
+
+  testWidgets('lembra as obrigações, registra e desfaz', (tester) async {
+    final november = 'companies/c1/mei-obligations/DAS/2026-11-01';
+    final api = FakeApi({'PUT $november': json(null, 204)});
+    await open(tester, api);
+    // Passou de trinta dias: fica só na lista completa.
+    await tester.scrollUntilVisible(find.text('DAS de dezembro de 2026'), 200);
+    expect(find.text('DAS de novembro de 2026'), findsOneWidget);
+    expect(find.text('DAS de outubro de 2026'), findsNothing);
+
+    await tester.tap(find.text('Obrigações'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vencidas e sem registro'), findsOneWidget);
+    expect(find.textContaining('não emite a guia'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.tap(find.text('DAS de novembro de 2026'));
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registro salvo.'), findsOneWidget);
+    expect(jsonDecode(api.sent('PUT', november).single.body), {'doneOn': day(0)});
+
+    api.routes['GET companies/c1/mei-obligations'] = obligations([
+      obligation('DAS', '2026-11-01', day(-5), 'DONE'),
+    ]);
+    await tester.drag(find.text('Vencidas e sem registro'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Registradas'), findsOneWidget);
+    await tester.tap(find.text('DAS de novembro de 2026'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Desfazer registro'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(api.sent('PUT', november).last.body), {'doneOn': null});
   });
 }
