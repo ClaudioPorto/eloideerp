@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { passkey } from '@better-auth/passkey';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
@@ -9,7 +10,12 @@ import { APP_CONFIG, type AppConfig } from '../../shared/config/config.ts';
 import { DatabaseService } from '../../shared/database/database.service.ts';
 import { keepAliveUntil } from '../../shared/http/keep-alive.ts';
 import { type MailMessage, Mailer } from '../../shared/mail/mailer.ts';
-import { existingAccountMail, passwordResetMail, verificationMail } from './identity-mails.ts';
+import {
+  existingAccountMail,
+  passkeyAddedMail,
+  passwordResetMail,
+  verificationMail,
+} from './identity-mails.ts';
 import { type Identity, IdentityProvider, type PersonalData } from './identity-provider.ts';
 import { ACCOUNT_RULE, SignInLimit } from './sign-in-limit.ts';
 
@@ -55,7 +61,11 @@ function createAuth(
       resetPasswordTokenExpiresIn: ONE_HOUR,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: ({ user, token }) => send(passwordResetMail(origin, user.email, token)),
-      onPasswordReset: ({ user }) => limit.reset(user.email),
+      onPasswordReset: async ({ user }) => {
+        await limit.reset(user.email);
+        // Quem troca a senha por suspeita precisa tirar todos os acessos, não só as sessões.
+        await database.identity.passkey.deleteMany({ where: { userId: user.id } });
+      },
       onExistingUserSignUp: ({ user }) => send(existingAccountMail(origin, user.email)),
     },
     emailVerification: {
@@ -100,8 +110,27 @@ function createAuth(
       after: createAuthMiddleware(async (context) => {
         const email = signInEmail(context);
         if (email && context.context.newSession) await limit.reset(email);
+        const added =
+          context.path === '/passkey/verify-registration' &&
+          !(context.context.returned instanceof Error);
+        const user = context.context.session?.user;
+        if (added && user) runInBackground(send(passkeyAddedMail(origin, user.email)));
       }),
     },
+    plugins: [
+      passkey({
+        rpID: new URL(origin).hostname,
+        rpName: 'EloideERP',
+        origin,
+        // Só o próprio aparelho, sempre com digital, rosto ou PIN: a chave substitui a senha.
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          residentKey: 'required',
+          userVerification: 'required',
+        },
+        advanced: { webAuthnChallengeCookie: 'passkey_challenge' },
+      }),
+    ],
     advanced: {
       cookiePrefix: 'eloide',
       // Explícito porque a biblioteca desliga esta verificação quando detecta testes.
@@ -176,6 +205,7 @@ export class BetterAuthProvider extends IdentityProvider implements OnApplicatio
         createdAt: true,
         updatedAt: true,
         accounts: { select: { providerId: true, createdAt: true, updatedAt: true } },
+        passkeys: { select: { name: true, createdAt: true } },
         sessions: {
           select: { ipAddress: true, userAgent: true, createdAt: true, expiresAt: true },
           orderBy: { createdAt: 'asc' },

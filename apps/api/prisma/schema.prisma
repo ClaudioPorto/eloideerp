@@ -642,6 +642,7 @@ model User {
   updatedAt              DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions               Session[]
   accounts               Account[]
+  passkeys               Passkey[]
   memberships            Membership[]
   auditEvents            AuditEvent[]
   profiles               CompanyProfile[]
@@ -698,6 +699,29 @@ model Account {
   @@unique([providerId, accountId])
   @@index([userId])
   @@map("account")
+  @@schema("identity")
+}
+
+/// Chave de acesso de um aparelho, para entrar com digital, rosto ou PIN. A biometria e a chave
+/// privada nunca saem do aparelho: aqui fica só a chave pública. Os nomes dos campos são os que a
+/// biblioteca de login espera.
+model Passkey {
+  id           String    @id @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  /// Aparelho, como a pessoa o reconhece na lista.
+  name         String?
+  credentialID String    @unique @map("credential_id")
+  publicKey    String    @map("public_key")
+  counter      Int
+  deviceType   String    @map("device_type")
+  backedUp     Boolean   @map("backed_up")
+  transports   String?
+  aaguid       String?
+  createdAt    DateTime? @default(now()) @map("created_at") @db.Timestamptz(3)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("passkey")
   @@schema("identity")
 }
 

@@ -8,7 +8,8 @@ const post = (path: string, data: object = {}): Promise<ActionResult> =>
 
 export const signUp = (data: { name: string; email: string; password: string }) =>
   post('sign-up/email', data);
-export const signIn = (data: { email: string; password: string }) => post('sign-in/email', data);
+export const signIn = (data: { email: string; password: string; rememberMe: boolean }) =>
+  post('sign-in/email', data);
 export const signOut = () => post('sign-out');
 export const signOutEverywhere = () => post('revoke-sessions');
 export const requestPasswordReset = (data: { email: string }) =>

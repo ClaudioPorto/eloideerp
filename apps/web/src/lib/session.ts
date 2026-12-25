@@ -8,6 +8,13 @@ export interface Me {
   activeTenantId: string | null;
 }
 
+/** Aparelho que entra na conta com digital, rosto ou PIN. */
+export interface TrustedDevice {
+  id: string;
+  name: string | null;
+  createdAt: string;
+}
+
 export type Capability = 'COMPANY' | 'FINANCIAL' | 'FISCAL';
 
 export interface Contract {
@@ -245,6 +252,10 @@ async function read<T>(path: string): Promise<T | null> {
 
 /** Usuário da sessão atual, ou `null` se não houver. Só para componentes de servidor. */
 export const getMe = () => read<Me>('me');
+
+/** Aparelhos que entram sem a senha. Só para componentes de servidor. */
+export const getTrustedDevices = async () =>
+  (await read<TrustedDevice[]>('auth/passkey/list-user-passkeys')) ?? [];
 
 /** Contrato e recursos do tenant ativo. Só para componentes de servidor. */
 export const getContract = () => read<Contract>('contract');
