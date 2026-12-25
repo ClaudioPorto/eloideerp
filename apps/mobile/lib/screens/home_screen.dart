@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../access_lock.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
@@ -28,9 +29,10 @@ enum _Tab {
 
 /// Resumo do mês, valores em aberto e obrigações do MEI.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.api});
+  const HomeScreen({super.key, required this.api, required this.lock});
 
   final ApiClient api;
+  final AccessLock lock;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -107,7 +109,8 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => AccountScreen(api: widget.api, workspace: workspace),
+                builder: (_) =>
+                    AccountScreen(api: widget.api, lock: widget.lock, workspace: workspace),
               ),
             ),
           ),

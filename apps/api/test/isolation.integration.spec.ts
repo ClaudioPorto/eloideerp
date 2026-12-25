@@ -72,7 +72,7 @@ describe('schema identity', () => {
       "SELECT tablename FROM pg_tables WHERE schemaname = 'identity' ORDER BY tablename",
     );
     expect(rows).toEqual(
-      ['account', 'rate_limit', 'session', 'user', 'verification'].map((tablename) => ({
+      ['account', 'passkey', 'rate_limit', 'session', 'user', 'verification'].map((tablename) => ({
         tablename,
       })),
     );

@@ -9,6 +9,7 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 | Nome e e-mail                                                            | `identity.user`                       | Sem prazo                                                       |
 | Senha, só como hash                                                      | `identity.account`                    | Sem prazo                                                       |
 | Sessões, com IP e navegador                                              | `identity.session`                    | A sessão vale 7 dias; a linha não tem rotina própria de limpeza |
+| Aparelhos que entram com biometria: nome, data e chave pública           | `identity.passkey`                    | Até a pessoa remover ou trocar a senha                          |
 | Códigos de confirmação e de senha nova                                   | `identity.verification`               | Valem 1 hora                                                    |
 | Contagem de tentativas de entrada                                        | `identity.rate_limit`                 | Limpa pela biblioteca de login                                  |
 | Empresa, CNPJ, financeiro, obrigações, contratos e pedidos               | Tabelas de negócio, por cliente       | Sem prazo                                                       |
@@ -16,6 +17,8 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 | Ações importantes: quem, o quê e quando, sem nome, valor ou texto        | `audit_event`                         | Sem prazo; a aplicação não apaga                                |
 | Erros do servidor: rota, resultado e quando, sem pessoa ou empresa       | `operation.server_error`              | 30 dias                                                         |
 | Cópia de tudo, menos sessões e códigos                                   | Pasta `backups/` de quem roda o banco | Até alguém apagar                                               |
+
+A digital e o rosto nunca chegam ao EloideERP: quem confere é o aparelho. No app, se a pessoa pedir, o e-mail e a senha ficam cifrados no próprio celular.
 
 O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes e fornecedores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos são livres e também podem citar essas pessoas.
 

@@ -1,17 +1,17 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Guarda o cookie da sessão entre uma abertura e outra do app.
+/// Guarda um segredo entre uma abertura e outra do app: o cookie da sessão ou a senha lembrada.
 abstract class SessionStore {
   Future<String?> read();
-  Future<void> write(String? cookie);
+  Future<void> write(String? value);
 }
 
-/// Usa o Keychain do iOS e o Keystore do Android. A senha nunca é guardada.
+/// Usa o Keychain do iOS e o Keystore do Android, fora do backup do aparelho.
 class SecureSessionStore implements SessionStore {
-  const SecureSessionStore();
+  const SecureSessionStore([this._key = 'session']);
 
-  static const _key = 'session';
+  final String _key;
   static const _storage = FlutterSecureStorage(
     iOptions: IOSOptions(accessibility: KeychainAccessibility.unlocked_this_device),
   );
@@ -27,6 +27,6 @@ class SecureSessionStore implements SessionStore {
   }
 
   @override
-  Future<void> write(String? cookie) =>
-      cookie == null ? _storage.delete(key: _key) : _storage.write(key: _key, value: cookie);
+  Future<void> write(String? value) =>
+      value == null ? _storage.delete(key: _key) : _storage.write(key: _key, value: value);
 }

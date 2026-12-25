@@ -11,6 +11,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AmountBars } from '../../../../components/amount-bars';
+import { BiometricsOffer } from '../../../../components/biometrics';
 import { LimitBar } from '../../../../components/limit-bar';
 import { MonthChart } from '../../../../components/month-chart';
 import { PageHeader } from '../../../../components/page-header';
@@ -65,6 +66,7 @@ export default async function PanelPage() {
       <PageHeader icon={ChartColumn} title={`Olá, ${me.name}`}>
         Hoje é {formatLongDay(todayInBrazil())}.
       </PageHeader>
+      <BiometricsOffer email={me.email} />
       {isOwner && capabilities.includes('FINANCIAL') ? (
         companies.map((company) => (
           <Summary key={company.id} company={company} fiscal={capabilities.includes('FISCAL')} />

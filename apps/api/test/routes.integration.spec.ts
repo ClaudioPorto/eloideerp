@@ -5,6 +5,8 @@ import { startTestApp, type TestApp } from './test-app.ts';
 
 /** Rotas abertas de propósito. Qualquer outra precisa recusar quem não tem sessão. */
 const PUBLIC = [
+  'GET /v1/auth/passkey/generate-authenticate-options',
+  'POST /v1/auth/passkey/verify-authentication',
   'GET /v1/auth/verify-email',
   'POST /v1/auth/request-password-reset',
   'POST /v1/auth/reset-password',
@@ -16,6 +18,12 @@ const PUBLIC = [
   'GET /v1/health/live',
   'GET /v1/health/ready',
 ];
+
+/** Conferem o corpo antes da sessão; com um corpo válido, também a exigem. */
+const BODY_FIRST: Record<string, object> = {
+  'POST /v1/auth/passkey/delete-passkey': { id: randomUUID() },
+  'POST /v1/auth/passkey/verify-registration': { response: {} },
+};
 
 /**
  * Como chamar cada rota que recebe um identificador. Uma rota nova com parâmetro faz o teste
@@ -265,6 +273,7 @@ it('sem sessão, só as rotas públicas respondem', async () => {
       new Person(test),
       method,
       path.replace(/:\w+/g, () => randomUUID()),
+      BODY_FIRST[key],
     );
     if (status !== 401) open.push(key);
   }

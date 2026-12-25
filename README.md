@@ -71,6 +71,8 @@ docs        Backlog, operação e inventário de dados pessoais
 
 O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
 
+Quem marca "Lembrar minha senha" abre o app com a digital, o rosto ou o PIN do celular. No site, a mesma entrada é ativada no convite do painel ou em Conta. Como funciona: [ADR-0005](docs/adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
+
 **Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
 
 - Depois de cada merge que muda `apps/mobile`, o CI publica o APK como uma [release](https://github.com/ClaudioPorto/eloideerp/releases), e a página passa a oferecer a versão nova em poucos minutos. Ela instala por cima da anterior.

@@ -10,7 +10,7 @@ export type TenantTransaction = Prisma.TransactionClient;
 /** Tabelas do schema `identity`, sem acesso às tabelas de negócio. */
 export type IdentityClient = Pick<
   PrismaClient,
-  'user' | 'session' | 'account' | 'verification' | 'rateLimit' | '$transaction'
+  'user' | 'session' | 'account' | 'passkey' | 'verification' | 'rateLimit' | '$transaction'
 >;
 
 /** Erros do servidor, sem acesso às tabelas de negócio. */
@@ -39,12 +39,13 @@ export class DatabaseService implements OnApplicationShutdown {
       }),
     });
     const $transaction: PrismaClient['$transaction'] = this.#prisma.$transaction.bind(this.#prisma);
-    const { user, session, account, verification, rateLimit, serverError } = this.#prisma;
+    const { user, session, account, passkey, verification, rateLimit, serverError } = this.#prisma;
     this.operation = { serverError };
     this.identity = {
       user,
       session,
       account,
+      passkey,
       verification,
       rateLimit,
       $transaction,

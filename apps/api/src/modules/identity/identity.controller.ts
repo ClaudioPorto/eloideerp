@@ -15,8 +15,13 @@ import { IdentityProvider } from './identity-provider.ts';
 export class IdentityController {
   constructor(@Inject(IdentityProvider) private readonly identity: IdentityProvider) {}
 
-  @Get('verify-email')
-  verifyEmail(@Req() request: Request, @Res() response: Response): Promise<void> {
+  @Get([
+    'verify-email',
+    'passkey/generate-register-options',
+    'passkey/generate-authenticate-options',
+    'passkey/list-user-passkeys',
+  ])
+  get(@Req() request: Request, @Res() response: Response): Promise<void> {
     return this.#forward(request, response);
   }
 
@@ -28,6 +33,9 @@ export class IdentityController {
     'request-password-reset',
     'reset-password',
     'revoke-sessions',
+    'passkey/verify-registration',
+    'passkey/verify-authentication',
+    'passkey/delete-passkey',
   ])
   post(@Req() request: Request, @Res() response: Response): Promise<void> {
     return this.#forward(request, response);

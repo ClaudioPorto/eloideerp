@@ -1,5 +1,6 @@
 package br.com.eloideerp.eloide_mobile
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// A tela de digital, rosto ou PIN do sistema exige uma FragmentActivity.
+class MainActivity : FlutterFragmentActivity()
