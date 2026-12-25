@@ -21,6 +21,7 @@ const ITEMS: (Item & { icon: LucideIcon; ownerNeeds?: Capability; screens?: Item
     screens: [
       { href: '/financeiro', label: 'Lançamentos' },
       { href: '/financeiro/titulos', label: 'A pagar e a receber' },
+      { href: '/financeiro/transferencias', label: 'Transferências' },
       { href: '/financeiro/fluxo', label: 'Fluxo de caixa' },
       { href: '/financeiro/resultado', label: 'Resultado' },
       { href: '/financeiro/cadastros', label: 'Contas e categorias' },

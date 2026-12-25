@@ -345,4 +345,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(jsonDecode(api.sent('PUT', november).last.body), {'doneOn': null});
   });
+
+  testWidgets('transfere entre contas diferentes, sem duplicar ao tentar de novo', (tester) async {
+    const path = 'companies/c1/financial-transfers';
+    final api = FakeApi({
+      'POST $path': json({}, 201),
+      'GET companies/c1/financial-accounts': [
+        {'id': 'a1', 'name': 'Banco', 'kind': 'CHECKING', 'archived': false},
+        {'id': 'a3', 'name': 'Caixa', 'kind': 'CASH', 'archived': false},
+      ],
+    });
+    await open(tester, api);
+    await tester.tap(find.text('Transferir entre contas'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor (R\$)'), '50');
+    await choose(tester, 'Conta de origem', 'Banco');
+    await choose(tester, 'Conta de destino', 'Banco');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Escolha duas contas diferentes.'), findsOneWidget);
+    expect(api.sent('POST', path), isEmpty);
+    await expectAccessible(tester);
+
+    await choose(tester, 'Conta de destino', 'Caixa');
+    api.offline = true;
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    api.offline = false;
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Transferência salva.'), findsOneWidget);
+    final [first, second] = api
+        .sent('POST', path)
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
+    expect(second, first);
+    expect(second..remove('id'), {
+      'fromAccountId': 'a1',
+      'toAccountId': 'a3',
+      'amount': '50',
+      'transferDate': day(0),
+    });
+  });
+
+  testWidgets('com uma conta só, explica por que não dá para transferir', (tester) async {
+    await open(tester, FakeApi());
+    await tester.tap(find.text('Transferir entre contas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Faltam contas'), findsOneWidget);
+  });
 }

@@ -117,6 +117,26 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/${titleId}/cancellation`,
     body: { reason: 'Lançado por engano' },
   }),
+  'GET /v1/companies/:companyId/financial-transfers': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-transfers?month=2025-01`,
+  }),
+  'POST /v1/companies/:companyId/financial-transfers': ({ companyId, accountId, reserveId }) => ({
+    path: `/v1/companies/${companyId}/financial-transfers`,
+    body: {
+      id: randomUUID(),
+      fromAccountId: accountId,
+      toAccountId: reserveId,
+      amount: '10',
+      transferDate: '2025-01-10',
+    },
+  }),
+  'POST /v1/companies/:companyId/financial-transfers/:transferId/reversal': ({
+    companyId,
+    transferId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-transfers/${transferId}/reversal`,
+    body: { reason: 'Valor errado' },
+  }),
   'GET /v1/companies/:companyId/gross-revenue': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/gross-revenue?year=2025`,
   }),
@@ -139,9 +159,11 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
 interface Target {
   companyId: string;
   accountId: string;
+  reserveId: string;
   categoryId: string;
   entryId: string;
   titleId: string;
+  transferId: string;
 }
 
 let test: TestApp;
@@ -202,9 +224,11 @@ it.each(Object.entries(REQUESTS))(
     const missing = build({
       companyId: randomUUID(),
       accountId: randomUUID(),
+      reserveId: randomUUID(),
       categoryId: randomUUID(),
       entryId: randomUUID(),
       titleId: randomUUID(),
+      transferId: randomUUID(),
     });
 
     const refused = await send(attacker, method, path, body);

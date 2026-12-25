@@ -1,2 +1,2 @@
 /** Migração mais nova que este código exige. Um teste confere com a pasta `prisma/migrations`. */
-export const LATEST_MIGRATION = '20261225170000_erros_do_servidor';
+export const LATEST_MIGRATION = '20261225190000_transferencias';

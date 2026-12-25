@@ -135,6 +135,28 @@ void main() {
     await workspace.mark(obligation, null);
     expect(marked(await workspace.summary(today)).doneOn, isNull);
 
+    final balance = (await workspace.summary(today)).balance;
+    await api.post('$company/financial-accounts', {
+      'name': 'Caixa',
+      'kind': 'CASH',
+      'openingBalance': '0',
+      'openingDate': toApiDate(today),
+    });
+    final [bank, cash] = await workspace.accounts();
+    final transferId = const Uuid().v4();
+    Future<void> transfer() => workspace.transfer(
+      id: transferId,
+      fromAccountId: bank.id,
+      toAccountId: cash.id,
+      amount: '34.56',
+      date: today,
+    );
+    await transfer();
+    await transfer();
+    expect((await workspace.summary(today)).balance, balance);
+    final month = toApiDate(today).substring(0, 7);
+    expect(await api.get('$company/financial-transfers?month=$month'), hasLength(1));
+
     final cookie = store.value;
     await api.signOut();
     expect(store.value, isNull);

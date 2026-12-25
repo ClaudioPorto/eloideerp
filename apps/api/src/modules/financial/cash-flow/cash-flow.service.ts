@@ -1,14 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 
-interface Balance {
-  opening: Prisma.Decimal;
+/** O que mudou o saldo de uma conta em um período. */
+interface Movement {
   income: Prisma.Decimal;
   expense: Prisma.Decimal;
+  transferredIn: Prisma.Decimal;
+  transferredOut: Prisma.Decimal;
 }
 
 const ZERO = new Prisma.Decimal(0);
@@ -21,9 +26,10 @@ export class CashFlowService {
   ) {}
 
   /**
-   * Saldos do mês (AAAA-MM), por conta e no total. Só entram lançamentos não estornados, na data
-   * do pagamento; títulos em aberto ficam de fora. As contas arquivadas aparecem, porque o
-   * dinheiro que passou por elas faz parte dos saldos.
+   * Saldos do mês (AAAA-MM), por conta e no total. Só entram lançamentos e transferências não
+   * estornados, na data em que o dinheiro se moveu; títulos em aberto ficam de fora. As contas
+   * arquivadas aparecem, porque o dinheiro que passou por elas faz parte dos saldos. No total, as
+   * transferências se anulam e por isso não aparecem.
    */
   month(tenantId: string, companyId: string, month: string) {
     const range = monthRange(month);
@@ -33,55 +39,70 @@ export class CashFlowService {
         where: { tenantId, companyId, openingDate: { lt: range.lt } },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      const sums = async (paymentDate: Prisma.DateTimeFilter) => {
-        const groups = await tx.financialEntry.groupBy({
-          by: ['accountId', 'kind'],
-          where: { tenantId, companyId, paymentDate, reversal: null },
-          _sum: { amount: true },
-        });
-        return (accountId: string, kind: 'INCOME' | 'EXPENSE') =>
-          groups.find((group) => group.accountId === accountId && group.kind === kind)?._sum
-            .amount ?? ZERO;
-      };
-      const before = await sums({ lt: range.gte });
-      const during = await sums(range);
+      const before = await movements(tx, { tenantId, companyId }, { lt: range.gte });
+      const during = await movements(tx, { tenantId, companyId }, range);
 
-      const balances = accounts.map((account) => ({
-        account,
-        balance: {
-          // Não há lançamento anterior ao saldo inicial da conta. Se ela começou neste mês, o
-          // saldo de partida é o próprio saldo inicial.
-          opening: account.openingBalance
-            .plus(before(account.id, 'INCOME'))
-            .minus(before(account.id, 'EXPENSE')),
-          income: during(account.id, 'INCOME'),
-          expense: during(account.id, 'EXPENSE'),
-        },
-      }));
-      const total = balances.reduce<Balance>(
-        (sum, { balance }) => ({
-          opening: sum.opening.plus(balance.opening),
-          income: sum.income.plus(balance.income),
-          expense: sum.expense.plus(balance.expense),
-        }),
-        { opening: ZERO, income: ZERO, expense: ZERO },
-      );
+      const balances = accounts.map((account) => {
+        const movement = during(account.id);
+        // Não há movimento anterior ao saldo inicial da conta. Se ela começou neste mês, o saldo de
+        // partida é o próprio saldo inicial.
+        const opening = account.openingBalance.plus(net(before(account.id)));
+        return { account, movement, opening, closing: opening.plus(net(movement)) };
+      });
+      const total = (value: (balance: (typeof balances)[number]) => Prisma.Decimal) =>
+        moneyToJson(balances.reduce((sum, balance) => sum.plus(value(balance)), ZERO));
       return {
-        total: toView(total),
-        accounts: balances.map(({ account, balance }) => ({
+        total: {
+          opening: total(({ opening }) => opening),
+          income: total(({ movement }) => movement.income),
+          expense: total(({ movement }) => movement.expense),
+          closing: total(({ closing }) => closing),
+        },
+        accounts: balances.map(({ account, movement, opening, closing }) => ({
           id: account.id,
           name: account.name,
           openingDate: fromDbDate(account.openingDate),
-          ...toView(balance),
+          opening: moneyToJson(opening),
+          income: moneyToJson(movement.income),
+          expense: moneyToJson(movement.expense),
+          transferredIn: moneyToJson(movement.transferredIn),
+          transferredOut: moneyToJson(movement.transferredOut),
+          closing: moneyToJson(closing),
         })),
       };
     });
   }
 }
 
-const toView = ({ opening, income, expense }: Balance) => ({
-  opening: moneyToJson(opening),
-  income: moneyToJson(income),
-  expense: moneyToJson(expense),
-  closing: moneyToJson(opening.plus(income).minus(expense)),
-});
+const net = ({ income, expense, transferredIn, transferredOut }: Movement) =>
+  income.minus(expense).plus(transferredIn).minus(transferredOut);
+
+/** Soma os movimentos do período e devolve uma consulta por conta. */
+async function movements(
+  tx: TenantTransaction,
+  company: { tenantId: string; companyId: string },
+  period: Prisma.DateTimeFilter,
+): Promise<(accountId: string) => Movement> {
+  const entries = await tx.financialEntry.groupBy({
+    by: ['accountId', 'kind'],
+    where: { ...company, paymentDate: period, reversal: null },
+    _sum: { amount: true },
+  });
+  const transfers = await tx.financialTransfer.groupBy({
+    by: ['fromAccountId', 'toAccountId'],
+    where: { ...company, transferDate: period, reversal: null },
+    _sum: { amount: true },
+  });
+  const sum = (groups: { _sum: { amount: Prisma.Decimal | null } }[]) =>
+    groups.reduce((total, { _sum }) => total.plus(_sum.amount ?? ZERO), ZERO);
+  return (id) => {
+    const ofKind = (kind: 'INCOME' | 'EXPENSE') =>
+      sum(entries.filter((group) => group.accountId === id && group.kind === kind));
+    return {
+      income: ofKind('INCOME'),
+      expense: ofKind('EXPENSE'),
+      transferredIn: sum(transfers.filter(({ toAccountId }) => toAccountId === id)),
+      transferredOut: sum(transfers.filter(({ fromAccountId }) => fromAccountId === id)),
+    };
+  };
+}

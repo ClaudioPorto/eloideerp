@@ -70,10 +70,8 @@ export class Person {
     return { companyId: body[0].id, tenantId: scope.body.tenantId };
   }
 
-  /** Cadastra uma conta, uma categoria, um lançamento e um título em aberto na empresa. */
-  async registerFinancials(
-    companyId: string,
-  ): Promise<{ accountId: string; categoryId: string; entryId: string; titleId: string }> {
+  /** Cadastra duas contas e um registro de cada tipo na empresa. */
+  async registerFinancials(companyId: string) {
     const path = `/v1/companies/${companyId}`;
     const account = await this.http
       .post(`${path}/financial-accounts`)
@@ -83,7 +81,24 @@ export class Person {
       .post(`${path}/financial-categories`)
       .send({ name: 'Vendas', kind: 'INCOME' })
       .expect(201);
-    const ids = { accountId: account.body.id, categoryId: category.body.id };
+    const reserve = await this.http
+      .post(`${path}/financial-accounts`)
+      .send({ name: 'Reserva', kind: 'SAVINGS', openingBalance: '0', openingDate: '2025-01-01' })
+      .expect(201);
+    const ids = {
+      accountId: account.body.id as string,
+      categoryId: category.body.id as string,
+    };
+    const transfer = await this.http
+      .post(`${path}/financial-transfers`)
+      .send({
+        id: randomUUID(),
+        fromAccountId: ids.accountId,
+        toAccountId: reserve.body.id,
+        amount: '10.00',
+        transferDate: '2025-01-10',
+      })
+      .expect(201);
     const entry = await this.http
       .post(`${path}/financial-entries`)
       .send({
@@ -106,7 +121,13 @@ export class Person {
         dueDate: '2025-02-10',
       })
       .expect(201);
-    return { ...ids, entryId: entry.body.id, titleId: title.body.id };
+    return {
+      ...ids,
+      reserveId: reserve.body.id as string,
+      entryId: entry.body.id as string,
+      titleId: title.body.id as string,
+      transferId: transfer.body.id as string,
+    };
   }
 
   /** Cria um tenant e o vínculo diretamente no banco; o cadastro da empresa é a F0-05. */

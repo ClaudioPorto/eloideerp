@@ -19,7 +19,7 @@ import {
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
-import { ReverseEntry } from '../reverse-entry';
+import { ReverseMovement } from '../reverse-movement';
 import { AddTitle, CancelTitle, SettleTitle } from './title-forms';
 
 export const metadata: Metadata = { title: 'A pagar e a receber' };
@@ -203,8 +203,9 @@ function SettlementItem({ companyId, title, settlement }: SettlementItemProps) {
       {reversal ? (
         <p className="font-medium">Estornado. Motivo: {reversal.reason}</p>
       ) : (
-        <ReverseEntry
+        <ReverseMovement
           companyId={companyId}
+          movement="financial-entries"
           id={id}
           item={`${summary}, de ${title.description}`}
           hint="O valor sai dos lançamentos e volta a ficar em aberto."

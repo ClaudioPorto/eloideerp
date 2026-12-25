@@ -2,10 +2,11 @@
 
 import { Field, text } from '../../../../components/form';
 import { InlineForm } from '../../../../components/inline-form';
-import { reverseEntry } from '../../../../lib/financial-client';
+import { type Movement, reverseMovement } from '../../../../lib/financial-client';
 
-interface ReverseEntryProps {
+interface ReverseMovementProps {
   companyId: string;
+  movement: Movement;
   id: string;
   /** Como o leitor de tela identifica o que será estornado. */
   item: string;
@@ -14,13 +15,13 @@ interface ReverseEntryProps {
 }
 
 /** Pede o motivo antes de estornar, porque o estorno não pode ser desfeito. */
-export function ReverseEntry({ companyId, id, item, hint }: ReverseEntryProps) {
+export function ReverseMovement({ companyId, movement, id, item, hint }: ReverseMovementProps) {
   return (
     <InlineForm
       label="Estornar"
       item={item}
       submitLabel="Confirmar estorno"
-      submit={(data) => reverseEntry(companyId, id, text(data, 'reason'))}
+      submit={(data) => reverseMovement(companyId, movement, id, text(data, 'reason'))}
     >
       <Field
         label="Motivo do estorno"

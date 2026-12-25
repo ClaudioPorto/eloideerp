@@ -229,12 +229,16 @@ class OptionField extends StatelessWidget {
     required this.options,
     required this.value,
     required this.onChanged,
+    this.validator,
   });
 
   final String label;
   final List<Option> options;
   final String? value;
   final ValueChanged<String?> onChanged;
+
+  /// Confere a opção escolhida. A escolha é sempre obrigatória.
+  final String? Function(String id)? validator;
 
   @override
   Widget build(BuildContext context) => DropdownButtonFormField<String>(
@@ -249,7 +253,7 @@ class OptionField extends StatelessWidget {
         ),
     ],
     onChanged: onChanged,
-    validator: (value) => value == null ? 'Escolha a ${label.toLowerCase()}.' : null,
+    validator: (id) => id == null ? 'Escolha a ${label.toLowerCase()}.' : validator?.call(id),
   );
 }
 

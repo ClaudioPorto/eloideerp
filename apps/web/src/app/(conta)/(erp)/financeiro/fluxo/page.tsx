@@ -4,7 +4,13 @@ import { Area } from '../../../../../components/area';
 import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
-import { type Balance, type Company, getCashFlow } from '../../../../../lib/session';
+import { formatReais } from '../../../../../lib/money';
+import {
+  type AccountBalance,
+  type Balance,
+  type Company,
+  getCashFlow,
+} from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
 
@@ -24,7 +30,7 @@ export default async function CashFlowPage({ searchParams }: PageProps<'/finance
         parent={{ href: '/financeiro', label: 'Financeiro' }}
       >
         O dinheiro que entrou e saiu das contas, pela data do pagamento. Valores ainda em aberto não
-        aparecem aqui.
+        aparecem aqui, e transferências entre as suas contas não são entradas nem saídas.
       </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <CashFlow key={company.id} company={company} month={month} />}
@@ -48,24 +54,38 @@ async function CashFlow({ company, month }: { company: Company; month: string })
           key={account.id}
           title={account.name}
           balance={account}
-          note={
-            account.openingDate.startsWith(month)
-              ? `O saldo inicial é o de ${formatDate(account.openingDate)}, informado no cadastro da conta.`
-              : undefined
-          }
+          notes={accountNotes(account, month)}
         />
       ))}
     </section>
   );
 }
 
+/** O que explica o saldo da conta além das entradas e saídas. */
+function accountNotes(
+  { openingDate, transferredIn, transferredOut }: AccountBalance,
+  month: string,
+) {
+  const notes: string[] = [];
+  if (openingDate.startsWith(month)) {
+    notes.push(
+      `O saldo inicial é o de ${formatDate(openingDate)}, informado no cadastro da conta.`,
+    );
+  }
+  if (transferredIn !== '0.00')
+    notes.push(`Recebeu ${formatReais(transferredIn)} de outras contas.`);
+  if (transferredOut !== '0.00')
+    notes.push(`Enviou ${formatReais(transferredOut)} a outras contas.`);
+  return notes;
+}
+
 interface BalanceItemProps {
   title: string;
   balance: Balance;
-  note?: string | undefined;
+  notes?: string[];
 }
 
-function BalanceItem({ title, balance, note }: BalanceItemProps) {
+function BalanceItem({ title, balance, notes = [] }: BalanceItemProps) {
   const { opening, income, expense, closing } = balance;
   return (
     <div className="flex flex-col gap-2">
@@ -78,7 +98,11 @@ function BalanceItem({ title, balance, note }: BalanceItemProps) {
           { label: 'Saldo final', value: closing, look: 'balance' },
         ]}
       />
-      {note && <p className="text-sm">{note}</p>}
+      {notes.map((note) => (
+        <p key={note} className="text-sm">
+          {note}
+        </p>
+      ))}
     </div>
   );
 }

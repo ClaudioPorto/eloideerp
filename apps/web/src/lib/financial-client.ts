@@ -14,9 +14,27 @@ export const createEntry = (
   },
 ) => callApi(`companies/${companyId}/financial-entries`, jsonPost(data), apiErrorMessage);
 
-export const reverseEntry = (companyId: string, id: string, reason: string) =>
+export const createTransfer = (
+  companyId: string,
+  data: {
+    id: string;
+    fromAccountId: string;
+    toAccountId: string;
+    amount: string;
+    transferDate: string;
+  },
+) => callApi(`companies/${companyId}/financial-transfers`, jsonPost(data), apiErrorMessage);
+
+export type Movement = 'financial-entries' | 'financial-transfers';
+
+export const reverseMovement = (
+  companyId: string,
+  movement: Movement,
+  id: string,
+  reason: string,
+) =>
   callApi(
-    `companies/${companyId}/financial-entries/${id}/reversal`,
+    `companies/${companyId}/${movement}/${id}/reversal`,
     jsonPost({ reason }),
     apiErrorMessage,
   );

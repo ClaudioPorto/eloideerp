@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
 import type { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import {
@@ -16,6 +10,7 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange, toDbDate } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { AccountsService } from '../accounts/accounts.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 
@@ -48,6 +43,7 @@ export class EntriesService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
+    @Inject(AccountsService) private readonly accounts: AccountsService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
@@ -115,12 +111,10 @@ export class EntriesService {
   }
 
   /** Confere a conta, grava o lançamento e o registra na auditoria, na transação de quem chama. */
-  async record(
-    tx: TenantTransaction,
-    { tenantId, companyId, userId }: CompanyTarget,
-    data: EntryRecord,
-  ) {
-    await this.#checkAccount(tx, tenantId, companyId, data);
+  async record(tx: TenantTransaction, target: CompanyTarget, data: EntryRecord) {
+    const { tenantId, companyId, userId } = target;
+    const { accountId, paymentDate } = data;
+    await this.accounts.requireUsable(tx, target, accountId, paymentDate, 'O pagamento');
     const entry = await tx.financialEntry.create({
       data: {
         ...data,
@@ -139,27 +133,6 @@ export class EntriesService {
       subjectId: entry.id,
     });
     return entry;
-  }
-
-  async #checkAccount(
-    tx: TenantTransaction,
-    tenantId: string,
-    companyId: string,
-    { accountId, paymentDate }: NewEntry,
-  ) {
-    const account = await tx.financialAccount.findFirst({
-      where: { tenantId, companyId, id: accountId },
-    });
-    if (!account) throw new NotFoundException('Conta não encontrada.');
-    if (account.archivedAt) {
-      throw new ConflictException('A conta está arquivada. Reative-a ou escolha outra.');
-    }
-    if (toDbDate(paymentDate) < account.openingDate) {
-      const [year, month, day] = fromDbDate(account.openingDate).split('-');
-      throw new BadRequestException(
-        `O pagamento não pode ser anterior ao saldo inicial da conta, de ${day}/${month}/${year}.`,
-      );
-    }
   }
 
   /**
