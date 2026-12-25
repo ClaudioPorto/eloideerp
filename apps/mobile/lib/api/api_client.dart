@@ -38,6 +38,11 @@ class SessionEnded extends ApiException {
   const SessionEnded() : super('Sua sessão terminou. Entre de novo para continuar.');
 }
 
+/// O e-mail ou a senha não conferem.
+class WrongPassword extends ApiException {
+  const WrongPassword() : super('E-mail ou senha incorretos.');
+}
+
 /// Chama a mesma API da web, pelo endereço do site, com a mesma sessão em cookie (ADR-0005).
 class ApiClient {
   ApiClient({required this.site, required this._store, http.Client? client})
@@ -51,6 +56,10 @@ class ApiClient {
 
   /// `null` enquanto a sessão guardada ainda não foi lida.
   final ValueNotifier<bool?> signedIn = ValueNotifier(null);
+
+  /// Quantas vezes alguém entrou. As telas de quem entrou antes são descartadas.
+  int get signIns => _signIns;
+  int _signIns = 0;
 
   static const _timeout = Duration(seconds: 20);
   static final _sessionCookie = RegExp(r'(?:__Secure-)?eloide\.session_token=[^;,\s]+');
@@ -66,12 +75,17 @@ class ApiClient {
       'password': password,
     });
     if (response.statusCode != 200) {
-      throw ApiException(_signInMessage(response.statusCode, _error(response)['code']));
+      final code = _error(response)['code'];
+      if (code == 'INVALID_EMAIL_OR_PASSWORD') throw const WrongPassword();
+      throw ApiException(_signInMessage(response.statusCode, code));
     }
     final cookie = _sessionCookie.stringMatch(response.headers['set-cookie'] ?? '');
     if (cookie == null) throw const TemporaryFailure();
     await _store.write(cookie);
     _cookie = cookie;
+    _signIns++;
+    // Com a trava ativa, dá para entrar por cima de outra sessão: quem escuta precisa saber.
+    signedIn.value = false;
     signedIn.value = true;
   }
 
@@ -158,7 +172,6 @@ class ApiClient {
     'ACCOUNT_RATE_LIMITED' =>
       'Muitas tentativas nesta conta. Aguarde 15 minutos ou redefina a senha no site.',
     'INVALID_EMAIL' => 'Informe um e-mail válido.',
-    'INVALID_EMAIL_OR_PASSWORD' => 'E-mail ou senha incorretos.',
     'EMAIL_NOT_VERIFIED' => 'Confirme seu e-mail antes de entrar. Enviamos um novo link para você.',
     _ when status == 429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
     _ => const TemporaryFailure().message,

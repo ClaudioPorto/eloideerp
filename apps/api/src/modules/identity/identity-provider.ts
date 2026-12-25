@@ -19,6 +19,7 @@ export interface PersonalData {
   createdAt: Date;
   updatedAt: Date;
   accounts: { providerId: string; createdAt: Date; updatedAt: Date }[];
+  passkeys: { name: string | null; createdAt: Date | null }[];
   sessions: {
     ipAddress: string | null;
     userAgent: string | null;

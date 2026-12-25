@@ -34,6 +34,13 @@ class _FormBodyState extends State<FormBody> {
   bool _sending = false;
   String? _error;
 
+  void _close(String message) {
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of<String>(context)!;
+    // A trava pode ter coberto o formulário durante o envio: fechar a tela de cima a retiraria.
+    route.isCurrent ? navigator.pop(message) : navigator.removeRoute(route, message);
+  }
+
   Future<void> _submit() async {
     if (_sending || !_form.currentState!.validate()) return;
     setState(() {
@@ -42,7 +49,7 @@ class _FormBodyState extends State<FormBody> {
     });
     try {
       final message = await widget.onSubmit();
-      if (mounted) Navigator.of(context).pop(message);
+      if (mounted) _close(message);
     } on Object catch (error) {
       if (mounted) {
         setState(() {

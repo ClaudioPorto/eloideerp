@@ -8,6 +8,9 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_TOO_LONG: 'A senha pode ter no máximo 128 caracteres.',
   INVALID_TOKEN: 'Este link não é válido ou já foi usado.',
   TOKEN_EXPIRED: 'Este link venceu.',
+  SESSION_NOT_FRESH: 'Por segurança, saia da conta, entre de novo e ative em seguida.',
+  PASSKEY_NOT_FOUND:
+    'A entrada por digital, rosto ou PIN não vale mais neste aparelho. Entre com a senha e ative de novo.',
 };
 
 /** Converte a resposta de erro da API em uma mensagem para o usuário. */

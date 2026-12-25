@@ -40,13 +40,36 @@ Limite conhecido: quem conhece um e-mail pode errar a senha de propósito e impe
 O app usa as mesmas rotas e a mesma sessão da web, sem mudança na API:
 
 - Ele chama a API pelo endereço do site (`/api/v1`) e envia o cookie da sessão, que é o único que aproveita da resposta.
-- O cookie fica no Keychain do iOS ou é cifrado com uma chave do Keystore do Android, fora do backup do aparelho. A senha não é guardada.
+- O cookie fica no Keychain do iOS ou é cifrado com uma chave do Keystore do Android, fora do backup do aparelho. A senha só é guardada se a pessoa pedir (SEG-02, abaixo).
 - A sessão também dura sete dias. Sair encerra a sessão no servidor; por isso, sair exige internet.
 - Uma sessão recusada pela API apaga o cookie do aparelho e volta para a entrada.
 
 A prova está em `apps/mobile/test_live/api_test.dart`, contra a API de verdade: conta sem confirmação, senha errada, entrada, lançamento repetido sem duplicar, resumo, saída e recusa do cookie antigo.
 
 Um token no cabeçalho `Authorization` foi descartado: seria um segundo tipo de credencial para proteger, com o mesmo efeito.
+
+## Senha lembrada e biometria (SEG-02, 25/12/2026)
+
+Pedido de Claudio em 25/12/2026, para o site e o app. A sessão continua com sete dias, sem renovação; o que muda é como entrar de novo.
+
+**No site**, com chaves de acesso (passkeys), pelo plugin oficial do Better Auth:
+
+- A digital, o rosto ou o PIN são conferidos pelo aparelho. O servidor guarda só uma chave pública, em `identity.passkey`.
+- Só vale o autenticador do próprio aparelho, sempre com a confirmação da pessoa: a chave substitui a senha.
+- Ativar exige ter entrado nas últimas 24 horas e avisa por e-mail. Redefinir a senha remove todas as chaves.
+- "Lembrar de mim" vem marcado, como já era: sete dias. Desmarcado, a sessão acaba ao fechar o navegador ou em um dia. O site lembra só o e-mail; quem guarda a senha é o navegador, se a pessoa aceitar.
+- A chave vale para o domínio em que foi criada. **Quando o site mudar para o domínio próprio, todos precisam ativar de novo.**
+
+**No app**, com a confirmação do sistema (`local_auth`):
+
+- Se a pessoa marcar "Lembrar minha senha", o e-mail e a senha ficam no mesmo armazenamento cifrado do cookie, fora do backup. Isso muda a regra anterior, de nunca guardar a senha.
+- O app passa a pedir a confirmação ao abrir e depois de cinco minutos fora dele. Com a sessão vencida, a mesma confirmação entra com a senha lembrada.
+- Sem bloqueio de tela no celular, nada é oferecido. A senha recusada pela API é apagada.
+- Sair mantém a senha lembrada; desligar em Conta apaga.
+
+Limite conhecido: a trava é do app, e a senha não está presa à biometria no Keystore. Em um celular adulterado (root), quem controla o sistema pode ler a senha, como já podia ler o cookie.
+
+As chaves de acesso não foram usadas no app porque o Android exige ligar o site à assinatura do app, e a assinatura de testes é pública: qualquer pessoa poderia criar um app aceito como o nosso. Com a assinatura definitiva, vale reavaliar, porque a senha deixaria de ser guardada.
 
 ## Alternativas
 

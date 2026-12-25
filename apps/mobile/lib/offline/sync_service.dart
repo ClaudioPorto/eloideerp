@@ -70,6 +70,9 @@ class SyncService extends ChangeNotifier {
   Timer? _retry;
   StreamSubscription<void>? _subscription;
   bool _active = false;
+
+  /// Na troca de conta, a tela inicial nova abre antes de a anterior fechar.
+  int _screens = 0;
   Future<void> _writing = Future.value();
   final Map<String, Completer<bool>> _waiters = {};
 
@@ -99,6 +102,7 @@ class SyncService extends ChangeNotifier {
 
   /// Começa a acompanhar a conexão. Chamado quando a tela inicial abre.
   Future<void> start() async {
+    _screens++;
     _active = true;
     _subscription ??= _connected.listen((_) {
       if (!_syncing && (_error != null || waitingCount > 0)) {
@@ -117,6 +121,7 @@ class SyncService extends ChangeNotifier {
   }
 
   void stop() {
+    if (--_screens > 0) return;
     pause();
     _subscription?.cancel();
     _subscription = null;

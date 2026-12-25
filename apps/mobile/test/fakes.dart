@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:eloide_mobile/access_lock.dart';
 import 'package:eloide_mobile/api/api_client.dart';
 import 'package:eloide_mobile/api/session_store.dart';
+import 'package:eloide_mobile/device_auth.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/offline_store.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
@@ -20,7 +22,22 @@ class MemoryStore implements SessionStore {
   Future<String?> read() async => value;
 
   @override
-  Future<void> write(String? cookie) async => value = cookie;
+  Future<void> write(String? value) async => this.value = value;
+}
+
+/// Leitor de digital de mentira.
+class FakeDeviceAuth implements DeviceAuth {
+  @override
+  Future<bool> get available async => hasScreenLock;
+  bool hasScreenLock = true;
+  bool recognizes = true;
+  int asked = 0;
+
+  @override
+  Future<bool> confirm() async {
+    asked++;
+    return recognizes;
+  }
 }
 
 /// Guarda na memória o que ficaria no arquivo do aparelho.
@@ -63,12 +80,24 @@ class FakeApi {
     sync = SyncService(api: client, store: device, connected: connected.stream);
   }
 
+  /// O que o aparelho lembra para entrar sem digitar a senha.
+  final MemoryStore access = MemoryStore();
+  final FakeDeviceAuth deviceAuth = FakeDeviceAuth();
+  DateTime now = DateTime(2026, 12, 25, 12);
+  late final AccessLock lock = AccessLock(
+    api: client,
+    store: access,
+    auth: deviceAuth,
+    now: () => now,
+  );
+
   Future<http.Response> _answer(http.Request request) async {
     requests.add(request);
     if (offline) throw http.ClientException('sem rede');
     final path = request.url.path.replaceFirst('/api/v1/', '');
     if (lost.contains('${request.method} $path')) throw http.ClientException('sem resposta');
     final answer = routes['${request.method} $path'];
+    if (answer is Future<http.Response>) return answer;
     if (answer is http.Response) return answer;
     if (answer is Function) return json(answer(request.url.queryParameters));
     if (answer == null) return json({'message': 'Não encontrado'}, 404);

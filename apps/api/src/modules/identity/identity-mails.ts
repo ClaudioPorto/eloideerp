@@ -27,6 +27,19 @@ export function passwordResetMail(origin: string, to: string, token: string): Ma
   };
 }
 
+/** Avisa o dono da conta, para que ele perceba se não foi ele. */
+export function passkeyAddedMail(origin: string, to: string): MailMessage {
+  return {
+    to,
+    subject: 'Entrada com biometria ativada no EloideERP',
+    text: [
+      'Um aparelho passou a entrar na sua conta com digital, rosto ou PIN, sem a senha.',
+      `Para ver ou remover aparelhos, acesse ${origin}/conta.`,
+      `Se não foi você, troque a senha em ${origin}/esqueci-senha. Isso remove todos os aparelhos e encerra as sessões.`,
+    ].join('\n\n'),
+  };
+}
+
 /** Enviado no lugar de avisar na tela que o e-mail já tem conta. */
 export function existingAccountMail(origin: string, to: string): MailMessage {
   return {

@@ -2,27 +2,28 @@
 
 ## Sprint 3 — SaaS e mobile
 
-| Ordem | ID     | Entrega                                               | Depende de                 | Estado                                         |
-| ----- | ------ | ----------------------------------------------------- | -------------------------- | ---------------------------------------------- |
-| 1     | OPS-01 | Logs estruturados, sem dados pessoais                 | F0-07                      | Concluído                                      |
-| 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail       | ADR-0007                   | No ar; falta a prova 3 da ADR-0007             |
-| 3     | OPS-03 | Backup e restauração ensaiados                        | OPS-02                     | Ensaiado localmente; falta repetir no Supabase |
-| 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso | F0-07                      | Concluído                                      |
-| 5     | SEG-01 | Limite de tentativas de entrada também por conta      | F0-04                      | Concluído                                      |
-| 6     | WEB-01 | Design do site e do sistema conforme as imagens       | F0-09                      | Concluído                                      |
-| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | Concluído                                      |
-| 8     | LGP-01 | Exportação, exclusão e retenção de dados              | Revisão jurídica           | Cópia e pedido concluídos; falta apagar        |
-| 9     | COB-01 | Cobrança dos planos                                   | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                     |
-| 10    | OPS-04 | Abertura da produção                                  | Todos os anteriores        | Alertas e retorno concluídos; falta abrir      |
-| 11    | MOB-02 | App: valores em aberto e obrigações do MEI            | MOB-01                     | Concluído                                      |
-| 12    | FIN-07 | Transferência entre contas, no site e no app          | FIN-04, MOB-02             | Concluído                                      |
-| 13    | FIN-08 | Parcelas mensais de uma venda ou compra               | FIN-07                     | Concluído                                      |
-| 14    | FIN-09 | Juros, multa e desconto no pagamento                  | FIN-08                     | Concluído                                      |
-| 15    | MOB-03 | Página do site para baixar o app de testes            | MOB-01, WEB-01             | Concluído                                      |
-| 16    | COM-01 | Clientes e fornecedores, no site e no app             | FIN-08, MOB-02             | Concluído                                      |
-| 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos      | COM-01, FIN-08             | Concluído                                      |
-| 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão           | FIN-10                     | Concluído                                      |
-| 19    | MOB-04 | App sem internet, com envio automático                | MOB-02, FIN-11             | Em revisão no pull request                     |
+| Ordem | ID     | Entrega                                                  | Depende de                 | Estado                                         |
+| ----- | ------ | -------------------------------------------------------- | -------------------------- | ---------------------------------------------- |
+| 1     | OPS-01 | Logs estruturados, sem dados pessoais                    | F0-07                      | Concluído                                      |
+| 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail          | ADR-0007                   | No ar; falta a prova 3 da ADR-0007             |
+| 3     | OPS-03 | Backup e restauração ensaiados                           | OPS-02                     | Ensaiado localmente; falta repetir no Supabase |
+| 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso    | F0-07                      | Concluído                                      |
+| 5     | SEG-01 | Limite de tentativas de entrada também por conta         | F0-04                      | Concluído                                      |
+| 6     | WEB-01 | Design do site e do sistema conforme as imagens          | F0-09                      | Concluído                                      |
+| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido          | OPS-02                     | Concluído                                      |
+| 8     | LGP-01 | Exportação, exclusão e retenção de dados                 | Revisão jurídica           | Cópia e pedido concluídos; falta apagar        |
+| 9     | COB-01 | Cobrança dos planos                                      | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                     |
+| 10    | OPS-04 | Abertura da produção                                     | Todos os anteriores        | Alertas e retorno concluídos; falta abrir      |
+| 11    | MOB-02 | App: valores em aberto e obrigações do MEI               | MOB-01                     | Concluído                                      |
+| 12    | FIN-07 | Transferência entre contas, no site e no app             | FIN-04, MOB-02             | Concluído                                      |
+| 13    | FIN-08 | Parcelas mensais de uma venda ou compra                  | FIN-07                     | Concluído                                      |
+| 14    | FIN-09 | Juros, multa e desconto no pagamento                     | FIN-08                     | Concluído                                      |
+| 15    | MOB-03 | Página do site para baixar o app de testes               | MOB-01, WEB-01             | Concluído                                      |
+| 16    | COM-01 | Clientes e fornecedores, no site e no app                | FIN-08, MOB-02             | Concluído                                      |
+| 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos         | COM-01, FIN-08             | Concluído                                      |
+| 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão              | FIN-10                     | Concluído                                      |
+| 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app | F0-04, MOB-02              | Concluído                                      |
+| 20    | MOB-04 | App sem internet, com envio automático                   | MOB-02, FIN-11             | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -44,6 +45,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **COM-01:** uma lista só, porque a mesma pessoa pode comprar e vender; só o nome é obrigatório, e CPF e CNPJ são conferidos; nome e documento não se repetem entre os ativos; nada é apagado, só arquivado; escolher o cadastro em um valor a pagar ou a receber é opcional, e a lista mostra quanto está em aberto com cada um.
 - **FIN-10:** pedido de Claudio em 25/12/2026; o lançamento aceita cliente ou fornecedor, e a baixa de um título mostra o do título. O formulário foi substituído pelo da FIN-11.
 - **FIN-11:** pedido de Claudio em 25/12/2026, para simplificar; um formulário só, no site e no app, pergunta de onde sai ou onde entra o dinheiro: caixa, banco, cartão de crédito ou ainda não pago; a compra no cartão conta no resultado na data dela e só muda o saldo quando a fatura é paga; a fatura junta as compras do cartão com o mesmo vencimento e é paga inteira, uma única vez, como uma saída só; o estorno reabre a fatura toda; do cartão, guardam-se só o nome e os dias. Ficam de fora: pagamento parcial e juros do rotativo (registre como despesa).
+- **SEG-02:** pedido de Claudio em 25/12/2026; no site, a pessoa escolhe se quer ser lembrada e pode entrar com a digital, o rosto ou o PIN do aparelho, sem a senha; no app, a senha só é lembrada se ela marcar, e a mesma confirmação abre o app; nenhuma biometria chega ao servidor; trocar a senha remove os aparelhos do site; sem bloqueio de tela, nada é lembrado no app. Detalhes na [ADR-0005](adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).

@@ -22,8 +22,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await api.lock.restore();
     await api.client.restore();
-    await tester.pumpWidget(EloideApp(api: api.client, sync: api.sync));
+    await tester.pumpWidget(EloideApp(api: api.client, sync: api.sync, lock: api.lock));
     await tester.pumpAndSettle();
   }
 

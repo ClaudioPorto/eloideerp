@@ -1,13 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../access_lock.dart';
 import '../api/workspace.dart';
 import '../offline/sync_service.dart';
 import '../widgets/message.dart';
 
 class AccountScreen extends StatefulWidget {
-  const AccountScreen({super.key, required this.sync, this.workspace});
+  const AccountScreen({super.key, required this.sync, required this.lock, this.workspace});
 
   final SyncService sync;
+  final AccessLock lock;
 
   /// `null` se os dados não carregaram. Sair continua possível.
   final Workspace? workspace;
@@ -19,6 +21,15 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   bool _sending = false;
   String? _error;
+
+  Future<void> _setLock(bool on) async {
+    setState(() => _error = null);
+    try {
+      on ? await widget.lock.enable(widget.workspace?.email) : await widget.lock.disable();
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = errorText(error));
+    }
+  }
 
   Future<void> _signOut() async {
     setState(() {
@@ -56,6 +67,28 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  Widget _lockSwitch() {
+    final lock = widget.lock;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        secondary: const Icon(Icons.fingerprint),
+        title: const Text('Entrar com digital, rosto ou PIN'),
+        subtitle: Text(
+          !lock.available
+              ? 'Crie um bloqueio de tela nas configurações do celular para usar.'
+              : !lock.enabled
+              ? 'O app pede a confirmação ao abrir, sem digitar a senha.'
+              : lock.remembersPassword
+              ? 'Sua senha está lembrada neste celular. Desligue para apagar.'
+              : 'Sua senha será lembrada na próxima vez que você a digitar.',
+        ),
+        value: lock.enabled,
+        onChanged: lock.available || lock.enabled ? _setLock : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Conta')),
@@ -72,6 +105,8 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 16),
         ],
+        ListenableBuilder(listenable: widget.lock, builder: (context, _) => _lockSwitch()),
+        const SizedBox(height: 16),
         Text(
           'O contrato, os cadastros e os relatórios completos ficam em ${widget.sync.api.site.host}.',
         ),

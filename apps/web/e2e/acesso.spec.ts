@@ -2,32 +2,15 @@ import { execFileSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { expectAccessible } from './accessible';
-
-const MAILPIT = 'http://localhost:8025/api/v1';
+import { mailLink } from './mail';
 
 // Cada teste usa um IP próprio para não disputar o limite de tentativas com os outros.
 test.beforeEach(async ({ context }) => {
   const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   await context.setExtraHTTPHeaders({ 'X-Forwarded-For': ip });
 });
-
-/** Lê na caixa de teste o link que aponta para `path`. */
-async function mailLink(request: APIRequestContext, email: string, path: string): Promise<string> {
-  let link = '';
-  await expect(async () => {
-    const list = await request.get(`${MAILPIT}/search`, { params: { query: `to:"${email}"` } });
-    const { messages } = (await list.json()) as { messages: { ID: string }[] };
-    for (const { ID } of messages) {
-      const message = await request.get(`${MAILPIT}/message/${ID}`);
-      const { Text } = (await message.json()) as { Text: string };
-      link ||= Text.match(new RegExp(`http://localhost:3000${path}\\?token=\\S+`))?.[0] ?? '';
-    }
-    expect(link).not.toBe('');
-  }).toPass({ timeout: 10_000 });
-  return link;
-}
 
 const API_DIR = resolve(import.meta.dirname, '../../api');
 

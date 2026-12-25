@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'access_lock.dart';
 import 'api/api_client.dart';
 import 'api/session_store.dart';
 import 'app.dart';
+import 'device_auth.dart';
 import 'offline/offline_store.dart';
 import 'offline/sync_service.dart';
 
@@ -29,6 +31,13 @@ Future<void> main() async {
       (networks) => networks.any((network) => network != ConnectivityResult.none),
     ),
   );
-  runApp(EloideApp(api: api, sync: sync));
+  final lock = AccessLock(
+    api: api,
+    store: const SecureSessionStore('access'),
+    auth: SystemDeviceAuth(),
+  );
+  runApp(EloideApp(api: api, sync: sync, lock: lock));
+  // Antes da sessão: sem isso, os dados apareceriam por um instante.
+  await lock.restore();
   await api.restore();
 }
