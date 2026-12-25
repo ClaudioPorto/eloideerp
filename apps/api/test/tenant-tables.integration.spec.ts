@@ -201,11 +201,17 @@ describe('acesso de outro tenant', () => {
 describe('referência cruzada', () => {
   it.each(references)('$name: recusa registro de outro tenant', async (reference) => {
     const { from, to, columns, targets } = reference;
-    const row = await firstRow(from, attacker);
+    const column = columns[targets.indexOf('id')]!;
+    // Parte da linha mais simples que já usa a referência, para outra regra não recusar antes.
+    const filled = (item: Row) => Object.values(item).filter((value) => value !== null).length;
+    const rows = (await as(attacker, () => rowsOf(from, attacker))).sort(
+      (a, b) => filled(a) - filled(b),
+    );
+    const row = rows.find((item) => item[column] !== null) ?? rows[0]!;
     const own = { ...row, id: randomUUID(), ...UNIQUE_VALUES[from] };
     const target = await firstRow(to, victim);
     // Só o identificador vem do outro tenant: assim, é esta referência que precisa recusar.
-    const crossed = { [columns[targets.indexOf('id')]!]: target.id };
+    const crossed = { [column]: target.id };
     await expect(as(attacker, () => insert(from, { ...own, ...crossed }))).rejects.toMatchObject({
       code: '23503',
       constraint: reference.name,

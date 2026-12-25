@@ -26,8 +26,8 @@ const FEATURES = [
   {
     icon: Wallet,
     tone: 'action',
-    title: 'Resumo e lançamentos',
-    text: 'Veja o saldo e o resultado do mês e registre receitas e despesas.',
+    title: 'Entradas e saídas',
+    text: 'Veja o saldo do mês e registre o que passou pelo caixa, pelo banco ou pelo cartão.',
   },
   {
     icon: HandCoins,

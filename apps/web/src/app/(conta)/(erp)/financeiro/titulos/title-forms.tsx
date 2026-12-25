@@ -1,96 +1,13 @@
 'use client';
 
-import { AddForm } from '../../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../../components/form';
 import { InlineForm } from '../../../../../components/inline-form';
 import type { ActionResult } from '../../../../../lib/api-client';
-import {
-  cancelInstallments,
-  cancelTitle,
-  createInstallments,
-  createTitle,
-  settleTitle,
-} from '../../../../../lib/financial-client';
+import { cancelInstallments, cancelTitle, settleTitle } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
-import type { Account, Category, Contact, Title } from '../../../../../lib/session';
+import type { Account, Title } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
-import { byId, categoryGroups, INVALID_AMOUNT } from '../options';
-
-interface AddTitleProps {
-  companyId: string;
-  categories: Category[];
-  /** Só os ativos. */
-  contacts: Contact[];
-  /** Cliente ou fornecedor já escolhido na tela. */
-  contactId: string | undefined;
-  today: string;
-}
-
-export function AddTitle({ companyId, categories, contacts, contactId, today }: AddTitleProps) {
-  const withRequestId = useRequestId();
-  return (
-    <AddForm
-      label="Adicionar valor a pagar ou a receber"
-      submit={async (data) => {
-        const amount = parseReais(text(data, 'amount'));
-        if (amount === null) return INVALID_AMOUNT;
-        const installments = Number(text(data, 'installments'));
-        return withRequestId((id) => {
-          const title = {
-            id,
-            categoryId: text(data, 'categoryId'),
-            amount,
-            description: text(data, 'description'),
-            competenceDate: text(data, 'competenceDate'),
-            dueDate: text(data, 'dueDate'),
-            contactId: text(data, 'contactId') || null,
-          };
-          return installments > 1
-            ? createInstallments(companyId, { ...title, installments })
-            : createTitle(companyId, title);
-        });
-      }}
-    >
-      <Field label="Descrição" name="description" autoComplete="off" autoFocus maxLength={140} />
-      <SelectField label="Categoria" name="categoryId" groups={categoryGroups(categories)} />
-      {contacts.length > 0 && (
-        <SelectField
-          label="Cliente ou fornecedor, se quiser"
-          name="contactId"
-          required={false}
-          defaultValue={contactId}
-          options={{ '': 'Não informar', ...byId(contacts) }}
-        />
-      )}
-      <Field label="Valor total (R$)" name="amount" autoComplete="off" maxLength={24} />
-      <Field
-        label="Número de parcelas"
-        name="installments"
-        type="number"
-        inputMode="numeric"
-        autoComplete="off"
-        min={1}
-        max={60}
-        defaultValue={1}
-        hint="Deixe 1 se não for parcelado."
-      />
-      <Field
-        label="Vencimento"
-        name="dueDate"
-        type="date"
-        autoComplete="off"
-        hint="Se for parcelado, é o da primeira. As outras vencem uma por mês, no mesmo dia."
-      />
-      <Field
-        label="Data da venda ou da compra"
-        name="competenceDate"
-        type="date"
-        autoComplete="off"
-        defaultValue={today}
-      />
-    </AddForm>
-  );
-}
+import { byId, INVALID_AMOUNT } from '../options';
 
 interface TitleActionProps {
   companyId: string;

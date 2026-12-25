@@ -1,10 +1,10 @@
 import type { AccountKind, CategoryKind } from '../../../../../lib/session';
 
 export const ACCOUNT_KINDS: Record<AccountKind, string> = {
-  CASH: 'Dinheiro em caixa',
-  CHECKING: 'Conta-corrente',
-  SAVINGS: 'Poupança',
-  OTHER: 'Outra',
+  CASH: 'Caixa (dinheiro)',
+  CHECKING: 'Banco (conta-corrente)',
+  SAVINGS: 'Banco (poupança)',
+  OTHER: 'Outra, como carteira digital',
 };
 
 export const CATEGORY_KINDS: Record<CategoryKind, string> = {

@@ -108,8 +108,11 @@ class Workspace {
         .toList();
   }
 
-  Future<List<Option>> accounts() async =>
-      Option.accounts(await api.get('$_company/financial-accounts'));
+  Future<List<Account>> accounts() async =>
+      Account.list(await api.get('$_company/financial-accounts'));
+
+  Future<List<CreditCard>> cards() async =>
+      CreditCard.list(await api.get('$_company/credit-cards'));
 
   Future<List<Option>> categories() async =>
       Option.categories(await api.get('$_company/financial-categories'));
@@ -132,7 +135,7 @@ class Workspace {
     return Option(id: contact['id'], name: contact['name']);
   }
 
-  /// `id` identifica o pedido: repetir o mesmo depois de uma falha não duplica o lançamento.
+  /// `id` identifica o pedido: repetir o mesmo depois de uma falha não duplica o registro.
   Future<void> createEntry({
     required String id,
     required String accountId,
@@ -141,6 +144,7 @@ class Workspace {
     required String description,
     required DateTime paymentDate,
     required DateTime competenceDate,
+    String? contactId,
   }) => api.post('$_company/financial-entries', {
     'id': id,
     'accountId': accountId,
@@ -149,26 +153,30 @@ class Workspace {
     'description': description,
     'paymentDate': toApiDate(paymentDate),
     'competenceDate': toApiDate(competenceDate),
+    'contactId': contactId,
   });
 
-  /// `id` identifica o pedido, como em `createEntry`.
+  /// Valor em aberto ou compra no cartão, com `dueDate` no vencimento da fatura. `id` como em
+  /// `createEntry`.
   Future<void> createTitle({
     required String id,
     required String categoryId,
     required String amount,
     required String description,
-    required DateTime dueDate,
+    required String dueDate,
     required DateTime competenceDate,
     String? contactId,
+    String? cardId,
     int installments = 1,
   }) => api.post('$_company/financial-titles${installments > 1 ? '/installments' : ''}', {
     'id': id,
     'categoryId': categoryId,
     'amount': amount,
     'description': description,
-    'dueDate': toApiDate(dueDate),
+    'dueDate': dueDate,
     'competenceDate': toApiDate(competenceDate),
     'contactId': contactId,
+    'cardId': cardId,
     if (installments > 1) 'installments': installments,
   });
 
@@ -188,6 +196,20 @@ class Workspace {
     'amount': amount,
     'lateFee': lateFee,
     'discount': discount,
+    'paymentDate': toApiDate(paymentDate),
+  });
+
+  /// Paga a fatura inteira. A API recusa se o total mudou depois que a tela abriu.
+  Future<void> payInvoice(
+    Invoice invoice, {
+    required String id,
+    required String accountId,
+    required DateTime paymentDate,
+  }) => api.post('$_company/credit-cards/${invoice.card.id}/invoice-payments', {
+    'id': id,
+    'dueDate': invoice.dueDate,
+    'accountId': accountId,
+    'amount': invoice.openAmount,
     'paymentDate': toApiDate(paymentDate),
   });
 

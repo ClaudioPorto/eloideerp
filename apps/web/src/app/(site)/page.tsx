@@ -35,8 +35,8 @@ const FEATURES = [
   {
     icon: Wallet,
     tone: 'action',
-    title: 'Lançamentos',
-    text: 'Registre receitas e despesas por conta e categoria.',
+    title: 'Entradas e saídas',
+    text: 'Um registro só para caixa, banco e cartão de crédito, com a fatura montada.',
   },
   {
     icon: HandCoins,
@@ -218,7 +218,7 @@ export default function HomePage() {
 
       <CallToAction
         title="Pronto para organizar o seu MEI?"
-        text="Crie sua conta, cadastre a empresa e comece pelos lançamentos do mês. O sistema está em fase de testes: ainda não use como único registro do seu negócio."
+        text="Crie sua conta, cadastre a empresa e comece pelas entradas e saídas do mês. O sistema está em fase de testes: ainda não use como único registro do seu negócio."
       />
     </>
   );

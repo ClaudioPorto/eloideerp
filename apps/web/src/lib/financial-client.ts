@@ -11,6 +11,7 @@ export const createEntry = (
     description: string;
     competenceDate: string;
     paymentDate: string;
+    contactId: string | null;
   },
 ) => callApi(`companies/${companyId}/financial-entries`, jsonPost(data), apiErrorMessage);
 
@@ -25,7 +26,8 @@ export const createTransfer = (
   },
 ) => callApi(`companies/${companyId}/financial-transfers`, jsonPost(data), apiErrorMessage);
 
-export type Movement = 'financial-entries' | 'financial-transfers';
+export type Movement =
+  'financial-entries' | 'financial-transfers' | `credit-cards/${string}/invoice-payments`;
 
 export const reverseMovement = (
   companyId: string,
@@ -49,6 +51,8 @@ interface NewTitle {
   competenceDate: string;
   dueDate: string;
   contactId: string | null;
+  /** Compra no cartão. `dueDate` é o vencimento da fatura. */
+  cardId: string | null;
 }
 
 export const createTitle = (companyId: string, data: NewTitle) =>
@@ -78,6 +82,33 @@ export const cancelInstallments = (companyId: string, planId: string, reason: st
   callApi(
     `${titles(companyId)}/installments/${planId}/cancellation`,
     jsonPost({ reason }),
+    apiErrorMessage,
+  );
+
+interface CardData {
+  name: string;
+  closingDay: number;
+  dueDay: number;
+}
+
+export const createCard = (companyId: string, data: CardData) =>
+  callApi(`companies/${companyId}/credit-cards`, jsonPost(data), apiErrorMessage);
+
+export const changeCard = (
+  companyId: string,
+  id: string,
+  change: CardData | { archived: boolean },
+) => callApi(`companies/${companyId}/credit-cards/${id}`, jsonPatch(change), apiErrorMessage);
+
+/** Paga a fatura inteira. `amount` é o total que a pessoa viu. */
+export const payInvoice = (
+  companyId: string,
+  cardId: string,
+  data: { id: string; dueDate: string; accountId: string; amount: string; paymentDate: string },
+) =>
+  callApi(
+    `companies/${companyId}/credit-cards/${cardId}/invoice-payments`,
+    jsonPost(data),
     apiErrorMessage,
   );
 

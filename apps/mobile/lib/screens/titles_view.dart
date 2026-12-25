@@ -10,11 +10,11 @@ class TitlesView extends StatelessWidget {
 
   final Summary summary;
   final DateTime today;
-  final ValueChanged<OpenTitle> onOpen;
+  final ValueChanged<OpenItem> onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final titles = summary.titles;
+    final items = summary.open;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       // O fim da lista passa do botão de adicionar.
@@ -30,11 +30,11 @@ class TitlesView extends StatelessWidget {
         const SizedBox(height: 16),
         Section(
           title: 'Vencimentos',
-          note: titles.isEmpty
+          note: items.isEmpty
               ? 'Nada em aberto.'
-              : 'Toque em um item para registrar o pagamento ou o recebimento.',
+              : 'Toque em um item para ver e registrar o pagamento ou o recebimento.',
           children: [
-            for (final title in titles) TitleItem(title, today: today, onTap: () => onOpen(title)),
+            for (final item in items) OpenItemRow(item, today: today, onTap: () => onOpen(item)),
           ],
         ),
       ],
@@ -42,25 +42,29 @@ class TitlesView extends StatelessWidget {
   }
 }
 
-class TitleItem extends StatelessWidget {
-  const TitleItem(this.title, {super.key, required this.today, this.onTap});
+class OpenItemRow extends StatelessWidget {
+  const OpenItemRow(this.item, {super.key, required this.today, this.onTap});
 
-  final OpenTitle title;
+  final OpenItem item;
   final DateTime today;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final overdue = title.dueDate.compareTo(toApiDate(today)) < 0;
+    final overdue = item.dueDate.compareTo(toApiDate(today)) < 0;
     return Item(
-      title: title.description,
+      title: item.description,
       detail: [
-        ?title.contact,
-        '${overdue ? 'Venceu' : 'Vence'} em ${formatDate(title.dueDate)}',
+        ?switch (item) {
+          OpenTitle(:final contact) => contact,
+          Invoice(:final purchases) =>
+            '${purchases.length} ${purchases.length == 1 ? 'compra' : 'compras'}',
+        },
+        '${overdue ? 'Venceu' : 'Vence'} em ${formatDate(item.dueDate)}',
       ].join('\n'),
       alert: overdue,
-      value: formatReais(title.openAmount),
-      valueNote: title.kind == Kind.expense ? 'a pagar' : 'a receber',
+      value: formatReais(item.openAmount),
+      valueNote: item.kind == Kind.expense ? 'a pagar' : 'a receber',
       onTap: onTap,
     );
   }

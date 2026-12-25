@@ -40,6 +40,7 @@ import {
   getTitles,
   type Title,
 } from '../../../../lib/session';
+import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoices';
 import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
@@ -103,14 +104,18 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
         href="/financeiro/cadastros"
         action="Cadastrar contas e categorias"
       >
-        Cadastre onde o dinheiro da empresa fica e as categorias de receitas e despesas. Os resumos
-        aparecem aqui conforme você lança.
+        Cadastre o caixa, os bancos e os cartões da empresa, e as categorias de receitas e despesas.
+        Os resumos aparecem aqui conforme você registra entradas e saídas.
       </Notice>
     );
   }
 
-  const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
-  const latest = entries.entries.filter(({ reversal }) => !reversal).slice(0, MAX_ITEMS);
+  const due = foldInvoices(open.titles).filter(
+    ({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS),
+  );
+  const latest = foldPayments(entries.entries)
+    .filter(({ reversal }) => !reversal)
+    .slice(0, MAX_ITEMS);
   const expenses = items.filter(({ kind }) => kind === 'EXPENSE');
   const meiLimit = revenue?.meiLimit;
   return (
@@ -200,7 +205,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           icon={ArrowLeftRight}
           title="Dinheiro no mês"
           href="/financeiro"
-          action="Ver lançamentos"
+          action="Ver entradas e saídas"
         >
           <Values
             items={[
@@ -210,7 +215,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           />
           {latest.length > 0 && (
             <>
-              <h3 className="font-semibold">Últimos lançamentos</h3>
+              <h3 className="font-semibold">Últimas entradas e saídas</h3>
               <ul className="flex flex-col divide-y divide-areia">
                 {latest.map(({ id, kind, description, amount, paymentDate }) => (
                   <li
@@ -283,7 +288,7 @@ async function getOpenObligations(companyId: string, today: string) {
   return items.flat().filter(({ doneOn, dueDate }) => !doneOn && dueDate >= from && dueDate <= to);
 }
 
-function DueItem({ title, today }: { title: Title; today: string }) {
+function DueItem({ title, today }: { title: Title | Invoice; today: string }) {
   const { kind, description, openAmount, dueDate } = title;
   return (
     <li className="flex justify-between gap-4 py-3 wrap-anywhere first:pt-0 last:pb-0">

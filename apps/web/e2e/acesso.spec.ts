@@ -112,14 +112,14 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await nav.getByRole('link', { name: 'Financeiro' }).click();
   await expect(page).toHaveURL('/financeiro');
-  await expect(page.getByText('Nenhum lançamento neste mês.')).toBeVisible();
+  await expect(page.getByText('Nenhuma entrada ou saída neste mês.')).toBeVisible();
   await expectAccessible(page);
   await content.getByRole('link', { name: 'Contas e categorias' }).click();
   await expect(page).toHaveURL('/financeiro/cadastros');
-  await expect(page.getByText('Nenhuma conta ainda')).toBeVisible();
-  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await expect(page.getByText('Nenhum caixa ou banco ainda')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar caixa ou banco' }).click();
   await page.getByLabel('Nome').fill('Banco Fictício');
-  await page.getByLabel('Tipo').selectOption('Conta-corrente');
+  await page.getByLabel('Tipo').selectOption('Banco (conta-corrente)');
   await page.getByLabel('Saldo inicial (R$)').fill('10.50');
   await page.getByLabel('Data do saldo inicial').fill('2025-01-31');
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -142,12 +142,24 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Reativar Banco Novo' }).click();
   await expect(page.getByRole('button', { name: 'Arquivar Banco Novo' })).toBeVisible();
   await trail.getByRole('link', { name: 'Financeiro' }).click();
-  await page.getByRole('button', { name: 'Adicionar lançamento' }).click();
+  const pick = (name: string) =>
+    page
+      .locator('label')
+      .filter({ has: page.getByRole('radio', { name }) })
+      .click();
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await expect(page.getByText('Falta uma categoria de despesa.')).toBeVisible();
+  await pick('Entrada');
   await page.getByLabel('Descrição').fill('Primeira venda');
   await page.getByLabel('Valor (R$)').fill('99,90');
-  await page.getByLabel('Data da venda ou da compra').fill('2025-02-01');
+  await pick('Caixa');
+  await expect(page.getByText('Você ainda não cadastrou o caixa.')).toBeVisible();
+  await pick('Banco');
+  await page.getByLabel('A venda foi em outro dia').check();
+  await page.getByLabel('Data da venda').fill('2025-02-01');
+  await expect(page.getByRole('link', { name: 'cadastre o primeiro' })).toBeVisible();
   await expectAccessible(page);
-  // A resposta se perde na primeira tentativa; a segunda não pode duplicar o lançamento.
+  // A resposta se perde na primeira tentativa; a segunda não pode duplicar o registro.
   await page.route('**/financial-entries', async (route) => {
     await route.fetch();
     await route.abort();
@@ -168,7 +180,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(received).toContainText('R$ 0,00');
   await expectAccessible(page);
 
-  // O fluxo do mês da conta: o lançamento estornado não muda o saldo.
+  // O fluxo do mês da conta: o registro estornado não muda o saldo.
   await page.getByRole('link', { name: 'Fluxo de caixa' }).click();
   await expect(page).toHaveURL('/financeiro/fluxo');
   const closing = page.getByText('Saldo final', { exact: true }).locator('..');
@@ -182,9 +194,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page).toHaveURL('/financeiro/titulos');
   await expect(page.getByText('Nada em aberto.')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Entrada');
   await page.getByLabel('Descrição').fill('Encomenda');
-  await page.getByLabel('Valor total (R$)').fill('100,10');
+  await page.getByLabel('Valor (R$)').fill('100,10');
   await page.getByLabel('Vencimento').fill('2025-02-10');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -217,7 +230,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('tenha pelo menos duas contas ativas')).toBeVisible();
   await expectAccessible(page);
   await page.goto('/financeiro/cadastros');
-  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await page.getByRole('button', { name: 'Adicionar caixa ou banco' }).click();
   await page.getByRole('textbox', { name: 'Nome' }).fill('Caixa da loja');
   await page.getByLabel('Saldo inicial (R$)').fill('0');
   await page.getByLabel('Data do saldo inicial').fill('2025-01-31');
@@ -273,10 +286,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   // Uma venda acima do limite de R$ 81.000,00 de 2025 mostra a conta e o que fazer.
   await page.goto('/financeiro/titulos');
-  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Entrada');
   await page.getByLabel('Descrição').fill('Venda grande');
-  await page.getByLabel('Valor total (R$)').fill('81.000,01');
-  await page.getByLabel('Data da venda ou da compra').fill('2025-03-10');
+  await page.getByLabel('Valor (R$)').fill('81.000,01');
+  await page.getByLabel('Data da venda').fill('2025-03-10');
   await page.getByLabel('Vencimento').fill('2025-03-10');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('heading', { name: 'Venda grande' })).toBeVisible();
@@ -340,10 +354,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Nada em aberto')).toBeVisible();
   // Uma venda parcelada vira um vencimento por mês, e o cancelamento pode valer para todos.
   await page.goto('/financeiro/titulos');
-  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Entrada');
   await page.getByLabel('Descrição').fill('Bolo');
-  await page.getByLabel('Valor total (R$)').fill('100');
-  await page.getByLabel('Cliente ou fornecedor').selectOption('Maria Fictícia');
+  await page.getByLabel('Valor (R$)').fill('100');
+  await page.getByLabel('Cliente, se quiser').selectOption('Maria Fictícia');
   await page.getByLabel('Número de parcelas').fill('3');
   await page.getByLabel('Vencimento').fill('2025-01-31');
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -393,6 +408,90 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
   await expect(page.getByText('Nada em aberto.')).toBeVisible();
+  // O mesmo formulário registra o que já foi recebido e o que ainda falta receber.
+  await page.goto('/financeiro');
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Entrada');
+  await page.getByLabel('Descrição').fill('Venda no balcão');
+  await page.getByLabel('Cliente, se quiser').selectOption('Maria Fictícia');
+  await page.getByLabel('Valor (R$)').fill('10');
+  await pick('Caixa');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const sale = page.getByRole('listitem').filter({ hasText: 'Venda no balcão' });
+  await expect(sale).toContainText('De Maria Fictícia');
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Entrada');
+  await page.getByLabel('Descrição').fill('Torta');
+  await page.getByLabel('Valor (R$)').fill('90');
+  await pick('Ainda não recebi');
+  await expect(page.getByLabel('Valor (R$)')).toHaveValue('90');
+  await page.getByLabel('Número de parcelas').fill('2');
+  await page.getByLabel('Vencimento').fill('2025-03-10');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page).toHaveURL('/financeiro/titulos');
+  await expect(page.getByRole('heading', { name: /^Torta/ })).toHaveText([
+    'Torta (1/2)',
+    'Torta (2/2)',
+  ]);
+
+  // A compra no cartão só mexe no saldo quando a fatura é paga, e as compras saem juntas.
+  await page.goto('/financeiro/cartoes');
+  await expect(page.getByText('Cadastre o cartão da empresa')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro/cadastros');
+  await page.getByRole('button', { name: 'Adicionar categoria' }).click();
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Combustível');
+  await page.getByLabel('Tipo').selectOption('Despesa');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: 'Combustível' })).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar cartão' }).click();
+  await page.getByLabel('Nome do cartão').fill('Cartão Azul');
+  await page.getByLabel('Dia do fechamento').fill('28');
+  await page.getByLabel('Dia do vencimento').fill('5');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Fecha no dia 28 e vence no dia 5')).toBeVisible();
+  await page.goto('/financeiro');
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await page.getByLabel('Descrição').fill('Gasolina');
+  await page.getByLabel('Valor (R$)').fill('100');
+  await pick('Cartão de crédito');
+  await page.getByLabel('Data da compra').fill('2025-12-25');
+  await expect(page.getByLabel('Entra na fatura que vence em')).toHaveValue('2026-01-05');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page).toHaveURL('/financeiro/cartoes');
+  await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await page.getByLabel('Descrição').fill('Pneu');
+  await page.getByLabel('Valor (R$)').fill('300,50');
+  await page.getByLabel('Data da compra').fill('2025-12-26');
+  await page.getByLabel('Em quantas vezes?').fill('2');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: 'Fatura de 05/02/2026' })).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro/titulos');
+  await expect(page.getByRole('heading', { name: 'Fatura Cartão Azul' })).toHaveCount(2);
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Ver e pagar Fatura Cartão Azul de 05/01/2026' }).click();
+  await page.getByRole('button', { name: 'Pagar fatura Cartão Azul de 05/01/2026' }).click();
+  await page.getByLabel('De onde sai o dinheiro?').selectOption('Banco Novo');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar pagamento de R$ 250,25' }).click();
+  await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeHidden();
+  await page.goto('/financeiro');
+  const payment = page.getByRole('listitem').filter({ hasText: 'Fatura Cartão Azul' });
+  await expect(payment).toContainText('250,25');
+  await payment.getByText('Ver as compras (2)').click();
+  await expect(payment.getByText('Gasolina, em 25/12/2025')).toBeVisible();
+  await expectAccessible(page);
+  await payment.getByRole('button', { name: 'Estornar Fatura Cartão Azul' }).click();
+  await page.getByLabel('Motivo do estorno').fill('Outra conta');
+  await page.getByRole('button', { name: 'Confirmar estorno' }).click();
+  await expect(payment).toContainText('Motivo: Outra conta');
+  await page.goto('/financeiro/cartoes');
+  await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
 
   await nav.getByRole('link', { name: 'Conta', exact: true }).focus();
   await page.keyboard.press('Enter');
@@ -468,6 +567,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro',
     '/financeiro/cadastros',
     '/financeiro/titulos',
+    '/financeiro/cartoes',
     '/financeiro/clientes',
     '/financeiro/fluxo',
     '/financeiro/resultado',

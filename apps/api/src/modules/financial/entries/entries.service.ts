@@ -12,6 +12,7 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { AccountsService } from '../accounts/accounts.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
+import { ContactsService } from '../contacts/contacts.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 
 export interface NewEntry {
@@ -22,6 +23,7 @@ export interface NewEntry {
   description: string;
   competenceDate: string;
   paymentDate: string;
+  contactId: string | null;
 }
 
 /** O que só a baixa de um título tem. */
@@ -39,6 +41,11 @@ type EntryRecord = NewEntry & Partial<SettlementPart> & { kind: FinancialCategor
 const RELATED = {
   account: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
+  contact: { select: { id: true, name: true } },
+  invoicePayment: {
+    select: { id: true, dueDate: true, card: { select: { id: true, name: true } } },
+  },
+  title: { select: { contact: { select: { id: true, name: true } } } },
   reversal: { select: { reason: true, createdAt: true } },
 } satisfies Prisma.FinancialEntryInclude;
 
@@ -51,6 +58,7 @@ export class EntriesService {
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(AccountsService) private readonly accounts: AccountsService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -91,8 +99,9 @@ export class EntriesService {
         await this.companies.requireCompany(tx, tenantId, companyId);
         const repeated = await this.findRepeated(tx, target, data);
         if (repeated) return toView(repeated);
-        const { categoryId } = data;
+        const { categoryId, contactId } = data;
         const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
         return toView(await this.record(tx, target, { ...data, kind }));
       }),
     );
@@ -156,6 +165,11 @@ export class EntriesService {
         include: RELATED,
       });
       if (!entry) throw new NotFoundException('Lançamento não encontrado.');
+      if (entry.invoicePayment) {
+        throw new ConflictException(
+          'Estorne o pagamento da fatura do cartão, e não só esta compra.',
+        );
+      }
       if (entry.reversal) return toView(entry);
       const reversal = await tx.financialEntryReversal.create({
         data: { tenantId, entryId: id, reason, createdBy: userId },
@@ -176,6 +190,7 @@ function isSame(entry: EntryWithRelated, data: NewEntry & Partial<SettlementPart
     entry.titleId === (data.titleId ?? null) &&
     entry.accountId === data.accountId &&
     entry.categoryId === data.categoryId &&
+    entry.contactId === data.contactId &&
     entry.amount.equals(data.amount) &&
     entry.lateFee.equals(data.lateFee ?? 0) &&
     entry.discount.equals(data.discount ?? 0) &&
@@ -195,7 +210,12 @@ function toView(entry: EntryWithRelated) {
     paymentDate: fromDbDate(entry.paymentDate),
     account: entry.account,
     category: entry.category,
+    contact: entry.contact ?? entry.title?.contact ?? null,
     titleId: entry.titleId,
+    invoicePayment: entry.invoicePayment && {
+      ...entry.invoicePayment,
+      dueDate: fromDbDate(entry.invoicePayment.dueDate),
+    },
     reversal: entry.reversal && {
       reason: entry.reversal.reason,
       createdAt: entry.reversal.createdAt.toISOString(),

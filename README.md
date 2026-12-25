@@ -62,7 +62,7 @@ Os testes de integração e de navegador criam usuários e tenants fictícios e 
 ```text
 apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
-apps/mobile App Flutter: resumo, lançamento, valores em aberto e obrigações
+apps/mobile App Flutter: resumo, entradas e saídas, valores em aberto, faturas e obrigações
 docs/adr    Decisões de arquitetura
 docs        Backlog, operação e inventário de dados pessoais
 ```

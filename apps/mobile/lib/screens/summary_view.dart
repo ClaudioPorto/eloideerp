@@ -26,11 +26,11 @@ class SummaryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final due = summary.titles.where((title) => title.isDue(today)).toList();
+    final due = summary.open.where((item) => item.isDue(today)).toList();
     final obligations = summary.obligations?.where((item) => item.isDue(today)).toList() ?? [];
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      // O fim da lista passa do botão de lançar.
+      // O fim da lista passa do botão de registrar.
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
       children: [
         Semantics(
@@ -59,7 +59,7 @@ class SummaryView extends StatelessWidget {
           children: [
             Amount('Falta receber', summary.receivable),
             Amount('Falta pagar', summary.payable),
-            for (final title in due.take(_maxItems)) TitleItem(title, today: today),
+            for (final item in due.take(_maxItems)) OpenItemRow(item, today: today),
             if (due.length > _maxItems) Text('E mais ${due.length - _maxItems} em “Em aberto”.'),
           ],
         ),
@@ -76,8 +76,8 @@ class SummaryView extends StatelessWidget {
         ],
         const SizedBox(height: 16),
         Section(
-          title: 'Últimos lançamentos',
-          note: summary.entries.isEmpty ? 'Nenhum lançamento neste mês.' : null,
+          title: 'Últimas entradas e saídas',
+          note: summary.entries.isEmpty ? 'Nenhuma entrada ou saída neste mês.' : null,
           children: [
             for (final entry in summary.entries.take(_maxItems))
               Item(

@@ -88,6 +88,39 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   'GET /v1/companies/:companyId/financial-result': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-result?month=2025-01`,
   }),
+  'GET /v1/companies/:companyId/credit-cards': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/credit-cards`,
+  }),
+  'POST /v1/companies/:companyId/credit-cards': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/credit-cards`,
+    body: { name: 'Outro cartão', closingDay: 1, dueDay: 10 },
+  }),
+  'PATCH /v1/companies/:companyId/credit-cards/:cardId': ({ companyId, cardId }) => ({
+    path: `/v1/companies/${companyId}/credit-cards/${cardId}`,
+    body: { archived: true },
+  }),
+  'POST /v1/companies/:companyId/credit-cards/:cardId/invoice-payments': ({
+    companyId,
+    cardId,
+    accountId,
+  }) => ({
+    path: `/v1/companies/${companyId}/credit-cards/${cardId}/invoice-payments`,
+    body: {
+      id: randomUUID(),
+      dueDate: '2025-03-05',
+      accountId,
+      amount: '100',
+      paymentDate: '2025-02-05',
+    },
+  }),
+  'POST /v1/companies/:companyId/credit-cards/:cardId/invoice-payments/:paymentId/reversal': ({
+    companyId,
+    cardId,
+    paymentId,
+  }) => ({
+    path: `/v1/companies/${companyId}/credit-cards/${cardId}/invoice-payments/${paymentId}/reversal`,
+    body: { reason: 'Teste' },
+  }),
   'GET /v1/companies/:companyId/contacts': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/contacts`,
   }),
@@ -195,6 +228,8 @@ interface Target {
   titleId: string;
   planId: string;
   contactId: string;
+  cardId: string;
+  paymentId: string;
   transferId: string;
 }
 
@@ -262,6 +297,8 @@ it.each(Object.entries(REQUESTS))(
       titleId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
+      cardId: randomUUID(),
+      paymentId: randomUUID(),
       transferId: randomUUID(),
     });
 

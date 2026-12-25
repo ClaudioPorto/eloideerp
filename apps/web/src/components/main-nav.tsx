@@ -19,8 +19,9 @@ const ITEMS: (Item & { icon: LucideIcon; ownerNeeds?: Capability; screens?: Item
     icon: Wallet,
     ownerNeeds: 'FINANCIAL',
     screens: [
-      { href: '/financeiro', label: 'Lançamentos' },
+      { href: '/financeiro', label: 'Entradas e saídas' },
       { href: '/financeiro/titulos', label: 'A pagar e a receber' },
+      { href: '/financeiro/cartoes', label: 'Cartões' },
       { href: '/financeiro/clientes', label: 'Clientes e fornecedores' },
       { href: '/financeiro/transferencias', label: 'Transferências' },
       { href: '/financeiro/fluxo', label: 'Fluxo de caixa' },

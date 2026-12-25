@@ -3,6 +3,9 @@ import { EnterpriseModule } from '../enterprise/index.ts';
 import { PlatformModule } from '../platform/index.ts';
 import { AccountsController } from './accounts/accounts.controller.ts';
 import { AccountsService } from './accounts/accounts.service.ts';
+import { CardsController } from './cards/cards.controller.ts';
+import { CardsService } from './cards/cards.service.ts';
+import { InvoicesService } from './cards/invoices.service.ts';
 import { CashFlowController } from './cash-flow/cash-flow.controller.ts';
 import { CashFlowService } from './cash-flow/cash-flow.service.ts';
 import { CategoriesController } from './categories/categories.controller.ts';
@@ -22,6 +25,7 @@ import { TitlesService } from './titles/titles.service.ts';
   imports: [EnterpriseModule, PlatformModule],
   controllers: [
     AccountsController,
+    CardsController,
     CategoriesController,
     ContactsController,
     EntriesController,
@@ -32,7 +36,9 @@ import { TitlesService } from './titles/titles.service.ts';
   ],
   providers: [
     AccountsService,
+    CardsService,
     CategoriesService,
+    InvoicesService,
     ContactsService,
     EntriesService,
     TitlesService,

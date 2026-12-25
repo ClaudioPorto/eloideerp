@@ -174,32 +174,6 @@ class DescriptionField extends StatelessWidget {
   );
 }
 
-/// Escolha entre despesa e receita, com o nome que cada tela dá a elas.
-class KindField extends StatelessWidget {
-  const KindField({
-    super.key,
-    required this.expense,
-    required this.income,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String expense;
-  final String income;
-  final Kind value;
-  final ValueChanged<Kind> onChanged;
-
-  @override
-  Widget build(BuildContext context) => SegmentedButton(
-    segments: [
-      ButtonSegment(value: Kind.expense, label: Text(expense)),
-      ButtonSegment(value: Kind.income, label: Text(income)),
-    ],
-    selected: {value},
-    onSelectionChanged: (kinds) => onChanged(kinds.single),
-  );
-}
-
 /// Categorias do tipo escolhido.
 class CategoryField extends StatelessWidget {
   const CategoryField({
@@ -264,52 +238,7 @@ class OptionField extends StatelessWidget {
         ),
     ],
     onChanged: onChanged,
-    validator: (id) => id == null ? 'Escolha a ${label.toLowerCase()}.' : validator?.call(id),
-  );
-}
-
-/// Cliente ou fornecedor, opcional, com a opção de cadastrar um novo.
-class ContactField extends StatelessWidget {
-  const ContactField({
-    super.key,
-    required this.contacts,
-    required this.value,
-    required this.onChanged,
-    required this.onAdd,
-  });
-
-  final List<Option> contacts;
-  final String? value;
-  final ValueChanged<String?> onChanged;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (contacts.isNotEmpty)
-        DropdownButtonFormField<String>(
-          // Um cadastro novo já entra escolhido.
-          key: ValueKey(contacts.length),
-          initialValue: value,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Cliente ou fornecedor, se quiser'),
-          items: [
-            const DropdownMenuItem(child: Text('Não informar')),
-            for (final contact in contacts)
-              DropdownMenuItem(
-                value: contact.id,
-                child: Text(contact.name, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: onChanged,
-        ),
-      TextButton.icon(
-        onPressed: onAdd,
-        icon: const Icon(Icons.person_add_alt),
-        label: const Text('Novo cliente ou fornecedor'),
-      ),
-    ],
+    validator: (id) => id == null ? 'Escolha uma opção.' : validator?.call(id),
   );
 }
 
