@@ -81,9 +81,9 @@ describe('cópia dos dados', () => {
     expect(Object.keys(data!)).toEqual(Object.keys(EXPORTED_TABLES));
     expect(data!.company!.rows).toMatchObject([{ id: companyId, legal_name: 'Empresa Fictícia' }]);
     expect(data!.establishment!.rows).toMatchObject([{ cnpj: '12ABC34501DE35' }]);
-    expect(data!.financial_entry!.rows).toMatchObject([
-      { id: entryId, amount: 100, competence_date: '2025-01-10' },
-    ]);
+    expect(data!.financial_entry!.rows).toContainEqual(
+      expect.objectContaining({ id: entryId, amount: 100, competence_date: '2025-01-10' }),
+    );
     // O arquivo guarda os centavos como estão no banco.
     expect(response.text).toContain('"amount":100.00');
     expect(data!.audit_event!.rows).toContainEqual(

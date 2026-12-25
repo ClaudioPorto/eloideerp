@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
 import {
   DatabaseService,
@@ -10,11 +16,12 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange, toDbDate } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { CardsService } from '../cards/cards.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
 import { ContactsService } from '../contacts/contacts.service.ts';
 import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
-import { dueDateAfter, splitAmount } from './installments.ts';
+import { dayInMonth, dueDateAfter, splitAmount } from './installments.ts';
 
 export interface NewTitle {
   id: string;
@@ -24,6 +31,8 @@ export interface NewTitle {
   competenceDate: string;
   dueDate: string;
   contactId: string | null;
+  /** Compra no cartão. `dueDate` é o vencimento da fatura em que ela entra. */
+  cardId: string | null;
 }
 
 /** `id` é o da primeira parcela, `amount` é o total e `dueDate` é o primeiro vencimento. */
@@ -49,6 +58,7 @@ const REASON = { select: { reason: true, createdAt: true } } as const;
 const RELATED = {
   category: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
+  card: { select: { id: true, name: true } },
   cancellation: REASON,
   settlements: {
     select: {
@@ -75,6 +85,7 @@ export class TitlesService {
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
+    @Inject(CardsService) private readonly cards: CardsService,
     @Inject(EntriesService) private readonly entries: EntriesService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
@@ -91,7 +102,8 @@ export class TitlesService {
         where: {
           tenantId,
           companyId,
-          ...(contactId && { contactId }),
+          // A compra no cartão é devida ao cartão, e não a quem vendeu.
+          ...(contactId && { contactId, cardId: null }),
           ...(month
             ? {
                 dueDate: monthRange(month),
@@ -128,9 +140,7 @@ export class TitlesService {
           if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
           throw repeatedId();
         }
-        const { categoryId, contactId } = data;
-        const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+        const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
         const title = await tx.financialTitle.create({
           data: {
             ...data,
@@ -163,12 +173,17 @@ export class TitlesService {
       this.database.withTenant(tenantId, async (tx) => {
         await this.companies.requireCompany(tx, tenantId, companyId);
         const { id: planId, installments: count, amount, description, ...common } = data;
+        const card = data.cardId
+          ? await this.cards.requireCard(tx, { tenantId, companyId }, data.cardId)
+          : null;
         const parts = splitAmount(amount, count).map((part, index) => ({
           ...common,
           id: index === 0 ? planId : randomUUID(),
           amount: part,
           description: `${description} (${index + 1}/${count})`,
-          dueDate: dueDateAfter(data.dueDate, index),
+          dueDate: card
+            ? dayInMonth(data.dueDate.slice(0, 7), card.dueDay, index)
+            : dueDateAfter(data.dueDate, index),
         }));
         const existing = await tx.financialTitle.findMany({
           where: { tenantId, OR: [{ id: planId }, { installmentPlanId: planId }] },
@@ -182,9 +197,7 @@ export class TitlesService {
           if (same) return existing.map(toView);
           throw repeatedId();
         }
-        const { categoryId, contactId } = data;
-        const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+        const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
         await tx.financialTitle.createMany({
           data: parts.map((part) => ({
             ...part,
@@ -238,6 +251,23 @@ export class TitlesService {
     });
   }
 
+  /** Confere o que o título referencia. O tipo vem da categoria. */
+  async #requireReferences(
+    tx: TenantTransaction,
+    { tenantId, companyId }: Omit<CompanyTarget, 'userId'>,
+    { categoryId, contactId, cardId, dueDate }: Omit<NewTitle, 'id'>,
+  ) {
+    const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+    if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+    if (cardId) {
+      if (kind !== 'EXPENSE') {
+        throw new BadRequestException('O cartão de crédito só vale para saídas.');
+      }
+      await this.cards.requireUsable(tx, { tenantId, companyId }, cardId, dueDate);
+    }
+    return { kind };
+  }
+
   /** Repetir o pedido com o mesmo `id` e os mesmos dados não baixa de novo. */
   settle(target: CompanyTarget, titleId: string, data: NewSettlement) {
     return retryOnDuplicate('FinancialEntry', () =>
@@ -255,6 +285,9 @@ export class TitlesService {
         };
         if (await this.entries.findRepeated(tx, target, entry)) return toView(title);
         if (title.cancellation) throw new ConflictException('Este registro foi cancelado.');
+        if (title.cardId) {
+          throw new ConflictException('Esta compra é paga junto com a fatura do cartão.');
+        }
         const open = openAmount(title);
         if (settledAmount(data).gt(open)) {
           throw new ConflictException(
@@ -316,7 +349,7 @@ async function lockTitle(tx: TenantTransaction, target: CompanyTarget, id: strin
 }
 
 /** Quem bloqueia vários usa sempre a mesma ordem, para dois pedidos não esperarem um pelo outro. */
-async function lockTitles(tx: TenantTransaction, tenantId: string, ids: string[]) {
+export async function lockTitles(tx: TenantTransaction, tenantId: string, ids: string[]) {
   const keys = ids.map((id) => `financial_title:${tenantId}:${id.toLowerCase()}`);
   await tx.$executeRaw`
     SELECT pg_advisory_xact_lock(hashtextextended(key, 0)) FROM unnest(${keys}::text[]) AS key`;
@@ -377,6 +410,7 @@ function isSame(title: TitleWithRelated, data: NewTitle): boolean {
   return (
     title.categoryId === data.categoryId &&
     title.contactId === data.contactId &&
+    title.cardId === data.cardId &&
     title.amount.equals(data.amount) &&
     title.description === data.description &&
     fromDbDate(title.competenceDate) === data.competenceDate &&
@@ -399,6 +433,7 @@ function toView(title: TitleWithRelated) {
     installmentPlanId: title.installmentPlanId,
     category: title.category,
     contact: title.contact,
+    card: title.card,
     settlements: title.settlements.map((settlement) => ({
       id: settlement.id,
       amount: moneyToJson(settlement.amount),

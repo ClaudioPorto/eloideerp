@@ -61,4 +61,29 @@ export function difference(
   };
 }
 
+/** Como `difference`, para cadastros com outros campos além do nome. */
+export function registryUpdate<Fields extends object>(
+  current: Fields & { archivedAt: Date | null },
+  {
+    archived,
+    ...fields
+  }: { [Field in keyof Fields]?: Fields[Field] | undefined } & {
+    archived?: boolean | undefined;
+  },
+) {
+  const changed = Object.fromEntries(
+    Object.entries(fields).filter(
+      ([field, value]) => value !== undefined && value !== current[field as keyof Fields],
+    ),
+  );
+  const toggled = archived !== undefined && archived !== (current.archivedAt !== null);
+  return {
+    data: { ...changed, ...(toggled && { archivedAt: archived ? new Date() : null }) },
+    events: [
+      ...(Object.keys(changed).length > 0 ? (['CHANGED'] as const) : []),
+      ...(toggled ? ([archived ? 'ARCHIVED' : 'RESTORED'] as const) : []),
+    ],
+  };
+}
+
 type RegistryEvent = 'RENAMED' | 'ARCHIVED' | 'RESTORED';

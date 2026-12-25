@@ -18,11 +18,15 @@ export function splitAmount(amount: Prisma.Decimal, count: number): Prisma.Decim
  * Vencimento da parcela que vem `months` meses depois da primeira: o mesmo dia ou, se o mês for
  * mais curto, o último dia dele.
  */
-export function dueDateAfter(first: string, months: number): string {
-  const [year, month, day] = first.split('-').map(Number) as [number, number, number];
+export const dueDateAfter = (first: string, months: number): string =>
+  dayInMonth(first.slice(0, 7), Number(first.slice(8)), months);
+
+/** O dia `day` do mês (AAAA-MM), `later` meses depois, ou o último dia, se o mês for mais curto. */
+export function dayInMonth(month: string, day: number, later = 0): string {
+  const [year, number] = month.split('-').map(Number) as [number, number];
   // O dia zero é o último do mês anterior; por isso, o mês vai somado de um.
-  const lastDay = new Date(Date.UTC(year, month + months, 0));
+  const lastDay = new Date(Date.UTC(year, number + later, 0));
   return day < lastDay.getUTCDate()
-    ? fromDbDate(new Date(Date.UTC(year, month - 1 + months, day)))
+    ? fromDbDate(new Date(Date.UTC(year, number - 1 + later, day)))
     : fromDbDate(lastDay);
 }

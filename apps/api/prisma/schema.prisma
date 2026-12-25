@@ -131,6 +131,12 @@ enum AuditAction {
   CONTACT_CHANGED
   CONTACT_ARCHIVED
   CONTACT_RESTORED
+  CREDIT_CARD_CREATED
+  CREDIT_CARD_CHANGED
+  CREDIT_CARD_ARCHIVED
+  CREDIT_CARD_RESTORED
+  CARD_INVOICE_PAID
+  CARD_INVOICE_PAYMENT_REVERSED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
   FINANCIAL_INSTALLMENTS_CREATED
@@ -213,6 +219,7 @@ model Company {
   profiles             CompanyProfile[]
   financialAccounts    FinancialAccount[]
   financialCategories  FinancialCategory[]
+  creditCards          CreditCard[]
   contacts             Contact[]
   meiObligationRecords MeiObligationRecord[]
 
@@ -321,20 +328,21 @@ model LegalNature {
 /// Onde o dinheiro da empresa fica: caixa, banco ou outro. Não é apagada, só arquivada.
 /// A migração garante que o nome não se repita entre as contas ativas da empresa.
 model FinancialAccount {
-  tenantId       String               @map("tenant_id") @db.Uuid
-  id             String               @db.Uuid
-  companyId      String               @map("company_id") @db.Uuid
-  name           String
-  kind           FinancialAccountKind
+  tenantId        String               @map("tenant_id") @db.Uuid
+  id              String               @db.Uuid
+  companyId       String               @map("company_id") @db.Uuid
+  name            String
+  kind            FinancialAccountKind
   /// Saldo no início de `openingDate`. Não muda depois do cadastro.
-  openingBalance Decimal              @map("opening_balance") @db.Decimal(15, 2)
-  openingDate    DateTime             @map("opening_date") @db.Date
-  archivedAt     DateTime?            @map("archived_at") @db.Timestamptz(3)
-  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  company        Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  entries        FinancialEntry[]
-  transfersOut   FinancialTransfer[]  @relation("TransferFrom")
-  transfersIn    FinancialTransfer[]  @relation("TransferTo")
+  openingBalance  Decimal              @map("opening_balance") @db.Decimal(15, 2)
+  openingDate     DateTime             @map("opening_date") @db.Date
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries         FinancialEntry[]
+  transfersOut    FinancialTransfer[]  @relation("TransferFrom")
+  transfersIn     FinancialTransfer[]  @relation("TransferTo")
+  invoicePayments CardInvoicePayment[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -351,6 +359,53 @@ enum FinancialAccountKind {
   OTHER
 
   @@map("financial_account_kind")
+  @@schema("public")
+}
+
+/// Cartão de crédito da empresa. Não guarda número nem outro dado do cartão. Não é apagado, só
+/// arquivado. A migração garante que o nome não se repita entre os ativos.
+model CreditCard {
+  tenantId   String               @map("tenant_id") @db.Uuid
+  id         String               @db.Uuid
+  companyId  String               @map("company_id") @db.Uuid
+  name       String
+  /// De 1 a 31. Em mês mais curto, vale o último dia.
+  closingDay Int                  @map("closing_day") @db.SmallInt
+  dueDay     Int                  @map("due_day") @db.SmallInt
+  archivedAt DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company    Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  purchases  FinancialTitle[]
+  payments   CardInvoicePayment[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@map("credit_card")
+  @@schema("public")
+}
+
+/// Pagamento de uma fatura inteira: reúne as baixas das compras que vencem no mesmo dia.
+model CardInvoicePayment {
+  tenantId    String           @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não pague de novo.
+  id          String           @db.Uuid
+  companyId   String           @map("company_id") @db.Uuid
+  cardId      String           @map("card_id") @db.Uuid
+  dueDate     DateTime         @map("due_date") @db.Date
+  accountId   String           @map("account_id") @db.Uuid
+  amount      Decimal          @db.Decimal(15, 2)
+  paymentDate DateTime         @map("payment_date") @db.Date
+  createdBy   String           @map("created_by") @db.Uuid
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  card        CreditCard       @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_card_fkey")
+  account     FinancialAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_account_fkey")
+  author      User             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  entries     FinancialEntry[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id, accountId, paymentDate], map: "card_invoice_payment_entry_key")
+  @@index([tenantId, cardId])
+  @@map("card_invoice_payment")
   @@schema("public")
 }
 
@@ -411,38 +466,42 @@ enum FinancialCategoryKind {
 /// Receita recebida ou despesa paga. Não é alterada nem apagada: o erro é corrigido por estorno.
 /// O que ainda não foi pago é um título, não um lançamento.
 model FinancialEntry {
-  tenantId       String                  @map("tenant_id") @db.Uuid
+  tenantId         String                  @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o lançamento.
-  id             String                  @db.Uuid
-  companyId      String                  @map("company_id") @db.Uuid
-  accountId      String                  @map("account_id") @db.Uuid
-  categoryId     String                  @map("category_id") @db.Uuid
+  id               String                  @db.Uuid
+  companyId        String                  @map("company_id") @db.Uuid
+  accountId        String                  @map("account_id") @db.Uuid
+  categoryId       String                  @map("category_id") @db.Uuid
   /// Sempre igual ao tipo da categoria; a chave estrangeira garante.
-  kind           FinancialCategoryKind
+  kind             FinancialCategoryKind
   /// Sempre positivo. O tipo diz se entra ou sai.
-  amount         Decimal                 @db.Decimal(15, 2)
+  amount           Decimal                 @db.Decimal(15, 2)
   /// Parte de `amount` que é juros e multa por atraso. Só na baixa de um título.
-  lateFee        Decimal                 @default(0) @map("late_fee") @db.Decimal(15, 2)
+  lateFee          Decimal                 @default(0) @map("late_fee") @db.Decimal(15, 2)
   /// Abatido do título sem ser pago; não faz parte de `amount`. Só na baixa de um título.
-  discount       Decimal                 @default(0) @db.Decimal(15, 2)
-  description    String
+  discount         Decimal                 @default(0) @db.Decimal(15, 2)
+  description      String
   /// Dia em que a venda ou a compra aconteceu.
-  competenceDate DateTime                @map("competence_date") @db.Date
+  competenceDate   DateTime                @map("competence_date") @db.Date
   /// Dia em que o dinheiro entrou ou saiu da conta.
-  paymentDate    DateTime                @map("payment_date") @db.Date
+  paymentDate      DateTime                @map("payment_date") @db.Date
   /// De quem se recebeu ou a quem se pagou. Vazio na baixa de um título: vale o do título.
-  contactId      String?                 @map("contact_id") @db.Uuid
-  createdBy      String                  @map("created_by") @db.Uuid
-  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  account        FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
-  category       FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
-  contact        Contact?                @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
-  author         User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  reversal       FinancialEntryReversal?
+  contactId        String?                 @map("contact_id") @db.Uuid
+  createdBy        String                  @map("created_by") @db.Uuid
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  account          FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
+  category         FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
+  contact          Contact?                @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
+  author           User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  reversal         FinancialEntryReversal?
   /// Preenchido quando o lançamento é a baixa de um título. A chave estrangeira garante que a
   /// categoria, o tipo e a competência sejam os dele.
-  titleId        String?                 @map("title_id") @db.Uuid
-  title          FinancialTitle?         @relation(fields: [tenantId, companyId, titleId, categoryId, kind, competenceDate], references: [tenantId, companyId, id, categoryId, kind, competenceDate], onDelete: Restrict, map: "financial_entry_title_fkey")
+  titleId          String?                 @map("title_id") @db.Uuid
+  title            FinancialTitle?         @relation(fields: [tenantId, companyId, titleId, categoryId, kind, competenceDate], references: [tenantId, companyId, id, categoryId, kind, competenceDate], onDelete: Restrict, map: "financial_entry_title_fkey")
+  /// Preenchido quando a baixa faz parte do pagamento de uma fatura. A chave estrangeira garante a
+  /// mesma conta e a mesma data.
+  invoicePaymentId String?                 @map("invoice_payment_id") @db.Uuid
+  invoicePayment   CardInvoicePayment?     @relation(fields: [tenantId, companyId, invoicePaymentId, accountId, paymentDate], references: [tenantId, companyId, id, accountId, paymentDate], onDelete: Restrict, map: "financial_entry_invoice_payment_fkey")
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -450,6 +509,7 @@ model FinancialEntry {
   @@index([tenantId, categoryId])
   @@index([tenantId, titleId])
   @@index([tenantId, contactId])
+  @@index([tenantId, invoicePaymentId])
   @@map("financial_entry")
   @@schema("public")
 }
@@ -489,6 +549,8 @@ model FinancialTitle {
   installmentPlanId String?                     @map("installment_plan_id") @db.Uuid
   /// De quem se recebe ou a quem se paga. Opcional.
   contactId         String?                     @map("contact_id") @db.Uuid
+  /// Compra no cartão: vence e é paga junto com a fatura. Só despesa.
+  cardId            String?                     @map("card_id") @db.Uuid
   createdBy         String                      @map("created_by") @db.Uuid
   createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
   category          FinancialCategory           @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_title_category_fkey")
@@ -496,6 +558,7 @@ model FinancialTitle {
   firstInstallment  FinancialTitle?             @relation("installments", fields: [tenantId, installmentPlanId], references: [tenantId, id], onDelete: Restrict)
   installments      FinancialTitle[]            @relation("installments")
   contact           Contact?                    @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_contact_fkey")
+  card              CreditCard?                 @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_card_fkey")
   settlements       FinancialEntry[]
   cancellation      FinancialTitleCancellation?
 
@@ -505,6 +568,7 @@ model FinancialTitle {
   @@index([tenantId, categoryId])
   @@index([tenantId, installmentPlanId])
   @@index([tenantId, contactId])
+  @@index([tenantId, cardId, dueDate])
   @@map("financial_title")
   @@schema("public")
 }
@@ -584,6 +648,7 @@ model User {
   financialEntries       FinancialEntry[]
   financialReversals     FinancialEntryReversal[]
   financialTitles        FinancialTitle[]
+  invoicePayments        CardInvoicePayment[]
   financialCancellations FinancialTitleCancellation[]
   financialTransfers     FinancialTransfer[]
   transferReversals      FinancialTransferReversal[]

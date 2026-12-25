@@ -42,6 +42,9 @@ const RELATED = {
   account: { select: { id: true, name: true } },
   category: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
+  invoicePayment: {
+    select: { id: true, dueDate: true, card: { select: { id: true, name: true } } },
+  },
   title: { select: { contact: { select: { id: true, name: true } } } },
   reversal: { select: { reason: true, createdAt: true } },
 } satisfies Prisma.FinancialEntryInclude;
@@ -162,6 +165,11 @@ export class EntriesService {
         include: RELATED,
       });
       if (!entry) throw new NotFoundException('Lançamento não encontrado.');
+      if (entry.invoicePayment) {
+        throw new ConflictException(
+          'Estorne o pagamento da fatura do cartão, e não só esta compra.',
+        );
+      }
       if (entry.reversal) return toView(entry);
       const reversal = await tx.financialEntryReversal.create({
         data: { tenantId, entryId: id, reason, createdBy: userId },
@@ -204,6 +212,10 @@ function toView(entry: EntryWithRelated) {
     category: entry.category,
     contact: entry.contact ?? entry.title?.contact ?? null,
     titleId: entry.titleId,
+    invoicePayment: entry.invoicePayment && {
+      ...entry.invoicePayment,
+      dueDate: fromDbDate(entry.invoicePayment.dueDate),
+    },
     reversal: entry.reversal && {
       reason: entry.reversal.reason,
       createdAt: entry.reversal.createdAt.toISOString(),

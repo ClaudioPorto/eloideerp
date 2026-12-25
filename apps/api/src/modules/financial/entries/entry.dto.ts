@@ -90,6 +90,17 @@ export class NamedReference {
   name!: string;
 }
 
+class InvoicePaymentReference {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ format: 'date' })
+  dueDate!: string;
+
+  @ApiProperty({ type: NamedReference })
+  card!: NamedReference;
+}
+
 export class ReasonResponse extends ReasonRequest {
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
@@ -119,6 +130,13 @@ export class EntryResponse extends EntryData {
     description: 'Título de que este lançamento é a baixa',
   })
   titleId!: string | null;
+
+  @ApiProperty({
+    type: InvoicePaymentReference,
+    nullable: true,
+    description: 'Pagamento da fatura do cartão de que este lançamento faz parte',
+  })
+  invoicePayment!: InvoicePaymentReference | null;
 
   @ApiProperty({ type: ReasonResponse, nullable: true })
   reversal!: ReasonResponse | null;

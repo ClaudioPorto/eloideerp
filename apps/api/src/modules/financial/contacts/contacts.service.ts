@@ -8,7 +8,7 @@ import {
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
-import type { CompanyTarget } from '../registry.ts';
+import { type CompanyTarget, registryUpdate } from '../registry.ts';
 
 export interface NewContact {
   name: string;
@@ -75,25 +75,19 @@ export class ContactsService {
       this.database.withTenant(tenantId, async (tx) => {
         const current = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
         if (!current) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
-        const { archived, ...fields } = change;
-        const data = Object.fromEntries(
-          Object.entries(fields).filter(
-            ([field, value]) =>
-              value !== undefined && value !== current[field as keyof typeof fields],
-          ),
-        );
-        const toggled = archived !== undefined && archived !== (current.archivedAt !== null);
-        const actions = [
-          ...(Object.keys(data).length > 0 ? (['CONTACT_CHANGED'] as const) : []),
-          ...(toggled ? ([archived ? 'CONTACT_ARCHIVED' : 'CONTACT_RESTORED'] as const) : []),
-        ];
-        if (actions.length === 0) return toView(current);
+        const { data, events } = registryUpdate(current, change);
+        if (events.length === 0) return toView(current);
         const contact = await tx.contact.update({
           where: { tenantId_id: { tenantId, id } },
-          data: { ...data, ...(toggled && { archivedAt: archived ? new Date() : null }) },
+          data,
         });
-        for (const action of actions) {
-          await this.audit.record(tx, { tenantId, userId, action, subjectId: id });
+        for (const event of events) {
+          await this.audit.record(tx, {
+            tenantId,
+            userId,
+            action: `CONTACT_${event}`,
+            subjectId: id,
+          });
         }
         return toView(contact);
       }),

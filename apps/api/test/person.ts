@@ -103,6 +103,22 @@ export class Person {
       .post(`${path}/contacts`)
       .send({ name: 'Cliente Fictício', document: '529.982.247-25' })
       .expect(201);
+    const card = await this.http
+      .post(`${path}/credit-cards`)
+      .send({ name: 'Cartão Fictício', closingDay: 25, dueDay: 5 })
+      .expect(201);
+    const expense = await this.http
+      .post(`${path}/financial-categories`)
+      .send({ name: 'Combustível fictício', kind: 'EXPENSE' })
+      .expect(201);
+    const cardId = card.body.id as string;
+    const purchase = {
+      categoryId: expense.body.id as string,
+      cardId,
+      amount: '100',
+      description: 'Compra fictícia no cartão',
+      competenceDate: '2025-01-05',
+    };
     const entry = await this.http
       .post(`${path}/financial-entries`)
       .send({
@@ -137,10 +153,30 @@ export class Person {
         installments: 2,
       })
       .expect(201);
+    // Uma compra na fatura paga, abaixo, e outra na fatura ainda em aberto.
+    for (const dueDate of ['2025-02-05', '2025-03-05']) {
+      await this.http
+        .post(`${path}/financial-titles`)
+        .send({ ...purchase, dueDate, id: randomUUID() })
+        .expect(201);
+    }
+    const paymentId = randomUUID();
+    await this.http
+      .post(`${path}/credit-cards/${cardId}/invoice-payments`)
+      .send({
+        id: paymentId,
+        dueDate: '2025-02-05',
+        accountId: account.body.id as string,
+        amount: '100',
+        paymentDate: '2025-02-05',
+      })
+      .expect(201);
     return {
       ...ids,
       reserveId: reserve.body.id as string,
       contactId: contact.body.id as string,
+      cardId,
+      paymentId,
       entryId: entry.body.id as string,
       titleId: title.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
