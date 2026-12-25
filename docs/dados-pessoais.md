@@ -1,0 +1,61 @@
+# Dados pessoais
+
+O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o que ainda depende de um advogado. Este documento não é parecer jurídico.
+
+## O que é guardado
+
+| Dado                                                              | Onde                                  | Por quanto tempo hoje                                           |
+| ----------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------- |
+| Nome e e-mail                                                     | `identity.user`                       | Sem prazo                                                       |
+| Senha, só como hash                                               | `identity.account`                    | Sem prazo                                                       |
+| Sessões, com IP e navegador                                       | `identity.session`                    | A sessão vale 7 dias; a linha não tem rotina própria de limpeza |
+| Códigos de confirmação e de senha nova                            | `identity.verification`               | Valem 1 hora                                                    |
+| Contagem de tentativas de entrada                                 | `identity.rate_limit`                 | Limpa pela biblioteca de login                                  |
+| Empresa, CNPJ, financeiro, obrigações, contratos e pedidos        | Tabelas de negócio, por cliente       | Sem prazo                                                       |
+| Ações importantes: quem, o quê e quando, sem nome, valor ou texto | `audit_event`                         | Sem prazo; a aplicação não apaga                                |
+| Cópia de tudo, menos sessões e códigos                            | Pasta `backups/` de quem roda o banco | Até alguém apagar                                               |
+
+O CNPJ e a razão social de um MEI identificam uma pessoa. As descrições de lançamentos e títulos são livres e podem citar clientes e fornecedores.
+
+Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e API), Supabase (banco) e Resend (e-mail) operam dados em nome do EloideERP.
+
+## O que o cliente pode fazer
+
+- **Baixar uma cópia:** Conta > Seus dados. Qualquer pessoa conectada recebe os dados da própria conta; o dono recebe também os da empresa. Vale sem contrato e sem empresa. O arquivo é JSON, com uma explicação em português para cada tabela; os nomes dos campos são os do banco. Senha e tokens nunca entram.
+- **Pedir a exclusão:** na mesma tela, só o dono. O pedido fica em `deletion_request`, e nada é apagado por ele. O cliente continua usando o sistema e pode desistir.
+
+`pnpm deletion:list` mostra a quem opera o sistema os pedidos em aberto; com `--hospedado`, os do ambiente hospedado. Ninguém é avisado quando chega um pedido: a lista precisa ser consultada.
+
+**Ainda não existe a exclusão em si.** Ela depende das respostas abaixo, porque não pode ser desfeita.
+
+## O que a lei diz
+
+Consultado em 24 e 25/12/2026.
+
+| Regra                                                                                                                                         | Fonte                                                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A pessoa pode pedir acesso aos dados, portabilidade e, conforme o caso, eliminação                                                            | [LGPD, art. 18](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)                                              |
+| O acesso é imediato, em formato simplificado, ou em até 15 dias, em declaração completa                                                       | [LGPD, art. 19](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)                                              |
+| Terminado o uso, os dados são eliminados, salvo, entre outros casos, para cumprir obrigação legal ou regulatória                              | [LGPD, arts. 15 e 16](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)                                        |
+| Agente de pequeno porte pode ter prazos em dobro e responder em formato simplificado em até 15 dias, com exceções                             | [Resolução CD/ANPD 2/2022, arts. 3º, 14 e 15](https://www.normasbrasil.com.br/norma/resolucao-2-2022_426801.html) (cópia não oficial) |
+| Pessoa jurídica que oferece aplicação de internet, de forma profissional e com fins econômicos, guarda os registros de acesso por 6 meses     | [Marco Civil, art. 15](https://www.legjur.com/legislacao/art/lei_00129652014-15) (cópia não oficial)                                  |
+| Optante do Simples Nacional guarda os documentos que fundamentaram os impostos até o fim da decadência e da prescrição; o prazo não é em anos | [LC 123/2006, art. 26, II](https://juridico.ai/leis/simples-nacional/art-26/) (cópia não oficial)                                     |
+
+O dever do último item é da empresa do cliente, e não claramente do EloideERP. Por isso, a tela pede que ele baixe a cópia antes.
+
+## Perguntas para o advogado
+
+1. Que dados o EloideERP deve ou pode manter depois de um pedido de exclusão, por quanto tempo e com que base?
+2. Os lançamentos do cliente podem ser apagados logo, se o dever de guardar documentos fiscais é dele?
+3. Em que prazo o pedido precisa ser respondido e concluído? O EloideERP se enquadra como agente de pequeno porte?
+4. Os registros de acesso do Marco Civil são exigidos já na fase de testes? Hoje o IP fica só na sessão, sem garantia de seis meses.
+5. O registro de auditoria pode ficar, sem identificar a pessoa? Por quanto tempo?
+6. O que fazer com os backups que ainda contêm os dados apagados?
+7. A cópia em JSON, com nomes de campos em inglês, atende ao direito de acesso, ou é preciso um formato para leitura?
+8. Quando o cliente cita outras pessoas nos lançamentos, qual é o papel de cada um (controlador e operador)?
+9. Que texto a política de privacidade e os termos de uso precisam ter? Quem é o encarregado, ou qual é o canal de contato?
+
+## Limites conhecidos
+
+- Quem tem conta, mas não cadastrou empresa, baixa os dados e ainda não consegue pedir a exclusão pela tela.
+- Não há aviso por e-mail do pedido, nem para o cliente nem para quem opera.

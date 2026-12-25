@@ -14,15 +14,16 @@ datasource db {
 /// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele ficam
 /// Organization, Company e Establishment.
 model Tenant {
-  id            String              @id @db.Uuid
-  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  memberships   Membership[]
-  sessions      Session[]
-  organizations Organization[]
-  capabilities  TenantCapability[]
-  entitlements  TenantEntitlement[]
-  contracts     Contract[]
-  auditEvents   AuditEvent[]
+  id               String              @id @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  memberships      Membership[]
+  sessions         Session[]
+  organizations    Organization[]
+  capabilities     TenantCapability[]
+  entitlements     TenantEntitlement[]
+  contracts        Contract[]
+  auditEvents      AuditEvent[]
+  deletionRequests DeletionRequest[]
 
   @@map("tenant")
   @@schema("public")
@@ -131,6 +132,9 @@ enum AuditAction {
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
+  DATA_EXPORTED
+  DELETION_REQUESTED
+  DELETION_REQUEST_CANCELLED
 
   @@map("audit_action")
   @@schema("public")
@@ -154,6 +158,24 @@ model AuditEvent {
   @@id([tenantId, id])
   @@index([tenantId, occurredAt])
   @@map("audit_event")
+  @@schema("public")
+}
+
+/// Pedido do cliente para apagar os dados dele. Só registra a vontade: nada é apagado por ele.
+/// A migração garante um pedido aberto por cliente. O pedido desfeito fica como histórico.
+model DeletionRequest {
+  tenantId    String    @map("tenant_id") @db.Uuid
+  id          String    @db.Uuid
+  requestedBy String    @map("requested_by") @db.Uuid
+  requestedAt DateTime  @default(now()) @map("requested_at") @db.Timestamptz(3)
+  cancelledBy String?   @map("cancelled_by") @db.Uuid
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requester   User      @relation("DeletionRequester", fields: [requestedBy], references: [id], onDelete: Restrict)
+  canceller   User?     @relation("DeletionCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@map("deletion_request")
   @@schema("public")
 }
 
@@ -470,6 +492,8 @@ model User {
   financialReversals     FinancialEntryReversal[]
   financialTitles        FinancialTitle[]
   financialCancellations FinancialTitleCancellation[]
+  deletionRequests       DeletionRequest[]            @relation("DeletionRequester")
+  deletionCancellations  DeletionRequest[]            @relation("DeletionCanceller")
 
   @@map("user")
   @@schema("identity")

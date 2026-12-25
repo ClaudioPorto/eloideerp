@@ -8,7 +8,8 @@ export type Permission =
   | 'financial.read'
   | 'financial.manage'
   | 'fiscal.read'
-  | 'fiscal.manage';
+  | 'fiscal.manage'
+  | 'deletion.request';
 
 /**
  * Exigência de uma rota:
@@ -16,10 +17,11 @@ export type Permission =
  * - `user`: sessão válida, com ou sem tenant;
  * - `member`: sessão válida e vínculo atual com um tenant;
  * - permissão e recurso: além do vínculo, o papel precisa ter a permissão, e o tenant precisa
- *   ter o recurso ligado e contratado.
+ *   ter o recurso ligado e contratado. `capability: null` é para direitos que a lei garante ao
+ *   cliente e que, por isso, não dependem do contrato.
  */
 export type AccessRule =
-  'public' | 'user' | 'member' | { permission: Permission; capability: Capability };
+  'public' | 'user' | 'member' | { permission: Permission; capability: Capability | null };
 
 export const ACCESS_RULE = 'eloide:access-rule';
 

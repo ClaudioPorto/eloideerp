@@ -22,6 +22,7 @@
     "db:setup:hosted": "pnpm --filter @eloide/api run db:setup:hosted",
     "db:backup:hosted": "pnpm --filter @eloide/api run db:backup:hosted",
     "contract:set": "pnpm --filter @eloide/api run contract:set",
+    "deletion:list": "pnpm --filter @eloide/api run deletion:list",
     "db:migrate": "pnpm --filter @eloide/api run db:migrate",
     "db:check": "pnpm --filter @eloide/api run db:check"
   },

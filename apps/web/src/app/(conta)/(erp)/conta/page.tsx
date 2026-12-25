@@ -1,8 +1,9 @@
 import { CircleUserRound } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
 import { SignOutButtons } from '../../../../components/sign-out-buttons';
-import { cardClass } from '../../../../components/ui';
+import { cardClass, linkClass } from '../../../../components/ui';
 import { contractTerm } from '../../../../lib/contract';
 import type { Capability } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -33,6 +34,15 @@ export default async function AccountPage() {
             <li key={capability}>{RESOURCES[capability]}</li>
           ))}
         </ul>
+      </section>
+      <section aria-labelledby="dados" className={`${cardClass} flex flex-col gap-2`}>
+        <h2 id="dados" className="text-xl font-semibold">
+          Seus dados
+        </h2>
+        <p>Baixe uma cópia de tudo o que está guardado ou peça a exclusão.</p>
+        <Link href="/conta/dados" className={`${linkClass} self-start py-2`}>
+          Baixar ou excluir meus dados
+        </Link>
       </section>
       <SignOutButtons />
     </>

@@ -125,6 +125,7 @@ async function populate(): Promise<string> {
     .put(`/v1/companies/${companyId}/mei-obligations/DAS/2025-01-01`)
     .send({ doneOn: '2025-02-20' })
     .expect(204);
+  await person.http.put('/v1/deletion-request').expect(204);
   await setContract(owner, { email: person.email, resources: ['financeiro', 'fiscal'] });
   return tenantId;
 }
