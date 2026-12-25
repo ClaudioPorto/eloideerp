@@ -20,7 +20,7 @@ import {
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
 import { ReverseMovement } from '../reverse-movement';
-import { AddTitle, CancelTitle, SettleTitle } from './title-forms';
+import { AddTitle, CancelInstallments, CancelTitle, SettleTitle } from './title-forms';
 
 export const metadata: Metadata = { title: 'A pagar e a receber' };
 
@@ -117,7 +117,8 @@ interface TitleItemProps {
 }
 
 function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
-  const { kind, status, amount, openAmount, description, category, dueDate } = title;
+  const { kind, status, amount, openAmount, description, category, dueDate, installmentPlanId } =
+    title;
   const isExpense = kind === 'EXPENSE';
   const isOpen = status === 'OPEN';
   const hasPayments = title.settlements.some(({ reversal }) => !reversal);
@@ -178,6 +179,9 @@ function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
               </p>
             )}
             {!hasPayments && <CancelTitle companyId={companyId} title={title} />}
+            {!hasPayments && installmentPlanId && (
+              <CancelInstallments companyId={companyId} title={title} planId={installmentPlanId} />
+            )}
           </div>
         )}
       </div>

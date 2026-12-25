@@ -129,6 +129,8 @@ enum AuditAction {
   FINANCIAL_ENTRY_REVERSED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
+  FINANCIAL_INSTALLMENTS_CREATED
+  FINANCIAL_INSTALLMENTS_CANCELLED
   FINANCIAL_TRANSFER_CREATED
   FINANCIAL_TRANSFER_REVERSED
   REVENUE_CATEGORY_CLASSIFIED
@@ -434,29 +436,34 @@ model FinancialEntryReversal {
 /// Não é alterado nem apagado: o erro é corrigido por cancelamento. O valor em aberto não é
 /// gravado; é o valor menos as baixas não estornadas.
 model FinancialTitle {
-  tenantId       String                      @map("tenant_id") @db.Uuid
+  tenantId          String                      @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o título.
-  id             String                      @db.Uuid
-  companyId      String                      @map("company_id") @db.Uuid
-  categoryId     String                      @map("category_id") @db.Uuid
+  id                String                      @db.Uuid
+  companyId         String                      @map("company_id") @db.Uuid
+  categoryId        String                      @map("category_id") @db.Uuid
   /// Receita é um valor a receber; despesa, um valor a pagar. Igual ao tipo da categoria.
-  kind           FinancialCategoryKind
-  amount         Decimal                     @db.Decimal(15, 2)
-  description    String
+  kind              FinancialCategoryKind
+  amount            Decimal                     @db.Decimal(15, 2)
+  description       String
   /// Dia em que a venda ou a compra aconteceu.
-  competenceDate DateTime                    @map("competence_date") @db.Date
-  dueDate        DateTime                    @map("due_date") @db.Date
-  createdBy      String                      @map("created_by") @db.Uuid
-  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
-  category       FinancialCategory           @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_title_category_fkey")
-  author         User                        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  settlements    FinancialEntry[]
-  cancellation   FinancialTitleCancellation?
+  competenceDate    DateTime                    @map("competence_date") @db.Date
+  dueDate           DateTime                    @map("due_date") @db.Date
+  /// Primeira parcela do parcelamento; ela aponta para si mesma. Nulo se não foi parcelado.
+  installmentPlanId String?                     @map("installment_plan_id") @db.Uuid
+  createdBy         String                      @map("created_by") @db.Uuid
+  createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  category          FinancialCategory           @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_title_category_fkey")
+  author            User                        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  firstInstallment  FinancialTitle?             @relation("installments", fields: [tenantId, installmentPlanId], references: [tenantId, id], onDelete: Restrict)
+  installments      FinancialTitle[]            @relation("installments")
+  settlements       FinancialEntry[]
+  cancellation      FinancialTitleCancellation?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, categoryId, kind, competenceDate], map: "financial_title_settlement_key")
   @@index([tenantId, companyId, dueDate])
   @@index([tenantId, categoryId])
+  @@index([tenantId, installmentPlanId])
   @@map("financial_title")
   @@schema("public")
 }

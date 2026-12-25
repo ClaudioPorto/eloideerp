@@ -37,6 +37,10 @@ type Owner = Awaited<ReturnType<typeof owner>>;
 interface Title {
   id: string;
   status: string;
+  amount: string;
+  description: string;
+  dueDate: string;
+  installmentPlanId: string | null;
   openAmount: string;
   settlements: { id: string; amount: string; reversal: { reason: string } | null }[];
   cancellation: { reason: string } | null;
@@ -72,6 +76,26 @@ const cancel = (target: Owner, titleId: string, reason = 'Lançado por engano') 
     .post(`${base(target)}/financial-titles/${titleId}/cancellation`)
     .send({ reason });
 
+const postInstallments = (target: Owner, change: object = {}) =>
+  target.person.http.post(`${base(target)}/financial-titles/installments`).send({
+    id: randomUUID(),
+    categoryId: target.incomeId,
+    amount: '100',
+    description: 'Encomenda fictícia',
+    competenceDate: '2025-01-05',
+    dueDate: '2025-01-31',
+    installments: 3,
+    ...change,
+  });
+
+const newInstallments = async (target: Owner, change: object = {}) =>
+  (await postInstallments(target, change).expect(201)).body as Title[];
+
+const cancelAll = (target: Owner, planId: string, reason = 'Lançado por engano') =>
+  target.person.http
+    .post(`${base(target)}/financial-titles/installments/${planId}/cancellation`)
+    .send({ reason });
+
 const reverse = (target: Owner, entryId: string) =>
   target.person.http
     .post(`${base(target)}/financial-entries/${entryId}/reversal`)
@@ -102,7 +126,7 @@ const actions = (tenantId: string) =>
       })
     )
       .map(({ action }) => action)
-      .filter((action) => /ENTRY|TITLE/.test(action)),
+      .filter((action) => /ENTRY|TITLE|INSTALLMENTS/.test(action)),
   );
 
 const archive = ({ person, companyId }: Owner, resource: string, id: string) =>
@@ -371,6 +395,147 @@ describe('cancelamento', () => {
         [409, 200],
       ]).toContainEqual([settled.status, cancelled.status]);
     }
+  });
+});
+
+describe('parcelas', () => {
+  it('dividem o valor exato, vencem uma por mês e contam inteiras no mês da venda', async () => {
+    const target = await owner();
+    const id = randomUUID();
+    const titles = await newInstallments(target, { id });
+    expect(titles[0]!.id).toBe(id);
+    expect(
+      titles.map(({ description, amount, dueDate }) => [description, amount, dueDate]),
+    ).toEqual([
+      ['Encomenda fictícia (1/3)', '33.34', '2025-01-31'],
+      ['Encomenda fictícia (2/3)', '33.33', '2025-02-28'],
+      ['Encomenda fictícia (3/3)', '33.33', '2025-03-31'],
+    ]);
+    expect(titles.map(({ installmentPlanId }) => installmentPlanId)).toEqual([id, id, id]);
+    expect(await list(target)).toMatchObject({ receivable: '100.00', titles });
+    expect((await january(target)).entries).toEqual([]);
+    const result = await target.person.http
+      .get(`${base(target)}/financial-result`)
+      .query({ month: '2025-01' })
+      .expect(200);
+    expect(result.body).toMatchObject({ income: '100.00', result: '100.00' });
+    expect(await actions(target.tenantId)).toEqual(['FINANCIAL_INSTALLMENTS_CREATED']);
+    expect((await newTitle(target)).installmentPlanId).toBeNull();
+  });
+
+  it.each([
+    [{ installments: 1 }],
+    [{ installments: 61 }],
+    [{ installments: 2.5 }],
+    [{ installments: '3' }],
+    [{ amount: '0.02' }],
+    [{ dueDate: '2099-11-30' }],
+  ])('recusa %j', async (invalid) => {
+    const target = await owner();
+    await postInstallments(target, invalid).expect(400);
+    expect((await list(target)).titles).toEqual([]);
+  });
+
+  it('o mesmo pedido simultâneo não duplica, e com outros dados é recusado', async () => {
+    const target = await owner();
+    const id = randomUUID();
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => postInstallments(target, { id })),
+    );
+    for (const { status, body } of responses) {
+      expect(status).toBe(201);
+      expect(body).toEqual(responses[0]!.body);
+    }
+    expect((await list(target)).titles).toHaveLength(3);
+    await postInstallments(target, { id, installments: 4 }).expect(409);
+    await postInstallments(target, { id, amount: '100.01' }).expect(409);
+    // Quem perdeu a resposta e mudou de ideia entre parcelar ou não também não duplica.
+    await post(target, { id, amount: '100' }).expect(409);
+    const single = await newTitle(target);
+    await postInstallments(target, { id: single.id }).expect(409);
+    expect((await list(target)).receivable).toBe('200.10');
+  });
+
+  it('cada uma recebe a própria baixa', async () => {
+    const target = await owner();
+    const [first] = await newInstallments(target);
+    await settle(target, first!.id, { amount: '33.34' }).expect(201);
+    expect(await list(target)).toMatchObject({
+      receivable: '66.66',
+      titles: [{ dueDate: '2025-02-28' }, { dueDate: '2025-03-31' }],
+    });
+    expect((await january(target)).entries).toMatchObject([
+      { description: 'Encomenda fictícia (1/3)' },
+    ]);
+  });
+
+  it('são canceladas juntas, com o motivo, sem mexer nas já canceladas', async () => {
+    const target = await owner();
+    const [first, second] = await newInstallments(target);
+    const planId = first!.id;
+    await cancelAll(target, planId, ' ').expect(400);
+    await cancel(target, second!.id, 'Desistência').expect(200);
+    const responses = await Promise.all([cancelAll(target, planId), cancelAll(target, planId)]);
+    for (const { status, body } of responses) {
+      expect(status).toBe(200);
+      expect((body as Title[]).map(({ cancellation }) => cancellation?.reason)).toEqual([
+        'Lançado por engano',
+        'Desistência',
+        'Lançado por engano',
+      ]);
+    }
+    expect((await list(target)).titles).toEqual([]);
+    expect(await actions(target.tenantId)).toEqual([
+      'FINANCIAL_INSTALLMENTS_CREATED',
+      'FINANCIAL_TITLE_CANCELLED',
+      'FINANCIAL_INSTALLMENTS_CANCELLED',
+    ]);
+  });
+
+  it('com uma delas paga, nenhuma é cancelada junto', async () => {
+    const target = await owner();
+    const [first, second] = await newInstallments(target);
+    const { body } = await settle(target, second!.id, { amount: '1' }).expect(201);
+    await cancelAll(target, first!.id).expect(409);
+    expect((await list(target)).titles).toHaveLength(3);
+    await reverse(target, body.settlements[0].id).expect(200);
+    await cancelAll(target, first!.id).expect(200);
+  });
+
+  it('cancelar todas junto com uma baixa: só um dos dois acontece', async () => {
+    const target = await owner();
+    for (let round = 0; round < 3; round++) {
+      const [first, , third] = await newInstallments(target);
+      const [settled, cancelled] = await Promise.all([
+        settle(target, third!.id, { amount: '33.33' }),
+        cancelAll(target, first!.id),
+      ]);
+      expect([
+        [201, 409],
+        [409, 200],
+      ]).toContainEqual([settled.status, cancelled.status]);
+    }
+  });
+
+  it('sem o registro de auditoria, nenhuma é gravada nem cancelada', async () => {
+    const target = await owner();
+    const [first] = await newInstallments(target);
+    const audit = test.app.get(AuditService, { strict: false });
+    const record = vi.spyOn(audit, 'record').mockRejectedValue(new Error('falha simulada'));
+    await postInstallments(target).expect(500);
+    await cancelAll(target, first!.id).expect(500);
+    record.mockRestore();
+    expect((await list(target)).titles).toHaveLength(3);
+  });
+
+  it('membro sem permissão não parcela nem cancela', async () => {
+    const target = await owner();
+    const [first] = await newInstallments(target);
+    const member = await new Person(test).join();
+    await member.ownTenant('MEMBER', target.tenantId);
+    const guest = { ...target, person: member };
+    await postInstallments(guest).expect(403);
+    await cancelAll(guest, first!.id).expect(403);
   });
 });
 

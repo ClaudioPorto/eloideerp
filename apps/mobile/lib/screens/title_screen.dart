@@ -22,6 +22,7 @@ class _TitleScreenState extends State<TitleScreen> {
   final _id = const Uuid().v4();
   final _amount = TextEditingController();
   final _description = TextEditingController();
+  final _installments = TextEditingController(text: '1');
   final _today = todayInBrazil();
 
   Kind _kind = Kind.expense;
@@ -33,8 +34,11 @@ class _TitleScreenState extends State<TitleScreen> {
   void dispose() {
     _amount.dispose();
     _description.dispose();
+    _installments.dispose();
     super.dispose();
   }
+
+  int get _count => int.tryParse(_installments.text) ?? 0;
 
   Future<String> _save() async {
     await widget.workspace.createTitle(
@@ -44,8 +48,9 @@ class _TitleScreenState extends State<TitleScreen> {
       description: _description.text.trim(),
       dueDate: _dueDate!,
       competenceDate: _competenceDate,
+      installments: _count,
     );
-    return 'Valor salvo.';
+    return _count > 1 ? 'Parcelas salvas.' : 'Valor salvo.';
   }
 
   @override
@@ -78,7 +83,7 @@ class _TitleScreenState extends State<TitleScreen> {
             _categoryId = null;
           }),
         ),
-        AmountField(controller: _amount),
+        AmountField(controller: _amount, label: 'Valor total (R\$)'),
         DescriptionField(controller: _description),
         CategoryField(
           kind: _kind,
@@ -86,12 +91,23 @@ class _TitleScreenState extends State<TitleScreen> {
           value: _categoryId,
           onChanged: (id) => _categoryId = id,
         ),
+        TextFormField(
+          controller: _installments,
+          decoration: const InputDecoration(
+            labelText: 'Número de parcelas',
+            helperText: 'Deixe 1 se não for parcelado.',
+          ),
+          keyboardType: TextInputType.number,
+          onChanged: (_) => setState(() {}),
+          validator: (_) => _count < 1 || _count > 60 ? 'Informe de 1 a 60 parcelas.' : null,
+        ),
         DateField(
-          label: 'Vencimento',
+          label: _count > 1 ? 'Vencimento da primeira parcela' : 'Vencimento',
           value: _dueDate,
           last: DateTime(2099, 12, 31),
           onChanged: (date) => setState(() => _dueDate = date),
         ),
+        if (_count > 1) const Text('As outras vencem uma por mês, no mesmo dia.'),
         DateField(
           label: 'Data da ${_kind == Kind.expense ? 'compra' : 'venda'}',
           value: _competenceDate,

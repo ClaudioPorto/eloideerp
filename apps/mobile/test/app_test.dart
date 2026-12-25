@@ -290,7 +290,7 @@ void main() {
     expect(api.sent('POST', 'companies/c1/financial-titles'), isEmpty);
     await expectAccessible(tester);
 
-    await tester.enterText(field('Valor (R\$)'), '640,00');
+    await tester.enterText(field('Valor total (R\$)'), '640,00');
     await tester.enterText(field('Descrição'), 'Bolo de casamento');
     await choose(tester, 'Categoria', 'Vendas');
     await tester.tap(find.widgetWithText(DateField, 'Vencimento'));
@@ -308,6 +308,50 @@ void main() {
       'description': 'Bolo de casamento',
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
+    });
+  });
+
+  testWidgets('parcela uma venda', (tester) async {
+    const path = 'companies/c1/financial-titles/installments';
+    final api = FakeApi({'POST $path': json([], 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adicionar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A receber'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor total (R\$)'), '640,00');
+    await tester.enterText(field('Descrição'), 'Bolo de casamento');
+    await choose(tester, 'Categoria', 'Vendas');
+    await tester.enterText(field('Número de parcelas'), '61');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(DateField, 'Vencimento da primeira parcela'));
+    await tester.tap(find.widgetWithText(DateField, 'Vencimento da primeira parcela'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('28').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe de 1 a 60 parcelas.'), findsOneWidget);
+    expect(api.sent('POST', path), isEmpty);
+    await expectAccessible(tester);
+
+    await tester.enterText(field('Número de parcelas'), '3');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parcelas salvas.'), findsOneWidget);
+    expect(jsonDecode(api.sent('POST', path).single.body)..remove('id'), {
+      'categoryId': 'g1',
+      'amount': '640.00',
+      'description': 'Bolo de casamento',
+      'dueDate': '${day(0).substring(0, 8)}28',
+      'competenceDate': day(0),
+      'installments': 3,
     });
   });
 

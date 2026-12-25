@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
 import {
@@ -12,6 +13,7 @@ import { AuditService } from '../../platform/index.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
 import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
+import { dueDateAfter, splitAmount } from './installments.ts';
 
 export interface NewTitle {
   id: string;
@@ -20,6 +22,11 @@ export interface NewTitle {
   description: string;
   competenceDate: string;
   dueDate: string;
+}
+
+/** `id` é o da primeira parcela, `amount` é o total e `dueDate` é o primeiro vencimento. */
+export interface NewInstallments extends NewTitle {
+  installments: number;
 }
 
 /** `id` é o do lançamento que a baixa cria. */
@@ -105,9 +112,7 @@ export class TitlesService {
         });
         if (existing) {
           if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
-          throw new ConflictException(
-            'Este registro já foi gravado com outros dados. Atualize a página para conferir.',
-          );
+          throw repeatedId();
         }
         const { categoryId } = data;
         const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
@@ -132,6 +137,89 @@ export class TitlesService {
         return toView(title);
       }),
     );
+  }
+
+  /**
+   * Divide o valor em títulos que vencem um por mês. Todos ficam com a data da venda ou da compra,
+   * e por isso ela conta inteira no resultado daquele mês. Repetir o pedido não duplica.
+   */
+  createInstallments({ tenantId, companyId, userId }: CompanyTarget, data: NewInstallments) {
+    return retryOnDuplicate('FinancialTitle', () =>
+      this.database.withTenant(tenantId, async (tx) => {
+        await this.companies.requireCompany(tx, tenantId, companyId);
+        const { id: planId, installments: count, amount, description, ...common } = data;
+        const parts = splitAmount(amount, count).map((part, index) => ({
+          ...common,
+          id: index === 0 ? planId : randomUUID(),
+          amount: part,
+          description: `${description} (${index + 1}/${count})`,
+          dueDate: dueDateAfter(data.dueDate, index),
+        }));
+        const existing = await tx.financialTitle.findMany({
+          where: { tenantId, OR: [{ id: planId }, { installmentPlanId: planId }] },
+          include: RELATED,
+          orderBy: { dueDate: 'asc' },
+        });
+        if (existing.length > 0) {
+          const same =
+            existing.length === count &&
+            existing.every((title, i) => title.companyId === companyId && isSame(title, parts[i]!));
+          if (same) return existing.map(toView);
+          throw repeatedId();
+        }
+        const { categoryId } = data;
+        const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+        await tx.financialTitle.createMany({
+          data: parts.map((part) => ({
+            ...part,
+            tenantId,
+            companyId,
+            kind,
+            installmentPlanId: planId,
+            competenceDate: toDbDate(part.competenceDate),
+            dueDate: toDbDate(part.dueDate),
+            createdBy: userId,
+          })),
+        });
+        await this.audit.record(tx, {
+          tenantId,
+          userId,
+          action: 'FINANCIAL_INSTALLMENTS_CREATED',
+          subjectId: planId,
+        });
+        return (await findInstallments(tx, { tenantId, companyId }, planId)).map(toView);
+      }),
+    );
+  }
+
+  /**
+   * Cancela as parcelas que ainda não foram canceladas, todas ou nenhuma. Repetir não muda nada.
+   */
+  cancelInstallments(target: CompanyTarget, planId: string, reason: string) {
+    const { tenantId, userId } = target;
+    return this.database.withTenant(tenantId, async (tx) => {
+      const ids = (await findInstallments(tx, target, planId)).map(({ id }) => id);
+      if (ids.length === 0) throw new NotFoundException('Registro não encontrado.');
+      await lockTitles(tx, tenantId, ids);
+      const titles = await findInstallments(tx, target, planId);
+      const active = titles.filter(({ cancellation }) => !cancellation);
+      if (active.length === 0) return titles.map(toView);
+      if (active.some(hasPayments)) {
+        throw new ConflictException(
+          'Há parcela com pagamento registrado. Estorne os pagamentos ou cancele só as outras parcelas.',
+        );
+      }
+      await tx.financialTitleCancellation.createMany({
+        data: active.map(({ id }) => ({ tenantId, titleId: id, reason, createdBy: userId })),
+      });
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'FINANCIAL_INSTALLMENTS_CANCELLED',
+        subjectId: planId,
+      });
+      return (await findInstallments(tx, target, planId)).map(toView);
+    });
   }
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados não baixa de novo. */
@@ -169,7 +257,7 @@ export class TitlesService {
     return this.database.withTenant(tenantId, async (tx) => {
       const title = await lockTitle(tx, target, titleId);
       if (title.cancellation) return toView(title);
-      if (title.settlements.some(({ reversal }) => !reversal)) {
+      if (hasPayments(title)) {
         throw new ConflictException('Estorne os pagamentos registrados antes de cancelar.');
       }
       const cancellation = await tx.financialTitleCancellation.create({
@@ -205,10 +293,36 @@ async function requireTitle(
  * à aplicação permissão para alterar títulos.
  */
 async function lockTitle(tx: TenantTransaction, target: CompanyTarget, id: string) {
-  const key = `financial_title:${target.tenantId}:${id}`;
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  await lockTitles(tx, target.tenantId, [id]);
   return requireTitle(tx, target, id);
 }
+
+/** Quem bloqueia vários usa sempre a mesma ordem, para dois pedidos não esperarem um pelo outro. */
+async function lockTitles(tx: TenantTransaction, tenantId: string, ids: string[]) {
+  const keys = ids.map((id) => `financial_title:${tenantId}:${id.toLowerCase()}`);
+  await tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(key, 0)) FROM unnest(${keys}::text[]) AS key`;
+}
+
+function findInstallments(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Omit<CompanyTarget, 'userId'>,
+  planId: string,
+) {
+  return tx.financialTitle.findMany({
+    where: { tenantId, companyId, installmentPlanId: planId },
+    include: RELATED,
+    orderBy: { dueDate: 'asc' },
+  });
+}
+
+const repeatedId = () =>
+  new ConflictException(
+    'Este registro já foi gravado com outros dados. Atualize a página para conferir.',
+  );
+
+const hasPayments = ({ settlements }: TitleWithRelated): boolean =>
+  settlements.some(({ reversal }) => !reversal);
 
 async function openIds(tx: TenantTransaction, tenantId: string, companyId: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -255,6 +369,7 @@ function toView(title: TitleWithRelated) {
     description: title.description,
     competenceDate: fromDbDate(title.competenceDate),
     dueDate: fromDbDate(title.dueDate),
+    installmentPlanId: title.installmentPlanId,
     category: title.category,
     settlements: title.settlements.map(({ id, amount, paymentDate, account, reversal }) => ({
       id,

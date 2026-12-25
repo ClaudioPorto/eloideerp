@@ -121,11 +121,24 @@ export class Person {
         dueDate: '2025-02-10',
       })
       .expect(201);
+    const plan = await this.http
+      .post(`${path}/financial-titles/installments`)
+      .send({
+        id: randomUUID(),
+        categoryId: ids.categoryId,
+        amount: '100.00',
+        description: 'Encomenda parcelada',
+        competenceDate: '2025-01-10',
+        dueDate: '2025-02-10',
+        installments: 2,
+      })
+      .expect(201);
     return {
       ...ids,
       reserveId: reserve.body.id as string,
       entryId: entry.body.id as string,
       titleId: title.body.id as string,
+      planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };
   }
