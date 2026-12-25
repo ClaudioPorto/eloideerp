@@ -2,7 +2,7 @@ import { Building2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { PageHeader } from '../../../../components/page-header';
 import { cardClass } from '../../../../components/ui';
-import { formatCnpj } from '../../../../lib/cnpj';
+import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
 import { type Company, getProfiles } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';

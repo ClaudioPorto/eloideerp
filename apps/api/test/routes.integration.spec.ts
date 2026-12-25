@@ -88,6 +88,17 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   'GET /v1/companies/:companyId/financial-result': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-result?month=2025-01`,
   }),
+  'GET /v1/companies/:companyId/contacts': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/contacts`,
+  }),
+  'POST /v1/companies/:companyId/contacts': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/contacts`,
+    body: { name: 'Fornecedor Fictício' },
+  }),
+  'PATCH /v1/companies/:companyId/contacts/:contactId': ({ companyId, contactId }) => ({
+    path: `/v1/companies/${companyId}/contacts/${contactId}`,
+    body: { archived: true },
+  }),
   'GET /v1/companies/:companyId/financial-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-titles`,
   }),
@@ -183,6 +194,7 @@ interface Target {
   entryId: string;
   titleId: string;
   planId: string;
+  contactId: string;
   transferId: string;
 }
 
@@ -249,6 +261,7 @@ it.each(Object.entries(REQUESTS))(
       entryId: randomUUID(),
       titleId: randomUUID(),
       planId: randomUUID(),
+      contactId: randomUUID(),
       transferId: randomUUID(),
     });
 

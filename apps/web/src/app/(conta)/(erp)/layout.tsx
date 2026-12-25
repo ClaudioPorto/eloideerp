@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import eloide from '../../../assets/eloide.webp';
 import { Brand } from '../../../components/brand';
 import { AreaNav, MainNav } from '../../../components/main-nav';
-import { formatCnpj } from '../../../lib/cnpj';
+import { formatCnpj } from '../../../lib/document';
 import { requireWorkspace } from '../../../lib/workspace';
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {

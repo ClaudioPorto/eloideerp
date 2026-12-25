@@ -114,6 +114,24 @@ class Workspace {
   Future<List<Option>> categories() async =>
       Option.categories(await api.get('$_company/financial-categories'));
 
+  Future<List<Option>> contacts() async => Option.contacts(await api.get('$_company/contacts'));
+
+  /// Cliente ou fornecedor. Só o nome é obrigatório; o resto pode ir vazio.
+  Future<Option> createContact({
+    required String name,
+    required String document,
+    required String phone,
+    required String email,
+  }) async {
+    final Json contact = await api.post('$_company/contacts', {
+      'name': name,
+      'document': document,
+      'phone': phone,
+      'email': email,
+    });
+    return Option(id: contact['id'], name: contact['name']);
+  }
+
   /// `id` identifica o pedido: repetir o mesmo depois de uma falha não duplica o lançamento.
   Future<void> createEntry({
     required String id,
@@ -141,6 +159,7 @@ class Workspace {
     required String description,
     required DateTime dueDate,
     required DateTime competenceDate,
+    String? contactId,
     int installments = 1,
   }) => api.post('$_company/financial-titles${installments > 1 ? '/installments' : ''}', {
     'id': id,
@@ -149,6 +168,7 @@ class Workspace {
     'description': description,
     'dueDate': toApiDate(dueDate),
     'competenceDate': toApiDate(competenceDate),
+    'contactId': contactId,
     if (installments > 1) 'installments': installments,
   });
 

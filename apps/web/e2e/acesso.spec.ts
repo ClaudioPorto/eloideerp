@@ -320,11 +320,30 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/titulos?mes=2025-02');
   await expect(page.getByText('Cancelado. Motivo: Desistência')).toBeVisible();
   await expectAccessible(page);
+  // O cadastro de clientes e fornecedores entra na venda e mostra o que cada um deve.
+  await page.goto('/financeiro/clientes');
+  await expect(page.getByText('Ninguém cadastrado ainda')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar cliente ou fornecedor' }).click();
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Maria Fictícia');
+  await page.getByLabel('CPF ou CNPJ').fill('529.982.247-24');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'inválido' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('CPF ou CNPJ').fill('529.982.247-25');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('CPF 529.982.247-25')).toBeVisible();
+  await page.getByRole('button', { name: 'Editar Maria Fictícia' }).click();
+  await page.getByLabel('Telefone').fill('11987654321');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('(11) 98765-4321')).toBeVisible();
+  await expect(page.getByText('Nada em aberto')).toBeVisible();
   // Uma venda parcelada vira um vencimento por mês, e o cancelamento pode valer para todos.
   await page.goto('/financeiro/titulos');
   await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
   await page.getByLabel('Descrição').fill('Bolo');
   await page.getByLabel('Valor total (R$)').fill('100');
+  await page.getByLabel('Cliente ou fornecedor').selectOption('Maria Fictícia');
   await page.getByLabel('Número de parcelas').fill('3');
   await page.getByLabel('Vencimento').fill('2025-01-31');
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -335,6 +354,15 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   ]);
   await expect(page.getByText('Venceu em 28/02/2025')).toBeVisible();
   await expect(missing).toContainText('R$ 100,00');
+  await expect(page.getByText('De Maria Fictícia')).toHaveCount(3);
+  await page.goto('/financeiro/clientes');
+  await expect(page.getByText('Falta receber: R$ 100,00')).toBeVisible();
+  await page.getByRole('link', { name: 'Ver em aberto de Maria Fictícia' }).click();
+  await expect(page.getByRole('heading', { name: 'Em aberto com Maria Fictícia' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Bolo/ })).toHaveCount(3);
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Ver de todos' }).click();
+  await expect(page).toHaveURL('/financeiro/titulos');
   // Os juros entram na conta e o desconto não; os dois encerram a parcela pelo valor certo.
   await page.getByRole('button', { name: 'Registrar recebimento de Bolo (1/3)' }).click();
   await page.getByLabel('Valor recebido (R$)').fill('34,34');
@@ -440,6 +468,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro',
     '/financeiro/cadastros',
     '/financeiro/titulos',
+    '/financeiro/clientes',
     '/financeiro/fluxo',
     '/financeiro/resultado',
     '/fiscal',

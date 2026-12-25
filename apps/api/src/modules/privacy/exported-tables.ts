@@ -14,6 +14,7 @@ export const EXPORTED_TABLES = {
   company_profile: 'Enquadramento e regime da empresa em cada período.',
   financial_account: 'Contas: caixa, bancos e outras.',
   financial_category: 'Categorias de receita e de despesa.',
+  contact: 'Seus clientes e fornecedores, com documento e contato.',
   financial_entry: 'Receitas recebidas e despesas pagas.',
   financial_entry_reversal: 'Lançamentos estornados, com o motivo.',
   financial_title: 'Valores a pagar e a receber.',

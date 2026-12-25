@@ -6,6 +6,7 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/form.dart';
 import '../widgets/message.dart';
+import 'contact_screen.dart';
 
 /// Novo valor a pagar ou a receber. Depois de salvar, fecha com a mensagem de sucesso.
 class TitleScreen extends StatefulWidget {
@@ -27,6 +28,10 @@ class _TitleScreenState extends State<TitleScreen> {
 
   Kind _kind = Kind.expense;
   String? _categoryId;
+  String? _contactId;
+
+  /// Cadastrados nesta tela, ainda fora da lista carregada.
+  final List<Option> _newContacts = [];
   DateTime? _dueDate;
   late DateTime _competenceDate = _today;
 
@@ -48,27 +53,48 @@ class _TitleScreenState extends State<TitleScreen> {
       description: _description.text.trim(),
       dueDate: _dueDate!,
       competenceDate: _competenceDate,
+      contactId: _contactId,
       installments: _count,
     );
     return _count > 1 ? 'Parcelas salvas.' : 'Valor salvo.';
   }
 
+  Future<(List<Option>, List<Option>)> _load() async {
+    final [categories, contacts] = await Future.wait([
+      widget.workspace.categories(),
+      widget.workspace.contacts(),
+    ]);
+    return (categories, contacts);
+  }
+
+  Future<void> _addContact() => Navigator.of(context).push<String>(
+    MaterialPageRoute(
+      builder: (_) => ContactScreen(
+        workspace: widget.workspace,
+        onCreated: (contact) => setState(() {
+          _newContacts.add(contact);
+          _contactId = contact.id;
+        }),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Novo valor em aberto')),
     body: LoadView(
-      load: widget.workspace.categories,
-      builder: (categories, reload) => categories.isEmpty
+      load: _load,
+      builder: (data, reload) => data.$1.isEmpty
           ? FullMessage(
               title: 'Falta uma categoria',
               text: 'Cadastre no site, em Financeiro, Contas e categorias.',
               onAction: reload,
             )
-          : _fields(categories),
+          : _fields(data.$1, data.$2),
     ),
   );
 
-  Widget _fields(List<Option> all) {
+  Widget _fields(List<Option> all, List<Option> contacts) {
     final categories = all.where((category) => category.kind == _kind).toList();
     return FormBody(
       onSubmit: _save,
@@ -90,6 +116,12 @@ class _TitleScreenState extends State<TitleScreen> {
           categories: categories,
           value: _categoryId,
           onChanged: (id) => _categoryId = id,
+        ),
+        ContactField(
+          contacts: [...contacts, ..._newContacts],
+          value: _contactId,
+          onChanged: (id) => _contactId = id,
+          onAdd: _addContact,
         ),
         TextFormField(
           controller: _installments,

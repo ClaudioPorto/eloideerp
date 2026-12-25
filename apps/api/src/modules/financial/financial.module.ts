@@ -7,6 +7,8 @@ import { CashFlowController } from './cash-flow/cash-flow.controller.ts';
 import { CashFlowService } from './cash-flow/cash-flow.service.ts';
 import { CategoriesController } from './categories/categories.controller.ts';
 import { CategoriesService } from './categories/categories.service.ts';
+import { ContactsController } from './contacts/contacts.controller.ts';
+import { ContactsService } from './contacts/contacts.service.ts';
 import { EntriesController } from './entries/entries.controller.ts';
 import { EntriesService } from './entries/entries.service.ts';
 import { ResultController } from './result/result.controller.ts';
@@ -21,6 +23,7 @@ import { TitlesService } from './titles/titles.service.ts';
   controllers: [
     AccountsController,
     CategoriesController,
+    ContactsController,
     EntriesController,
     TitlesController,
     TransfersController,
@@ -30,6 +33,7 @@ import { TitlesService } from './titles/titles.service.ts';
   providers: [
     AccountsService,
     CategoriesService,
+    ContactsService,
     EntriesService,
     TitlesService,
     TransfersService,

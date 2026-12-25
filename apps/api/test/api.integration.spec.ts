@@ -32,6 +32,8 @@ describe('API', () => {
     const { body } = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(Object.keys(body.paths).sort()).toEqual([
       '/v1/companies',
+      '/v1/companies/{companyId}/contacts',
+      '/v1/companies/{companyId}/contacts/{contactId}',
       '/v1/companies/{companyId}/financial-accounts',
       '/v1/companies/{companyId}/financial-accounts/{accountId}',
       '/v1/companies/{companyId}/financial-cash-flow',

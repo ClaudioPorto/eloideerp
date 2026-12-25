@@ -30,6 +30,8 @@ class Option {
   static List<Option> accounts(Object? json) => _active(json, (_) => null);
   static List<Option> categories(Object? json) => _active(json, (item) => Kind.parse(item['kind']));
 
+  static List<Option> contacts(Object? json) => _active(json, (_) => null);
+
   static List<Option> _active(Object? json, Kind? Function(Json) kind) =>
       _list(json, (item) => item)
           .where((item) => item['archived'] != true)
@@ -67,6 +69,7 @@ class OpenTitle {
     : id = json['id'],
       kind = Kind.parse(json['kind']),
       category = json['category']['name'],
+      contact = json['contact']?['name'],
       amount = json['amount'],
       openAmount = json['openAmount'],
       description = json['description'],
@@ -77,6 +80,9 @@ class OpenTitle {
 
   /// Nome da categoria.
   final String category;
+
+  /// Nome do cliente ou fornecedor, se informado.
+  final String? contact;
   final String amount;
 
   /// O que falta, depois dos pagamentos parciais.

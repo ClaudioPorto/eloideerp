@@ -12,17 +12,21 @@ import {
   settleTitle,
 } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
-import type { Account, Category, Title } from '../../../../../lib/session';
+import type { Account, Category, Contact, Title } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
 import { byId, categoryGroups, INVALID_AMOUNT } from '../options';
 
 interface AddTitleProps {
   companyId: string;
   categories: Category[];
+  /** Só os ativos. */
+  contacts: Contact[];
+  /** Cliente ou fornecedor já escolhido na tela. */
+  contactId: string | undefined;
   today: string;
 }
 
-export function AddTitle({ companyId, categories, today }: AddTitleProps) {
+export function AddTitle({ companyId, categories, contacts, contactId, today }: AddTitleProps) {
   const withRequestId = useRequestId();
   return (
     <AddForm
@@ -39,6 +43,7 @@ export function AddTitle({ companyId, categories, today }: AddTitleProps) {
             description: text(data, 'description'),
             competenceDate: text(data, 'competenceDate'),
             dueDate: text(data, 'dueDate'),
+            contactId: text(data, 'contactId') || null,
           };
           return installments > 1
             ? createInstallments(companyId, { ...title, installments })
@@ -48,6 +53,15 @@ export function AddTitle({ companyId, categories, today }: AddTitleProps) {
     >
       <Field label="Descrição" name="description" autoComplete="off" autoFocus maxLength={140} />
       <SelectField label="Categoria" name="categoryId" groups={categoryGroups(categories)} />
+      {contacts.length > 0 && (
+        <SelectField
+          label="Cliente ou fornecedor, se quiser"
+          name="contactId"
+          required={false}
+          defaultValue={contactId}
+          options={{ '': 'Não informar', ...byId(contacts) }}
+        />
+      )}
       <Field label="Valor total (R$)" name="amount" autoComplete="off" maxLength={24} />
       <Field
         label="Número de parcelas"

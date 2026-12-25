@@ -13,6 +13,7 @@ import {
   type Company,
   getAccounts,
   getCategories,
+  getContacts,
   getTitles,
   type Settlement,
   type Title,
@@ -28,7 +29,7 @@ const PATH = '/financeiro/titulos';
 
 export default async function TitlesPage({ searchParams }: PageProps<'/financeiro/titulos'>) {
   await requireWorkspace();
-  const { mes } = await searchParams;
+  const { mes, cadastro } = await searchParams;
   const month = isMonth(mes) ? mes : undefined;
   return (
     <>
@@ -38,17 +39,29 @@ export default async function TitlesPage({ searchParams }: PageProps<'/financeir
         parent={{ href: '/financeiro', label: 'Financeiro' }}
       />
       <Area capability="FINANCIAL">
-        {(company) => <Titles key={company.id} company={company} month={month} />}
+        {(company) => (
+          <Titles key={company.id} company={company} month={month} contactId={cadastro} />
+        )}
       </Area>
     </>
   );
 }
 
-async function Titles({ company, month }: { company: Company; month: string | undefined }) {
+interface TitlesProps {
+  company: Company;
+  month: string | undefined;
+  contactId: string | string[] | undefined;
+}
+
+async function Titles({ company, month: requestedMonth, contactId }: TitlesProps) {
+  const contacts = await getContacts(company.id);
+  const contact = contacts.find(({ id }) => id === contactId);
+  // Os de um cliente ou fornecedor aparecem só em aberto, de todos os meses.
+  const month = contact ? undefined : requestedMonth;
   const [accounts, categories, data] = await Promise.all([
     getAccounts(company.id),
     getCategories(company.id),
-    getTitles(company.id, month),
+    getTitles(company.id, { ...(month && { month }), ...(contact && { contactId: contact.id }) }),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
@@ -58,7 +71,14 @@ async function Titles({ company, month }: { company: Company; month: string | un
   return (
     <>
       {activeCategories.length > 0 ? (
-        <AddTitle companyId={company.id} categories={activeCategories} today={today} />
+        <AddTitle
+          key={contact?.id}
+          companyId={company.id}
+          categories={activeCategories}
+          contacts={contacts.filter(({ archived }) => !archived)}
+          contactId={contact?.id}
+          today={today}
+        />
       ) : (
         <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
           <p>Para registrar valores a pagar e a receber, tenha pelo menos uma categoria ativa.</p>
@@ -69,9 +89,16 @@ async function Titles({ company, month }: { company: Company; month: string | un
       )}
       <section aria-labelledby="lista" className="flex flex-col gap-4">
         <h2 id="lista" className="text-xl font-semibold">
-          {month ? `Vencimentos de ${formatMonth(month)}` : 'Em aberto'}
+          {month && `Vencimentos de ${formatMonth(month)}`}
+          {contact && `Em aberto com ${contact.name}`}
+          {!month && !contact && 'Em aberto'}
         </h2>
-        {month ? (
+        {contact && (
+          <Link href={PATH} className={`${linkClass} self-start`}>
+            Ver de todos
+          </Link>
+        )}
+        {contact ? null : month ? (
           <>
             <MonthNav path={PATH} month={month} />
             <Link href={PATH} className={`${linkClass} self-start`}>
@@ -117,8 +144,8 @@ interface TitleItemProps {
 }
 
 function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
-  const { kind, status, amount, openAmount, description, category, dueDate, installmentPlanId } =
-    title;
+  const { kind, status, amount, openAmount, description, category, contact } = title;
+  const { dueDate, installmentPlanId } = title;
   const isExpense = kind === 'EXPENSE';
   const isOpen = status === 'OPEN';
   const hasPayments = title.settlements.some(({ reversal }) => !reversal);
@@ -141,6 +168,11 @@ function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
         <p>
           {isExpense ? 'A pagar' : 'A receber'}: {category.name}
         </p>
+        {contact && (
+          <p>
+            {isExpense ? 'Para' : 'De'} {contact.name}
+          </p>
+        )}
         <p className={isOpen && dueDate < today ? 'font-medium' : ''}>
           {isOpen && dueDate < today ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
         </p>

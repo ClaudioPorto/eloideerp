@@ -32,7 +32,9 @@ void main() {
   Finder field(String label) => find.widgetWithText(TextFormField, label);
 
   Future<void> choose(WidgetTester tester, String label, String option) async {
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, label));
+    final dropdown = find.widgetWithText(DropdownButtonFormField<String>, label);
+    await tester.ensureVisible(dropdown);
+    await tester.tap(dropdown);
     await tester.pumpAndSettle();
     await tester.tap(find.text(option).last);
     await tester.pumpAndSettle();
@@ -294,7 +296,12 @@ void main() {
     await open(tester, api);
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();
+    api.offline = true;
     await tester.tap(find.text('Adicionar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem conexão'), findsOneWidget);
+    api.offline = false;
+    await tester.tap(find.text('Tentar de novo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('A receber'));
     await tester.pumpAndSettle();
@@ -308,11 +315,17 @@ void main() {
     await tester.enterText(field('Valor total (R\$)'), '640,00');
     await tester.enterText(field('Descrição'), 'Bolo de casamento');
     await choose(tester, 'Categoria', 'Vendas');
+    // Cadastro arquivado não aparece, e dá para voltar a não informar.
+    await choose(tester, 'Cliente ou fornecedor, se quiser', 'Ana Fictícia');
+    expect(find.text('Antigo Fictício'), findsNothing);
+    await choose(tester, 'Cliente ou fornecedor, se quiser', 'Não informar');
+    await tester.ensureVisible(find.widgetWithText(DateField, 'Vencimento'));
     await tester.tap(find.widgetWithText(DateField, 'Vencimento'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('28').last);
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar'));
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
     expect(find.text('Valor salvo.'), findsOneWidget);
@@ -323,12 +336,16 @@ void main() {
       'description': 'Bolo de casamento',
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
+      'contactId': null,
     });
   });
 
   testWidgets('parcela uma venda', (tester) async {
     const path = 'companies/c1/financial-titles/installments';
-    final api = FakeApi({'POST $path': json([], 201)});
+    final api = FakeApi({
+      'POST $path': json([], 201),
+      'POST companies/c1/contacts': json({'id': 'p3', 'name': 'Bia Fictícia'}, 201),
+    });
     await open(tester, api);
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();
@@ -339,6 +356,25 @@ void main() {
     await tester.enterText(field('Valor total (R\$)'), '640,00');
     await tester.enterText(field('Descrição'), 'Bolo de casamento');
     await choose(tester, 'Categoria', 'Vendas');
+    await tester.ensureVisible(find.text('Novo cliente ou fornecedor'));
+    await tester.tap(find.text('Novo cliente ou fornecedor'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Informe o nome.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Nome'), 'Bia Fictícia');
+    await tester.enterText(field('CPF ou CNPJ, se tiver'), '529.982.247-25');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(jsonDecode(api.sent('POST', 'companies/c1/contacts').single.body), {
+      'name': 'Bia Fictícia',
+      'document': '529.982.247-25',
+      'phone': '',
+      'email': '',
+    });
+    expect(find.text('Bia Fictícia'), findsOneWidget);
+    expect(find.text('Bolo de casamento'), findsOneWidget);
     await tester.enterText(field('Número de parcelas'), '61');
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(DateField, 'Vencimento da primeira parcela'));
@@ -366,6 +402,7 @@ void main() {
       'description': 'Bolo de casamento',
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
+      'contactId': 'p3',
       'installments': 3,
     });
   });
