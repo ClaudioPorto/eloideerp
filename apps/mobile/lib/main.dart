@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -6,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'api/api_client.dart';
 import 'api/session_store.dart';
 import 'app.dart';
+import 'offline/offline_store.dart';
+import 'offline/sync_service.dart';
 
 /// Endereço do site. Para testar contra outro: `--dart-define=SITE_URL=http://10.0.2.2:3000`.
 const _site = String.fromEnvironment('SITE_URL', defaultValue: 'https://eloideerp.vercel.app');
@@ -19,6 +22,13 @@ Future<void> main() async {
   });
   await initializeDateFormatting('pt_BR');
   final api = ApiClient(site: Uri.parse(_site), store: const SecureSessionStore());
-  runApp(EloideApp(api: api));
+  final sync = SyncService(
+    api: api,
+    store: EncryptedFileStore(),
+    connected: Connectivity().onConnectivityChanged.where(
+      (networks) => networks.any((network) => network != ConnectivityResult.none),
+    ),
+  );
+  runApp(EloideApp(api: api, sync: sync));
   await api.restore();
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:eloide_mobile/api/models.dart';
@@ -22,7 +23,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await api.client.restore();
-    await tester.pumpWidget(EloideApp(api: api.client));
+    await tester.pumpWidget(EloideApp(api: api.client, sync: api.sync));
     await tester.pumpAndSettle();
   }
 
@@ -49,6 +50,15 @@ void main() {
     await tester.ensureVisible(option);
     await tester.pumpAndSettle();
     await tester.tap(option);
+    await tester.pumpAndSettle();
+  }
+
+  /// O aviso de que o registro ficou para depois.
+  final keptOnDevice = find.textContaining('Guardado neste aparelho');
+
+  Future<void> reconnect(WidgetTester tester, FakeApi api) async {
+    api.offline = false;
+    api.connected.add(null);
     await tester.pumpAndSettle();
   }
 
@@ -91,7 +101,7 @@ void main() {
     expect(find.text('Bolo de março'), findsNothing);
   });
 
-  testWidgets('registra uma saída e não duplica ao tentar de novo', (tester) async {
+  testWidgets('registra uma saída sem internet e envia quando ela volta', (tester) async {
     final api = FakeApi({'POST companies/c1/financial-entries': json({}, 201)});
     await open(tester, api);
     await tester.tap(find.text('Registrar'));
@@ -114,19 +124,21 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Sem conexão'), findsOneWidget);
-    api.offline = false;
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
-    await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Saída salva.'), findsOneWidget);
+    expect(find.textContaining('Saída salva.'), findsOneWidget);
+    expect(keptOnDevice, findsOneWidget);
+    expect(find.textContaining('Um registro guardado no aparelho'), findsOneWidget);
+    expect(find.textContaining('Sem internet. Dados de'), findsOneWidget);
+    // Os números já contam com ele: 24.567,00 − 1.234,56 e 3.496,40 + 1.234,56.
+    expect(find.text('R\$\u00A023.332,44'), findsOneWidget);
+    expect(find.text('R\$\u00A04.730,96'), findsOneWidget);
+    await expectAccessible(tester);
+    expect(api.sent('POST', 'companies/c1/financial-entries'), isEmpty);
 
-    final [first, second] = api
-        .sent('POST', 'companies/c1/financial-entries')
-        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
-        .toList();
-    expect(second, first);
-    expect(second..remove('id'), {
+    await reconnect(tester, api);
+    expect(find.textContaining('Sem internet'), findsNothing);
+    expect(find.textContaining('guardado no aparelho'), findsNothing);
+    final request = api.sent('POST', 'companies/c1/financial-entries').single;
+    expect(jsonDecode(request.body)..remove('id'), {
       'accountId': 'a1',
       'categoryId': 'g2',
       'amount': '1234.56',
@@ -264,8 +276,11 @@ void main() {
   testWidgets('a sessão encerrada em outro lugar fecha o que estava aberto', (tester) async {
     final api = FakeApi();
     await open(tester, api);
-    api.routes['GET companies/c1/financial-accounts'] = json({}, 401);
     await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registrar entrada ou saída'), findsOneWidget);
+    api.routes['GET me'] = json({}, 401);
+    unawaited(api.sync.sync());
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Entrar'), findsOneWidget);
     expect(find.text('Registrar entrada ou saída'), findsNothing);
@@ -311,7 +326,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Entrar'), findsOneWidget);
   });
 
-  testWidgets('registra um pagamento parcial e não paga duas vezes ao tentar de novo', (
+  testWidgets('registra um pagamento parcial e não paga duas vezes se a resposta se perde', (
     tester,
   ) async {
     const path = 'companies/c1/financial-titles/t2/settlements';
@@ -339,12 +354,15 @@ void main() {
     expect(find.textContaining('Informe o valor com vírgula'), findsOneWidget);
     expect(api.sent('POST', path), isEmpty);
     await tester.enterText(field('Juros e multa (R\$), se houver'), '2,50');
-    api.offline = true;
+    api.lost.add('POST $path');
     await confirm();
-    expect(find.textContaining('Sem conexão'), findsOneWidget);
-    api.offline = false;
-    await confirm();
-    expect(find.text('Pagamento registrado.'), findsOneWidget);
+    expect(find.textContaining('Pagamento registrado.'), findsOneWidget);
+    expect(keptOnDevice, findsOneWidget);
+    // 415,90 − (102,00 − 2,50).
+    await tester.pumpAndSettle();
+    expect(find.text('R\$\u00A0316,40'), findsOneWidget);
+    api.lost.clear();
+    await reconnect(tester, api);
     // Volta para a lista, e não para o resumo.
     expect(find.text('Bolo de março'), findsOneWidget);
 
@@ -360,7 +378,6 @@ void main() {
       'discount': '0',
       'paymentDate': day(0),
     });
-    expect(api.sent('GET', 'companies/c1/financial-titles'), hasLength(2));
   });
 
   testWidgets('cadastra um valor a receber', (tester) async {
@@ -368,12 +385,7 @@ void main() {
     await open(tester, api);
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();
-    api.offline = true;
     await tester.tap(find.text('Registrar'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Sem conexão'), findsOneWidget);
-    api.offline = false;
-    await tester.tap(find.text('Tentar de novo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Entrada'));
     await tester.pumpAndSettle();
@@ -440,7 +452,11 @@ void main() {
     await tester.enterText(field('CPF ou CNPJ, se tiver'), '529.982.247-25');
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
-    expect(jsonDecode(api.sent('POST', 'companies/c1/contacts').single.body), {
+    final Map<String, dynamic> contact = jsonDecode(
+      api.sent('POST', 'companies/c1/contacts').single.body,
+    );
+    final contactId = contact.remove('id');
+    expect(contact, {
       'name': 'Bia Fictícia',
       'document': '529.982.247-25',
       'phone': '',
@@ -475,7 +491,7 @@ void main() {
       'description': 'Bolo de casamento',
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
-      'contactId': 'p3',
+      'contactId': contactId,
       'cardId': null,
       'installments': 3,
     });
@@ -516,7 +532,7 @@ void main() {
     expect(jsonDecode(api.sent('PUT', november).last.body), {'doneOn': null});
   });
 
-  testWidgets('transfere entre contas diferentes, sem duplicar ao tentar de novo', (tester) async {
+  testWidgets('transfere entre contas diferentes, também sem internet', (tester) async {
     const path = 'companies/c1/financial-transfers';
     final api = FakeApi({
       'POST $path': json({}, 201),
@@ -541,16 +557,9 @@ void main() {
     api.offline = true;
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
-    api.offline = false;
-    await tester.tap(find.text('Salvar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Transferência salva.'), findsOneWidget);
-    final [first, second] = api
-        .sent('POST', path)
-        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
-        .toList();
-    expect(second, first);
-    expect(second..remove('id'), {
+    expect(keptOnDevice, findsOneWidget);
+    await reconnect(tester, api);
+    expect(jsonDecode(api.sent('POST', path).single.body)..remove('id'), {
       'fromAccountId': 'a1',
       'toAccountId': 'a3',
       'amount': '50',
@@ -595,7 +604,7 @@ void main() {
     });
   });
 
-  testWidgets('paga a fatura inteira e não paga duas vezes ao tentar de novo', (tester) async {
+  testWidgets('paga a fatura inteira e não paga duas vezes se a resposta se perde', (tester) async {
     const path = 'companies/c1/credit-cards/k1/invoice-payments';
     final api = FakeApi({'POST $path': json({}, 201)});
     await open(tester, api);
@@ -616,12 +625,13 @@ void main() {
     }
 
     expect(find.text('Pagar R\$\u00A0250,25'), findsOneWidget);
-    api.offline = true;
+    api.lost.add('POST $path');
     await pay();
-    expect(find.textContaining('Sem conexão'), findsOneWidget);
-    api.offline = false;
-    await pay();
-    expect(find.text('Fatura paga.'), findsOneWidget);
+    expect(find.textContaining('Fatura paga.'), findsOneWidget);
+    expect(keptOnDevice, findsOneWidget);
+    expect(find.text('Fatura Azul'), findsNothing);
+    api.lost.clear();
+    await reconnect(tester, api);
     final [first, second] = api
         .sent('POST', path)
         .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
@@ -633,5 +643,139 @@ void main() {
       'amount': '250.25',
       'paymentDate': day(0),
     });
+  });
+
+  testWidgets('abre sem internet, com os dados da última vez', (tester) async {
+    final api = FakeApi();
+    await open(tester, api);
+    expect(find.textContaining('Dados de'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    api
+      ..restart()
+      ..offline = true;
+    await open(tester, api);
+    expect(find.text('Olá, Marina Souza'), findsOneWidget);
+    expect(find.text('R\$\u00A024.567,00'), findsOneWidget);
+    expect(find.textContaining('Sem internet. Dados de'), findsOneWidget);
+    await expectAccessible(tester);
+    // Tenta sozinho, sem ninguém tocar em nada.
+    api.offline = false;
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem internet'), findsNothing);
+  });
+
+  testWidgets('mostra o que não foi aceito, com o motivo, e deixa tentar de novo ou apagar', (
+    tester,
+  ) async {
+    const path = 'POST companies/c1/financial-titles/t2/settlements';
+    final api = FakeApi({
+      path: json({'message': 'Não há mais valor em aberto.'}, 409),
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fornecedor de chocolate'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Confirmar'));
+    await tester.tap(find.text('Confirmar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fornecedor de chocolate'), findsNothing);
+
+    // Enquanto isso, o valor foi pago no site.
+    await reconnect(tester, api);
+    await tester.tap(find.textContaining('Um registro não foi aceito'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pagamento: Fornecedor de chocolate'), findsOneWidget);
+    expect(find.text('Não há mais valor em aberto.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.tap(find.text('Tentar de novo'));
+    await tester.pumpAndSettle();
+    expect(api.sent('POST', 'companies/c1/financial-titles/t2/settlements'), hasLength(2));
+    await tester.tap(find.text('Apagar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apagar este registro?'), findsOneWidget);
+    await tester.tap(find.text('Apagar').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Tudo enviado'), findsOneWidget);
+    await tester.tap(find.text('Voltar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('não foi aceito'), findsNothing);
+    // O que a API não aceitou não conta nos números.
+    expect(find.text('Fornecedor de chocolate'), findsOneWidget);
+  });
+
+  testWidgets('uma recusa com internet aparece no formulário e não fica guardada', (tester) async {
+    final api = FakeApi({
+      'POST companies/c1/contacts': json({'message': 'CPF ou CNPJ inválido.'}, 400),
+    });
+    await open(tester, api);
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Novo cliente ou fornecedor'));
+    await tester.tap(find.text('Novo cliente ou fornecedor'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Nome'), 'Bia Fictícia');
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('CPF ou CNPJ inválido.'), findsOneWidget);
+    expect(find.text('Novo cliente ou fornecedor'), findsOneWidget);
+    expect(api.sync.unsent, isEmpty);
+  });
+
+  testWidgets('ao sair, avisa do que seria perdido', (tester) async {
+    final api = FakeApi({
+      'POST auth/sign-out': <String, Object?>{},
+      'PUT companies/c1/mei-obligations/DAS/2026-11-01': json({}, 503),
+    });
+    await open(tester, api);
+    await tester.tap(find.text('Obrigações'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DAS de novembro de 2026'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sair'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Um registro ainda não foi enviado'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(api.store.value, isNotNull);
+    await tester.tap(find.text('Sair'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sair e apagar'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Entrar'), findsOneWidget);
+    expect(api.device.content, isNot(contains('2026-11-01')));
+    expect(api.device.content, isNot(contains('Marina')));
+  });
+
+  testWidgets('a lista do que não foi enviado cabe com o texto no dobro do tamanho', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    await open(tester, api, textScale: 2);
+    api.offline = true;
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor (R\$)'), '1.234,56');
+    await tester.enterText(field('Descrição'), 'Aluguel da loja');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    // O aviso passageiro sai da frente.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('esperando o envio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aluguel da loja'), findsOneWidget);
+    // Nunca saiu do aparelho: ainda dá para apagar.
+    expect(find.text('Apagar'), findsOneWidget);
+    await expectAccessible(tester);
   });
 }

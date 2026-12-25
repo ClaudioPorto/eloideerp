@@ -26,7 +26,12 @@ class _SettleScreenState extends State<SettleScreen> {
   final _discount = TextEditingController();
   final _today = todayInBrazil();
   late DateTime _paymentDate = _today;
-  String? _accountId;
+
+  /// Com uma conta só, não há o que escolher.
+  late String? _accountId = switch (widget.workspace.accounts) {
+    [final account] => account.id,
+    _ => null,
+  };
 
   @override
   void dispose() {
@@ -39,7 +44,7 @@ class _SettleScreenState extends State<SettleScreen> {
   bool get _isExpense => widget.title.kind == Kind.expense;
 
   Future<String> _save() async {
-    await widget.workspace.settle(
+    final sent = await widget.workspace.settle(
       widget.title,
       id: _id,
       accountId: _accountId!,
@@ -48,27 +53,23 @@ class _SettleScreenState extends State<SettleScreen> {
       discount: parseReais(_discount.text) ?? '0',
       paymentDate: _paymentDate,
     );
-    return _isExpense ? 'Pagamento registrado.' : 'Recebimento registrado.';
+    return savedMessage(
+      _isExpense ? 'Pagamento registrado.' : 'Recebimento registrado.',
+      sent: sent,
+    );
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(_isExpense ? 'Registrar pagamento' : 'Registrar recebimento')),
-    body: LoadView(
-      load: () async {
-        final accounts = await widget.workspace.accounts();
-        // Com uma conta só, não há o que escolher.
-        if (accounts.length == 1) _accountId = accounts.single.id;
-        return accounts;
-      },
-      builder: (accounts, reload) => accounts.isEmpty
-          ? FullMessage(
-              title: 'Falta uma conta',
-              text: 'Cadastre no site, em Financeiro, Contas e categorias.',
-              onAction: reload,
-            )
-          : _fields(accounts),
-    ),
+    body: widget.workspace.accounts.isEmpty
+        ? FullMessage(
+            title: 'Falta uma conta',
+            text: 'Cadastre no site, em Financeiro, Contas e categorias, e abra esta tela de novo.',
+            actionLabel: 'Voltar',
+            onAction: () => Navigator.of(context).pop(),
+          )
+        : _fields(widget.workspace.accounts),
   );
 
   Widget _fields(List<Option> accounts) {

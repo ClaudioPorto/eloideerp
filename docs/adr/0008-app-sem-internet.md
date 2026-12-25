@@ -1,0 +1,60 @@
+# ADR-0008: App sem internet, com envio automático
+
+- Status: **Proposta**; o uso sem internet foi pedido por Claudio em 25/12/2026, e o desenho abaixo é aceito com o merge
+- Data: 2026-12-25
+
+## Contexto
+
+O app só funcionava com internet (MOB-01), à espera de definir o que fazer com os conflitos. Claudio pediu que ele opere sem internet e sincronize quando a conexão voltar.
+
+## Decisão
+
+A API continua sendo a única fonte da verdade. O aparelho guarda duas coisas:
+
+1. **Uma cópia do que o app mostra:** os números do mês, os valores em aberto, as obrigações e as listas dos formulários. É trocada inteira a cada sincronização.
+2. **Uma fila de registros.** Todo registro entra na fila e é gravado antes de ser enviado, mesmo com internet. Cada item é o próprio pedido à API, com um `id` criado no aparelho. Repetir o envio não duplica, porque a API já reconhece o `id` repetido; o cadastro de cliente ou fornecedor passou a aceitar o `id` de quem envia.
+
+As telas mostram a cópia mais a fila. O que ainda não foi enviado aparece marcado. A receita bruta e o limite do MEI não são recalculados no aparelho: só contam o que já foi enviado.
+
+## Quando sincroniza
+
+Ao abrir o app, ao voltar para ele, depois de cada registro, quando o aparelho entra em uma rede e, se algo ficou pendente, de tempos em tempos (de 15 segundos a 5 minutos). Vale qualquer internet, Wi-Fi ou dados móveis. Estar ligado a um Wi-Fi não basta: o que conta é a API responder.
+
+Só acontece com o app aberto.
+
+## Conflitos
+
+O app só acrescenta registros; não edita nem estorna. Por isso, quase não há o que conciliar:
+
+| Situação                                                           | O que acontece                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| A resposta se perde no caminho                                     | O mesmo pedido vai de novo, e a API devolve o que já gravou                     |
+| O valor já foi pago ou cancelado no site, ou a conta foi arquivada | A API recusa; o app mostra o motivo e deixa tentar de novo ou apagar            |
+| A fatura mudou depois que a pessoa viu o total                     | Igual ao anterior                                                               |
+| A mesma obrigação foi marcada nos dois lugares                     | Vale o último envio                                                             |
+| O cadastro de um cliente é recusado                                | Os registros que o citam esperam; se o cadastro for apagado, seguem sem ele     |
+| O contrato terminou                                                | A fila espera o contrato voltar                                                 |
+| A sessão venceu                                                    | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa |
+| Outra pessoa entra no mesmo aparelho                               | Não vê a cópia nem a fila de quem estava antes                                  |
+| A pessoa quer apagar um registro cujo envio já começou             | Não pode: a API pode ter gravado. Corrige depois, no site                       |
+
+## Proteção
+
+- O arquivo é cifrado com AES-GCM de 256 bits, na pasta do app, fora do backup do aparelho. A chave fica no Keychain do iOS ou no Keystore do Android.
+- Documento, e-mail e telefone de clientes e fornecedores não entram na cópia. Os de um cadastro novo ficam na fila só até o envio.
+- Sair apaga a cópia e a fila. Se há algo não enviado, o app avisa antes.
+- Se a chave ou o arquivo se perder, o que não tinha sido enviado se perde junto, e o app avisa.
+
+## Alternativas
+
+| Alternativa                                     | Por que não                                                                                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Banco local com sincronização nos dois sentidos | Exigiria repetir as regras da API no aparelho e conciliar edições, para um app que só acrescenta registros                  |
+| Só leitura sem internet                         | Não atende ao pedido: quem vende sem sinal precisa registrar                                                                |
+| Enviar com o app fechado                        | O Android e o iOS limitam e atrasam essas tarefas, e o iOS ainda não foi testado. Pode ser acrescentado sem mudar o desenho |
+
+## Consequências
+
+- As contas do app (`lib/offline/projection.dart`) repetem parte das da API. `test_live` compara as duas a cada execução do CI.
+- Rota nova usada pelo app para gravar precisa aceitar um `id` de quem envia e reconhecer a repetição.
+- Depois de sete dias sem entrar, a sessão vence. O app continua abrindo sem internet, mas pede para entrar quando ela volta.

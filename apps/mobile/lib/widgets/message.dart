@@ -60,3 +60,26 @@ class FormError extends StatelessWidget {
     ),
   );
 }
+
+/// Pergunta antes de apagar algo.
+Future<bool> confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String action,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(action)),
+        ],
+      ),
+    ) ??
+    false;

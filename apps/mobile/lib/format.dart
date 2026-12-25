@@ -9,15 +9,21 @@ String formatReais(String value) {
   return '${negative ? '-' : ''}R\$\u00A0$grouped,$cents';
 }
 
-/// Soma valores da API, sem passar por ponto flutuante. Só para valores a partir de zero.
-String sumAmounts(Iterable<String> amounts) {
-  final cents = amounts.fold(
-    BigInt.zero,
-    (total, amount) => total + BigInt.parse(amount.replaceFirst('.', '')),
-  );
-  final digits = '$cents'.padLeft(3, '0');
+/// Soma valores da API, sem passar por ponto flutuante.
+String sumAmounts(Iterable<String> amounts) =>
+    fromCents(amounts.fold(BigInt.zero, (total, amount) => total + toCents(amount)));
+
+/// "-1234.5" vira -123450. Aceita até duas casas.
+BigInt toCents(String amount) {
+  final [whole, ...cents] = amount.split('.');
+  return BigInt.parse('$whole${(cents.firstOrNull ?? '').padRight(2, '0')}');
+}
+
+/// 123450 vira "1234.50".
+String fromCents(BigInt cents) {
+  final digits = '${cents.abs()}'.padLeft(3, '0');
   final whole = digits.length - 2;
-  return '${digits.substring(0, whole)}.${digits.substring(whole)}';
+  return '${cents.isNegative ? '-' : ''}${digits.substring(0, whole)}.${digits.substring(whole)}';
 }
 
 /// Lê um valor digitado, como "1.234,56" ou "R$ 50", e devolve "1234.56". Devolve `null` quando
@@ -39,6 +45,9 @@ DateTime todayInBrazil([DateTime? now]) {
 String toApiDate(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
 
 String formatDay(DateTime date) => DateFormat('dd/MM/yyyy').format(date);
+
+/// "25/12/2026, 18:10", no horário do aparelho.
+String formatMoment(DateTime moment) => DateFormat('dd/MM/yyyy, HH:mm').format(moment.toLocal());
 
 /// "2026-12-24" vira "24/12/2026".
 String formatDate(String date) => date.split('-').reversed.join('/');

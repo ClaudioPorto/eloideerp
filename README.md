@@ -69,7 +69,7 @@ docs        Backlog, operação e inventário de dados pessoais
 
 ## App
 
-O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
+O app usa a mesma API da web, pelo endereço do site. Depois da primeira entrada, também funciona sem internet: mostra os últimos dados, guarda os registros no aparelho e envia quando a conexão volta ([ADR-0008](docs/adr/0008-app-sem-internet.md)). Entrar e sair exigem internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
 
 **Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
 

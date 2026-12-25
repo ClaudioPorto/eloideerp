@@ -24,36 +24,34 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   final _id = const Uuid().v4();
   final _today = todayInBrazil();
   late DateTime _paymentDate = _today;
-  String? _accountId;
+
+  /// Com uma opção só, não há o que escolher.
+  late String? _accountId = switch (widget.workspace.accounts) {
+    [final account] => account.id,
+    _ => null,
+  };
 
   Future<String> _save() async {
-    await widget.workspace.payInvoice(
+    final sent = await widget.workspace.payInvoice(
       widget.invoice,
       id: _id,
       accountId: _accountId!,
       paymentDate: _paymentDate,
     );
-    return 'Fatura paga.';
+    return savedMessage('Fatura paga.', sent: sent);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.invoice.description)),
-    body: LoadView(
-      load: () async {
-        final accounts = await widget.workspace.accounts();
-        // Com uma opção só, não há o que escolher.
-        if (accounts.length == 1) _accountId = accounts.single.id;
-        return accounts;
-      },
-      builder: (accounts, reload) => accounts.isEmpty
-          ? FullMessage(
-              title: 'Falta o caixa ou o banco',
-              text: 'Cadastre no site, em Financeiro, Contas e categorias.',
-              onAction: reload,
-            )
-          : _fields(accounts),
-    ),
+    body: widget.workspace.accounts.isEmpty
+        ? FullMessage(
+            title: 'Falta o caixa ou o banco',
+            text: 'Cadastre no site, em Financeiro, Contas e categorias, e abra esta tela de novo.',
+            actionLabel: 'Voltar',
+            onAction: () => Navigator.of(context).pop(),
+          )
+        : _fields(widget.workspace.accounts),
   );
 
   Widget _fields(List<Account> accounts) {

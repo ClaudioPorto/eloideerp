@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api/api_client.dart';
+import 'offline/sync_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'theme.dart';
 
 class EloideApp extends StatelessWidget {
-  const EloideApp({super.key, required this.api});
+  const EloideApp({super.key, required this.api, required this.sync});
 
   final ApiClient api;
+  final SyncService sync;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -26,7 +28,7 @@ class EloideApp extends StatelessWidget {
         null => const Scaffold(
           body: Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando')),
         ),
-        true => HomeScreen(api: api),
+        true => HomeScreen(sync: sync),
         false => SignInScreen(api: api),
       },
     ),

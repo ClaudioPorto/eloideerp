@@ -34,7 +34,8 @@ class TitlesView extends StatelessWidget {
               ? 'Nada em aberto.'
               : 'Toque em um item para ver e registrar o pagamento ou o recebimento.',
           children: [
-            for (final item in items) OpenItemRow(item, today: today, onTap: () => onOpen(item)),
+            for (final item in items)
+              OpenItemRow(item, today: today, onTap: item.unsent ? null : () => onOpen(item)),
           ],
         ),
       ],
@@ -61,6 +62,7 @@ class OpenItemRow extends StatelessWidget {
             '${purchases.length} ${purchases.length == 1 ? 'compra' : 'compras'}',
         },
         '${overdue ? 'Venceu' : 'Vence'} em ${formatDate(item.dueDate)}',
+        if (item.unsent) unsentNote,
       ].join('\n'),
       alert: overdue,
       value: formatReais(item.openAmount),

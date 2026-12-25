@@ -29,13 +29,6 @@ enum Origin {
   String hint(Kind kind) => kind == Kind.expense ? _expenseHint : _incomeHint;
 }
 
-typedef _Options = ({
-  List<Account> accounts,
-  List<CreditCard> cards,
-  List<Option> categories,
-  List<Option> contacts,
-});
-
 /// O único formulário de entradas e saídas. A origem diz o que falta perguntar.
 /// Depois de salvar, fecha com a mensagem de sucesso.
 class MovementScreen extends StatefulWidget {
@@ -74,6 +67,18 @@ class _MovementScreenState extends State<MovementScreen> {
   String? _invoice;
 
   @override
+  void initState() {
+    super.initState();
+    final Workspace(:accounts, :cards) = widget.workspace;
+    // Com uma opção só, não há o que escolher.
+    if (cards.length == 1) _card = cards.single;
+    if (widget.start == null && accounts.every((account) => account.isCash)) {
+      _origin = Origin.cash;
+    }
+    _chooseOnly();
+  }
+
+  @override
   void dispose() {
     _amount.dispose();
     _description.dispose();
@@ -86,38 +91,21 @@ class _MovementScreenState extends State<MovementScreen> {
   DateTime get _eventDate => _competenceDate ?? (_isPaid ? _paymentDate : _today);
   String get _event => _kind == Kind.expense ? 'compra' : 'venda';
 
-  Future<_Options> _load() async {
-    final workspace = widget.workspace;
-    final [accounts, cards, categories, contacts] = await Future.wait([
-      workspace.accounts(),
-      workspace.cards(),
-      workspace.categories(),
-      workspace.contacts(),
-    ]);
-    accounts as List<Account>;
-    cards as List<CreditCard>;
-    if (cards.length == 1) _card = cards.single;
-    if (widget.start == null && accounts.every((account) => account.isCash)) {
-      _origin = Origin.cash;
-    }
-    _chooseOnly(accounts);
-    return (accounts: accounts, cards: cards, categories: categories, contacts: contacts);
-  }
+  /// Os caixas ou os bancos, conforme a origem.
+  List<Account> get _accounts => widget.workspace.accounts
+      .where((account) => account.isCash == (_origin == Origin.cash))
+      .toList();
 
-  List<Account> _ofOrigin(List<Account> accounts) =>
-      accounts.where((account) => account.isCash == (_origin == Origin.cash)).toList();
-
-  /// Com um caixa ou um banco só, não há o que escolher.
-  void _chooseOnly(List<Account> accounts) {
-    final options = _ofOrigin(accounts);
-    _accountId = options.length == 1 ? options.single.id : null;
-  }
+  void _chooseOnly() => _accountId = switch (_accounts) {
+    [final account] => account.id,
+    _ => null,
+  };
 
   Future<String> _save() async {
     final amount = parseReais(_amount.text)!;
     final description = _description.text.trim();
     if (_isPaid) {
-      await widget.workspace.createEntry(
+      final sent = await widget.workspace.createEntry(
         id: _id,
         accountId: _accountId!,
         categoryId: _categoryId!,
@@ -127,10 +115,10 @@ class _MovementScreenState extends State<MovementScreen> {
         competenceDate: _eventDate,
         contactId: _contactId,
       );
-      return _kind == Kind.expense ? 'Saída salva.' : 'Entrada salva.';
+      return savedMessage(_kind == Kind.expense ? 'Saída salva.' : 'Entrada salva.', sent: sent);
     }
     final onCard = _origin == Origin.card;
-    await widget.workspace.createTitle(
+    final sent = await widget.workspace.createTitle(
       id: _id,
       categoryId: _categoryId!,
       amount: amount,
@@ -141,32 +129,37 @@ class _MovementScreenState extends State<MovementScreen> {
       cardId: onCard ? _card!.id : null,
       installments: _count,
     );
-    if (onCard) return 'Compra salva na fatura.';
-    return _count > 1 ? 'Parcelas salvas em “Em aberto”.' : 'Valor salvo em “Em aberto”.';
+    final message = onCard
+        ? 'Compra salva na fatura.'
+        : _count > 1
+        ? 'Parcelas salvas em “Em aberto”.'
+        : 'Valor salvo em “Em aberto”.';
+    return savedMessage(message, sent: sent);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Registrar entrada ou saída')),
-    body: LoadView(
-      load: _load,
-      builder: (options, reload) => options.categories.isEmpty
-          ? FullMessage(
-              title: 'Falta uma categoria',
-              text: 'Cadastre no site, em Financeiro, Contas e categorias.',
-              onAction: reload,
-            )
-          : _fields(options),
-    ),
+    body: widget.workspace.categories.isEmpty
+        ? FullMessage(
+            title: 'Falta uma categoria',
+            text: 'Cadastre no site, em Financeiro, Contas e categorias, e abra esta tela de novo.',
+            actionLabel: 'Voltar',
+            onAction: () => Navigator.of(context).pop(),
+          )
+        : _fields(),
   );
 
-  Widget _fields(_Options options) {
-    final categories = options.categories.where((category) => category.kind == _kind).toList();
-    final accounts = _ofOrigin(options.accounts);
+  Widget _fields() {
+    final Workspace(:cards, :contacts) = widget.workspace;
+    final categories = widget.workspace.categories
+        .where((category) => category.kind == _kind)
+        .toList();
+    final accounts = _accounts;
     final missing = switch (_origin) {
       Origin.cash when accounts.isEmpty => 'o caixa',
       Origin.bank when accounts.isEmpty => 'um banco',
-      Origin.card when options.cards.isEmpty => 'um cartão',
+      Origin.card when cards.isEmpty => 'um cartão',
       _ => null,
     };
     return FormBody(
@@ -185,7 +178,7 @@ class _MovementScreenState extends State<MovementScreen> {
             // Não existe entrada no cartão de crédito.
             if (!Origin.of(_kind).contains(_origin)) {
               _origin = Origin.bank;
-              _chooseOnly(options.accounts);
+              _chooseOnly();
             }
           }),
         ),
@@ -197,25 +190,25 @@ class _MovementScreenState extends State<MovementScreen> {
           value: _categoryId,
           onChanged: (id) => _categoryId = id,
         ),
-        _origins(options.accounts),
+        _origins(),
         if (missing != null)
           Text('Você ainda não cadastrou $missing. Cadastre no site, em Contas e categorias.')
         else
           ...switch (_origin) {
             Origin.cash || Origin.bank => _paidFields(accounts),
-            Origin.card => _cardFields(options.cards),
+            Origin.card => _cardFields(cards),
             Origin.later => _laterFields(),
           },
         ContactField(
           workspace: widget.workspace,
-          contacts: options.contacts,
+          contacts: contacts,
           onChanged: (id) => _contactId = id,
         ),
       ],
     );
   }
 
-  Widget _origins(List<Account> accounts) => Column(
+  Widget _origins() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
@@ -226,7 +219,7 @@ class _MovementScreenState extends State<MovementScreen> {
         groupValue: _origin,
         onChanged: (origin) => setState(() {
           _origin = origin!;
-          _chooseOnly(accounts);
+          _chooseOnly();
         }),
         child: Column(
           children: [

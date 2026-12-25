@@ -5,7 +5,7 @@ import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
-import { isUniqueViolation } from '../../../shared/database/errors.ts';
+import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type CompanyTarget, registryUpdate } from '../registry.ts';
@@ -16,6 +16,9 @@ export interface NewContact {
   email: string | null;
   phone: string | null;
 }
+
+/** Sem `id`, quem o cria é a API. */
+export type ContactCreation = NewContact & { id?: string | undefined };
 
 export type ContactChange = { [Field in keyof NewContact]?: NewContact[Field] | undefined } & {
   archived?: boolean | undefined;
@@ -51,21 +54,33 @@ export class ContactsService {
     }
   }
 
-  create({ tenantId, companyId, userId }: CompanyTarget, data: NewContact) {
+  /**
+   * Repetir o pedido com o mesmo `id` devolve o cadastro já gravado, mesmo com outros dados: ele
+   * pode ter sido editado entre um envio e outro.
+   */
+  create(
+    { tenantId, companyId, userId }: CompanyTarget,
+    { id = randomUUID(), ...data }: ContactCreation,
+  ) {
     return this.#refusingRepeated(
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const contact = await tx.contact.create({
-          data: { ...data, tenantId, id: randomUUID(), companyId },
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'CONTACT_CREATED',
-          subjectId: contact.id,
-        });
-        return toView(contact);
-      }),
+      retryOnDuplicate('Contact', () =>
+        this.database.withTenant(tenantId, async (tx) => {
+          await this.companies.requireCompany(tx, tenantId, companyId);
+          const existing = await tx.contact.findUnique({
+            where: { tenantId_id: { tenantId, id } },
+          });
+          if (existing?.companyId === companyId) return toView(existing);
+          if (existing) throw new ConflictException('Este identificador já foi usado.');
+          const contact = await tx.contact.create({ data: { ...data, tenantId, id, companyId } });
+          await this.audit.record(tx, {
+            tenantId,
+            userId,
+            action: 'CONTACT_CREATED',
+            subjectId: contact.id,
+          });
+          return toView(contact);
+        }),
+      ),
     );
   }
 

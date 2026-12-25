@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
-import type { ContactChange, NewContact } from './contacts.service.ts';
+import type { ContactChange, ContactCreation } from './contacts.service.ts';
 import { parseDocument } from './document.ts';
 
 const MAX_NAME = 120;
@@ -35,8 +35,9 @@ const document = optionalText('CPF ou CNPJ inválido. Confira os caracteres.', p
 const email = optionalText('E-mail inválido.', parseEmail);
 const phone = optionalText('Telefone inválido. Informe com o DDD.', parsePhone);
 
-export const newContactSchema: z.ZodType<NewContact> = z.object(
+export const newContactSchema: z.ZodType<ContactCreation> = z.object(
   {
+    id: z.uuid('Identificador inválido.').optional(),
     name,
     document: document.default(null),
     email: email.default(null),
@@ -78,6 +79,13 @@ const PHONE = {
 };
 
 export class NewContactRequest {
+  @ApiProperty({
+    format: 'uuid',
+    required: false,
+    description: 'Gerado por quem envia: repetir o pedido com o mesmo `id` não duplica',
+  })
+  id?: string;
+
   @ApiProperty({ maxLength: MAX_NAME })
   name!: string;
 

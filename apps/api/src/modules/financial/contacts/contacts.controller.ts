@@ -21,7 +21,7 @@ import {
   NewContactRequest,
   newContactSchema,
 } from './contact.dto.ts';
-import { type ContactChange, ContactsService, type NewContact } from './contacts.service.ts';
+import { type ContactChange, type ContactCreation, ContactsService } from './contacts.service.ts';
 
 @ApiTags('financeiro')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
@@ -54,7 +54,7 @@ export class ContactsController {
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Body(new ZodBodyPipe(newContactSchema)) data: NewContact,
+    @Body(new ZodBodyPipe(newContactSchema)) data: ContactCreation,
   ): Promise<ContactResponse> {
     return this.contacts.create({ tenantId, companyId, userId }, data);
   }

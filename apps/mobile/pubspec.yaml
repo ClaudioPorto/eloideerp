@@ -8,12 +8,15 @@ environment:
   flutter: 3.50.4
 
 dependencies:
+  connectivity_plus: ^7.3.2
+  cryptography: ^2.9.0
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0
   http: ^1.7.0
   intl: ^0.20.3
   material_ui: ^1.1.0
+  path_provider: ^2.1.7
   uuid: ^4.7.0
 
 dev_dependencies:

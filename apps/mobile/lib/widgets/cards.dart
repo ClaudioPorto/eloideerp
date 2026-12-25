@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../theme.dart';
 
+/// Ao lado do que ainda está só no aparelho.
+const unsentNote = 'Ainda não enviado';
+
 /// Cartão com título.
 class Section extends StatelessWidget {
   const Section({super.key, required this.title, required this.children, this.note});
