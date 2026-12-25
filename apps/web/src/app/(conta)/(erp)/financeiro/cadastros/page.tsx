@@ -6,9 +6,10 @@ import { PageHeader } from '../../../../../components/page-header';
 import { cardClass } from '../../../../../components/ui';
 import { formatDate } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
-import { type Company, getAccounts, getCategories } from '../../../../../lib/session';
+import { type Company, getAccounts, getCards, getCategories } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
-import { AddAccount, AddCategory } from './add-forms';
+import { AddAccount, AddCard, AddCategory } from './add-forms';
+import { CardActions } from './card-fields';
 import { ItemActions } from './item-actions';
 import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
 
@@ -31,16 +32,17 @@ export default async function RegistriesPage() {
 }
 
 async function Registry({ company }: { company: Company }) {
-  const [accounts, categories] = await Promise.all([
+  const [accounts, cards, categories] = await Promise.all([
     getAccounts(company.id),
+    getCards(company.id),
     getCategories(company.id),
   ]);
   return (
     <>
       <Section
         id={`contas-${company.id}`}
-        title="Contas financeiras"
-        empty="Nenhuma conta ainda. Cadastre onde o dinheiro da empresa fica, como o caixa e o banco."
+        title="Caixa e bancos"
+        empty="Nenhum caixa ou banco ainda. Cadastre onde o dinheiro da empresa fica."
         add={<AddAccount companyId={company.id} />}
       >
         {accounts.map((account) => (
@@ -57,6 +59,21 @@ async function Registry({ company }: { company: Company }) {
               name={account.name}
               archived={account.archived}
             />
+          </Item>
+        ))}
+      </Section>
+      <Section
+        id={`cartoes-${company.id}`}
+        title="Cartões de crédito"
+        empty="Nenhum cartão ainda. Se a empresa usa um, cadastre para juntar as compras na fatura."
+        add={<AddCard companyId={company.id} />}
+      >
+        {cards.map((card) => (
+          <Item key={card.id} {...card} suffix="arquivado">
+            <p>
+              Fecha no dia {card.closingDay} e vence no dia {card.dueDay}
+            </p>
+            <CardActions companyId={company.id} card={card} />
           </Item>
         ))}
       </Section>
@@ -110,10 +127,12 @@ function Section({ id, title, empty, add, children }: SectionProps) {
 function Item({
   name,
   archived,
+  suffix = 'arquivada',
   children,
 }: {
   name: string;
   archived: boolean;
+  suffix?: string;
   children: ReactNode;
 }) {
   return (
@@ -122,7 +141,7 @@ function Item({
     >
       <h3 className="font-semibold">
         {name}
-        {archived && <span className="font-normal"> (arquivada)</span>}
+        {archived && <span className="font-normal"> ({suffix})</span>}
       </h3>
       {children}
     </li>

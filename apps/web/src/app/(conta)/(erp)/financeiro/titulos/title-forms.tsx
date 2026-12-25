@@ -1,52 +1,13 @@
 'use client';
 
-import { AddForm } from '../../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../../components/form';
 import { InlineForm } from '../../../../../components/inline-form';
 import type { ActionResult } from '../../../../../lib/api-client';
 import { cancelInstallments, cancelTitle, settleTitle } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
-import type { Account, Category, Contact, Title } from '../../../../../lib/session';
+import type { Account, Title } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
-import { byId, categoryGroups, INVALID_AMOUNT } from '../options';
-import { ContactField, InstallmentFields, saveTitle } from '../title-fields';
-
-interface AddTitleProps {
-  companyId: string;
-  categories: Category[];
-  /** Só os ativos. */
-  contacts: Contact[];
-  /** Cliente ou fornecedor já escolhido na tela. */
-  contactId: string | undefined;
-  today: string;
-}
-
-export function AddTitle({ companyId, categories, contacts, contactId, today }: AddTitleProps) {
-  const withRequestId = useRequestId();
-  return (
-    <AddForm
-      label="Adicionar valor a pagar ou a receber"
-      submit={async (data) => {
-        const amount = parseReais(text(data, 'amount'));
-        if (amount === null) return INVALID_AMOUNT;
-        return withRequestId((id) => saveTitle(companyId, id, amount, data));
-      }}
-    >
-      <Field label="Descrição" name="description" autoComplete="off" autoFocus maxLength={140} />
-      <SelectField label="Categoria" name="categoryId" groups={categoryGroups(categories)} />
-      <ContactField contacts={contacts} defaultValue={contactId} />
-      <Field label="Valor total (R$)" name="amount" autoComplete="off" maxLength={24} />
-      <InstallmentFields />
-      <Field
-        label="Data da venda ou da compra"
-        name="competenceDate"
-        type="date"
-        autoComplete="off"
-        defaultValue={today}
-      />
-    </AddForm>
-  );
-}
+import { byId, INVALID_AMOUNT } from '../options';
 
 interface TitleActionProps {
   companyId: string;

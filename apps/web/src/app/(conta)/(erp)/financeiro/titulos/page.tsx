@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, HandCoins } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, CreditCard, HandCoins } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
@@ -7,11 +7,13 @@ import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
+import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
 import {
   type Account,
   type Company,
   getAccounts,
+  getCards,
   getCategories,
   getContacts,
   getTitles,
@@ -19,9 +21,10 @@ import {
   type Title,
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
+import { AddMovement } from '../add-movement';
 import { MonthNav } from '../month-nav';
 import { ReverseMovement } from '../reverse-movement';
-import { AddTitle, CancelInstallments, CancelTitle, SettleTitle } from './title-forms';
+import { CancelInstallments, CancelTitle, SettleTitle } from './title-forms';
 
 export const metadata: Metadata = { title: 'A pagar e a receber' };
 
@@ -58,8 +61,9 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const contact = contacts.find(({ id }) => id === contactId);
   // Os de um cliente ou fornecedor aparecem só em aberto, de todos os meses.
   const month = contact ? undefined : requestedMonth;
-  const [accounts, categories, data] = await Promise.all([
+  const [accounts, cards, categories, data] = await Promise.all([
     getAccounts(company.id),
+    getCards(company.id),
     getCategories(company.id),
     getTitles(company.id, { ...(month && { month }), ...(contact && { contactId: contact.id }) }),
   ]);
@@ -71,12 +75,15 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   return (
     <>
       {activeCategories.length > 0 ? (
-        <AddTitle
+        <AddMovement
           key={contact?.id}
           companyId={company.id}
+          accounts={activeAccounts}
+          cards={cards.filter(({ archived }) => !archived)}
           categories={activeCategories}
           contacts={contacts.filter(({ archived }) => !archived)}
           contactId={contact?.id}
+          start="later"
           today={today}
         />
       ) : (
@@ -118,21 +125,62 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
         />
         {titles.length > 0 ? (
           <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
-            {titles.map((title) => (
-              <TitleItem
-                key={title.id}
-                companyId={company.id}
-                title={title}
-                accounts={activeAccounts}
-                today={today}
-              />
-            ))}
+            {foldInvoices(titles).map((item) =>
+              isInvoice(item) ? (
+                <InvoiceItem key={item.id} invoice={item} today={today} />
+              ) : (
+                <TitleItem
+                  key={item.id}
+                  companyId={company.id}
+                  title={item}
+                  accounts={activeAccounts}
+                  today={today}
+                />
+              ),
+            )}
           </ul>
         ) : (
           <p>{month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}</p>
         )}
       </section>
     </>
+  );
+}
+
+/** As compras no cartão aparecem juntas, como na fatura do banco. */
+function InvoiceItem({ invoice, today }: { invoice: Invoice; today: string }) {
+  const { description, dueDate, amount, openAmount, purchases } = invoice;
+  const paid = Number(openAmount) === 0;
+  const overdue = !paid && dueDate < today;
+  return (
+    <li className="flex gap-4 py-4 wrap-anywhere">
+      <IconTile icon={CreditCard} tone="action" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3>{description}</h3>
+            {overdue && <Chip tone="action">Vencida</Chip>}
+            {paid && <Chip tone="success">Paga</Chip>}
+          </div>
+          <p>{formatReais(amount)}</p>
+        </div>
+        <p>
+          A pagar: {purchases.length} {purchases.length === 1 ? 'compra' : 'compras'} no cartão
+        </p>
+        <p className={overdue ? 'font-medium' : ''}>
+          {overdue ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
+        </p>
+        {!paid && (
+          <Link
+            href="/financeiro/cartoes"
+            aria-label={`Ver e pagar ${description} de ${formatDate(dueDate)}`}
+            className={`${linkClass} flex min-h-11 items-center self-start`}
+          >
+            Ver e pagar
+          </Link>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -246,7 +294,7 @@ function SettlementItem({ companyId, title, settlement }: SettlementItemProps) {
           movement="financial-entries"
           id={id}
           item={`${summary}, de ${title.description}`}
-          hint="O valor sai dos lançamentos e volta a ficar em aberto."
+          hint="O valor sai das entradas e saídas e volta a ficar em aberto."
         />
       )}
     </li>

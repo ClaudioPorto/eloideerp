@@ -12,3 +12,16 @@ export function parseReais(typed: string): string | null {
   if (!/^-?(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(text)) return null;
   return text.replaceAll('.', '').replace(',', '.');
 }
+
+/** Centavos exatos de um valor da API. */
+export const toCents = (amount: string): bigint => BigInt(amount.replace('.', ''));
+
+/** Volta ao formato da API. Só para valores a partir de zero. */
+export function toAmount(cents: bigint): string {
+  const digits = cents.toString().padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
+/** Soma valores da API, sem passar por ponto flutuante. */
+export const sumAmounts = (amounts: string[]): string =>
+  toAmount(amounts.reduce((total, amount) => total + toCents(amount), 0n));

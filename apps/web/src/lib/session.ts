@@ -66,6 +66,16 @@ export interface Contact {
   archived: boolean;
 }
 
+/** Cartão de crédito. Não guarda o número. */
+export interface Card {
+  id: string;
+  name: string;
+  /** De 1 a 31. Em mês mais curto, vale o último dia. */
+  closingDay: number;
+  dueDay: number;
+  archived: boolean;
+}
+
 export interface Entry {
   id: string;
   kind: CategoryKind;
@@ -77,6 +87,8 @@ export interface Entry {
   category: { id: string; name: string };
   /** Cliente ou fornecedor, se informado. */
   contact: { id: string; name: string } | null;
+  /** Pagamento da fatura do cartão de que este lançamento faz parte. */
+  invoicePayment: { id: string; dueDate: string; card: { id: string; name: string } } | null;
   /** Preenchido quando o lançamento é o pagamento de um valor a pagar ou a receber. */
   titleId: string | null;
   reversal: { reason: string; createdAt: string } | null;
@@ -112,6 +124,8 @@ export interface Title {
   installmentPlanId: string | null;
   /** Cliente ou fornecedor, se informado. */
   contact: { id: string; name: string } | null;
+  /** Compra no cartão: é paga com a fatura. */
+  card: { id: string; name: string } | null;
   category: { id: string; name: string };
   settlements: Settlement[];
   cancellation: { reason: string; createdAt: string } | null;
@@ -253,6 +267,10 @@ export const getAccounts = async (companyId: string) =>
 /** Categorias de receita e despesa, com as arquivadas. Só para componentes de servidor. */
 export const getCategories = async (companyId: string) =>
   (await read<Category[]>(`companies/${companyId}/financial-categories`)) ?? [];
+
+/** Cartões de crédito, com os arquivados. Só para componentes de servidor. */
+export const getCards = async (companyId: string) =>
+  (await read<Card[]>(`companies/${companyId}/credit-cards`)) ?? [];
 
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
 export const getContacts = async (companyId: string) =>
