@@ -127,6 +127,10 @@ enum AuditAction {
   FINANCIAL_CATEGORY_RESTORED
   FINANCIAL_ENTRY_CREATED
   FINANCIAL_ENTRY_REVERSED
+  CONTACT_CREATED
+  CONTACT_CHANGED
+  CONTACT_ARCHIVED
+  CONTACT_RESTORED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
   FINANCIAL_INSTALLMENTS_CREATED
@@ -209,6 +213,7 @@ model Company {
   profiles             CompanyProfile[]
   financialAccounts    FinancialAccount[]
   financialCategories  FinancialCategory[]
+  contacts             Contact[]
   meiObligationRecords MeiObligationRecord[]
 
   @@id([tenantId, id])
@@ -349,6 +354,29 @@ enum FinancialAccountKind {
   @@schema("public")
 }
 
+/// Cliente ou fornecedor. Não é apagado, só arquivado. A migração garante que o nome e o documento
+/// não se repitam entre os ativos.
+model Contact {
+  tenantId   String           @map("tenant_id") @db.Uuid
+  id         String           @db.Uuid
+  companyId  String           @map("company_id") @db.Uuid
+  name       String
+  /// CPF ou CNPJ, sem pontuação. O CNPJ pode ter letras.
+  document   String?
+  email      String?
+  /// Só números, com DDD.
+  phone      String?
+  archivedAt DateTime?        @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  company    Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  titles     FinancialTitle[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@map("contact")
+  @@schema("public")
+}
+
 /// Classificação de receitas ou despesas. Não é apagada, só arquivada.
 /// A migração garante que o nome não se repita entre as ativas do mesmo tipo.
 model FinancialCategory {
@@ -454,12 +482,15 @@ model FinancialTitle {
   dueDate           DateTime                    @map("due_date") @db.Date
   /// Primeira parcela do parcelamento; ela aponta para si mesma. Nulo se não foi parcelado.
   installmentPlanId String?                     @map("installment_plan_id") @db.Uuid
+  /// De quem se recebe ou a quem se paga. Opcional.
+  contactId         String?                     @map("contact_id") @db.Uuid
   createdBy         String                      @map("created_by") @db.Uuid
   createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
   category          FinancialCategory           @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_title_category_fkey")
   author            User                        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   firstInstallment  FinancialTitle?             @relation("installments", fields: [tenantId, installmentPlanId], references: [tenantId, id], onDelete: Restrict)
   installments      FinancialTitle[]            @relation("installments")
+  contact           Contact?                    @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_contact_fkey")
   settlements       FinancialEntry[]
   cancellation      FinancialTitleCancellation?
 
@@ -468,6 +499,7 @@ model FinancialTitle {
   @@index([tenantId, companyId, dueDate])
   @@index([tenantId, categoryId])
   @@index([tenantId, installmentPlanId])
+  @@index([tenantId, contactId])
   @@map("financial_title")
   @@schema("public")
 }

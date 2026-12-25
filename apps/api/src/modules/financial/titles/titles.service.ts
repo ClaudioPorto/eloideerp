@@ -11,6 +11,7 @@ import { fromDbDate, monthRange, toDbDate } from '../../../shared/time/civil-dat
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
+import { ContactsService } from '../contacts/contacts.service.ts';
 import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 import { dueDateAfter, splitAmount } from './installments.ts';
@@ -22,6 +23,7 @@ export interface NewTitle {
   description: string;
   competenceDate: string;
   dueDate: string;
+  contactId: string | null;
 }
 
 /** `id` é o da primeira parcela, `amount` é o total e `dueDate` é o primeiro vencimento. */
@@ -46,6 +48,7 @@ const REASON = { select: { reason: true, createdAt: true } } as const;
 
 const RELATED = {
   category: { select: { id: true, name: true } },
+  contact: { select: { id: true, name: true } },
   cancellation: REASON,
   settlements: {
     select: {
@@ -71,18 +74,24 @@ export class TitlesService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
+    @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(EntriesService) private readonly entries: EntriesService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /** Todos os que vencem no mês (AAAA-MM) ou, sem mês, os que estão em aberto. */
-  list(tenantId: string, companyId: string, month?: string) {
+  list(
+    tenantId: string,
+    companyId: string,
+    { month, contactId }: { month?: string | undefined; contactId?: string | undefined },
+  ) {
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
       const titles = await tx.financialTitle.findMany({
         where: {
           tenantId,
           companyId,
+          ...(contactId && { contactId }),
           ...(month
             ? {
                 dueDate: monthRange(month),
@@ -119,8 +128,9 @@ export class TitlesService {
           if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
           throw repeatedId();
         }
-        const { categoryId } = data;
+        const { categoryId, contactId } = data;
         const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
         const title = await tx.financialTitle.create({
           data: {
             ...data,
@@ -172,8 +182,9 @@ export class TitlesService {
           if (same) return existing.map(toView);
           throw repeatedId();
         }
-        const { categoryId } = data;
+        const { categoryId, contactId } = data;
         const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
         await tx.financialTitle.createMany({
           data: parts.map((part) => ({
             ...part,
@@ -363,6 +374,7 @@ export const settledAmount = ({
 function isSame(title: TitleWithRelated, data: NewTitle): boolean {
   return (
     title.categoryId === data.categoryId &&
+    title.contactId === data.contactId &&
     title.amount.equals(data.amount) &&
     title.description === data.description &&
     fromDbDate(title.competenceDate) === data.competenceDate &&
@@ -384,6 +396,7 @@ function toView(title: TitleWithRelated) {
     dueDate: fromDbDate(title.dueDate),
     installmentPlanId: title.installmentPlanId,
     category: title.category,
+    contact: title.contact,
     settlements: title.settlements.map((settlement) => ({
       id: settlement.id,
       amount: moneyToJson(settlement.amount),

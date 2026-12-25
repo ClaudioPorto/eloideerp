@@ -97,7 +97,10 @@ Map<String, Object?> _routes() => {
     'receivable': '960.00',
     'payable': '415.90',
     'titles': [
-      _title('t1', 'Doces para formatura', 'INCOME', '320.00', day(-1)),
+      {
+        ..._title('t1', 'Doces para formatura', 'INCOME', '320.00', day(-1)),
+        'contact': {'id': 'p1', 'name': 'Ana Fictícia'},
+      },
       _title('t2', 'Fornecedor de chocolate', 'EXPENSE', '415.90', day(6)),
       _title('t3', 'Bolo de março', 'INCOME', '640.00', day(40)),
     ],
@@ -132,6 +135,10 @@ Map<String, Object?> _routes() => {
   'GET companies/c1/financial-accounts': [
     {'id': 'a1', 'name': 'Banco', 'kind': 'CHECKING', 'archived': false},
     {'id': 'a2', 'name': 'Conta antiga', 'kind': 'CASH', 'archived': true},
+  ],
+  'GET companies/c1/contacts': [
+    {'id': 'p1', 'name': 'Ana Fictícia', 'archived': false},
+    {'id': 'p2', 'name': 'Antigo Fictício', 'archived': true},
   ],
   'GET companies/c1/financial-categories': [
     {'id': 'g1', 'name': 'Vendas', 'kind': 'INCOME', 'archived': false},

@@ -54,6 +54,18 @@ export interface Category {
   archived: boolean;
 }
 
+/** Cliente ou fornecedor. */
+export interface Contact {
+  id: string;
+  name: string;
+  /** CPF ou CNPJ, sem pontuação. */
+  document: string | null;
+  email: string | null;
+  /** Só números, com DDD. */
+  phone: string | null;
+  archived: boolean;
+}
+
 export interface Entry {
   id: string;
   kind: CategoryKind;
@@ -96,6 +108,8 @@ export interface Title {
   dueDate: string;
   /** Igual em todas as parcelas da mesma venda ou compra. */
   installmentPlanId: string | null;
+  /** Cliente ou fornecedor, se informado. */
+  contact: { id: string; name: string } | null;
   category: { id: string; name: string };
   settlements: Settlement[];
   cancellation: { reason: string; createdAt: string } | null;
@@ -238,13 +252,20 @@ export const getAccounts = async (companyId: string) =>
 export const getCategories = async (companyId: string) =>
   (await read<Category[]>(`companies/${companyId}/financial-categories`)) ?? [];
 
+/** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
+export const getContacts = async (companyId: string) =>
+  (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [];
+
 /** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getEntries = (companyId: string, month: string) =>
   read<EntriesMonth>(`companies/${companyId}/financial-entries?month=${month}`);
 
-/** Títulos em aberto ou, com `month` (AAAA-MM), os que vencem nele. Só para componentes de servidor. */
-export const getTitles = (companyId: string, month?: string) =>
-  read<Titles>(`companies/${companyId}/financial-titles${month ? `?month=${month}` : ''}`);
+/**
+ * Títulos em aberto ou, com `month` (AAAA-MM), os que vencem nele. Com `contactId`, só os desse
+ * cliente ou fornecedor. Só para componentes de servidor.
+ */
+export const getTitles = (companyId: string, filter: { month?: string; contactId?: string } = {}) =>
+  read<Titles>(`companies/${companyId}/financial-titles?${new URLSearchParams(filter)}`);
 
 /** Transferências do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getTransfers = (companyId: string, month: string) =>

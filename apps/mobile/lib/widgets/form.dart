@@ -118,7 +118,7 @@ class _FormBodyState extends State<FormBody> {
 }
 
 /// O limite de tamanho vale sem mostrar a contagem.
-Widget? _noCounter(
+Widget? noCounter(
   BuildContext context, {
   required int currentLength,
   required int? maxLength,
@@ -150,7 +150,7 @@ class AmountField extends StatelessWidget {
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     textInputAction: TextInputAction.next,
     maxLength: 24,
-    buildCounter: _noCounter,
+    buildCounter: noCounter,
     validator: (value) =>
         parseReais(value ?? '') == null && !(optional && (value ?? '').trim().isEmpty)
         ? 'Informe o valor com vírgula nos centavos, por exemplo 1.234,56.'
@@ -169,7 +169,7 @@ class DescriptionField extends StatelessWidget {
     decoration: const InputDecoration(labelText: 'Descrição'),
     textCapitalization: TextCapitalization.sentences,
     maxLength: 140,
-    buildCounter: _noCounter,
+    buildCounter: noCounter,
     validator: (value) => value == null || value.trim().isEmpty ? 'Informe a descrição.' : null,
   );
 }
@@ -265,6 +265,51 @@ class OptionField extends StatelessWidget {
     ],
     onChanged: onChanged,
     validator: (id) => id == null ? 'Escolha a ${label.toLowerCase()}.' : validator?.call(id),
+  );
+}
+
+/// Cliente ou fornecedor, opcional, com a opção de cadastrar um novo.
+class ContactField extends StatelessWidget {
+  const ContactField({
+    super.key,
+    required this.contacts,
+    required this.value,
+    required this.onChanged,
+    required this.onAdd,
+  });
+
+  final List<Option> contacts;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (contacts.isNotEmpty)
+        DropdownButtonFormField<String>(
+          // Um cadastro novo já entra escolhido.
+          key: ValueKey(contacts.length),
+          initialValue: value,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Cliente ou fornecedor, se quiser'),
+          items: [
+            const DropdownMenuItem(child: Text('Não informar')),
+            for (final contact in contacts)
+              DropdownMenuItem(
+                value: contact.id,
+                child: Text(contact.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: onChanged,
+        ),
+      TextButton.icon(
+        onPressed: onAdd,
+        icon: const Icon(Icons.person_add_alt),
+        label: const Text('Novo cliente ou fornecedor'),
+      ),
+    ],
   );
 }
 

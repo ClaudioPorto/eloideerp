@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 3 (SaaS e mobile), com o ambiente de testes hospedado, contratos e a primeira versão do app. Já pronto na Sprint 2 (Fiscal MEI): a receita bruta por mês e ano e o limite do MEI e o acompanhamento de obrigações, ainda sem revisão de contador. Na Sprint 1 (Financeiro): contas financeiras, categorias, receitas, despesas, valores a pagar e a receber, fluxo de caixa e resultado por competência. Da fundação: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 3 (SaaS e mobile), com o ambiente de testes hospedado, contratos e a primeira versão do app. Já pronto na Sprint 2 (Fiscal MEI): a receita bruta por mês e ano e o limite do MEI e o acompanhamento de obrigações, ainda sem revisão de contador. Na Sprint 1 (Financeiro): contas financeiras, categorias, receitas, despesas, clientes e fornecedores, valores a pagar e a receber, fluxo de caixa e resultado por competência. Da fundação: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 
@@ -69,7 +69,7 @@ docs        Backlog, operação e inventário de dados pessoais
 
 ## App
 
-O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Estornos e cancelamentos também são feitos nele.
+O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
 
 **Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
 

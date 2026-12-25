@@ -54,7 +54,10 @@ class TitleItem extends StatelessWidget {
     final overdue = title.dueDate.compareTo(toApiDate(today)) < 0;
     return Item(
       title: title.description,
-      detail: '${overdue ? 'Venceu' : 'Vence'} em ${formatDate(title.dueDate)}',
+      detail: [
+        ?title.contact,
+        '${overdue ? 'Venceu' : 'Vence'} em ${formatDate(title.dueDate)}',
+      ].join('\n'),
       alert: overdue,
       value: formatReais(title.openAmount),
       valueNote: title.kind == Kind.expense ? 'a pagar' : 'a receber',

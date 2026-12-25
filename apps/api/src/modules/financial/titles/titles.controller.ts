@@ -56,17 +56,22 @@ import {
 export class TitlesController {
   constructor(@Inject(TitlesService) private readonly titles: TitlesService) {}
 
-  /** Títulos em aberto ou, com `month`, todos os que vencem no mês. O mais antigo vem primeiro. */
+  /**
+   * Títulos em aberto ou, com `month`, todos os que vencem no mês. O mais antigo vem primeiro. Com
+   * `contactId`, só os desse cliente ou fornecedor.
+   */
   @Get()
   @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
   @ApiQuery({ name: 'month', example: '2026-12', required: false })
+  @ApiQuery({ name: 'contactId', format: 'uuid', required: false })
   @ApiOkResponse({ type: TitlesResponse })
   list(
     @CurrentScope() scope: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Query('month', new ZodBodyPipe(monthSchema.optional())) month: string | undefined,
+    @Query('contactId', new ParseUUIDPipe({ optional: true })) contactId: string | undefined,
   ): Promise<TitlesResponse> {
-    return this.titles.list(scope.tenantId, companyId, month);
+    return this.titles.list(scope.tenantId, companyId, { month, contactId });
   }
 
   /** Registra um valor a receber ou a pagar. Não movimenta conta nenhuma. */

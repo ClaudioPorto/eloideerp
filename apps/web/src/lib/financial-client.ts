@@ -1,5 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost } from './api-client';
-import type { AccountKind, CategoryKind } from './session';
+import type { AccountKind, CategoryKind, Contact } from './session';
 
 export const createEntry = (
   companyId: string,
@@ -48,6 +48,7 @@ interface NewTitle {
   description: string;
   competenceDate: string;
   dueDate: string;
+  contactId: string | null;
 }
 
 export const createTitle = (companyId: string, data: NewTitle) =>
@@ -79,6 +80,18 @@ export const cancelInstallments = (companyId: string, planId: string, reason: st
     jsonPost({ reason }),
     apiErrorMessage,
   );
+
+type ContactData = Record<'name' | 'document' | 'email' | 'phone', string>;
+
+export const createContact = (companyId: string, data: ContactData) =>
+  callApi(`companies/${companyId}/contacts`, jsonPost(data), apiErrorMessage);
+
+/** Texto vazio apaga o documento, o e-mail ou o telefone. */
+export const changeContact = (
+  companyId: string,
+  id: string,
+  change: ContactData | Pick<Contact, 'archived'>,
+) => callApi(`companies/${companyId}/contacts/${id}`, jsonPatch(change), apiErrorMessage);
 
 export type Resource = 'financial-accounts' | 'financial-categories';
 

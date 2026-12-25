@@ -99,6 +99,10 @@ export class Person {
         transferDate: '2025-01-10',
       })
       .expect(201);
+    const contact = await this.http
+      .post(`${path}/contacts`)
+      .send({ name: 'Cliente Fictício', document: '529.982.247-25' })
+      .expect(201);
     const entry = await this.http
       .post(`${path}/financial-entries`)
       .send({
@@ -136,6 +140,7 @@ export class Person {
     return {
       ...ids,
       reserveId: reserve.body.id as string,
+      contactId: contact.body.id as string,
       entryId: entry.body.id as string,
       titleId: title.body.id as string,
       planId: plan.body[0].installmentPlanId as string,

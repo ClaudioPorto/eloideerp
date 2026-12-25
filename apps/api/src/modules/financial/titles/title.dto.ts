@@ -29,6 +29,7 @@ const titleFields = {
   description: fields.description,
   competenceDate: fields.competenceDate,
   dueDate: anyDateSchema('Informe a data de vencimento, entre 2000 e 2099.'),
+  contactId: z.uuid('Escolha o cliente ou fornecedor.').nullable().default(null),
 };
 
 export const newTitleSchema: z.ZodType<NewTitle> = z.object(titleFields, 'Dados inválidos.');
@@ -101,6 +102,15 @@ class TitleData {
 export class NewTitleRequest extends TitleData {
   @ApiProperty({ format: 'uuid', description: 'Define se é a receber ou a pagar' })
   categoryId!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    required: false,
+    description: 'Cliente ou fornecedor',
+  })
+  contactId?: string | null;
 }
 
 /** O `id` é o da primeira parcela: repetir o pedido com o mesmo `id` não duplica. */
@@ -183,6 +193,9 @@ export class TitleResponse extends TitleData {
     description: 'Igual em todas as parcelas do mesmo parcelamento',
   })
   installmentPlanId!: string | null;
+
+  @ApiProperty({ type: NamedReference, nullable: true, description: 'Cliente ou fornecedor' })
+  contact!: NamedReference | null;
 
   @ApiProperty({ type: NamedReference })
   category!: NamedReference;
