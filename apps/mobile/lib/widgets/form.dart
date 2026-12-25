@@ -174,32 +174,6 @@ class DescriptionField extends StatelessWidget {
   );
 }
 
-/// Escolha entre despesa e receita, com o nome que cada tela dá a elas.
-class KindField extends StatelessWidget {
-  const KindField({
-    super.key,
-    required this.expense,
-    required this.income,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String expense;
-  final String income;
-  final Kind value;
-  final ValueChanged<Kind> onChanged;
-
-  @override
-  Widget build(BuildContext context) => SegmentedButton(
-    segments: [
-      ButtonSegment(value: Kind.expense, label: Text(expense)),
-      ButtonSegment(value: Kind.income, label: Text(income)),
-    ],
-    selected: {value},
-    onSelectionChanged: (kinds) => onChanged(kinds.single),
-  );
-}
-
 /// Categorias do tipo escolhido.
 class CategoryField extends StatelessWidget {
   const CategoryField({
@@ -264,7 +238,7 @@ class OptionField extends StatelessWidget {
         ),
     ],
     onChanged: onChanged,
-    validator: (id) => id == null ? 'Escolha a ${label.toLowerCase()}.' : validator?.call(id),
+    validator: (id) => id == null ? 'Escolha uma opção.' : validator?.call(id),
   );
 }
 

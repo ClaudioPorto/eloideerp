@@ -103,6 +103,8 @@ Map<String, Object?> _routes() => {
       },
       _title('t2', 'Fornecedor de chocolate', 'EXPENSE', '415.90', day(6)),
       _title('t3', 'Bolo de março', 'INCOME', '640.00', day(40)),
+      _title('t4', 'Gasolina', 'EXPENSE', '100.00', day(41), card: _card),
+      _title('t5', 'Pneu', 'EXPENSE', '150.25', day(41), card: _card),
     ],
   },
   'GET companies/c1/mei-obligations': obligations([
@@ -117,6 +119,8 @@ Map<String, Object?> _routes() => {
     'entries': [
       _entry('Cestas de Natal', 'INCOME', '3180.00'),
       _entry('Conta de luz', 'EXPENSE', '190.50'),
+      {..._entry('Etiquetas', 'EXPENSE', '20.05'), 'invoicePayment': _payment},
+      {..._entry('Embalagens', 'EXPENSE', '30.00'), 'invoicePayment': _payment},
       {
         ..._entry('Venda errada', 'INCOME', '10.00'),
         'reversal': {'reason': 'Engano', 'createdAt': ''},
@@ -135,6 +139,10 @@ Map<String, Object?> _routes() => {
   'GET companies/c1/financial-accounts': [
     {'id': 'a1', 'name': 'Banco', 'kind': 'CHECKING', 'archived': false},
     {'id': 'a2', 'name': 'Conta antiga', 'kind': 'CASH', 'archived': true},
+  ],
+  'GET companies/c1/credit-cards': [
+    {'id': 'k1', 'name': 'Azul', 'closingDay': 28, 'dueDay': 5, 'archived': false},
+    {'id': 'k2', 'name': 'Cartão antigo', 'closingDay': 1, 'dueDay': 9, 'archived': true},
   ],
   'GET companies/c1/contacts': [
     {'id': 'p1', 'name': 'Ana Fictícia', 'archived': false},
@@ -159,14 +167,20 @@ Map<String, Object?> obligation(String code, String period, String dueDate, Stri
   'status': status,
 };
 
+const _card = {'id': 'k1', 'name': 'Azul'};
+const _payment = {'id': 'f1', 'dueDate': '2026-12-05', 'card': _card};
+
 Map<String, Object?> _title(
   String id,
   String description,
   String kind,
   String amount,
-  String dueDate,
-) => {
+  String dueDate, {
+  Object? card,
+}) => {
   'id': id,
+  'card': card,
+  'competenceDate': day(0),
   'category': {'id': 'g1', 'name': 'Vendas'},
   'amount': amount,
   'description': description,
@@ -181,4 +195,5 @@ Map<String, Object?> _entry(String description, String kind, String amount) => {
   'amount': amount,
   'paymentDate': day(0),
   'reversal': null,
+  'invoicePayment': null,
 };

@@ -31,4 +31,10 @@ void main() {
     expect(formatDate('2026-12-24'), '24/12/2026');
     expect(toApiDate(DateTime(2026, 2, 3)), '2026-02-03');
   });
+
+  test('soma valores sem perder centavos', () {
+    expect(sumAmounts(['0.10', '0.20']), '0.30');
+    expect(sumAmounts(['99999999999999.99', '0.01']), '100000000000000.00');
+    expect(sumAmounts([]), '0.00');
+  });
 }

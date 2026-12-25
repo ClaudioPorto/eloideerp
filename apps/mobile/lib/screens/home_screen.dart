@@ -6,12 +6,12 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/message.dart';
 import 'account_screen.dart';
-import 'entry_screen.dart';
+import 'invoice_screen.dart';
+import 'movement_screen.dart';
 import 'obligation_screen.dart';
 import 'obligations_view.dart';
 import 'settle_screen.dart';
 import 'summary_view.dart';
-import 'title_screen.dart';
 import 'titles_view.dart';
 import 'transfer_screen.dart';
 
@@ -116,14 +116,15 @@ class _HomeScreenState extends State<HomeScreen> {
       floatingActionButton: switch (tab) {
         _ when summary == null => null,
         _Tab.summary => FloatingActionButton.extended(
-          onPressed: () => _open((workspace) => EntryScreen(workspace: workspace)),
+          onPressed: () => _open((workspace) => MovementScreen(workspace: workspace)),
           icon: const Icon(Icons.add),
-          label: const Text('Lançar'),
+          label: const Text('Registrar'),
         ),
         _Tab.titles => FloatingActionButton.extended(
-          onPressed: () => _open((workspace) => TitleScreen(workspace: workspace)),
+          onPressed: () =>
+              _open((workspace) => MovementScreen(workspace: workspace, start: Origin.later)),
           icon: const Icon(Icons.add),
-          label: const Text('Adicionar'),
+          label: const Text('Registrar'),
         ),
         _Tab.obligations => null,
       },
@@ -156,8 +157,12 @@ class _HomeScreenState extends State<HomeScreen> {
             _Tab.titles => TitlesView(
               summary: summary,
               today: todayInBrazil(),
-              onOpen: (title) =>
-                  _open((workspace) => SettleScreen(workspace: workspace, title: title)),
+              onOpen: (item) => _open(
+                (workspace) => switch (item) {
+                  OpenTitle() => SettleScreen(workspace: workspace, title: item),
+                  Invoice() => InvoiceScreen(workspace: workspace, invoice: item),
+                },
+              ),
             ),
             _Tab.obligations => ObligationsView(
               obligations: summary.obligations!,

@@ -18,41 +18,110 @@ enum Kind {
   static Kind parse(Object? code) => values.firstWhere((kind) => kind.code == code);
 }
 
-/// Conta financeira ou categoria ativa. `kind` só existe nas categorias.
+/// Item de uma lista de escolha. `kind` só existe nas categorias.
 class Option {
   const Option({required this.id, required this.name, this.kind});
+
+  Option.fromJson(Json json, {this.kind}) : id = json['id'], name = json['name'];
 
   final String id;
   final String name;
   final Kind? kind;
 
-  /// Lê a lista da API, sem os itens arquivados.
-  static List<Option> accounts(Object? json) => _active(json, (_) => null);
-  static List<Option> categories(Object? json) => _active(json, (item) => Kind.parse(item['kind']));
+  static List<Option> categories(Object? json) =>
+      _active(json, (item) => Option.fromJson(item, kind: Kind.parse(item['kind'])));
 
-  static List<Option> contacts(Object? json) => _active(json, (_) => null);
-
-  static List<Option> _active(Object? json, Kind? Function(Json) kind) =>
-      _list(json, (item) => item)
-          .where((item) => item['archived'] != true)
-          .map((item) => Option(id: item['id'], name: item['name'], kind: kind(item)))
-          .toList();
+  static List<Option> contacts(Object? json) => _active(json, Option.fromJson);
 }
 
-/// Lançamento, no resumo do mês.
+/// Lê a lista da API, sem os itens arquivados.
+List<T> _active<T>(Object? json, T Function(Json) read) =>
+    _list(json, (item) => item).where((item) => item['archived'] != true).map(read).toList();
+
+/// Caixa ou banco.
+class Account extends Option {
+  Account.fromJson(super.json) : isCash = json['kind'] == 'CASH', super.fromJson();
+
+  static List<Account> list(Object? json) => _active(json, Account.fromJson);
+
+  /// Dinheiro em espécie. O resto, como conta-corrente e poupança, conta como banco.
+  final bool isCash;
+}
+
+/// Cartão de crédito. As datas seguem a mesma regra da web, em `invoices.ts`.
+class CreditCard extends Option {
+  CreditCard.fromJson(super.json)
+    : closingDay = json['closingDay'],
+      dueDay = json['dueDay'],
+      super.fromJson();
+
+  static List<CreditCard> list(Object? json) => _active(json, CreditCard.fromJson);
+
+  /// De 1 a 31. Em mês mais curto, vale o último dia.
+  final int closingDay;
+  final int dueDay;
+
+  static DateTime _dayInMonth(DateTime month, int day, [int later = 0]) {
+    final lastDay = DateTime(month.year, month.month + later + 1, 0).day;
+    return DateTime(month.year, month.month + later, day < lastDay ? day : lastDay);
+  }
+
+  DateTime _invoiceFor(DateTime purchase) {
+    final closed = !purchase.isBefore(_dayInMonth(purchase, closingDay));
+    return _dayInMonth(purchase, dueDay, (closed ? 1 : 0) + (dueDay > closingDay ? 0 : 1));
+  }
+
+  /// Vencimento da fatura em que a compra costuma entrar: a compra feita no dia do fechamento já
+  /// fica para a seguinte.
+  String invoiceFor(DateTime purchase) => toApiDate(_invoiceFor(purchase));
+
+  /// A fatura provável, a anterior e a seguinte.
+  List<String> invoicesAround(DateTime purchase) => [
+    for (final later in [-1, 0, 1]) toApiDate(_dayInMonth(_invoiceFor(purchase), dueDay, later)),
+  ];
+}
+
+/// Entrada ou saída, no resumo do mês.
 class Entry {
-  Entry.fromJson(Json json)
+  const Entry({
+    required this.kind,
+    required this.amount,
+    required this.description,
+    required this.paymentDate,
+  });
+
+  Entry._fromJson(Json json)
     : kind = Kind.parse(json['kind']),
       amount = json['amount'],
       description = json['description'],
-      paymentDate = json['paymentDate'],
-      reversed = json['reversal'] != null;
+      paymentDate = json['paymentDate'];
+
+  /// As que valem, sem os estornos. As compras pagas em uma fatura viram uma saída só.
+  static List<Entry> list(Object? json) {
+    final items = _list(json, (item) => item).where((item) => item['reversal'] == null).toList();
+    final entries = <Object, Entry>{};
+    for (final (index, item) in items.indexed) {
+      final entry = Entry._fromJson(item);
+      final payment = item['invoicePayment'] as Json?;
+      if (payment == null) {
+        entries[index] = entry;
+        continue;
+      }
+      final id = payment['id'] as String;
+      entries[id] = Entry(
+        kind: Kind.expense,
+        amount: sumAmounts([entry.amount, ?entries[id]?.amount]),
+        description: 'Fatura ${payment['card']['name']}',
+        paymentDate: entry.paymentDate,
+      );
+    }
+    return entries.values.toList();
+  }
 
   final Kind kind;
   final String amount;
   final String description;
   final String paymentDate;
-  final bool reversed;
 }
 
 /// Quantos dias à frente o resumo avisa de um vencimento, e por quantos dias lembra uma obrigação
@@ -63,19 +132,55 @@ const _pastDueDays = 30;
 String _shift(DateTime date, int days) =>
     toApiDate(DateTime(date.year, date.month, date.day + days));
 
-/// Valor em aberto, a pagar ou a receber.
-class OpenTitle {
+/// O que falta pagar ou receber.
+sealed class OpenItem {
+  const OpenItem();
+
+  /// Junta em uma fatura as compras do mesmo cartão com o mesmo vencimento, no lugar da primeira.
+  static List<OpenItem> list(Object? json) {
+    final items = <Object, OpenItem>{};
+    for (final title in _list(json, OpenTitle.fromJson)) {
+      final card = title.card;
+      if (card == null) {
+        items[title.id] = title;
+      } else {
+        final invoice = items.putIfAbsent((
+          card.id,
+          title.dueDate,
+        ), () => Invoice(card: card, dueDate: title.dueDate));
+        (invoice as Invoice).purchases.add(title);
+      }
+    }
+    return items.values.toList();
+  }
+
+  Kind get kind;
+  String get description;
+
+  /// O que falta, depois dos pagamentos parciais.
+  String get openAmount;
+  String get dueDate;
+
+  /// Se já venceu ou vence em breve.
+  bool isDue(DateTime today) => dueDate.compareTo(_shift(today, dueSoonDays)) <= 0;
+}
+
+/// Um valor a pagar ou a receber.
+class OpenTitle extends OpenItem {
   OpenTitle.fromJson(Json json)
     : id = json['id'],
       kind = Kind.parse(json['kind']),
       category = json['category']['name'],
       contact = json['contact']?['name'],
+      card = json['card'] == null ? null : Option.fromJson(json['card']),
       amount = json['amount'],
       openAmount = json['openAmount'],
       description = json['description'],
+      competenceDate = json['competenceDate'],
       dueDate = json['dueDate'];
 
   final String id;
+  @override
   final Kind kind;
 
   /// Nome da categoria.
@@ -83,15 +188,36 @@ class OpenTitle {
 
   /// Nome do cliente ou fornecedor, se informado.
   final String? contact;
+
+  /// Cartão da compra, que é paga com a fatura.
+  final Option? card;
   final String amount;
-
-  /// O que falta, depois dos pagamentos parciais.
+  @override
   final String openAmount;
+  @override
   final String description;
-  final String dueDate;
 
-  /// Se já venceu ou vence em breve.
-  bool isDue(DateTime today) => dueDate.compareTo(_shift(today, dueSoonDays)) <= 0;
+  /// Data da venda ou da compra.
+  final String competenceDate;
+  @override
+  final String dueDate;
+}
+
+/// As compras de um cartão que vencem no mesmo dia.
+class Invoice extends OpenItem {
+  Invoice({required this.card, required this.dueDate});
+
+  final Option card;
+  @override
+  final String dueDate;
+  final List<OpenTitle> purchases = [];
+
+  @override
+  Kind get kind => Kind.expense;
+  @override
+  String get description => 'Fatura ${card.name}';
+  @override
+  String get openAmount => sumAmounts(purchases.map((purchase) => purchase.openAmount));
 }
 
 /// `pastDue` só diz que o prazo passou sem registro: pode ter sido cumprida fora do sistema.
@@ -178,8 +304,8 @@ class Summary {
        balance = cashFlow['total']['closing'],
        receivable = titles['receivable'],
        payable = titles['payable'],
-       titles = _list(titles['titles'], OpenTitle.fromJson),
-       entries = _list(entries['entries'], Entry.fromJson).where((item) => !item.reversed).toList(),
+       open = OpenItem.list(titles['titles']),
+       entries = Entry.list(entries['entries']),
        revenue = revenue?['total'],
        meiLimit = switch (revenue?['meiLimit']) {
          final Json limit => MeiLimit.fromJson(limit),
@@ -192,7 +318,7 @@ class Summary {
   final String balance;
   final String receivable;
   final String payable;
-  final List<OpenTitle> titles;
+  final List<OpenItem> open;
   final List<Entry> entries;
 
   /// Receita bruta do ano, se o cliente tem o recurso fiscal.

@@ -9,6 +9,17 @@ String formatReais(String value) {
   return '${negative ? '-' : ''}R\$\u00A0$grouped,$cents';
 }
 
+/// Soma valores da API, sem passar por ponto flutuante. Só para valores a partir de zero.
+String sumAmounts(Iterable<String> amounts) {
+  final cents = amounts.fold(
+    BigInt.zero,
+    (total, amount) => total + BigInt.parse(amount.replaceFirst('.', '')),
+  );
+  final digits = '$cents'.padLeft(3, '0');
+  final whole = digits.length - 2;
+  return '${digits.substring(0, whole)}.${digits.substring(whole)}';
+}
+
 /// Lê um valor digitado, como "1.234,56" ou "R$ 50", e devolve "1234.56". Devolve `null` quando
 /// não entende: "10.50" é recusado, porque o ponto separa milhares. Mesma regra da web.
 String? parseReais(String typed) {

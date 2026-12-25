@@ -105,10 +105,10 @@ void main() {
       categoryId: categories.single.id,
       amount: '300.00',
       description: 'Encomenda',
-      dueDate: DateTime(today.year, today.month, today.day + 10),
+      dueDate: toApiDate(DateTime(today.year, today.month, today.day + 10)),
       competenceDate: today,
     );
-    final title = (await workspace.summary(today)).titles.single;
+    final title = (await workspace.summary(today)).open.single as OpenTitle;
     final settlementId = const Uuid().v4();
     Future<void> settle() => workspace.settle(
       title,
@@ -124,7 +124,7 @@ void main() {
     await workspace.mark(obligation, today);
 
     final after = await workspace.summary(today);
-    expect(after.titles.single.openAmount, '200.00');
+    expect(after.open.single.openAmount, '200.00');
     expect(after.receivable, '200.00');
     expect(after.balance, '1434.56');
     Obligation marked(Summary from) => from.obligations!.firstWhere(
@@ -156,6 +156,35 @@ void main() {
     expect((await workspace.summary(today)).balance, balance);
     final month = toApiDate(today).substring(0, 7);
     expect(await api.get('$company/financial-transfers?month=$month'), hasLength(1));
+
+    await api.post('$company/financial-categories', {'name': 'Combustível', 'kind': 'EXPENSE'});
+    await api.post('$company/credit-cards', {'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
+    final card = (await workspace.cards()).single;
+    final fuel = (await workspace.categories()).firstWhere((item) => item.kind == Kind.expense);
+    for (final amount in ['100.10', '0.20']) {
+      await workspace.createTitle(
+        id: const Uuid().v4(),
+        categoryId: fuel.id,
+        amount: amount,
+        description: 'Gasolina',
+        dueDate: card.invoiceFor(today),
+        competenceDate: today,
+        cardId: card.id,
+      );
+    }
+    // A compra só muda o saldo quando a fatura é paga, e as duas saem juntas.
+    final unpaid = await workspace.summary(today);
+    expect(unpaid.balance, balance);
+    final invoice = unpaid.open.whereType<Invoice>().single;
+    final paymentId = const Uuid().v4();
+    Future<void> pay() =>
+        workspace.payInvoice(invoice, id: paymentId, accountId: bank.id, paymentDate: today);
+    await pay();
+    await pay();
+    final paid = await workspace.summary(today);
+    expect(paid.open.whereType<Invoice>(), isEmpty);
+    expect(paid.balance, '1334.26');
+    expect(paid.entries.firstWhere((item) => item.kind == Kind.expense).amount, '100.30');
 
     final cookie = store.value;
     await api.signOut();

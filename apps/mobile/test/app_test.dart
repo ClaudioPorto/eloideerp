@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/app.dart';
+import 'package:eloide_mobile/format.dart';
+import 'package:eloide_mobile/screens/movement_screen.dart';
 import 'package:eloide_mobile/widgets/form.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -40,6 +43,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Escolhe de onde sai ou onde entra o dinheiro.
+  Future<void> pick(WidgetTester tester, String origin) async {
+    final option = find.widgetWithText(RadioListTile<Origin>, origin);
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('entra e mostra o resumo do mês', (tester) async {
     final api = FakeApi({
       'POST auth/sign-in/email': json({}, 200, {'set-cookie': '$cookie; Path=/'}),
@@ -63,6 +75,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Conta de luz'), 200);
     expect(find.text('-R\$\u00A0190,50'), findsOneWidget);
     expect(find.text('Venda errada'), findsNothing);
+    // A fatura paga é uma saída só.
+    expect(find.text('Fatura Azul'), findsOneWidget);
+    expect(find.text('-R\$\u00A050,05'), findsOneWidget);
+    expect(find.text('Etiquetas'), findsNothing);
     expect(find.text('Você usou 47,5% do limite'), findsOneWidget);
     await expectAccessible(tester);
   });
@@ -75,17 +91,17 @@ void main() {
     expect(find.text('Bolo de março'), findsNothing);
   });
 
-  testWidgets('lança uma despesa e não duplica ao tentar de novo', (tester) async {
+  testWidgets('registra uma saída e não duplica ao tentar de novo', (tester) async {
     final api = FakeApi({'POST companies/c1/financial-entries': json({}, 201)});
     await open(tester, api);
-    await tester.tap(find.text('Lançar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
     expect(find.text('Informe a descrição.'), findsOneWidget);
     expect(find.textContaining('Informe o valor com vírgula'), findsOneWidget);
-    expect(find.text('Escolha a categoria.'), findsOneWidget);
+    expect(find.text('Escolha uma opção.'), findsOneWidget);
     await expectAccessible(tester);
 
     await tester.enterText(field('Valor (R\$)'), '1.234,56');
@@ -103,7 +119,7 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
-    expect(find.text('Lançamento salvo.'), findsOneWidget);
+    expect(find.text('Saída salva.'), findsOneWidget);
 
     final [first, second] = api
         .sent('POST', 'companies/c1/financial-entries')
@@ -123,40 +139,45 @@ void main() {
     expect(api.sent('GET', 'companies/c1/financial-result'), hasLength(2));
   });
 
-  testWidgets('a categoria acompanha o tipo do lançamento', (tester) async {
+  testWidgets('a categoria e a origem acompanham o tipo', (tester) async {
     await open(tester, FakeApi());
-    await tester.tap(find.text('Lançar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
     await choose(tester, 'Categoria', 'Aluguel');
-    await tester.ensureVisible(find.text('Receita'));
-    await tester.tap(find.text('Receita'));
+    await tester.ensureVisible(find.text('Entrada'));
+    await tester.tap(find.text('Entrada'));
     await tester.pumpAndSettle();
     expect(find.text('Aluguel'), findsNothing);
     await choose(tester, 'Categoria', 'Vendas');
     expect(find.text('Vendas'), findsOneWidget);
+    expect(find.text('Cartão de crédito'), findsNothing);
+    expect(find.text('Ainda não recebi'), findsOneWidget);
+    // O único caixa está arquivado.
+    await pick(tester, 'Caixa');
+    expect(find.textContaining('ainda não cadastrou o caixa'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed, isNull);
+    await pick(tester, 'Banco');
     await tester.ensureVisible(find.text('A venda foi em outro dia'));
     await tester.tap(find.text('A venda foi em outro dia'));
     await tester.pumpAndSettle();
     expect(find.text('Data da venda'), findsOneWidget);
   });
 
-  testWidgets('uma compra parcelada no lançamento vai para os valores em aberto', (tester) async {
+  testWidgets('uma compra a prazo e parcelada vai para os valores em aberto', (tester) async {
     const path = 'companies/c1/financial-titles/installments';
     final api = FakeApi({'POST $path': json([], 201)});
     await open(tester, api);
-    await tester.tap(find.text('Lançar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
     await tester.enterText(field('Valor (R\$)'), '300');
     await tester.enterText(field('Descrição'), 'Batedeira');
     await choose(tester, 'Categoria', 'Aluguel');
     await choose(tester, 'Cliente ou fornecedor, se quiser', 'Ana Fictícia');
-    await tester.ensureVisible(find.text('A prazo ou parcelado'));
-    await tester.tap(find.text('A prazo ou parcelado'));
-    await tester.pumpAndSettle();
+    await pick(tester, 'Ainda não paguei');
     // O que já foi preenchido continua, e o que é só do pagamento sai.
     expect(find.text('Batedeira'), findsOneWidget);
     expect(find.text('Ana Fictícia'), findsOneWidget);
-    expect(find.text('Pago em'), findsNothing);
+    expect(find.text('Data'), findsNothing);
     await tester.enterText(field('Número de parcelas'), '3');
     await tester.pumpAndSettle();
     final dueDate = find.widgetWithText(DateField, 'Vencimento da primeira parcela');
@@ -179,6 +200,7 @@ void main() {
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
       'contactId': 'p1',
+      'cardId': null,
       'installments': 3,
     });
   });
@@ -188,7 +210,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await open(tester, FakeApi(routes));
       expect(find.text(title), findsOneWidget);
-      expect(find.text('Lançar'), findsNothing);
+      expect(find.text('Registrar'), findsNothing);
       await expectAccessible(tester);
     }
 
@@ -222,7 +244,7 @@ void main() {
       },
     });
     await open(tester, api);
-    await tester.scrollUntilVisible(find.text('Últimos lançamentos'), 200);
+    await tester.scrollUntilVisible(find.text('Últimas entradas e saídas'), 200);
     expect(find.textContaining('Limite do MEI'), findsNothing);
     expect(api.sent('GET', 'companies/c1/gross-revenue'), isEmpty);
     expect(api.sent('GET', 'companies/c1/mei-obligations'), isEmpty);
@@ -243,10 +265,10 @@ void main() {
     final api = FakeApi();
     await open(tester, api);
     api.routes['GET companies/c1/financial-accounts'] = json({}, 401);
-    await tester.tap(find.text('Lançar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Entrar'), findsOneWidget);
-    expect(find.text('Novo lançamento'), findsNothing);
+    expect(find.text('Registrar entrada ou saída'), findsNothing);
   });
 
   testWidgets('sai da conta', (tester) async {
@@ -280,9 +302,9 @@ void main() {
     expect(find.text('Obrigações'), findsWidgets);
     await tester.tap(find.text('Resumo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lançar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
-    expect(find.text('Novo lançamento'), findsOneWidget);
+    expect(find.text('Registrar entrada ou saída'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     final signedOut = FakeApi()..store.value = null;
     await open(tester, signedOut, textScale: 2);
@@ -347,13 +369,13 @@ void main() {
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();
     api.offline = true;
-    await tester.tap(find.text('Adicionar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sem conexão'), findsOneWidget);
     api.offline = false;
     await tester.tap(find.text('Tentar de novo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('A receber'));
+    await tester.tap(find.text('Entrada'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Salvar'));
     await tester.tap(find.text('Salvar'));
@@ -362,7 +384,7 @@ void main() {
     expect(api.sent('POST', 'companies/c1/financial-titles'), isEmpty);
     await expectAccessible(tester);
 
-    await tester.enterText(field('Valor total (R\$)'), '640,00');
+    await tester.enterText(field('Valor (R\$)'), '640,00');
     await tester.enterText(field('Descrição'), 'Bolo de casamento');
     await choose(tester, 'Categoria', 'Vendas');
     // Cadastro arquivado não aparece, e dá para voltar a não informar.
@@ -378,7 +400,7 @@ void main() {
     await tester.ensureVisible(find.text('Salvar'));
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
-    expect(find.text('Valor salvo.'), findsOneWidget);
+    expect(find.text('Valor salvo em “Em aberto”.'), findsOneWidget);
     final body = jsonDecode(api.sent('POST', 'companies/c1/financial-titles').single.body);
     expect(body..remove('id'), {
       'categoryId': 'g1',
@@ -387,6 +409,7 @@ void main() {
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
       'contactId': null,
+      'cardId': null,
     });
   });
 
@@ -399,11 +422,11 @@ void main() {
     await open(tester, api);
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Adicionar'));
+    await tester.tap(find.text('Registrar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('A receber'));
+    await tester.tap(find.text('Entrada'));
     await tester.pumpAndSettle();
-    await tester.enterText(field('Valor total (R\$)'), '640,00');
+    await tester.enterText(field('Valor (R\$)'), '640,00');
     await tester.enterText(field('Descrição'), 'Bolo de casamento');
     await choose(tester, 'Categoria', 'Vendas');
     await tester.ensureVisible(find.text('Novo cliente ou fornecedor'));
@@ -445,7 +468,7 @@ void main() {
     await tester.ensureVisible(find.text('Salvar'));
     await tester.tap(find.text('Salvar'));
     await tester.pumpAndSettle();
-    expect(find.text('Parcelas salvas.'), findsOneWidget);
+    expect(find.text('Parcelas salvas em “Em aberto”.'), findsOneWidget);
     expect(jsonDecode(api.sent('POST', path).single.body)..remove('id'), {
       'categoryId': 'g1',
       'amount': '640.00',
@@ -453,6 +476,7 @@ void main() {
       'dueDate': '${day(0).substring(0, 8)}28',
       'competenceDate': day(0),
       'contactId': 'p3',
+      'cardId': null,
       'installments': 3,
     });
   });
@@ -539,5 +563,75 @@ void main() {
     await tester.tap(find.text('Transferir entre contas'));
     await tester.pumpAndSettle();
     expect(find.text('Faltam contas'), findsOneWidget);
+  });
+
+  testWidgets('uma compra no cartão vai para a fatura certa', (tester) async {
+    final api = FakeApi({'POST companies/c1/financial-titles': json({}, 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor (R\$)'), '100');
+    await tester.enterText(field('Descrição'), 'Gasolina');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await pick(tester, 'Cartão de crédito');
+    await expectAccessible(tester);
+    final card = CreditCard.fromJson({'id': 'k1', 'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
+    final [_, expected, next] = card.invoicesAround(todayInBrazil());
+    expect(find.text(formatDate(expected)), findsOneWidget);
+    await choose(tester, 'Fatura que vence em', formatDate(next));
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compra salva na fatura.'), findsOneWidget);
+    final body = jsonDecode(api.sent('POST', 'companies/c1/financial-titles').single.body);
+    expect(body..remove('id'), {
+      'categoryId': 'g2',
+      'amount': '100',
+      'description': 'Gasolina',
+      'dueDate': next,
+      'competenceDate': day(0),
+      'contactId': null,
+      'cardId': 'k1',
+    });
+  });
+
+  testWidgets('paga a fatura inteira e não paga duas vezes ao tentar de novo', (tester) async {
+    const path = 'companies/c1/credit-cards/k1/invoice-payments';
+    final api = FakeApi({'POST $path': json({}, 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Gasolina'), findsNothing);
+    await tester.ensureVisible(find.text('Fatura Azul'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Fatura Azul'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gasolina'), findsOneWidget);
+    expect(find.text('Pneu'), findsOneWidget);
+    await expectAccessible(tester);
+    Future<void> pay() async {
+      await tester.ensureVisible(find.byType(FilledButton));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('Pagar R\$\u00A0250,25'), findsOneWidget);
+    api.offline = true;
+    await pay();
+    expect(find.textContaining('Sem conexão'), findsOneWidget);
+    api.offline = false;
+    await pay();
+    expect(find.text('Fatura paga.'), findsOneWidget);
+    final [first, second] = api
+        .sent('POST', path)
+        .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
+        .toList();
+    expect(second, first);
+    expect(second..remove('id'), {
+      'dueDate': day(41),
+      'accountId': 'a1',
+      'amount': '250.25',
+      'paymentDate': day(0),
+    });
   });
 }
