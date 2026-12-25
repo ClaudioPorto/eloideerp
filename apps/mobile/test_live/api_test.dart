@@ -76,7 +76,8 @@ void main() {
     });
     await api.post('$company/financial-categories', {'name': 'Vendas', 'kind': 'INCOME'});
 
-    final (accounts, categories) = await workspace.entryOptions();
+    final accounts = await workspace.accounts();
+    final categories = await workspace.categories();
     expect(categories.single.kind, Kind.income);
     final id = const Uuid().v4();
     Future<void> create() => workspace.createEntry(
@@ -97,6 +98,42 @@ void main() {
     expect(summary.result, '1234.56');
     expect(summary.receivable, '0.00');
     expect(summary.meiLimit!.exceeded, isFalse);
+
+    final titleId = const Uuid().v4();
+    await workspace.createTitle(
+      id: titleId,
+      categoryId: categories.single.id,
+      amount: '300.00',
+      description: 'Encomenda',
+      dueDate: DateTime(today.year, today.month, today.day + 10),
+      competenceDate: today,
+    );
+    final title = (await workspace.summary(today)).titles.single;
+    final settlementId = const Uuid().v4();
+    Future<void> settle() => workspace.settle(
+      title,
+      id: settlementId,
+      accountId: accounts.single.id,
+      amount: '100',
+      paymentDate: today,
+    );
+    await settle();
+    await settle();
+    final obligation = summary.obligations!.firstWhere((item) => item.isPayment);
+    expect(obligation.doneOn, isNull);
+    await workspace.mark(obligation, today);
+
+    final after = await workspace.summary(today);
+    expect(after.titles.single.openAmount, '200.00');
+    expect(after.receivable, '200.00');
+    expect(after.balance, '1434.56');
+    Obligation marked(Summary from) => from.obligations!.firstWhere(
+      (item) => item.code == obligation.code && item.period == obligation.period,
+    );
+    expect(marked(after).status, ObligationStatus.done);
+    expect(marked(after).doneOn, toApiDate(today));
+    await workspace.mark(obligation, null);
+    expect(marked(await workspace.summary(today)).doneOn, isNull);
 
     final cookie = store.value;
     await api.signOut();

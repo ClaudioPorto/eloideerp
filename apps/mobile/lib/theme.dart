@@ -67,6 +67,10 @@ ThemeData brandTheme() {
       backgroundColor: Brand.acao,
       foregroundColor: Colors.white,
     ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      indicatorColor: Brand.acaoClaro,
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,

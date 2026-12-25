@@ -74,6 +74,9 @@ class ApiClient {
   Future<dynamic> post(String path, Map<String, Object?> body) async =>
       _read(await _send('POST', path, body));
 
+  Future<dynamic> put(String path, Map<String, Object?> body) async =>
+      _read(await _send('PUT', path, body));
+
   Future<http.Response> _send(String method, String path, [Map<String, Object?>? body]) async {
     final request = http.Request(method, site.resolve('/api/v1/$path'))
       // Um redirecionamento levaria a sessão para outro endereço.

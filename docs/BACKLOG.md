@@ -13,7 +13,8 @@
 | 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido       | OPS-02                     | Concluído                                      |
 | 8     | LGP-01 | Exportação, exclusão e retenção de dados              | Revisão jurídica           | Cópia e pedido concluídos; falta apagar        |
 | 9     | COB-01 | Cobrança dos planos                                   | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                     |
-| 10    | OPS-04 | Abertura da produção                                  | Todos os anteriores        | Alertas e retorno em revisão no pull request   |
+| 10    | OPS-04 | Abertura da produção                                  | Todos os anteriores        | Alertas e retorno concluídos; falta abrir      |
+| 11    | MOB-02 | App: valores em aberto e obrigações do MEI            | MOB-01                     | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -26,6 +27,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **SEG-01:** muitas tentativas na mesma conta são freadas mesmo vindas de IPs diferentes, sem revelar se o e-mail existe.
 - **WEB-01:** site, entrada e sistema seguem as imagens de referência em terracota e ardósia, nas três larguras, com contraste AA; o que as imagens mostram e o sistema ainda não tem (planos, preços, teste grátis, outros módulos, busca e avisos) fica de fora.
 - **MOB-01:** o app usa a mesma API e as mesmas permissões; funciona só com internet, e o uso offline fica para depois de especificar os conflitos.
+- **MOB-02:** o app registra valores a pagar e a receber, pagamentos totais ou parciais e obrigações cumpridas, com as mesmas regras da web; repetir o envio após uma falha não duplica nada; fica claro que o app não emite guia, não paga e não declara.
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).

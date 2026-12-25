@@ -62,14 +62,14 @@ Os testes de integração e de navegador criam usuários e tenants fictícios e 
 ```text
 apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
-apps/mobile App Flutter: entrar, resumo do mês e lançamento rápido
+apps/mobile App Flutter: resumo, lançamento, valores em aberto e obrigações
 docs/adr    Decisões de arquitetura
 docs        Backlog, operação e inventário de dados pessoais
 ```
 
 ## App
 
-O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site.
+O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Estornos e cancelamentos também são feitos nele.
 
 **Para testar sem instalar nada:** cada execução do CI gera o app para Android. No GitHub, abra Actions, escolha a execução e baixe `eloideerp-android`. Dentro do arquivo está o `app-release.apk`; copie para o celular e autorize a instalação. Ele acessa o ambiente de testes hospedado: use só dados fictícios. A assinatura é provisória e muda a cada execução, então desinstale a versão anterior antes de instalar outra.
 
