@@ -5,15 +5,22 @@ export interface ApiError {
   message?: unknown;
 }
 
-/** Chama a API pelo navegador. `toMessage` traduz o erro para o usuário. */
+/**
+ * Chama a API pelo navegador. `toMessage` traduz o erro para o usuário, e `onOk` usa a resposta
+ * quando ela traz algo.
+ */
 export async function callApi(
   path: string,
   init: RequestInit,
   toMessage: (status: number, error: ApiError) => string,
+  onOk?: (response: Response) => Promise<void>,
 ): Promise<ActionResult> {
   try {
     const response = await fetch(`/api/v1/${path}`, init);
-    if (response.ok) return { ok: true };
+    if (response.ok) {
+      await onOk?.(response);
+      return { ok: true };
+    }
     const error = (await response.json().catch(() => null)) as ApiError | null;
     return { ok: false, message: toMessage(response.status, error ?? {}) };
   } catch {

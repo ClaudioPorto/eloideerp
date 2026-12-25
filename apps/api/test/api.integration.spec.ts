@@ -49,6 +49,8 @@ describe('API', () => {
       '/v1/companies/{companyId}/mei-obligations/{obligation}/{period}',
       '/v1/companies/{companyId}/profiles',
       '/v1/contract',
+      '/v1/data-export',
+      '/v1/deletion-request',
       '/v1/health/live',
       '/v1/health/ready',
       '/v1/me',

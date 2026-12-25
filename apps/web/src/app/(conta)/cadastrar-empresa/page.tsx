@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AuthPage } from '../../../components/auth-page';
+import { linkClass } from '../../../components/ui';
 import { getMe } from '../../../lib/session';
 import { CompanyForm } from './company-form';
 
@@ -18,6 +20,9 @@ export default async function Page() {
         única empresa.
       </p>
       <CompanyForm />
+      <Link href="/meus-dados" className={`${linkClass} self-start py-2`}>
+        Baixar meus dados
+      </Link>
     </AuthPage>
   );
 }

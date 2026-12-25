@@ -64,6 +64,7 @@ apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
 apps/mobile App Flutter: entrar, resumo do mês e lançamento rápido
 docs/adr    Decisões de arquitetura
+docs        Backlog e inventário de dados pessoais
 ```
 
 ## App
@@ -126,9 +127,15 @@ pnpm contract:set --email pessoa@exemplo.com --recursos financeiro,fiscal --ate 
 
 A API só lê o contrato; ela não tem permissão no banco para mudá-lo. O comando não grava em `audit_event`, que registra ações de usuários; o histórico fica na tabela `contract`.
 
+## Dados do cliente
+
+Em Conta > Seus dados, o cliente baixa uma cópia do que está guardado e pede a exclusão. O pedido só é registrado: nada é apagado ainda. Para ver os pedidos em aberto, rode `pnpm deletion:list`; com `--hospedado`, usa o banco do `.env.hospedagem`. O que é guardado, as fontes e as perguntas para o advogado estão em [docs/dados-pessoais.md](docs/dados-pessoais.md).
+
+Uma tabela de negócio nova precisa entrar em `exported-tables.ts`; um teste falha até isso.
+
 ## Acesso e auditoria
 
-Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
+Cada rota da API declara o que exige com `@Access`; uma rota sem declaração é negada. Para dados de negócio, são três verificações separadas: a permissão do papel (`permissions.ts`), o recurso ligado para o cliente (`tenant_capability`) e o direito contratual (`tenant_entitlement`). O pedido de exclusão usa `capability: null`: exige a permissão, mas não o contrato, porque é um direito dado por lei. Ações sensíveis ficam em `audit_event`, que a aplicação não altera nem apaga. O cabeçalho `X-Request-Id` da resposta liga a requisição ao registro.
 
 ## Logs
 

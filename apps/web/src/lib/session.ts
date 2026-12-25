@@ -189,6 +189,10 @@ export const getMe = () => read<Me>('me');
 /** Contrato e recursos do tenant ativo. Só para componentes de servidor. */
 export const getContract = () => read<Contract>('contract');
 
+/** Quando a exclusão dos dados foi pedida, ou `null` sem pedido aberto. Só para o dono. */
+export const getDeletionRequest = async () =>
+  (await read<{ requestedAt: string | null }>('deletion-request'))?.requestedAt ?? null;
+
 /** Empresas do tenant ativo. Só para componentes de servidor. */
 export const getCompanies = async () => (await read<Company[]>('companies')) ?? [];
 

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomInt, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { expectAccessible } from './accessible';
@@ -316,12 +317,41 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page).toHaveURL('/sem-contrato');
   await expect(page.getByRole('heading', { level: 1 })).toContainText('sem contrato ativo');
   await expectAccessible(page);
+  await page.getByRole('link', { name: 'Baixar ou excluir meus dados' }).click();
+  await expect(page).toHaveURL('/meus-dados');
+  await expect(page.getByRole('button', { name: 'Baixar meus dados' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pedir a exclusão' })).toBeVisible();
+  await expectAccessible(page);
   setContract(email, '--recursos', 'financeiro,fiscal');
   await page.goto('/sem-contrato');
   await expect(page).toHaveURL('/painel');
   await page.goto('/conta');
   await expect(page.getByText('Sem prazo para acabar.')).toBeVisible();
 
+  await page.getByRole('link', { name: 'Baixar ou excluir meus dados' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seus dados');
+  await expectAccessible(page);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar meus dados' }).click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toMatch(/^eloideerp-dados-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(await readFile(await file.path(), 'utf8')).toContain(email);
+  await expect(page.getByText('O arquivo está nos downloads')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Pedir a exclusão' }).click();
+  await page.getByRole('button', { name: 'Confirmar pedido' }).click();
+  // Sem marcar a caixa, o navegador não envia.
+  await expect(page.getByText('Pedido feito em')).toBeHidden();
+  await page.getByLabel('Já baixei a cópia de que preciso.').check();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar pedido' }).click();
+  await expect(page.getByText('Pedido feito em')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Desistir do pedido' }).click();
+  await page.getByRole('button', { name: 'Confirmar desistência' }).click();
+  await expect(page.getByRole('button', { name: 'Pedir a exclusão' })).toBeVisible();
+
+  await trail.getByRole('link', { name: 'Conta' }).click();
   await page.getByRole('button', { name: 'Sair', exact: true }).click();
   await expect(page).toHaveURL('/entrar');
   for (const path of [
@@ -335,6 +365,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',
+    '/conta/dados',
+    '/meus-dados',
     '/sem-contrato',
     '/cadastrar-empresa',
   ]) {

@@ -9,6 +9,7 @@
     "db:setup:hosted": "node scripts/setup-hosted-database.ts",
     "db:backup:hosted": "node scripts/backup-hosted-database.ts",
     "contract:set": "node scripts/set-contract.ts",
+    "deletion:list": "node scripts/list-deletion-requests.ts",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:check": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",

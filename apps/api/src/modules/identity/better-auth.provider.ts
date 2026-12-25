@@ -10,7 +10,7 @@ import { DatabaseService } from '../../shared/database/database.service.ts';
 import { keepAliveUntil } from '../../shared/http/keep-alive.ts';
 import { type MailMessage, Mailer } from '../../shared/mail/mailer.ts';
 import { existingAccountMail, passwordResetMail, verificationMail } from './identity-mails.ts';
-import { type Identity, IdentityProvider } from './identity-provider.ts';
+import { type Identity, IdentityProvider, type PersonalData } from './identity-provider.ts';
 import { ACCOUNT_RULE, SignInLimit } from './sign-in-limit.ts';
 
 /** Preenchido pelo controller com o IP já validado; o valor enviado pelo cliente é descartado. */
@@ -160,6 +160,27 @@ export class BetterAuthProvider extends IdentityProvider implements OnApplicatio
     await this.database.identity.session.update({
       where: { id: sessionId },
       data: { activeTenantId: tenantId },
+    });
+  }
+
+  personalData(userId: string): Promise<PersonalData> {
+    return this.database.identity.user.findUniqueOrThrow({
+      where: { id: userId },
+      // Lista fechada: uma coluna nova só sai daqui se for incluída.
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailVerified: true,
+        image: true,
+        createdAt: true,
+        updatedAt: true,
+        accounts: { select: { providerId: true, createdAt: true, updatedAt: true } },
+        sessions: {
+          select: { ipAddress: true, userAgent: true, createdAt: true, expiresAt: true },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
     });
   }
 

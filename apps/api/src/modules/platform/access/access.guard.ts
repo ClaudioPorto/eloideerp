@@ -66,6 +66,7 @@ export class AccessGuard implements CanActivate {
     if (!hasPermission(scope.role, rule.permission)) {
       throw denied('PERMISSION_DENIED', 'Seu usuário não tem permissão para isso.');
     }
+    if (rule.capability === null) return true;
     const { enabled, entitled } = await this.capabilities.check(scope.tenantId, rule.capability);
     if (!enabled) throw denied('CAPABILITY_DISABLED', 'Este recurso está desligado.');
     if (!entitled) throw denied('NOT_ENTITLED', 'Sua conta não tem direito a este recurso.');
