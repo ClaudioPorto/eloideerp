@@ -2,7 +2,7 @@
 
 Gestão para microempreendedores individuais (MEI), em desenvolvimento.
 
-**Estado atual:** Sprint 2 (Fiscal MEI), com a receita bruta por mês e ano e o limite do MEI e o acompanhamento de obrigações, ainda sem revisão de contador. Já pronto na Sprint 1 (Financeiro): contas financeiras, categorias, receitas, despesas, valores a pagar e a receber, fluxo de caixa e resultado por competência. Da fundação: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
+**Estado atual:** Sprint 3 (SaaS e mobile), com o ambiente de testes hospedado, contratos e a primeira versão do app. Já pronto na Sprint 2 (Fiscal MEI): a receita bruta por mês e ano e o limite do MEI e o acompanhamento de obrigações, ainda sem revisão de contador. Na Sprint 1 (Financeiro): contas financeiras, categorias, receitas, despesas, valores a pagar e a receber, fluxo de caixa e resultado por competência. Da fundação: ADRs, workspace, banco com isolamento entre clientes, contas de usuário (cadastro, entrada e recuperação de senha), cadastro da empresa com perfil de MEI por período e telas de início, empresa e conta. O painel resume esses números. O andamento está em [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Pré-requisitos
 
@@ -62,8 +62,25 @@ Os testes de integração e de navegador criam usuários e tenants fictícios e 
 ```text
 apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
+apps/mobile App Flutter: entrar, resumo do mês e lançamento rápido
 docs/adr    Decisões de arquitetura
 ```
+
+## App
+
+O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site.
+
+**Para testar sem instalar nada:** cada execução do CI gera o app para Android. No GitHub, abra Actions, escolha a execução e baixe `eloideerp-android`. Dentro do arquivo está o `app-release.apk`; copie para o celular e autorize a instalação. Ele acessa o ambiente de testes hospedado: use só dados fictícios. A assinatura é provisória e muda a cada execução, então desinstale a versão anterior antes de instalar outra.
+
+**Para desenvolver**, instale o [Flutter 3.50.4](https://docs.flutter.dev/get-started) e, em `apps/mobile`:
+
+```
+flutter run --dart-define=SITE_URL=http://10.0.2.2:3000
+```
+
+- `10.0.2.2` é o computador visto pelo emulador do Android. Sem `SITE_URL`, o app usa o ambiente hospedado.
+- `flutter test` não precisa de rede. `flutter test test_live` conversa com a API de verdade e exige `pnpm dev` e `pnpm db:up`.
+- O projeto do iOS existe, mas ainda não foi compilado nem testado: isso exige um Mac.
 
 ## Configuração
 

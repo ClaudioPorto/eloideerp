@@ -1,0 +1,109 @@
+// Prova que o app e a API de verdade se entendem. Exige site, API, banco e Mailpit no ar:
+// flutter test test_live
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:eloide_mobile/api/api_client.dart';
+import 'package:eloide_mobile/api/models.dart';
+import 'package:eloide_mobile/api/workspace.dart';
+import 'package:eloide_mobile/format.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+import '../test/fakes.dart' show MemoryStore;
+
+const _site = 'http://localhost:3000';
+const _mail = 'http://localhost:8025/api/v1';
+
+Future<String> _confirmationToken(String email) async {
+  for (var attempt = 0; attempt < 20; attempt++) {
+    final search = Uri.parse('$_mail/search').replace(queryParameters: {'query': 'to:"$email"'});
+    final messages = jsonDecode(await http.read(search))['messages'] as List;
+    if (messages.isNotEmpty) {
+      final mail = jsonDecode(await http.read(Uri.parse('$_mail/message/${messages.first['ID']}')));
+      return RegExp(r'token=(\S+)').firstMatch(mail['Text'] as String)!.group(1)!;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  fail('O e-mail de confirmação não chegou.');
+}
+
+void main() {
+  // O Flutter bloqueia a rede nos testes; aqui ela é o que se quer testar.
+  setUpAll(() => HttpOverrides.global = null);
+
+  test('entra, lança sem duplicar, vê o resumo e sai', () async {
+    final email = 'app-${const Uuid().v4()}@example.com';
+    const password = 'senha-do-app-1';
+    final store = MemoryStore();
+    final api = ApiClient(site: Uri.parse(_site), store: store);
+    await api.post('auth/sign-up/email', {
+      'name': 'Pessoa do App',
+      'email': email,
+      'password': password,
+    });
+    await expectLater(
+      api.signIn(email, password),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('Confirme'))),
+    );
+    await api.get('auth/verify-email?token=${await _confirmationToken(email)}');
+    await expectLater(
+      api.signIn(email, 'senha-errada-1'),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('incorretos'))),
+    );
+    await api.signIn(email, password);
+    expect((await Workspace.load(api)).blocker, Blocker.noCompany);
+
+    // O cadastro inicial é feito no site.
+    await api.post('companies', {
+      'cnpj': '12ABC34501DE35',
+      'legalName': 'Empresa Fictícia',
+      'tradeName': 'Loja do App',
+      'meiSince': '2024-03-15',
+    });
+    final workspace = await Workspace.load(api);
+    expect(workspace.blocker, isNull);
+    expect(workspace.companyName, 'Loja do App');
+    expect(workspace.fiscal, isTrue);
+    final company = 'companies/${workspace.companyId}';
+    final today = todayInBrazil();
+    await api.post('$company/financial-accounts', {
+      'name': 'Banco',
+      'kind': 'CHECKING',
+      'openingBalance': '100.00',
+      'openingDate': toApiDate(DateTime(today.year, today.month, today.day - 1)),
+    });
+    await api.post('$company/financial-categories', {'name': 'Vendas', 'kind': 'INCOME'});
+
+    final (accounts, categories) = await workspace.entryOptions();
+    expect(categories.single.kind, Kind.income);
+    final id = const Uuid().v4();
+    Future<void> create() => workspace.createEntry(
+      id: id,
+      accountId: accounts.single.id,
+      categoryId: categories.single.id,
+      amount: parseReais('1.234,56')!,
+      description: 'Venda pelo app',
+      paymentDate: today,
+      competenceDate: today,
+    );
+    await create();
+    await create();
+
+    final summary = await workspace.summary(today);
+    expect(summary.entries.single.description, 'Venda pelo app');
+    expect(summary.balance, '1334.56');
+    expect(summary.result, '1234.56');
+    expect(summary.receivable, '0.00');
+    expect(summary.meiLimit!.exceeded, isFalse);
+
+    final cookie = store.value;
+    await api.signOut();
+    expect(store.value, isNull);
+    // O cookie antigo não vale mais no servidor.
+    final old = ApiClient(site: Uri.parse(_site), store: MemoryStore(cookie));
+    await old.restore();
+    await expectLater(old.get('me'), throwsA(isA<SessionEnded>()));
+  });
+}

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Só no desenvolvimento: permite http para testar com o site do próprio computador. -->
+    <application android:usesCleartextTraffic="true"/>
+</manifest>

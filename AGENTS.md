@@ -15,3 +15,4 @@
 - Cores vêm dos tokens em `apps/web/src/app/globals.css`.
 - Não publique preço, período gratuito ou recurso que não exista.
 - Antes de concluir: `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration` e `pnpm build`.
+- No app (`apps/mobile`): `dart format`, `flutter analyze` e `flutter test`. As cores repetem as da web.

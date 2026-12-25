@@ -35,6 +35,19 @@ As tentativas de entrada são limitadas por IP (10 por minuto) e por conta (20 a
 
 Limite conhecido: quem conhece um e-mail pode errar a senha de propósito e impedir novas entradas naquela conta por até 15 minutos de cada vez. Quem já está dentro não é afetado, e redefinir a senha libera a entrada. Em produção, o proxy de entrada precisa definir `X-Forwarded-For`, descartando o valor do cliente, e `TRUST_PROXY` precisa listar os proxies.
 
+## O app (MOB-01, 24/12/2026)
+
+O app usa as mesmas rotas e a mesma sessão da web, sem mudança na API:
+
+- Ele chama a API pelo endereço do site (`/api/v1`) e envia o cookie da sessão, que é o único que aproveita da resposta.
+- O cookie fica no Keychain do iOS ou é cifrado com uma chave do Keystore do Android, fora do backup do aparelho. A senha não é guardada.
+- A sessão também dura sete dias. Sair encerra a sessão no servidor; por isso, sair exige internet.
+- Uma sessão recusada pela API apaga o cookie do aparelho e volta para a entrada.
+
+A prova está em `apps/mobile/test_live/api_test.dart`, contra a API de verdade: conta sem confirmação, senha errada, entrada, lançamento repetido sem duplicar, resumo, saída e recusa do cookie antigo.
+
+Um token no cabeçalho `Authorization` foi descartado: seria um segundo tipo de credencial para proteger, com o mesmo efeito.
+
 ## Alternativas
 
 | Alternativa           | Por que não                                                                                            |
@@ -46,4 +59,4 @@ Limite conhecido: quem conhece um e-mail pode errar a senha de propósito e impe
 
 - Atualizações de segurança da biblioteca precisam ser acompanhadas.
 - Será preciso um serviço de envio de e-mail antes da produção. Localmente, as mensagens ficam em uma caixa de teste.
-- O login do app Flutter será validado na Sprint 3.
+- O login do app Flutter foi validado na Sprint 3; veja abaixo.
