@@ -11,11 +11,18 @@ import 'titles_view.dart';
 const _maxItems = 5;
 
 class SummaryView extends StatelessWidget {
-  const SummaryView({super.key, required this.summary, required this.name, required this.today});
+  const SummaryView({
+    super.key,
+    required this.summary,
+    required this.name,
+    required this.today,
+    required this.onTransfer,
+  });
 
   final Summary summary;
   final String name;
   final DateTime today;
+  final VoidCallback onTransfer;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +41,7 @@ class SummaryView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
-        _Balance(summary.balance),
+        _Balance(summary.balance, onTransfer: onTransfer),
         const SizedBox(height: 16),
         Section(
           title: formatMonth(today),
@@ -86,33 +93,49 @@ class SummaryView extends StatelessWidget {
 }
 
 class _Balance extends StatelessWidget {
-  const _Balance(this.value);
+  const _Balance(this.value, {required this.onTransfer});
 
   final String value;
+  final VoidCallback onTransfer;
 
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Brand.painel, borderRadius: BorderRadius.circular(16)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Saldo das contas', style: TextStyle(color: Colors.white)),
-          // Um saldo grande diminui em vez de quebrar no meio do número.
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              formatReais(value),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 32,
-                fontWeight: FontWeight.w700,
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+    decoration: BoxDecoration(color: Brand.painel, borderRadius: BorderRadius.circular(16)),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Saldo das contas', style: TextStyle(color: Colors.white)),
+              // Um saldo grande diminui em vez de quebrar no meio do número.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatReais(value),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+        TextButton.icon(
+          onPressed: onTransfer,
+          style: TextButton.styleFrom(
+            foregroundColor: Colors.white,
+            minimumSize: const Size(64, 48),
+            padding: EdgeInsets.zero,
+          ),
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Transferir entre contas'),
+        ),
+      ],
     ),
   );
 }

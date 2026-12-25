@@ -169,4 +169,19 @@ class Workspace {
     '$_company/mei-obligations/${obligation.code}/${obligation.period}',
     {'doneOn': doneOn == null ? null : toApiDate(doneOn)},
   );
+
+  /// Passa dinheiro de uma conta para outra. `id` como em `createEntry`.
+  Future<void> transfer({
+    required String id,
+    required String fromAccountId,
+    required String toAccountId,
+    required String amount,
+    required DateTime date,
+  }) => api.post('$_company/financial-transfers', {
+    'id': id,
+    'fromAccountId': fromAccountId,
+    'toAccountId': toAccountId,
+    'amount': amount,
+    'transferDate': toApiDate(date),
+  });
 }

@@ -212,6 +212,41 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.goto('/financeiro/resultado?mes=2024-01');
   await expect(page.getByText('Nenhuma receita ou despesa neste mês.')).toBeVisible();
+  // Passar dinheiro de uma conta para outra muda os saldos delas, e não o total.
+  await page.goto('/financeiro/transferencias');
+  await expect(page.getByText('tenha pelo menos duas contas ativas')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro/cadastros');
+  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await page.getByRole('textbox', { name: 'Nome' }).fill('Caixa da loja');
+  await page.getByLabel('Saldo inicial (R$)').fill('0');
+  await page.getByLabel('Data do saldo inicial').fill('2025-01-31');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('button', { name: 'Arquivar Caixa da loja' })).toBeVisible();
+  await page.goto('/financeiro/transferencias');
+  await page.getByRole('button', { name: 'Transferir entre contas' }).click();
+  await page.getByLabel('Para', { exact: true }).selectOption('Banco Novo');
+  await page.getByLabel('Valor (R$)').fill('200,56');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'contas diferentes' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Para', { exact: true }).selectOption('Caixa da loja');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'De Banco Novo para Caixa da loja' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro/fluxo');
+  await expect(page.getByText('Recebeu R$ 200,56 de outras contas.')).toBeVisible();
+  await expect(page.getByText('Enviou R$ 200,56 a outras contas.')).toBeVisible();
+  await expect(closing).toContainText(['R$ 1.274,56', 'R$ 1.074,00', 'R$ 200,56']);
+  await expectAccessible(page);
+  await page.goto('/financeiro/transferencias');
+  await page.getByRole('button', { name: /^Estornar R\$ 200,56/ }).click();
+  await page.getByLabel('Motivo do estorno').fill('Valor errado');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar estorno' }).click();
+  await expect(page.getByText('Motivo: Valor errado')).toBeVisible();
   // O painel junta os mesmos números: 1.234,56 da conta mais 40,00 recebidos.
   await page.goto('/painel');
   const figure = (label: string) => page.getByText(label, { exact: true }).locator('..');

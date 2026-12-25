@@ -25,7 +25,10 @@ class BalanceResponse {
   @ApiProperty({ example: '200.00', description: 'Pago no mês' })
   expense!: string;
 
-  @ApiProperty({ example: '1300.00', description: 'Saldo inicial mais entradas menos saídas' })
+  @ApiProperty({
+    example: '1300.00',
+    description: 'Saldo inicial mais entradas menos saídas, com as transferências de cada conta',
+  })
   closing!: string;
 }
 
@@ -41,6 +44,12 @@ class AccountBalanceResponse extends BalanceResponse {
     description: 'Se cair no mês pedido, `opening` é o saldo inicial cadastrado nesse dia',
   })
   openingDate!: string;
+
+  @ApiProperty({ example: '50.00', description: 'Recebido de outras contas da empresa no mês' })
+  transferredIn!: string;
+
+  @ApiProperty({ example: '50.00', description: 'Enviado a outras contas da empresa no mês' })
+  transferredOut!: string;
 }
 
 class CashFlowResponse {

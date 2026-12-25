@@ -18,7 +18,7 @@ import {
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddEntry } from './add-entry';
 import { MonthNav } from './month-nav';
-import { ReverseEntry } from './reverse-entry';
+import { ReverseMovement } from './reverse-movement';
 
 export const metadata: Metadata = { title: 'Financeiro' };
 
@@ -121,8 +121,9 @@ function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
         {reversal ? (
           <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
         ) : (
-          <ReverseEntry
+          <ReverseMovement
             companyId={companyId}
+            movement="financial-entries"
             id={id}
             item={description}
             hint={

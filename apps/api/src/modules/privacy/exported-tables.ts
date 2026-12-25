@@ -18,6 +18,8 @@ export const EXPORTED_TABLES = {
   financial_entry_reversal: 'Lançamentos estornados, com o motivo.',
   financial_title: 'Valores a pagar e a receber.',
   financial_title_cancellation: 'Valores a pagar e a receber cancelados, com o motivo.',
+  financial_transfer: 'Transferências entre as suas contas.',
+  financial_transfer_reversal: 'Transferências estornadas, com o motivo.',
   revenue_classification: 'Atividade de cada categoria na receita bruta do MEI.',
   mei_obligation_record: 'DAS e declarações que você informou ter pago ou entregue.',
   deletion_request: 'Pedidos de exclusão dos dados.',

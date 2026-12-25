@@ -108,7 +108,26 @@ export interface Balance {
 
 export interface CashFlow {
   total: Balance;
-  accounts: (Balance & { id: string; name: string; openingDate: string })[];
+  accounts: AccountBalance[];
+}
+
+/** Saldo de uma conta, com o que veio de outras contas e foi para elas. */
+export interface AccountBalance extends Balance {
+  id: string;
+  name: string;
+  openingDate: string;
+  transferredIn: string;
+  transferredOut: string;
+}
+
+/** Dinheiro que passou de uma conta para outra. Não é receita nem despesa. */
+export interface Transfer {
+  id: string;
+  amount: string;
+  transferDate: string;
+  from: { id: string; name: string };
+  to: { id: string; name: string };
+  reversal: Entry['reversal'];
 }
 
 /** Receitas menos despesas do mês, pela data da venda ou da compra. */
@@ -215,6 +234,10 @@ export const getEntries = (companyId: string, month: string) =>
 /** Títulos em aberto ou, com `month` (AAAA-MM), os que vencem nele. Só para componentes de servidor. */
 export const getTitles = (companyId: string, month?: string) =>
   read<Titles>(`companies/${companyId}/financial-titles${month ? `?month=${month}` : ''}`);
+
+/** Transferências do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
+export const getTransfers = (companyId: string, month: string) =>
+  read<Transfer[]>(`companies/${companyId}/financial-transfers?month=${month}`);
 
 /** Fluxo de caixa do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getCashFlow = (companyId: string, month: string) =>

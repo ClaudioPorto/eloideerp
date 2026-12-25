@@ -13,6 +13,7 @@ import 'settle_screen.dart';
 import 'summary_view.dart';
 import 'title_screen.dart';
 import 'titles_view.dart';
+import 'transfer_screen.dart';
 
 enum _Tab {
   summary('Resumo', Icons.home_outlined),
@@ -150,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
               summary: summary,
               name: workspace!.name,
               today: todayInBrazil(),
+              onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
             ),
             _Tab.titles => TitlesView(
               summary: summary,

@@ -1,9 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { FinancialAccountKind } from '../../../generated/prisma/enums.ts';
 import type { FinancialAccountModel } from '../../../generated/prisma/models.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, toDbDate } from '../../../shared/time/civil-date.ts';
@@ -36,6 +45,29 @@ export class AccountsService {
       });
       return accounts.map(toView);
     });
+  }
+
+  /** Conta que pode receber um movimento nessa data. `movement` é como a recusa o chama. */
+  async requireUsable(
+    tx: TenantTransaction,
+    { tenantId, companyId }: CompanyTarget,
+    id: string,
+    date: string,
+    movement: string,
+  ) {
+    const account = await tx.financialAccount.findFirst({ where: { tenantId, companyId, id } });
+    if (!account) throw new NotFoundException('Conta não encontrada.');
+    if (account.archivedAt) {
+      throw new ConflictException(
+        `A conta ${account.name} está arquivada. Reative-a ou escolha outra.`,
+      );
+    }
+    if (toDbDate(date) < account.openingDate) {
+      const [year, month, day] = fromDbDate(account.openingDate).split('-');
+      throw new BadRequestException(
+        `${movement} não pode ser anterior ao saldo inicial da conta ${account.name}, de ${day}/${month}/${year}.`,
+      );
+    }
   }
 
   async create({ tenantId, companyId, userId }: CompanyTarget, data: NewAccount) {

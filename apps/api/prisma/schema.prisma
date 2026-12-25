@@ -129,6 +129,8 @@ enum AuditAction {
   FINANCIAL_ENTRY_REVERSED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
+  FINANCIAL_TRANSFER_CREATED
+  FINANCIAL_TRANSFER_REVERSED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
@@ -324,6 +326,8 @@ model FinancialAccount {
   createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   company        Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
   entries        FinancialEntry[]
+  transfersOut   FinancialTransfer[]  @relation("TransferFrom")
+  transfersIn    FinancialTransfer[]  @relation("TransferTo")
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -472,6 +476,47 @@ model FinancialTitleCancellation {
   @@schema("public")
 }
 
+/// Dinheiro que passou de uma conta da empresa para outra. Não é receita nem despesa.
+/// Não é alterada nem apagada: o erro é corrigido por estorno.
+model FinancialTransfer {
+  tenantId      String                     @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique a transferência.
+  id            String                     @db.Uuid
+  companyId     String                     @map("company_id") @db.Uuid
+  fromAccountId String                     @map("from_account_id") @db.Uuid
+  toAccountId   String                     @map("to_account_id") @db.Uuid
+  amount        Decimal                    @db.Decimal(15, 2)
+  transferDate  DateTime                   @map("transfer_date") @db.Date
+  createdBy     String                     @map("created_by") @db.Uuid
+  createdAt     DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
+  from          FinancialAccount           @relation("TransferFrom", fields: [tenantId, companyId, fromAccountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_transfer_from_fkey")
+  to            FinancialAccount           @relation("TransferTo", fields: [tenantId, companyId, toAccountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_transfer_to_fkey")
+  author        User                       @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  reversal      FinancialTransferReversal?
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId, transferDate])
+  @@index([tenantId, fromAccountId])
+  @@index([tenantId, toAccountId])
+  @@map("financial_transfer")
+  @@schema("public")
+}
+
+/// Anula uma transferência por inteiro, na mesma data dela. Transferência estornada não entra em saldo.
+model FinancialTransferReversal {
+  tenantId   String            @map("tenant_id") @db.Uuid
+  transferId String            @map("transfer_id") @db.Uuid
+  reason     String
+  createdBy  String            @map("created_by") @db.Uuid
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  transfer   FinancialTransfer @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Restrict)
+  author     User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, transferId])
+  @@map("financial_transfer_reversal")
+  @@schema("public")
+}
+
 // Identidade. Os nomes de modelos e campos são os que o Better Auth espera (ADR-0005).
 // Uma pessoa pode participar de vários tenants; por isso estas tabelas não têm tenant_id.
 
@@ -492,6 +537,8 @@ model User {
   financialReversals     FinancialEntryReversal[]
   financialTitles        FinancialTitle[]
   financialCancellations FinancialTitleCancellation[]
+  financialTransfers     FinancialTransfer[]
+  transferReversals      FinancialTransferReversal[]
   deletionRequests       DeletionRequest[]            @relation("DeletionRequester")
   deletionCancellations  DeletionRequest[]            @relation("DeletionCanceller")
 

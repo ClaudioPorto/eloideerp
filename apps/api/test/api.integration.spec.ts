@@ -43,6 +43,8 @@ describe('API', () => {
       '/v1/companies/{companyId}/financial-titles',
       '/v1/companies/{companyId}/financial-titles/{titleId}/cancellation',
       '/v1/companies/{companyId}/financial-titles/{titleId}/settlements',
+      '/v1/companies/{companyId}/financial-transfers',
+      '/v1/companies/{companyId}/financial-transfers/{transferId}/reversal',
       '/v1/companies/{companyId}/gross-revenue',
       '/v1/companies/{companyId}/gross-revenue/categories/{categoryId}',
       '/v1/companies/{companyId}/mei-obligations',
