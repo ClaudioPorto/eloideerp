@@ -12,6 +12,7 @@ const PUBLIC = [
   'POST /v1/auth/sign-in/email',
   'POST /v1/auth/sign-out',
   'POST /v1/auth/sign-up/email',
+  'GET /v1/health/errors',
   'GET /v1/health/live',
   'GET /v1/health/ready',
 ];

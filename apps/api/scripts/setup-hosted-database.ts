@@ -118,7 +118,7 @@ async function verify(admin: Client, app: URL): Promise<void> {
        JOIN pg_namespace n ON n.oid = c.relnamespace
        CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) AS acl
        LEFT JOIN pg_roles r ON r.oid = acl.grantee
-      WHERE n.nspname IN ('public', 'identity', 'catalog') AND c.relkind IN ('r', 'p', 'v')
+      WHERE n.nspname IN ('public', 'identity', 'catalog', 'operation') AND c.relkind IN ('r', 'p', 'v')
         AND coalesce(r.rolname, 'PUBLIC') NOT IN ('${OWNER}', '${APP}')`,
   );
   problems.push(...tables.map(({ name }) => `${name} está aberta a outro papel`));

@@ -2,6 +2,7 @@ import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { type Prisma, PrismaClient } from '../../generated/prisma/client.ts';
 import { databaseConnection } from './connection.ts';
+import { LATEST_MIGRATION } from './latest-migration.ts';
 import { APP_CONFIG, type AppConfig } from '../config/config.ts';
 
 export type TenantTransaction = Prisma.TransactionClient;
@@ -11,6 +12,9 @@ export type IdentityClient = Pick<
   PrismaClient,
   'user' | 'session' | 'account' | 'verification' | 'rateLimit' | '$transaction'
 >;
+
+/** Erros do servidor, sem acesso às tabelas de negócio. */
+export type OperationClient = Pick<PrismaClient, 'serverError'>;
 
 /**
  * Único acesso ao banco. O cliente Prisma é privado para que nenhuma consulta de negócio
@@ -23,6 +27,9 @@ export class DatabaseService implements OnApplicationShutdown {
   /** Uso exclusivo do módulo de identidade: estas tabelas não pertencem a um tenant. */
   readonly identity: IdentityClient;
 
+  /** Uso exclusivo de quem acompanha as falhas: esta tabela não pertence a um tenant. */
+  readonly operation: OperationClient;
+
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.#prisma = new PrismaClient({
       adapter: new PrismaPg({
@@ -32,7 +39,8 @@ export class DatabaseService implements OnApplicationShutdown {
       }),
     });
     const $transaction: PrismaClient['$transaction'] = this.#prisma.$transaction.bind(this.#prisma);
-    const { user, session, account, verification, rateLimit } = this.#prisma;
+    const { user, session, account, verification, rateLimit, serverError } = this.#prisma;
+    this.operation = { serverError };
     this.identity = {
       user,
       session,
@@ -68,6 +76,20 @@ export class DatabaseService implements OnApplicationShutdown {
 
   async ping(): Promise<void> {
     await this.#prisma.$queryRaw`SELECT 1`;
+  }
+
+  /**
+   * Diz se o banco já tem a migração mais nova que este código conhece. Um banco à frente do
+   * código também serve: é o que acontece ao voltar para uma versão anterior.
+   */
+  async isMigrated(): Promise<boolean> {
+    const [row] = await this.#prisma.$queryRaw<{ applied: boolean }[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM public._prisma_migrations
+         WHERE migration_name = ${LATEST_MIGRATION}
+           AND finished_at IS NOT NULL AND rolled_back_at IS NULL
+      ) AS applied`;
+    return row!.applied;
   }
 
   async onApplicationShutdown(): Promise<void> {

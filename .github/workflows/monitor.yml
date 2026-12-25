@@ -1,0 +1,30 @@
+name: Monitor
+
+# Confere o ambiente hospedado e avisa por uma issue, que o GitHub manda por e-mail ao dono do
+# repositório. Há uma issue aberta por vez, e ela se fecha quando tudo volta. Ver docs/operacao.md.
+on:
+  schedule:
+    # Fora da hora cheia, quando o GitHub mais atrasa.
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: monitor
+
+jobs:
+  hospedado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - run: .github/scripts/monitor.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}

@@ -17,7 +17,7 @@ import { SUPABASE_CA } from '../../src/shared/database/supabase-ca.ts';
 export const OWNER = 'eloide_owner';
 export const APP = 'eloide_app';
 
-const SCHEMAS = ['public', 'identity', 'catalog'];
+const SCHEMAS = ['public', 'identity', 'catalog', 'operation'];
 
 /** Sessões e códigos valem como senha e vencem logo. Depois de restaurar, é preciso entrar de novo. */
 const WITHOUT_DATA = ['identity.session', 'identity.verification', 'identity.rate_limit'];
