@@ -1,4 +1,12 @@
-import { CalendarCheck, Download, HandCoins, Smartphone, Wallet } from 'lucide-react';
+import {
+  CalendarCheck,
+  CircleCheck,
+  Clock,
+  Download,
+  HandCoins,
+  Smartphone,
+  Wallet,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import app from '../../../assets/app.webp';
@@ -50,6 +58,41 @@ const STEPS = [
   },
 ];
 
+/** Diz com clareza se dá para baixar agora; com arquivo publicado, o download é o destaque. */
+function Availability({ release }: { release: Awaited<ReturnType<typeof latestAppRelease>> }) {
+  if (release === 'none') {
+    return (
+      <div className="flex w-full max-w-xl items-start gap-4 rounded-2xl border-2 border-alerta bg-alerta-claro p-5 text-alerta">
+        <Clock aria-hidden="true" className="size-8 shrink-0" />
+        <div>
+          <h2 className="text-xl font-bold">O app ainda não está disponível</h2>
+          <p>O arquivo está sendo gerado. Atualize esta página em alguns minutos.</p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex w-full max-w-xl flex-col gap-4 rounded-2xl border-2 border-sucesso bg-sucesso-claro p-5 shadow-lg">
+      {release !== 'unknown' && (
+        <div className="flex items-start gap-4 text-sucesso">
+          <CircleCheck aria-hidden="true" className="size-8 shrink-0" />
+          <div>
+            <h2 className="text-xl font-bold">O app está disponível</h2>
+            <p>
+              {release.name}, de {formatDate(todayInBrazil(release.publishedAt))},{' '}
+              {formatMegabytes(release.bytes)}
+            </p>
+          </div>
+        </div>
+      )}
+      <a href={APK_URL} className={`${primaryButtonClass} min-h-16 w-full text-xl`}>
+        <Download aria-hidden="true" className="size-7" />
+        Baixar para Android
+      </a>
+    </div>
+  );
+}
+
 export default async function AppPage() {
   const release = await latestAppRelease();
   return (
@@ -67,27 +110,9 @@ export default async function AppPage() {
               O EloideERP no seu <span className="text-acao">celular</span>
             </h1>
             <p className="max-w-xl text-lg">
-              Baixe o app para Android direto por aqui. Ele está em fase de testes: use só dados
-              fictícios.
+              O app para Android está em fase de testes: use só dados fictícios.
             </p>
-            {release === 'none' ? (
-              <p className={`${cardClass} font-medium`}>
-                A primeira versão está sendo preparada. Volte em alguns minutos.
-              </p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <a href={APK_URL} className={`${primaryButtonClass} self-start text-lg`}>
-                  <Download aria-hidden="true" className="size-5" />
-                  Baixar para Android
-                </a>
-                {release !== 'unknown' && (
-                  <p>
-                    {release.name}, de {formatDate(todayInBrazil(release.publishedAt))},{' '}
-                    {formatMegabytes(release.bytes)}
-                  </p>
-                )}
-              </div>
-            )}
+            <Availability release={release} />
             <p className="text-sm">
               Para Android 7 ou mais novo, com internet. Ainda não há versão para iPhone.
             </p>

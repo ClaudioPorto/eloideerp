@@ -32,7 +32,7 @@ test('a página do app é acessível e diz como instalar', async ({ page }) => {
   await expect(
     page
       .getByRole('link', { name: 'Baixar para Android' })
-      .or(page.getByText('A primeira versão está sendo preparada.')),
+      .or(page.getByRole('heading', { name: 'O app ainda não está disponível' })),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Como instalar' })).toBeVisible();
   await expectAccessible(page);
