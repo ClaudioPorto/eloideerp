@@ -100,7 +100,8 @@ jobs:
           curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3001/v1/health/ready
           curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000
           cd apps/mobile && flutter test test_live
-      - run: flutter build apk --release
+      # O número cresce a cada execução: sem isso, o Android trata tudo como a mesma versão.
+      - run: flutter build apk --release --build-number=${{ github.run_number }}
         working-directory: apps/mobile
       - uses: actions/upload-artifact@v7
         with:
@@ -108,3 +109,21 @@ jobs:
           path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  # Publica o APK em um endereço que não pede login; a página /app do site aponta para ele.
+  publicar-app:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [qualidade, integracao, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: eloideerp-android
+          path: apk
+      - run: .github/scripts/publish-app.sh apk/app-release.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
