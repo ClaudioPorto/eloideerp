@@ -41,6 +41,8 @@ describe('API', () => {
       '/v1/companies/{companyId}/financial-entries/{entryId}/reversal',
       '/v1/companies/{companyId}/financial-result',
       '/v1/companies/{companyId}/financial-titles',
+      '/v1/companies/{companyId}/financial-titles/installments',
+      '/v1/companies/{companyId}/financial-titles/installments/{planId}/cancellation',
       '/v1/companies/{companyId}/financial-titles/{titleId}/cancellation',
       '/v1/companies/{companyId}/financial-titles/{titleId}/settlements',
       '/v1/companies/{companyId}/financial-transfers',

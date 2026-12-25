@@ -87,6 +87,8 @@ export interface Title {
   description: string;
   competenceDate: string;
   dueDate: string;
+  /** Igual em todas as parcelas da mesma venda ou compra. */
+  installmentPlanId: string | null;
   category: { id: string; name: string };
   settlements: Settlement[];
   cancellation: { reason: string; createdAt: string } | null;

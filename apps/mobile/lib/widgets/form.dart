@@ -126,16 +126,17 @@ Widget? _noCounter(
 }) => null;
 
 class AmountField extends StatelessWidget {
-  const AmountField({super.key, required this.controller, this.hint});
+  const AmountField({super.key, required this.controller, this.label = 'Valor (R\$)', this.hint});
 
   final TextEditingController controller;
+  final String label;
   final String? hint;
 
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     autofocus: true,
-    decoration: InputDecoration(labelText: 'Valor (R\$)', helperText: hint),
+    decoration: InputDecoration(labelText: label, helperText: hint),
     style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     textInputAction: TextInputAction.next,

@@ -41,17 +41,21 @@ export const reverseMovement = (
 
 const titles = (companyId: string) => `companies/${companyId}/financial-titles`;
 
-export const createTitle = (
-  companyId: string,
-  data: {
-    id: string;
-    categoryId: string;
-    amount: string;
-    description: string;
-    competenceDate: string;
-    dueDate: string;
-  },
-) => callApi(titles(companyId), jsonPost(data), apiErrorMessage);
+interface NewTitle {
+  id: string;
+  categoryId: string;
+  amount: string;
+  description: string;
+  competenceDate: string;
+  dueDate: string;
+}
+
+export const createTitle = (companyId: string, data: NewTitle) =>
+  callApi(titles(companyId), jsonPost(data), apiErrorMessage);
+
+/** `amount` é o total e `dueDate` é o vencimento da primeira parcela. */
+export const createInstallments = (companyId: string, data: NewTitle & { installments: number }) =>
+  callApi(`${titles(companyId)}/installments`, jsonPost(data), apiErrorMessage);
 
 export const settleTitle = (
   companyId: string,
@@ -61,6 +65,13 @@ export const settleTitle = (
 
 export const cancelTitle = (companyId: string, titleId: string, reason: string) =>
   callApi(`${titles(companyId)}/${titleId}/cancellation`, jsonPost({ reason }), apiErrorMessage);
+
+export const cancelInstallments = (companyId: string, planId: string, reason: string) =>
+  callApi(
+    `${titles(companyId)}/installments/${planId}/cancellation`,
+    jsonPost({ reason }),
+    apiErrorMessage,
+  );
 
 export type Resource = 'financial-accounts' | 'financial-categories';
 

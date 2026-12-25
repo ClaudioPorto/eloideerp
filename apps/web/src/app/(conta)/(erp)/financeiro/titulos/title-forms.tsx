@@ -3,7 +3,14 @@
 import { AddForm } from '../../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../../components/form';
 import { InlineForm } from '../../../../../components/inline-form';
-import { cancelTitle, createTitle, settleTitle } from '../../../../../lib/financial-client';
+import type { ActionResult } from '../../../../../lib/api-client';
+import {
+  cancelInstallments,
+  cancelTitle,
+  createInstallments,
+  createTitle,
+  settleTitle,
+} from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
 import type { Account, Category, Title } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
@@ -23,22 +30,43 @@ export function AddTitle({ companyId, categories, today }: AddTitleProps) {
       submit={async (data) => {
         const amount = parseReais(text(data, 'amount'));
         if (amount === null) return INVALID_AMOUNT;
-        return withRequestId((id) =>
-          createTitle(companyId, {
+        const installments = Number(text(data, 'installments'));
+        return withRequestId((id) => {
+          const title = {
             id,
             categoryId: text(data, 'categoryId'),
             amount,
             description: text(data, 'description'),
             competenceDate: text(data, 'competenceDate'),
             dueDate: text(data, 'dueDate'),
-          }),
-        );
+          };
+          return installments > 1
+            ? createInstallments(companyId, { ...title, installments })
+            : createTitle(companyId, title);
+        });
       }}
     >
       <Field label="Descrição" name="description" autoComplete="off" autoFocus maxLength={140} />
       <SelectField label="Categoria" name="categoryId" groups={categoryGroups(categories)} />
-      <Field label="Valor (R$)" name="amount" autoComplete="off" maxLength={24} />
-      <Field label="Vencimento" name="dueDate" type="date" autoComplete="off" />
+      <Field label="Valor total (R$)" name="amount" autoComplete="off" maxLength={24} />
+      <Field
+        label="Número de parcelas"
+        name="installments"
+        type="number"
+        inputMode="numeric"
+        autoComplete="off"
+        min={1}
+        max={60}
+        defaultValue={1}
+        hint="Deixe 1 se não for parcelado."
+      />
+      <Field
+        label="Vencimento"
+        name="dueDate"
+        type="date"
+        autoComplete="off"
+        hint="Se for parcelado, é o da primeira. As outras vencem uma por mês, no mesmo dia."
+      />
       <Field
         label="Data da venda ou da compra"
         name="competenceDate"
@@ -104,11 +132,44 @@ export function SettleTitle({ companyId, title, accounts, today }: SettleTitlePr
 
 export function CancelTitle({ companyId, title }: TitleActionProps) {
   return (
-    <InlineForm
-      label="Cancelar"
+    <CancelForm
+      label={title.installmentPlanId ? 'Cancelar esta parcela' : 'Cancelar'}
       item={title.description}
+      hint="Use quando o registro estiver errado. Não pode ser desfeito."
+      cancel={(reason) => cancelTitle(companyId, title.id, reason)}
+    />
+  );
+}
+
+interface CancelInstallmentsProps extends TitleActionProps {
+  planId: string;
+}
+
+export function CancelInstallments({ companyId, title, planId }: CancelInstallmentsProps) {
+  return (
+    <CancelForm
+      label="Cancelar todas as parcelas"
+      item={`junto com ${title.description}`}
+      hint="Vale para todas as parcelas desta venda ou compra. Não pode ser desfeito."
+      cancel={(reason) => cancelInstallments(companyId, planId, reason)}
+    />
+  );
+}
+
+interface CancelFormProps {
+  label: string;
+  item: string;
+  hint: string;
+  cancel: (reason: string) => Promise<ActionResult>;
+}
+
+function CancelForm({ label, item, hint, cancel }: CancelFormProps) {
+  return (
+    <InlineForm
+      label={label}
+      item={item}
       submitLabel="Confirmar cancelamento"
-      submit={(data) => cancelTitle(companyId, title.id, text(data, 'reason'))}
+      submit={(data) => cancel(text(data, 'reason'))}
     >
       <Field
         label="Motivo do cancelamento"
@@ -116,7 +177,7 @@ export function CancelTitle({ companyId, title }: TitleActionProps) {
         autoComplete="off"
         autoFocus
         maxLength={140}
-        hint="Use quando o registro estiver errado. Não pode ser desfeito."
+        hint={hint}
       />
     </InlineForm>
   );

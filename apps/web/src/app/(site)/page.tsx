@@ -42,7 +42,7 @@ const FEATURES = [
     icon: HandCoins,
     tone: 'success',
     title: 'A pagar e a receber',
-    text: 'Acompanhe vencimentos e pagamentos parciais.',
+    text: 'Acompanhe vencimentos, parcelas e pagamentos parciais.',
   },
   {
     icon: ArrowLeftRight,

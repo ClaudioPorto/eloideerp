@@ -27,6 +27,8 @@ import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import { monthSchema, ReasonRequest, reasonSchema } from '../entries/entry.dto.ts';
 import {
+  NewInstallmentsRequest,
+  newInstallmentsSchema,
   NewSettlementRequest,
   newSettlementSchema,
   NewTitleRequest,
@@ -34,7 +36,12 @@ import {
   TitleResponse,
   TitlesResponse,
 } from './title.dto.ts';
-import { type NewSettlement, type NewTitle, TitlesService } from './titles.service.ts';
+import {
+  type NewInstallments,
+  type NewSettlement,
+  type NewTitle,
+  TitlesService,
+} from './titles.service.ts';
 
 @ApiTags('financeiro')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
@@ -75,6 +82,38 @@ export class TitlesController {
     @Body(new ZodBodyPipe(newTitleSchema)) data: NewTitle,
   ): Promise<TitleResponse> {
     return this.titles.create({ tenantId, companyId, userId }, data);
+  }
+
+  /** Divide uma venda ou compra em parcelas mensais. Cada parcela é um título. */
+  @Post('installments')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: NewInstallmentsRequest })
+  @ApiCreatedResponse({ type: [TitleResponse] })
+  @ApiConflictResponse({ description: 'Categoria arquivada ou `id` já usado com outros dados' })
+  createInstallments(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Body(new ZodBodyPipe(newInstallmentsSchema)) data: NewInstallments,
+  ): Promise<TitleResponse[]> {
+    return this.titles.createInstallments({ tenantId, companyId, userId }, data);
+  }
+
+  /** Cancela de uma vez todas as parcelas. Só é possível sem baixas ativas em nenhuma delas. */
+  @Post('installments/:planId/cancellation')
+  @HttpCode(200)
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: ReasonRequest })
+  @ApiOkResponse({ type: [TitleResponse] })
+  @ApiConflictResponse({ description: 'Há parcela com baixa que não foi estornada' })
+  cancelInstallments(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+    @Body(new ZodBodyPipe(reasonSchema)) data: { reason: string },
+  ): Promise<TitleResponse[]> {
+    return this.titles.cancelInstallments({ tenantId, companyId, userId }, planId, data.reason);
   }
 
   /** Baixa total ou parcial: cria o lançamento. Para desfazer, estorne esse lançamento. */

@@ -184,7 +184,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
   await page.getByLabel('Descrição').fill('Encomenda');
-  await page.getByLabel('Valor (R$)').fill('100,10');
+  await page.getByLabel('Valor total (R$)').fill('100,10');
   await page.getByLabel('Vencimento').fill('2025-02-10');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -275,7 +275,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/titulos');
   await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
   await page.getByLabel('Descrição').fill('Venda grande');
-  await page.getByLabel('Valor (R$)').fill('81.000,01');
+  await page.getByLabel('Valor total (R$)').fill('81.000,01');
   await page.getByLabel('Data da venda ou da compra').fill('2025-03-10');
   await page.getByLabel('Vencimento').fill('2025-03-10');
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -320,6 +320,28 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/titulos?mes=2025-02');
   await expect(page.getByText('Cancelado. Motivo: Desistência')).toBeVisible();
   await expectAccessible(page);
+  // Uma venda parcelada vira um vencimento por mês, e o cancelamento pode valer para todos.
+  await page.goto('/financeiro/titulos');
+  await page.getByRole('button', { name: 'Adicionar valor a pagar ou a receber' }).click();
+  await page.getByLabel('Descrição').fill('Bolo');
+  await page.getByLabel('Valor total (R$)').fill('100');
+  await page.getByLabel('Número de parcelas').fill('3');
+  await page.getByLabel('Vencimento').fill('2025-01-31');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { name: /^Bolo/ })).toHaveText([
+    'Bolo (1/3)',
+    'Bolo (2/3)',
+    'Bolo (3/3)',
+  ]);
+  await expect(page.getByText('Venceu em 28/02/2025')).toBeVisible();
+  await expect(missing).toContainText('R$ 100,00');
+  await page
+    .getByRole('button', { name: 'Cancelar todas as parcelas junto com Bolo (2/3)' })
+    .click();
+  await page.getByLabel('Motivo do cancelamento').fill('Desistência');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await expect(page.getByText('Nada em aberto.')).toBeVisible();
 
   await nav.getByRole('link', { name: 'Conta', exact: true }).focus();
   await page.keyboard.press('Enter');

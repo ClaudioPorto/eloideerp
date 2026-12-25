@@ -141,13 +141,15 @@ class Workspace {
     required String description,
     required DateTime dueDate,
     required DateTime competenceDate,
-  }) => api.post('$_company/financial-titles', {
+    int installments = 1,
+  }) => api.post('$_company/financial-titles${installments > 1 ? '/installments' : ''}', {
     'id': id,
     'categoryId': categoryId,
     'amount': amount,
     'description': description,
     'dueDate': toApiDate(dueDate),
     'competenceDate': toApiDate(competenceDate),
+    if (installments > 1) 'installments': installments,
   });
 
   /// Registra o pagamento ou o recebimento, total ou parcial. `id` como em `createEntry`.

@@ -117,6 +117,25 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/${titleId}/cancellation`,
     body: { reason: 'Lançado por engano' },
   }),
+  'POST /v1/companies/:companyId/financial-titles/installments': ({ companyId, categoryId }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/installments`,
+    body: {
+      id: randomUUID(),
+      categoryId,
+      amount: '10',
+      description: 'Encomenda',
+      competenceDate: '2025-01-10',
+      dueDate: '2025-02-10',
+      installments: 2,
+    },
+  }),
+  'POST /v1/companies/:companyId/financial-titles/installments/:planId/cancellation': ({
+    companyId,
+    planId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/installments/${planId}/cancellation`,
+    body: { reason: 'Lançado por engano' },
+  }),
   'GET /v1/companies/:companyId/financial-transfers': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-transfers?month=2025-01`,
   }),
@@ -163,6 +182,7 @@ interface Target {
   categoryId: string;
   entryId: string;
   titleId: string;
+  planId: string;
   transferId: string;
 }
 
@@ -228,6 +248,7 @@ it.each(Object.entries(REQUESTS))(
       categoryId: randomUUID(),
       entryId: randomUUID(),
       titleId: randomUUID(),
+      planId: randomUUID(),
       transferId: randomUUID(),
     });
 
