@@ -11,6 +11,7 @@ export const createEntry = (
     description: string;
     competenceDate: string;
     paymentDate: string;
+    contactId: string | null;
   },
 ) => callApi(`companies/${companyId}/financial-entries`, jsonPost(data), apiErrorMessage);
 

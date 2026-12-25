@@ -22,6 +22,7 @@ export const fields = {
   accountId: z.uuid('Escolha a conta.'),
   categoryId: z.uuid('Escolha a categoria.'),
   amount: moneySchema(AMOUNT_MESSAGE).refine((amount) => amount.gt(0), AMOUNT_MESSAGE),
+  contactId: z.uuid('Escolha o cliente ou fornecedor.').nullable().default(null),
   description: lineSchema(MAX_TEXT, `Informe a descrição, com até ${MAX_TEXT} caracteres.`),
   competenceDate: anyDateSchema('Informe a data da venda ou da compra, entre 2000 e 2099.'),
   paymentDate: z.iso
@@ -65,6 +66,15 @@ export class NewEntryRequest extends EntryData {
 
   @ApiProperty({ format: 'uuid', description: 'Define se é receita ou despesa' })
   categoryId!: string;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    required: false,
+    description: 'Cliente ou fornecedor',
+  })
+  contactId?: string | null;
 }
 
 export class ReasonRequest {
@@ -94,6 +104,13 @@ export class EntryResponse extends EntryData {
 
   @ApiProperty({ type: NamedReference })
   category!: NamedReference;
+
+  @ApiProperty({
+    type: NamedReference,
+    nullable: true,
+    description: 'Cliente ou fornecedor. Na baixa de um título, é o do título',
+  })
+  contact!: NamedReference | null;
 
   @ApiProperty({
     type: String,

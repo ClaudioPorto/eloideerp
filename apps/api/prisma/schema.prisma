@@ -369,6 +369,7 @@ model Contact {
   archivedAt DateTime?        @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   company    Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries    FinancialEntry[]
   titles     FinancialTitle[]
 
   @@id([tenantId, id])
@@ -429,10 +430,13 @@ model FinancialEntry {
   competenceDate DateTime                @map("competence_date") @db.Date
   /// Dia em que o dinheiro entrou ou saiu da conta.
   paymentDate    DateTime                @map("payment_date") @db.Date
+  /// De quem se recebeu ou a quem se pagou. Vazio na baixa de um título: vale o do título.
+  contactId      String?                 @map("contact_id") @db.Uuid
   createdBy      String                  @map("created_by") @db.Uuid
   createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   account        FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
   category       FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
+  contact        Contact?                @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
   author         User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   reversal       FinancialEntryReversal?
   /// Preenchido quando o lançamento é a baixa de um título. A chave estrangeira garante que a
@@ -445,6 +449,7 @@ model FinancialEntry {
   @@index([tenantId, accountId])
   @@index([tenantId, categoryId])
   @@index([tenantId, titleId])
+  @@index([tenantId, contactId])
   @@map("financial_entry")
   @@schema("public")
 }

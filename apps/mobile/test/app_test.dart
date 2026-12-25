@@ -80,6 +80,7 @@ void main() {
     await open(tester, api);
     await tester.tap(find.text('Lançar'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
     expect(find.text('Informe a descrição.'), findsOneWidget);
@@ -91,12 +92,15 @@ void main() {
     await tester.enterText(field('Descrição'), 'Aluguel da loja');
     await choose(tester, 'Categoria', 'Aluguel');
     expect(find.text('Conta antiga'), findsNothing);
+    await choose(tester, 'Cliente ou fornecedor, se quiser', 'Ana Fictícia');
 
     api.offline = true;
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sem conexão'), findsOneWidget);
     api.offline = false;
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
     await tester.pumpAndSettle();
     expect(find.text('Lançamento salvo.'), findsOneWidget);
@@ -113,6 +117,7 @@ void main() {
       'description': 'Aluguel da loja',
       'paymentDate': day(0),
       'competenceDate': day(0),
+      'contactId': 'p1',
     });
     // O resumo foi lido de novo.
     expect(api.sent('GET', 'companies/c1/financial-result'), hasLength(2));
@@ -123,14 +128,59 @@ void main() {
     await tester.tap(find.text('Lançar'));
     await tester.pumpAndSettle();
     await choose(tester, 'Categoria', 'Aluguel');
+    await tester.ensureVisible(find.text('Receita'));
     await tester.tap(find.text('Receita'));
     await tester.pumpAndSettle();
     expect(find.text('Aluguel'), findsNothing);
     await choose(tester, 'Categoria', 'Vendas');
     expect(find.text('Vendas'), findsOneWidget);
+    await tester.ensureVisible(find.text('A venda foi em outro dia'));
     await tester.tap(find.text('A venda foi em outro dia'));
     await tester.pumpAndSettle();
     expect(find.text('Data da venda'), findsOneWidget);
+  });
+
+  testWidgets('uma compra parcelada no lançamento vai para os valores em aberto', (tester) async {
+    const path = 'companies/c1/financial-titles/installments';
+    final api = FakeApi({'POST $path': json([], 201)});
+    await open(tester, api);
+    await tester.tap(find.text('Lançar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor (R\$)'), '300');
+    await tester.enterText(field('Descrição'), 'Batedeira');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await choose(tester, 'Cliente ou fornecedor, se quiser', 'Ana Fictícia');
+    await tester.ensureVisible(find.text('A prazo ou parcelado'));
+    await tester.tap(find.text('A prazo ou parcelado'));
+    await tester.pumpAndSettle();
+    // O que já foi preenchido continua, e o que é só do pagamento sai.
+    expect(find.text('Batedeira'), findsOneWidget);
+    expect(find.text('Ana Fictícia'), findsOneWidget);
+    expect(find.text('Pago em'), findsNothing);
+    await tester.enterText(field('Número de parcelas'), '3');
+    await tester.pumpAndSettle();
+    final dueDate = find.widgetWithText(DateField, 'Vencimento da primeira parcela');
+    await tester.ensureVisible(dueDate);
+    await tester.tap(dueDate);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('28').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Parcelas salvas em “Em aberto”.'), findsOneWidget);
+    expect(api.sent('POST', 'companies/c1/financial-entries'), isEmpty);
+    expect(jsonDecode(api.sent('POST', path).single.body)..remove('id'), {
+      'categoryId': 'g2',
+      'amount': '300',
+      'description': 'Batedeira',
+      'dueDate': '${day(0).substring(0, 8)}28',
+      'competenceDate': day(0),
+      'contactId': 'p1',
+      'installments': 3,
+    });
   });
 
   testWidgets('explica o que falta para usar o app', (tester) async {

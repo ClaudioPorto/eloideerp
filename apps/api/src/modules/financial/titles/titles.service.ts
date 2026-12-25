@@ -246,6 +246,8 @@ export class TitlesService {
         const entry = {
           ...data,
           titleId,
+          // Vale o do título.
+          contactId: null,
           kind: title.kind,
           categoryId: title.categoryId,
           description: title.description,

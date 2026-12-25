@@ -13,6 +13,7 @@ import {
   type Entry,
   getAccounts,
   getCategories,
+  getContacts,
   getEntries,
 } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -37,9 +38,10 @@ export default async function FinancialPage({ searchParams }: PageProps<'/financ
 }
 
 async function Month({ company, month }: { company: Company; month: string }) {
-  const [accounts, categories, data] = await Promise.all([
+  const [accounts, categories, contacts, data] = await Promise.all([
     getAccounts(company.id),
     getCategories(company.id),
+    getContacts(company.id),
     getEntries(company.id, month),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
@@ -54,6 +56,7 @@ async function Month({ company, month }: { company: Company; month: string }) {
           companyId={company.id}
           accounts={activeAccounts}
           categories={activeCategories}
+          contacts={contacts.filter(({ archived }) => !archived)}
           today={todayInBrazil()}
         />
       ) : (
@@ -90,7 +93,8 @@ async function Month({ company, month }: { company: Company; month: string }) {
 }
 
 function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
-  const { id, kind, amount, description, competenceDate, paymentDate, titleId, reversal } = entry;
+  const { id, kind, amount, description, contact, competenceDate, paymentDate } = entry;
+  const { titleId, reversal } = entry;
   const isExpense = kind === 'EXPENSE';
   const paid = isExpense ? 'Pago' : 'Recebido';
   return (
@@ -109,6 +113,11 @@ function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
         <p>
           {isExpense ? 'Despesa' : 'Receita'}: {entry.category.name}
         </p>
+        {contact && (
+          <p>
+            {isExpense ? 'Para' : 'De'} {contact.name}
+          </p>
+        )}
         <p>
           {paid} em {formatDate(paymentDate)}, na conta {entry.account.name}
         </p>

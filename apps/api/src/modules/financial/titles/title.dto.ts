@@ -29,7 +29,7 @@ const titleFields = {
   description: fields.description,
   competenceDate: fields.competenceDate,
   dueDate: anyDateSchema('Informe a data de vencimento, entre 2000 e 2099.'),
-  contactId: z.uuid('Escolha o cliente ou fornecedor.').nullable().default(null),
+  contactId: fields.contactId,
 };
 
 export const newTitleSchema: z.ZodType<NewTitle> = z.object(titleFields, 'Dados inválidos.');

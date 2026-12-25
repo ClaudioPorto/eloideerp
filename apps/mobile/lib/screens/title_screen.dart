@@ -6,7 +6,7 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/form.dart';
 import '../widgets/message.dart';
-import 'contact_screen.dart';
+import '../widgets/title_fields.dart';
 
 /// Novo valor a pagar ou a receber. Depois de salvar, fecha com a mensagem de sucesso.
 class TitleScreen extends StatefulWidget {
@@ -29,9 +29,6 @@ class _TitleScreenState extends State<TitleScreen> {
   Kind _kind = Kind.expense;
   String? _categoryId;
   String? _contactId;
-
-  /// Cadastrados nesta tela, ainda fora da lista carregada.
-  final List<Option> _newContacts = [];
   DateTime? _dueDate;
   late DateTime _competenceDate = _today;
 
@@ -43,7 +40,7 @@ class _TitleScreenState extends State<TitleScreen> {
     super.dispose();
   }
 
-  int get _count => int.tryParse(_installments.text) ?? 0;
+  int get _count => parseInstallments(_installments.text);
 
   Future<String> _save() async {
     await widget.workspace.createTitle(
@@ -66,18 +63,6 @@ class _TitleScreenState extends State<TitleScreen> {
     ]);
     return (categories, contacts);
   }
-
-  Future<void> _addContact() => Navigator.of(context).push<String>(
-    MaterialPageRoute(
-      builder: (_) => ContactScreen(
-        workspace: widget.workspace,
-        onCreated: (contact) => setState(() {
-          _newContacts.add(contact);
-          _contactId = contact.id;
-        }),
-      ),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -118,21 +103,11 @@ class _TitleScreenState extends State<TitleScreen> {
           onChanged: (id) => _categoryId = id,
         ),
         ContactField(
-          contacts: [...contacts, ..._newContacts],
-          value: _contactId,
+          workspace: widget.workspace,
+          contacts: contacts,
           onChanged: (id) => _contactId = id,
-          onAdd: _addContact,
         ),
-        TextFormField(
-          controller: _installments,
-          decoration: const InputDecoration(
-            labelText: 'Número de parcelas',
-            helperText: 'Deixe 1 se não for parcelado.',
-          ),
-          keyboardType: TextInputType.number,
-          onChanged: (_) => setState(() {}),
-          validator: (_) => _count < 1 || _count > 60 ? 'Informe de 1 a 60 parcelas.' : null,
-        ),
+        InstallmentsField(controller: _installments, onChanged: () => setState(() {})),
         DateField(
           label: _count > 1 ? 'Vencimento da primeira parcela' : 'Vencimento',
           value: _dueDate,

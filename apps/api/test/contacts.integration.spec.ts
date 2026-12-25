@@ -234,4 +234,86 @@ describe('ligação com os valores a pagar e a receber', () => {
     await target.title({ contactId: id }).expect(409);
     expect((await target.titles()).titles).toEqual([]);
   });
+
+  describe('nos lançamentos', () => {
+    async function cashier() {
+      const target = await trader();
+      const company = `/v1/companies/${target.companyId}`;
+      const send = async (path: string, data: object, status = 201) =>
+        (await target.person.http.post(`${company}/${path}`).send(data).expect(status)).body as {
+          id: string;
+          contact: { id: string; name: string } | null;
+        };
+      const account = await send('financial-accounts', {
+        name: 'Caixa',
+        kind: 'CASH',
+        openingBalance: '0',
+        openingDate: '2025-01-01',
+      });
+      const payment = {
+        accountId: account.id,
+        amount: '100',
+        paymentDate: '2025-01-05',
+      };
+      const { body: categories } = await target.person.http.get(`${company}/financial-categories`);
+      return {
+        ...target,
+        payment,
+        send,
+        entry: (data: object, status?: number) =>
+          send(
+            'financial-entries',
+            {
+              ...payment,
+              id: randomUUID(),
+              categoryId: categories[0].id,
+              description: 'Venda fictícia',
+              competenceDate: '2025-01-05',
+              ...data,
+            },
+            status,
+          ),
+        entries: async () =>
+          (await target.person.http.get(`${company}/financial-entries?month=2025-01`)).body
+            .entries as { contact: { name: string } | null }[],
+      };
+    }
+
+    it('o lançamento guarda o cadastro, que é opcional', async () => {
+      const target = await cashier();
+      const { id, name } = await created(target);
+      expect((await target.entry({ contactId: id })).contact).toEqual({ id, name });
+      expect((await target.entry({})).contact).toBeNull();
+      expect((await target.entries()).map(({ contact }) => contact?.name ?? null).sort()).toEqual([
+        name,
+        null,
+      ]);
+    });
+
+    it('a baixa mostra o cadastro do título', async () => {
+      const target = await cashier();
+      const { id, name } = await created(target);
+      const title = await target.title({ contactId: id }).expect(201);
+      const settlement = { ...target.payment, id: randomUUID() };
+      const path = `financial-titles/${title.body.id}/settlements`;
+      await target.send(path, settlement);
+      await target.send(path, settlement);
+      expect(await target.entries()).toMatchObject([{ contact: { id, name } }]);
+    });
+
+    it('recusa cadastro arquivado, de outro cliente ou trocado ao repetir o pedido', async () => {
+      const [target, stranger] = [await cashier(), await owner()];
+      const foreign = await created(stranger);
+      await target.entry({ contactId: foreign.id }, 404);
+      await target.entry({ contactId: 'x' }, 400);
+      const { id: contactId } = await created(target);
+      const id = randomUUID();
+      await target.entry({ id, contactId });
+      await target.entry({ id, contactId });
+      await target.entry({ id }, 409);
+      await change(target, contactId, { archived: true }).expect(200);
+      await target.entry({ contactId }, 409);
+      expect(await target.entries()).toHaveLength(1);
+    });
+  });
 });

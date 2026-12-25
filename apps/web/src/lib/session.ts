@@ -75,6 +75,8 @@ export interface Entry {
   paymentDate: string;
   account: { id: string; name: string };
   category: { id: string; name: string };
+  /** Cliente ou fornecedor, se informado. */
+  contact: { id: string; name: string } | null;
   /** Preenchido quando o lançamento é o pagamento de um valor a pagar ou a receber. */
   titleId: string | null;
   reversal: { reason: string; createdAt: string } | null;

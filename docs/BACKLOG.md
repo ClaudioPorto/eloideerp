@@ -19,7 +19,8 @@
 | 13    | FIN-08 | Parcelas mensais de uma venda ou compra               | FIN-07                     | Concluído                                      |
 | 14    | FIN-09 | Juros, multa e desconto no pagamento                  | FIN-08                     | Concluído                                      |
 | 15    | MOB-03 | Página do site para baixar o app de testes            | MOB-01, WEB-01             | Concluído                                      |
-| 16    | COM-01 | Clientes e fornecedores, no site e no app             | FIN-08, MOB-02             | Em revisão no pull request                     |
+| 16    | COM-01 | Clientes e fornecedores, no site e no app             | FIN-08, MOB-02             | Concluído                                      |
+| 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos      | COM-01, FIN-08             | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -38,6 +39,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **FIN-08:** a soma das parcelas é sempre o valor inteiro; a venda conta inteira no mês em que aconteceu; cada parcela é paga, estornada ou cancelada sozinha, e todas podem ser canceladas juntas se nenhuma tiver pagamento; repetir o pedido não duplica.
 - **FIN-09:** o caixa registra o que foi pago de fato; os juros e a multa não abatem o valor em aberto, e o desconto abate; os três contam no resultado do mês do pagamento; o estorno desfaz tudo junto; na receita bruta do MEI, o desconto não reduz e os juros recebidos entram só a partir de 2027.
 - **COM-01:** uma lista só, porque a mesma pessoa pode comprar e vender; só o nome é obrigatório, e CPF e CNPJ são conferidos; nome e documento não se repetem entre os ativos; nada é apagado, só arquivado; escolher o cadastro em um valor a pagar ou a receber é opcional, e a lista mostra quanto está em aberto com cada um.
+- **FIN-10:** pedido de Claudio em 25/12/2026; o lançamento aceita cliente ou fornecedor, e a baixa de um título mostra o do título; no mesmo formulário, o que é a prazo ou parcelado vira valor em aberto, sem entrar no caixa antes do pagamento.
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).

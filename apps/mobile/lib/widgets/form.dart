@@ -268,51 +268,6 @@ class OptionField extends StatelessWidget {
   );
 }
 
-/// Cliente ou fornecedor, opcional, com a opção de cadastrar um novo.
-class ContactField extends StatelessWidget {
-  const ContactField({
-    super.key,
-    required this.contacts,
-    required this.value,
-    required this.onChanged,
-    required this.onAdd,
-  });
-
-  final List<Option> contacts;
-  final String? value;
-  final ValueChanged<String?> onChanged;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (contacts.isNotEmpty)
-        DropdownButtonFormField<String>(
-          // Um cadastro novo já entra escolhido.
-          key: ValueKey(contacts.length),
-          initialValue: value,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Cliente ou fornecedor, se quiser'),
-          items: [
-            const DropdownMenuItem(child: Text('Não informar')),
-            for (final contact in contacts)
-              DropdownMenuItem(
-                value: contact.id,
-                child: Text(contact.name, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: onChanged,
-        ),
-      TextButton.icon(
-        onPressed: onAdd,
-        icon: const Icon(Icons.person_add_alt),
-        label: const Text('Novo cliente ou fornecedor'),
-      ),
-    ],
-  );
-}
-
 class DateField extends StatelessWidget {
   const DateField({
     super.key,

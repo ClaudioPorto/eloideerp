@@ -141,6 +141,7 @@ class Workspace {
     required String description,
     required DateTime paymentDate,
     required DateTime competenceDate,
+    String? contactId,
   }) => api.post('$_company/financial-entries', {
     'id': id,
     'accountId': accountId,
@@ -149,6 +150,7 @@ class Workspace {
     'description': description,
     'paymentDate': toApiDate(paymentDate),
     'competenceDate': toApiDate(competenceDate),
+    'contactId': contactId,
   });
 
   /// `id` identifica o pedido, como em `createEntry`.

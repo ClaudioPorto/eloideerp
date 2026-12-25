@@ -146,6 +146,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Descrição').fill('Primeira venda');
   await page.getByLabel('Valor (R$)').fill('99,90');
   await page.getByLabel('Data da venda ou da compra').fill('2025-02-01');
+  await expect(page.getByRole('link', { name: 'cadastre o primeiro' })).toBeVisible();
   await expectAccessible(page);
   // A resposta se perde na primeira tentativa; a segunda não pode duplicar o lançamento.
   await page.route('**/financial-entries', async (route) => {
@@ -393,6 +394,32 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
   await expect(page.getByText('Nada em aberto.')).toBeVisible();
+  // Nos lançamentos também dá para informar de quem é e dividir em parcelas.
+  await page.goto('/financeiro');
+  await page.getByRole('button', { name: 'Adicionar lançamento' }).click();
+  await page.getByLabel('Descrição').fill('Venda no balcão');
+  await page.getByLabel('Cliente ou fornecedor').selectOption('Maria Fictícia');
+  await page.getByLabel('Valor (R$)').fill('10');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const sale = page.getByRole('listitem').filter({ hasText: 'Venda no balcão' });
+  await expect(sale).toContainText('De Maria Fictícia');
+  await page.getByRole('button', { name: 'Adicionar lançamento' }).click();
+  await page.getByLabel('Descrição').fill('Torta');
+  await page.getByLabel('Cliente ou fornecedor').selectOption('Maria Fictícia');
+  await page.getByLabel('Valor (R$)').fill('90');
+  await page.getByLabel('Pagamento', { exact: true }).selectOption('A prazo ou parcelado');
+  await expect(page.getByLabel('Valor total (R$)')).toHaveValue('90');
+  await expect(page.getByLabel('Data do pagamento')).toBeHidden();
+  await page.getByLabel('Número de parcelas').fill('2');
+  await page.getByLabel('Vencimento').fill('2025-03-10');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page).toHaveURL('/financeiro/titulos');
+  await expect(page.getByRole('heading', { name: /^Torta/ })).toHaveText([
+    'Torta (1/2)',
+    'Torta (2/2)',
+  ]);
+  await expect(page.getByText('De Maria Fictícia')).toHaveCount(2);
 
   await nav.getByRole('link', { name: 'Conta', exact: true }).focus();
   await page.keyboard.press('Enter');
