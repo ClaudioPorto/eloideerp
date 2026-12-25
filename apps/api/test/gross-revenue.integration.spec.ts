@@ -49,6 +49,7 @@ async function owner() {
     person,
     companyId,
     tenantId,
+    accountId,
     base,
     category: async (name: string, kind = 'INCOME') =>
       (await post('financial-categories', { name, kind })).id,
@@ -134,6 +135,44 @@ it('separa por atividade e mês, pela data da venda, do primeiro ao último dia 
     ['Mercadorias', '0.30'],
     ['Peças próprias', '40.00'],
   ]);
+});
+
+it('o desconto no pagamento não reduz, e os juros recebidos só contam a partir de 2027', async () => {
+  const { person, companyId, tenantId, accountId, category, title, classify, revenue } =
+    await owner();
+  const goods = await category('Mercadorias');
+  await classify(goods, 'COMMERCE').expect(204);
+  const titleId = await title(goods, '1000', '2025-12-20');
+  const createdBy = await person.userId();
+  // Direto no banco, porque a API não aceita pagamento em data futura.
+  const pay = (paymentDate: string) =>
+    test.database.withTenant(tenantId, (tx) =>
+      tx.financialEntry.create({
+        data: {
+          id: randomUUID(),
+          tenantId,
+          companyId,
+          accountId,
+          categoryId: goods,
+          titleId,
+          kind: 'INCOME',
+          amount: '110',
+          lateFee: '10',
+          discount: '30',
+          description: 'Baixa fictícia',
+          competenceDate: new Date('2025-12-20'),
+          paymentDate: new Date(paymentDate),
+          createdBy,
+        },
+      }),
+    );
+  await pay('2026-12-31');
+  await pay('2027-01-01');
+  expect((await revenue(2025)).total).toBe('1000.00');
+  expect((await revenue(2026)).total).toBe('0.00');
+  const later = await revenue(2027);
+  expect(later).toMatchObject({ commerce: '10.00', total: '10.00' });
+  expect(later.months[0]).toMatchObject({ month: '2027-01', total: '10.00' });
 });
 
 it('a venda a prazo conta uma vez, inteira, e o que foi anulado sai do mês original', async () => {

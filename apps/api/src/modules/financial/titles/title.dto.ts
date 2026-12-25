@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
+import { Prisma } from '../../../generated/prisma/client.ts';
 import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
+import { moneySchema } from '../../../shared/money/money.ts';
 import {
   anyDateSchema,
   fields,
@@ -9,7 +11,16 @@ import {
   ReasonResponse,
 } from '../entries/entry.dto.ts';
 import { dueDateAfter, MAX_INSTALLMENTS } from './installments.ts';
-import type { NewInstallments, NewSettlement, NewTitle, TitleStatus } from './titles.service.ts';
+import {
+  type NewInstallments,
+  type NewSettlement,
+  type NewTitle,
+  settledAmount,
+  type TitleStatus,
+} from './titles.service.ts';
+
+/** Só confere um campo contra o outro quando cada um já é válido sozinho. */
+const when = ({ issues }: { issues: unknown[] }) => issues.length === 0;
 
 const titleFields = {
   id: fields.id,
@@ -34,20 +45,40 @@ export const newInstallmentsSchema: z.ZodType<NewInstallments> = z
   )
   .refine(({ amount, installments }) => amount.times(100).gte(installments), {
     message: 'Cada parcela precisa ter pelo menos um centavo.',
+    when,
   })
   .refine(({ dueDate, installments }) => dueDateAfter(dueDate, installments - 1) < '2100', {
     message: 'A última parcela precisa vencer até 2099.',
+    when,
   });
 
-export const newSettlementSchema: z.ZodType<NewSettlement> = z.object(
-  {
-    id: fields.id,
-    accountId: fields.accountId,
-    amount: fields.amount,
-    paymentDate: fields.paymentDate,
-  },
-  'Dados inválidos.',
-);
+/** Ajuste do pagamento, zero quando não vem. */
+const adjustmentSchema = (message: string) =>
+  moneySchema(message)
+    .refine((amount) => amount.gte(0), message)
+    .default(new Prisma.Decimal(0));
+
+export const newSettlementSchema: z.ZodType<NewSettlement> = z
+  .object(
+    {
+      id: fields.id,
+      accountId: fields.accountId,
+      amount: fields.amount,
+      lateFee: adjustmentSchema('Informe os juros e a multa em reais, ou deixe em branco.'),
+      discount: adjustmentSchema('Informe o desconto em reais, ou deixe em branco.'),
+      paymentDate: fields.paymentDate,
+    },
+    'Dados inválidos.',
+  )
+  .refine(({ amount, lateFee }) => lateFee.lte(amount), {
+    message: 'Os juros e a multa fazem parte do valor pago e não podem ser maiores que ele.',
+    when,
+  })
+  .refine((settlement) => settledAmount(settlement).gt(0), {
+    message:
+      'O pagamento precisa abater alguma parte do valor em aberto, além dos juros e da multa.',
+    when,
+  });
 
 class TitleData {
   @ApiProperty({ format: 'uuid' })
@@ -87,11 +118,17 @@ export class NewInstallmentsRequest extends NewTitleRequest {
   installments!: number;
 }
 
+const LATE_FEE_DESCRIPTION = 'Parte de `amount` que é juros e multa; não abate o valor em aberto';
+const DISCOUNT_DESCRIPTION = 'Abate o valor em aberto sem fazer parte de `amount`';
+
 class SettlementData {
   @ApiProperty({ format: 'uuid', description: 'Identificador do lançamento que a baixa cria' })
   id!: string;
 
-  @ApiProperty({ example: '1234.56', description: 'Até o valor em aberto' })
+  @ApiProperty({
+    example: '1234.56',
+    description: 'O que entrou ou saiu da conta, já com juros e multa e sem o desconto',
+  })
   amount!: string;
 
   @ApiProperty({ format: 'date', description: 'Dia em que o dinheiro entrou ou saiu' })
@@ -101,9 +138,21 @@ class SettlementData {
 export class NewSettlementRequest extends SettlementData {
   @ApiProperty({ format: 'uuid' })
   accountId!: string;
+
+  @ApiProperty({ default: '0', required: false, description: LATE_FEE_DESCRIPTION })
+  lateFee?: string;
+
+  @ApiProperty({ default: '0', required: false, description: DISCOUNT_DESCRIPTION })
+  discount?: string;
 }
 
 export class SettlementResponse extends SettlementData {
+  @ApiProperty({ example: '0.00', description: LATE_FEE_DESCRIPTION })
+  lateFee!: string;
+
+  @ApiProperty({ example: '0.00', description: DISCOUNT_DESCRIPTION })
+  discount!: string;
+
   @ApiProperty({ type: NamedReference })
   account!: NamedReference;
 
@@ -121,7 +170,10 @@ export class TitleResponse extends TitleData {
   @ApiProperty({ enum: ['OPEN', 'SETTLED', 'CANCELLED'] })
   status!: TitleStatus;
 
-  @ApiProperty({ example: '1234.56', description: 'Valor menos as baixas não estornadas' })
+  @ApiProperty({
+    example: '1234.56',
+    description: 'Valor menos o que as baixas não estornadas abateram',
+  })
   openAmount!: string;
 
   @ApiProperty({

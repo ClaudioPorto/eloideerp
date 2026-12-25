@@ -192,8 +192,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   const missing = page.getByText('Falta receber', { exact: true }).locator('..');
   await expect(missing).toContainText('R$ 100,10');
   await page.getByRole('button', { name: 'Registrar recebimento de Encomenda' }).click();
-  await expect(page.getByLabel('Valor (R$)')).toHaveValue('100,10');
-  await page.getByLabel('Valor (R$)').fill('40');
+  await expect(page.getByLabel('Valor recebido (R$)')).toHaveValue('100,10');
+  await page.getByLabel('Valor recebido (R$)').fill('40');
   await expectAccessible(page);
   // Também aqui a resposta se perde, e a segunda tentativa não pode baixar de novo.
   await page.route('**/settlements', async (route) => {
@@ -335,6 +335,29 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   ]);
   await expect(page.getByText('Venceu em 28/02/2025')).toBeVisible();
   await expect(missing).toContainText('R$ 100,00');
+  // Os juros entram na conta e o desconto não; os dois encerram a parcela pelo valor certo.
+  await page.getByRole('button', { name: 'Registrar recebimento de Bolo (1/3)' }).click();
+  await page.getByLabel('Valor recebido (R$)').fill('34,34');
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'juros ou multa' })).toBeVisible();
+  await page.getByLabel('Juros e multa (R$)').fill('2');
+  await page.getByLabel('Desconto (R$)').fill('1');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByRole('heading', { name: 'Bolo (1/3)' })).toBeHidden();
+  await expect(missing).toContainText('R$ 66,66');
+  await page.goto('/financeiro/resultado');
+  await expect(page.getByText('Juros e multas recebidos').locator('..')).toContainText('R$ 2,00');
+  await expect(page.getByText('Descontos concedidos').locator('..')).toContainText('R$ 1,00');
+  await expectAccessible(page);
+  await page.goto('/financeiro/titulos?mes=2025-01');
+  await expect(page.getByText('Inclui R$ 2,00 de juros e multa')).toBeVisible();
+  await expect(page.getByText('Desconto de R$ 1,00')).toBeVisible();
+  await page.getByRole('button', { name: /^Estornar R\$ 34,34/ }).click();
+  await page.getByLabel('Motivo do estorno').fill('Valor errado');
+  await page.getByRole('button', { name: 'Confirmar estorno' }).click();
+  await expect(page.getByText('Estornado. Motivo: Valor errado')).toBeVisible();
+  await page.goto('/financeiro/titulos');
   await page
     .getByRole('button', { name: 'Cancelar todas as parcelas junto com Bolo (2/3)' })
     .click();

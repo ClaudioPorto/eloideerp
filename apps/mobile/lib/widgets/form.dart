@@ -126,23 +126,33 @@ Widget? _noCounter(
 }) => null;
 
 class AmountField extends StatelessWidget {
-  const AmountField({super.key, required this.controller, this.label = 'Valor (R\$)', this.hint});
+  const AmountField({
+    super.key,
+    required this.controller,
+    this.label = 'Valor (R\$)',
+    this.hint,
+    this.optional = false,
+  });
 
   final TextEditingController controller;
   final String label;
   final String? hint;
 
+  /// Aceita ficar em branco, e aparece menor que o valor principal.
+  final bool optional;
+
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
-    autofocus: true,
+    autofocus: !optional,
     decoration: InputDecoration(labelText: label, helperText: hint),
-    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
+    style: optional ? null : const TextStyle(fontSize: 24, fontWeight: FontWeight.w600),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     textInputAction: TextInputAction.next,
     maxLength: 24,
     buildCounter: _noCounter,
-    validator: (value) => parseReais(value ?? '') == null
+    validator: (value) =>
+        parseReais(value ?? '') == null && !(optional && (value ?? '').trim().isEmpty)
         ? 'Informe o valor com vírgula nos centavos, por exemplo 1.234,56.'
         : null,
   );

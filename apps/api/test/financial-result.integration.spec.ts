@@ -15,9 +15,16 @@ interface Result {
   expense: string;
   result: string;
   categories: { id: string; name: string; kind: string; amount: string }[];
+  adjustments: { type: string; kind: string; amount: string }[];
 }
 
-const EMPTY: Result = { income: '0.00', expense: '0.00', result: '0.00', categories: [] };
+const EMPTY: Result = {
+  income: '0.00',
+  expense: '0.00',
+  result: '0.00',
+  categories: [],
+  adjustments: [],
+};
 
 /** Tudo é pago em março; as datas de competência ficam em janeiro ou fevereiro. */
 async function owner() {
@@ -67,9 +74,9 @@ async function owner() {
           dueDate: '2025-03-10',
         })
       ).id,
-    settle: async (titleId: string, amount: string) => {
+    settle: async (titleId: string, amount: string, adjustment: object = {}) => {
       const id = randomUUID();
-      const body = { id, accountId, amount, paymentDate: '2025-03-10' };
+      const body = { id, accountId, amount, paymentDate: '2025-03-10', ...adjustment };
       await post(`financial-titles/${titleId}/settlements`, body);
       return id;
     },
@@ -99,6 +106,7 @@ it('soma por categoria no mês da venda ou da compra, e não no do pagamento', a
       { id: services, name: 'Serviços', kind: 'INCOME', amount: '50.00' },
       { id: sales, name: 'Vendas', kind: 'INCOME', amount: '0.30' },
     ],
+    adjustments: [],
   });
   expect(await result('2025-02')).toMatchObject({ income: '7.00', result: '7.00' });
   // Nem o pagamento nem o saldo inicial da conta são receita.
@@ -118,6 +126,41 @@ it('o título conta uma vez, pelo valor inteiro, esteja em aberto, pago em parte
   // Estornar o pagamento reabre o valor, mas a venda continua existindo.
   await reverse(last);
   expect(await result('2025-01')).toMatchObject(january);
+  expect(await result('2025-03')).toEqual(EMPTY);
+});
+
+it('juros, multas e descontos contam no mês do pagamento, sem mudar o da venda', async () => {
+  const { sales, rent, title, settle, reverse, result } = await owner();
+  const [sale, bill] = [
+    await title(sales, '100', '2025-01-20'),
+    await title(rent, '80', '2025-01-20'),
+  ];
+  const received = await settle(sale, '101', { lateFee: '3', discount: '2' });
+  const paid = await settle(bill, '80.50', { lateFee: '1.50', discount: '1' });
+  expect(await result('2025-01')).toMatchObject({
+    income: '100.00',
+    expense: '80.00',
+    adjustments: [],
+  });
+  const march = await result('2025-03');
+  // Receita: 3,00 de juros recebidos e 1,00 de desconto obtido. O contrário é despesa.
+  expect(march).toMatchObject({
+    income: '4.00',
+    expense: '3.50',
+    result: '0.50',
+    categories: [],
+  });
+  expect(march.adjustments).toHaveLength(4);
+  expect(march.adjustments).toEqual(
+    expect.arrayContaining([
+      { type: 'LATE_FEE', kind: 'INCOME', amount: '3.00' },
+      { type: 'DISCOUNT', kind: 'EXPENSE', amount: '2.00' },
+      { type: 'LATE_FEE', kind: 'EXPENSE', amount: '1.50' },
+      { type: 'DISCOUNT', kind: 'INCOME', amount: '1.00' },
+    ]),
+  );
+  await reverse(received);
+  await reverse(paid);
   expect(await result('2025-03')).toEqual(EMPTY);
 });
 

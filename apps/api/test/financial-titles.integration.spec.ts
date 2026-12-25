@@ -356,6 +356,99 @@ describe('estorno da baixa', () => {
   });
 });
 
+describe('juros, multa e desconto', () => {
+  const entryOf = async (target: Owner) => (await january(target)).entries[0]!.id;
+
+  it('os juros entram no caixa e não abatem; o desconto abate e não entra no caixa', async () => {
+    const target = await owner();
+    const late = await newTitle(target, { amount: '100' });
+    const paidLate = await settle(target, late.id, { amount: '53.50', lateFee: '3.50' }).expect(
+      201,
+    );
+    expect(paidLate.body).toMatchObject({
+      status: 'OPEN',
+      openAmount: '50.00',
+      settlements: [{ amount: '53.50', lateFee: '3.50', discount: '0.00' }],
+    });
+    const rest = await settle(target, late.id, { amount: '45.01', discount: '4.99' }).expect(201);
+    expect(rest.body).toMatchObject({ status: 'SETTLED', openAmount: '0.00' });
+    expect((await january(target)).income).toBe('98.51');
+    expect((await list(target)).titles).toEqual([]);
+  });
+
+  it('o estorno desfaz o ajuste junto com o pagamento', async () => {
+    const target = await owner();
+    const { id } = await newTitle(target, { amount: '100' });
+    await settle(target, id, { amount: '92', lateFee: '2', discount: '10' }).expect(201);
+    expect((await list(target)).titles).toEqual([]);
+    await reverse(target, await entryOf(target)).expect(200);
+    expect(await list(target)).toMatchObject({
+      receivable: '100.00',
+      titles: [{ status: 'OPEN', openAmount: '100.00' }],
+    });
+  });
+
+  it('o abatimento não passa do valor em aberto, mesmo que o dinheiro caiba', async () => {
+    const target = await owner();
+    const { id } = await newTitle(target, { amount: '100' });
+    await settle(target, id, { amount: '95', discount: '5.01' }).expect(409);
+    const missing = await settle(target, id, { amount: '105' }).expect(409);
+    expect(missing.body.message).toContain('Se houve juros ou multa');
+    await settle(target, id, { amount: '105', lateFee: '5' }).expect(201);
+  });
+
+  it.each([
+    [{ lateFee: '-1' }],
+    [{ discount: '-1' }],
+    [{ lateFee: '0.001' }],
+    [{ lateFee: 1 }],
+    [{ amount: '5', lateFee: '5' }],
+    [{ amount: '5', lateFee: '6', discount: '10' }],
+  ])('recusa %j', async (invalid) => {
+    const target = await owner();
+    const { id } = await newTitle(target);
+    await settle(target, id, invalid).expect(400);
+    expect((await january(target)).entries).toEqual([]);
+  });
+
+  it('o mesmo identificador não serve para outro ajuste', async () => {
+    const target = await owner();
+    const title = await newTitle(target, { amount: '100' });
+    const data = { id: randomUUID(), amount: '50', lateFee: '1', discount: '2' };
+    await settle(target, title.id, data).expect(201);
+    await settle(target, title.id, data).expect(201);
+    await settle(target, title.id, { ...data, lateFee: '2' }).expect(409);
+    await settle(target, title.id, { ...data, discount: '1' }).expect(409);
+    expect((await list(target)).receivable).toBe('49.00');
+  });
+
+  it('o banco recusa ajuste em lançamento que não é baixa', async () => {
+    const target = await owner();
+    const createdBy = await target.person.userId();
+    const { companyId, tenantId, accountId, incomeId } = target;
+    await expect(
+      test.database.withTenant(tenantId, (tx) =>
+        tx.financialEntry.create({
+          data: {
+            id: randomUUID(),
+            tenantId,
+            companyId,
+            accountId,
+            categoryId: incomeId,
+            kind: 'INCOME',
+            amount: '10',
+            lateFee: '1',
+            description: 'Venda à vista',
+            competenceDate: new Date('2025-01-20'),
+            paymentDate: new Date('2025-01-20'),
+            createdBy,
+          },
+        }),
+      ),
+    ).rejects.toThrow(/financial_entry_adjustments/);
+  });
+});
+
 describe('cancelamento', () => {
   it('encerra o título uma vez só, com o motivo, e impede baixas', async () => {
     const target = await owner();
@@ -429,6 +522,8 @@ describe('parcelas', () => {
     [{ installments: 2.5 }],
     [{ installments: '3' }],
     [{ amount: '0.02' }],
+    [{ amount: '10.001' }],
+    [{ dueDate: 'x' }],
     [{ dueDate: '2099-11-30' }],
   ])('recusa %j', async (invalid) => {
     const target = await owner();

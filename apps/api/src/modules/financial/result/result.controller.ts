@@ -24,6 +24,20 @@ class CategoryAmountResponse extends NamedReference {
   amount!: string;
 }
 
+class AdjustmentResponse {
+  @ApiProperty({ enum: ['LATE_FEE', 'DISCOUNT'] })
+  type!: 'LATE_FEE' | 'DISCOUNT';
+
+  @ApiProperty({
+    enum: FinancialCategoryKind,
+    description: 'Juros recebidos e desconto obtido são receita; o contrário, despesa',
+  })
+  kind!: FinancialCategoryKind;
+
+  @ApiProperty({ example: '12.34' })
+  amount!: string;
+}
+
 class ResultResponse {
   @ApiProperty({ example: '1000.00' })
   income!: string;
@@ -39,6 +53,12 @@ class ResultResponse {
     description: 'Só as categorias com valor no mês, arquivadas ou não',
   })
   categories!: CategoryAmountResponse[];
+
+  @ApiProperty({
+    type: [AdjustmentResponse],
+    description: 'Juros, multas e descontos dos pagamentos do mês, já somados nos totais',
+  })
+  adjustments!: AdjustmentResponse[];
 }
 
 @ApiTags('financeiro')
@@ -47,7 +67,8 @@ export class ResultController {
   constructor(@Inject(ResultService) private readonly result: ResultService) {}
 
   /**
-   * Resultado gerencial do mês, pela data da venda ou da compra. Não é o saldo de caixa nem a
+   * Resultado gerencial do mês, pela data da venda ou da compra. Juros, multas e descontos contam
+   * na data do pagamento. Não é o saldo de caixa nem a
    * receita bruta para fins fiscais.
    */
   @Get()

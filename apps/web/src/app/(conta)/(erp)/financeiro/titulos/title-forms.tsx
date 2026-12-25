@@ -97,11 +97,15 @@ export function SettleTitle({ companyId, title, accounts, today }: SettleTitlePr
       submitLabel="Confirmar"
       submit={async (data) => {
         const amount = parseReais(text(data, 'amount'));
-        if (amount === null) return INVALID_AMOUNT;
+        const lateFee = parseReais(text(data, 'lateFee') || '0');
+        const discount = parseReais(text(data, 'discount') || '0');
+        if (amount === null || lateFee === null || discount === null) return INVALID_AMOUNT;
         return withRequestId((id) =>
           settleTitle(companyId, title.id, {
             id,
             amount,
+            lateFee,
+            discount,
             accountId: text(data, 'accountId'),
             paymentDate: text(data, 'paymentDate'),
           }),
@@ -109,13 +113,29 @@ export function SettleTitle({ companyId, title, accounts, today }: SettleTitlePr
       }}
     >
       <Field
-        label="Valor (R$)"
+        label={title.kind === 'EXPENSE' ? 'Valor pago (R$)' : 'Valor recebido (R$)'}
         name="amount"
         autoComplete="off"
         autoFocus
         maxLength={24}
         defaultValue={title.openAmount.replace('.', ',')}
         hint="Pode ser só uma parte. O resto continua em aberto."
+      />
+      <Field
+        label="Juros e multa (R$), se houver"
+        name="lateFee"
+        autoComplete="off"
+        required={false}
+        maxLength={24}
+        hint="Quanto do valor acima é juros e multa."
+      />
+      <Field
+        label="Desconto (R$), se houver"
+        name="discount"
+        autoComplete="off"
+        required={false}
+        maxLength={24}
+        hint="Quanto foi abatido da dívida, além do valor acima."
       />
       <SelectField label="Conta" name="accountId" options={byId(accounts)} />
       <Field

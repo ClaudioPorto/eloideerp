@@ -71,7 +71,8 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         </h2>
         <p>
           Diga a que atividade cada categoria pertence. Empréstimos e dinheiro que você mesmo pôs na
-          empresa não são receita bruta. {lateFees(year)}
+          empresa não são receita bruta. {lateFees(year)} Desconto dado na hora de receber não
+          diminui a receita bruta.
         </p>
         {categories.length === 0 ? (
           <p>
