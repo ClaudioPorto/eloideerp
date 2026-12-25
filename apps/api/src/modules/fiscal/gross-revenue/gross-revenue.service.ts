@@ -13,6 +13,12 @@ import { useOfLimit } from '../mei-limit/mei-limit.ts';
 
 const ZERO = new Prisma.Decimal(0);
 
+/**
+ * Primeiro ano em que juros e multas por atraso do cliente são receita bruta: Resolução CGSN
+ * 140/2018, art. 2º, § 4º, na redação da Resolução CGSN 190/2026. Até 2026, o § 5º os exclui.
+ */
+const LATE_FEES_SINCE = 2027;
+
 export interface Classification {
   /** Ano a partir do qual vale. Os anteriores não mudam. */
   fromYear: number;
@@ -43,7 +49,8 @@ export class GrossRevenueService {
   /**
    * Receita bruta de cada mês do ano, pela data da venda e não pela do recebimento. A venda
    * cancelada sai do mês original. A receita de categoria sem classificação não é ignorada nem
-   * presumida: aparece à parte, como pendente.
+   * presumida: aparece à parte, como pendente. O desconto dado no pagamento não reduz a receita,
+   * porque a lei só exclui o desconto incondicional, que já vem abatido no valor da venda.
    *
    * Fonte: LC 123/2006, art. 3º, § 1º, e Resolução CGSN 140/2018, art. 2º, consultadas em
    * 24/12/2026. Falta a revisão de um contador.
@@ -54,6 +61,9 @@ export class GrossRevenueService {
       const categories = await this.categories.income(tx, tenantId, companyId);
       const activities = await this.#activities(tx, tenantId, companyId, year);
       const income = await this.result.yearIncome(tx, tenantId, companyId, year);
+      if (year >= LATE_FEES_SINCE) {
+        income.push(...(await this.result.yearLateFees(tx, tenantId, companyId, year)));
+      }
 
       const total = noAmounts();
       const months = new Map(

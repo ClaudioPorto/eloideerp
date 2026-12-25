@@ -392,6 +392,10 @@ model FinancialEntry {
   kind           FinancialCategoryKind
   /// Sempre positivo. O tipo diz se entra ou sai.
   amount         Decimal                 @db.Decimal(15, 2)
+  /// Parte de `amount` que é juros e multa por atraso. Só na baixa de um título.
+  lateFee        Decimal                 @default(0) @map("late_fee") @db.Decimal(15, 2)
+  /// Abatido do título sem ser pago; não faz parte de `amount`. Só na baixa de um título.
+  discount       Decimal                 @default(0) @db.Decimal(15, 2)
   description    String
   /// Dia em que a venda ou a compra aconteceu.
   competenceDate DateTime                @map("competence_date") @db.Date

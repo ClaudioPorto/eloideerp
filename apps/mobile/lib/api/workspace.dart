@@ -153,16 +153,21 @@ class Workspace {
   });
 
   /// Registra o pagamento ou o recebimento, total ou parcial. `id` como em `createEntry`.
+  /// `amount` é o dinheiro que se moveu: inclui `lateFee` (juros e multa) e não inclui `discount`.
   Future<void> settle(
     OpenTitle title, {
     required String id,
     required String accountId,
     required String amount,
     required DateTime paymentDate,
+    String lateFee = '0',
+    String discount = '0',
   }) => api.post('$_company/financial-titles/${title.id}/settlements', {
     'id': id,
     'accountId': accountId,
     'amount': amount,
+    'lateFee': lateFee,
+    'discount': discount,
     'paymentDate': toApiDate(paymentDate),
   });
 

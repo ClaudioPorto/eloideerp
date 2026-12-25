@@ -75,7 +75,14 @@ export interface EntriesMonth {
 }
 
 /** Pagamento, total ou parcial. O `id` é o do lançamento. */
-export type Settlement = Pick<Entry, 'id' | 'amount' | 'paymentDate' | 'account' | 'reversal'>;
+type SettlementEntry = Pick<Entry, 'id' | 'amount' | 'paymentDate' | 'account' | 'reversal'>;
+
+export interface Settlement extends SettlementEntry {
+  /** Juros e multa, parte de `amount`. */
+  lateFee: string;
+  /** Abatido sem ser pago, fora de `amount`. */
+  discount: string;
+}
 
 /** Valor a pagar (despesa) ou a receber (receita). */
 export interface Title {
@@ -138,6 +145,8 @@ export interface Result {
   expense: string;
   result: string;
   categories: { id: string; name: string; kind: CategoryKind; amount: string }[];
+  /** Juros, multas e descontos dos pagamentos do mês, já somados nos totais. */
+  adjustments: { type: 'LATE_FEE' | 'DISCOUNT'; kind: CategoryKind; amount: string }[];
 }
 
 export type RevenueActivity = 'COMMERCE' | 'INDUSTRY' | 'SERVICE' | 'NOT_GROSS_REVENUE';

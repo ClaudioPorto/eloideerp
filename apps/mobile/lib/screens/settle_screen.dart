@@ -22,6 +22,8 @@ class _SettleScreenState extends State<SettleScreen> {
   /// O mesmo do começo ao fim: tentar de novo após uma falha de conexão não paga duas vezes.
   final _id = const Uuid().v4();
   late final _amount = TextEditingController(text: widget.title.openAmount.replaceFirst('.', ','));
+  final _lateFee = TextEditingController();
+  final _discount = TextEditingController();
   final _today = todayInBrazil();
   late DateTime _paymentDate = _today;
   String? _accountId;
@@ -29,6 +31,8 @@ class _SettleScreenState extends State<SettleScreen> {
   @override
   void dispose() {
     _amount.dispose();
+    _lateFee.dispose();
+    _discount.dispose();
     super.dispose();
   }
 
@@ -40,6 +44,8 @@ class _SettleScreenState extends State<SettleScreen> {
       id: _id,
       accountId: _accountId!,
       amount: parseReais(_amount.text)!,
+      lateFee: parseReais(_lateFee.text) ?? '0',
+      discount: parseReais(_discount.text) ?? '0',
       paymentDate: _paymentDate,
     );
     return _isExpense ? 'Pagamento registrado.' : 'Recebimento registrado.';
@@ -82,7 +88,20 @@ class _SettleScreenState extends State<SettleScreen> {
         ),
         AmountField(
           controller: _amount,
+          label: _isExpense ? 'Valor pago (R\$)' : 'Valor recebido (R\$)',
           hint: 'Pode ser só uma parte. O resto continua em aberto.',
+        ),
+        AmountField(
+          controller: _lateFee,
+          label: 'Juros e multa (R\$), se houver',
+          hint: 'Quanto do valor acima é juros e multa.',
+          optional: true,
+        ),
+        AmountField(
+          controller: _discount,
+          label: 'Desconto (R\$), se houver',
+          hint: 'Quanto foi abatido da dívida, além do valor acima.',
+          optional: true,
         ),
         OptionField(
           label: 'Conta',

@@ -6,6 +6,7 @@ import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
 import { cardClass, cardTitleClass } from '../../../../../components/ui';
 import { formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
+import { resultItems } from '../../../../../lib/result';
 import { type Company, getResult, type Result } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
@@ -26,7 +27,8 @@ export default async function ResultPage({ searchParams }: PageProps<'/financeir
         parent={{ href: '/financeiro', label: 'Financeiro' }}
       >
         Receitas menos despesas, pela data da venda ou da compra, mesmo que ainda não tenham sido
-        pagas. Não é o saldo das contas nem o faturamento para fins de imposto.
+        pagas. Juros, multas e descontos contam na data do pagamento. Não é o saldo das contas nem o
+        faturamento para fins de imposto.
       </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <MonthResult key={company.id} company={company} month={month} />}
@@ -37,7 +39,8 @@ export default async function ResultPage({ searchParams }: PageProps<'/financeir
 
 async function MonthResult({ company, month }: { company: Company; month: string }) {
   const data = await getResult(company.id, month);
-  const { income = '0.00', expense = '0.00', result = '0.00', categories = [] } = data ?? {};
+  const { income = '0.00', expense = '0.00', result = '0.00' } = data ?? {};
+  const items = resultItems(data);
   return (
     <section aria-labelledby="mes" className="flex flex-col gap-6">
       <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
@@ -51,15 +54,15 @@ async function MonthResult({ company, month }: { company: Company; month: string
           { label: 'Resultado', value: result, look: 'result' },
         ]}
       />
-      {categories.length === 0 && <p>Nenhuma receita ou despesa neste mês.</p>}
+      {items.length === 0 && <p>Nenhuma receita ou despesa neste mês.</p>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Categories
           title="Receitas por categoria"
-          items={categories.filter(({ kind }) => kind === 'INCOME')}
+          items={items.filter(({ kind }) => kind === 'INCOME')}
         />
         <Categories
           title="Despesas por categoria"
-          items={categories.filter(({ kind }) => kind === 'EXPENSE')}
+          items={items.filter(({ kind }) => kind === 'EXPENSE')}
         />
       </div>
     </section>

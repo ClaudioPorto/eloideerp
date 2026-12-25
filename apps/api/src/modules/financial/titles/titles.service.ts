@@ -33,7 +33,10 @@ export interface NewInstallments extends NewTitle {
 export interface NewSettlement {
   id: string;
   accountId: string;
+  /** Dinheiro que entrou ou saiu da conta, já com os juros e sem o desconto. */
   amount: Prisma.Decimal;
+  lateFee: Prisma.Decimal;
+  discount: Prisma.Decimal;
   paymentDate: string;
 }
 
@@ -48,6 +51,8 @@ const RELATED = {
     select: {
       id: true,
       amount: true,
+      lateFee: true,
+      discount: true,
       paymentDate: true,
       account: { select: { id: true, name: true } },
       reversal: REASON,
@@ -238,11 +243,11 @@ export class TitlesService {
         if (await this.entries.findRepeated(tx, target, entry)) return toView(title);
         if (title.cancellation) throw new ConflictException('Este registro foi cancelado.');
         const open = openAmount(title);
-        if (data.amount.gt(open)) {
+        if (settledAmount(data).gt(open)) {
           throw new ConflictException(
             open.isZero()
               ? 'Não há mais valor em aberto.'
-              : `O valor é maior que o que está em aberto, de R$ ${open.toFixed(2).replace('.', ',')}.`,
+              : `O valor é maior que o que está em aberto, de R$ ${open.toFixed(2).replace('.', ',')}. Se houve juros ou multa, informe quanto.`,
           );
         }
         await this.entries.record(tx, target, entry);
@@ -332,7 +337,7 @@ async function openIds(tx: TenantTransaction, tenantId: string, companyId: strin
         SELECT 1 FROM financial_title_cancellation c
         WHERE c.tenant_id = t.tenant_id AND c.title_id = t.id)
       AND t.amount > (
-        SELECT coalesce(sum(e.amount), 0) FROM financial_entry e
+        SELECT coalesce(sum(e.amount - e.late_fee + e.discount), 0) FROM financial_entry e
         WHERE e.tenant_id = t.tenant_id AND e.title_id = t.id
           AND NOT EXISTS (
             SELECT 1 FROM financial_entry_reversal r
@@ -344,8 +349,16 @@ function openAmount({ amount, settlements, cancellation }: TitleWithRelated): Pr
   if (cancellation) return ZERO;
   return settlements
     .filter(({ reversal }) => !reversal)
-    .reduce((open, settlement) => open.minus(settlement.amount), amount);
+    .reduce((open, settlement) => open.minus(settledAmount(settlement)), amount);
 }
+
+/** Quanto a baixa abate do título: os juros não abatem, e o desconto abate sem ser pago. */
+export const settledAmount = ({
+  amount,
+  lateFee,
+  discount,
+}: Pick<NewSettlement, 'amount' | 'lateFee' | 'discount'>): Prisma.Decimal =>
+  amount.minus(lateFee).plus(discount);
 
 function isSame(title: TitleWithRelated, data: NewTitle): boolean {
   return (
@@ -371,12 +384,14 @@ function toView(title: TitleWithRelated) {
     dueDate: fromDbDate(title.dueDate),
     installmentPlanId: title.installmentPlanId,
     category: title.category,
-    settlements: title.settlements.map(({ id, amount, paymentDate, account, reversal }) => ({
-      id,
-      amount: moneyToJson(amount),
-      paymentDate: fromDbDate(paymentDate),
-      account,
-      reversal: reasonToView(reversal),
+    settlements: title.settlements.map((settlement) => ({
+      id: settlement.id,
+      amount: moneyToJson(settlement.amount),
+      lateFee: moneyToJson(settlement.lateFee),
+      discount: moneyToJson(settlement.discount),
+      paymentDate: fromDbDate(settlement.paymentDate),
+      account: settlement.account,
+      reversal: reasonToView(settlement.reversal),
     })),
     cancellation: reasonToView(title.cancellation),
   };

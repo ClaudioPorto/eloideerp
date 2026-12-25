@@ -30,7 +30,8 @@ export class ResultService {
 
   /**
    * Receitas menos despesas do mês (AAAA-MM), pela data de competência. O título conta pelo valor
-   * inteiro, pago ou não; por isso, os lançamentos que são baixas dele ficam de fora.
+   * inteiro, pago ou não; por isso, os lançamentos que são baixas dele ficam de fora. Os juros, a
+   * multa e o desconto só existem quando o pagamento acontece, e contam no mês dele.
    */
   month(tenantId: string, companyId: string, month: string) {
     return this.database.withTenant(tenantId, async (tx) => {
@@ -51,6 +52,8 @@ export class ResultService {
         amounts.set(categoryId, (amounts.get(categoryId) ?? ZERO).plus(_sum.amount ?? ZERO));
       }
 
+      const adjustments = await monthAdjustments(tx, tenantId, companyId, month);
+
       const categories = await tx.financialCategory.findMany({
         where: { tenantId, companyId, id: { in: [...amounts.keys()] } },
         select: { id: true, name: true, kind: true },
@@ -61,7 +64,7 @@ export class ResultService {
         amount: amounts.get(category.id) ?? ZERO,
       }));
       const total = (kind: 'INCOME' | 'EXPENSE') =>
-        lines
+        [...lines, ...adjustments]
           .filter((line) => line.kind === kind)
           .reduce((sum, { amount }) => sum.plus(amount), ZERO);
       const income = total('INCOME');
@@ -71,6 +74,7 @@ export class ResultService {
         expense: moneyToJson(expense),
         result: moneyToJson(income.minus(expense)),
         categories: lines.map((line) => ({ ...line, amount: moneyToJson(line.amount) })),
+        adjustments: adjustments.map((item) => ({ ...item, amount: moneyToJson(item.amount) })),
       };
     });
   }
@@ -107,4 +111,55 @@ export class ResultService {
       amount: _sum.amount ?? ZERO,
     }));
   }
+
+  /** Juros e multas recebidos no ano, por categoria do título e mês do recebimento. */
+  async yearLateFees(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    year: number,
+  ): Promise<MonthIncome[]> {
+    const fees = await tx.financialEntry.groupBy({
+      by: ['categoryId', 'paymentDate'],
+      where: {
+        tenantId,
+        companyId,
+        kind: 'INCOME',
+        paymentDate: yearRange(year),
+        lateFee: { gt: 0 },
+        reversal: null,
+      },
+      _sum: { lateFee: true },
+    });
+    return fees.map(({ categoryId, paymentDate, _sum }) => ({
+      categoryId,
+      month: fromDbDate(paymentDate).slice(0, 7),
+      amount: _sum.lateFee ?? ZERO,
+    }));
+  }
+}
+
+/** Juros e descontos dos pagamentos do mês. O desconto tem o efeito contrário ao do título. */
+async function monthAdjustments(
+  tx: TenantTransaction,
+  tenantId: string,
+  companyId: string,
+  month: string,
+) {
+  const sums = await tx.financialEntry.groupBy({
+    by: ['kind'],
+    where: { tenantId, companyId, paymentDate: monthRange(month), reversal: null },
+    _sum: { lateFee: true, discount: true },
+    orderBy: { kind: 'asc' },
+  });
+  return sums
+    .flatMap(({ kind, _sum }) => [
+      { type: 'LATE_FEE' as const, kind, amount: _sum.lateFee ?? ZERO },
+      {
+        type: 'DISCOUNT' as const,
+        kind: kind === 'INCOME' ? ('EXPENSE' as const) : ('INCOME' as const),
+        amount: _sum.discount ?? ZERO,
+      },
+    ])
+    .filter(({ amount }) => !amount.isZero());
 }

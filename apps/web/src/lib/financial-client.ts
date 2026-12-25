@@ -60,7 +60,14 @@ export const createInstallments = (companyId: string, data: NewTitle & { install
 export const settleTitle = (
   companyId: string,
   titleId: string,
-  data: { id: string; accountId: string; amount: string; paymentDate: string },
+  data: {
+    id: string;
+    accountId: string;
+    amount: string;
+    lateFee: string;
+    discount: string;
+    paymentDate: string;
+  },
 ) => callApi(`${titles(companyId)}/${titleId}/settlements`, jsonPost(data), apiErrorMessage);
 
 export const cancelTitle = (companyId: string, titleId: string, reason: string) =>

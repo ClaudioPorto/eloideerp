@@ -253,14 +253,23 @@ void main() {
     expect(find.widgetWithText(TextFormField, '415,90'), findsOneWidget);
     await expectAccessible(tester);
 
-    await tester.enterText(field('Valor (R\$)'), '100');
+    Future<void> confirm() async {
+      await tester.ensureVisible(find.text('Confirmar'));
+      await tester.tap(find.text('Confirmar'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.enterText(field('Valor pago (R\$)'), '102');
+    await tester.enterText(field('Juros e multa (R\$), se houver'), '2.5');
+    await confirm();
+    expect(find.textContaining('Informe o valor com vírgula'), findsOneWidget);
+    expect(api.sent('POST', path), isEmpty);
+    await tester.enterText(field('Juros e multa (R\$), se houver'), '2,50');
     api.offline = true;
-    await tester.tap(find.text('Confirmar'));
-    await tester.pumpAndSettle();
+    await confirm();
     expect(find.textContaining('Sem conexão'), findsOneWidget);
     api.offline = false;
-    await tester.tap(find.text('Confirmar'));
-    await tester.pumpAndSettle();
+    await confirm();
     expect(find.text('Pagamento registrado.'), findsOneWidget);
     // Volta para a lista, e não para o resumo.
     expect(find.text('Bolo de março'), findsOneWidget);
@@ -270,7 +279,13 @@ void main() {
         .map((request) => jsonDecode(request.body) as Map<String, dynamic>)
         .toList();
     expect(second, first);
-    expect(second..remove('id'), {'accountId': 'a1', 'amount': '100', 'paymentDate': day(0)});
+    expect(second..remove('id'), {
+      'accountId': 'a1',
+      'amount': '102',
+      'lateFee': '2.50',
+      'discount': '0',
+      'paymentDate': day(0),
+    });
     expect(api.sent('GET', 'companies/c1/financial-titles'), hasLength(2));
   });
 

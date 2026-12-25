@@ -16,8 +16,8 @@
 | 10    | OPS-04 | Abertura da produção                                  | Todos os anteriores        | Alertas e retorno concluídos; falta abrir      |
 | 11    | MOB-02 | App: valores em aberto e obrigações do MEI            | MOB-01                     | Concluído                                      |
 | 12    | FIN-07 | Transferência entre contas, no site e no app          | FIN-04, MOB-02             | Concluído                                      |
-| 13    | FIN-08 | Parcelas mensais de uma venda ou compra               | FIN-07                     | Em revisão no pull request                     |
-| 14    | FIN-09 | Juros, multa e desconto no pagamento                  | FIN-08                     | A fazer                                        |
+| 13    | FIN-08 | Parcelas mensais de uma venda ou compra               | FIN-07                     | Concluído                                      |
+| 14    | FIN-09 | Juros, multa e desconto no pagamento                  | FIN-08                     | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -33,7 +33,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **MOB-02:** o app registra valores a pagar e a receber, pagamentos totais ou parciais e obrigações cumpridas, com as mesmas regras da web; repetir o envio após uma falha não duplica nada; fica claro que o app não emite guia, não paga e não declara.
 - **FIN-07:** a transferência muda o saldo das duas contas e não o total; não entra em receita, despesa, resultado nem receita bruta; correção é por estorno; repetir o pedido não duplica.
 - **FIN-08:** a soma das parcelas é sempre o valor inteiro; a venda conta inteira no mês em que aconteceu; cada parcela é paga, estornada ou cancelada sozinha, e todas podem ser canceladas juntas se nenhuma tiver pagamento; repetir o pedido não duplica.
-- **FIN-09:** o caixa registra o que foi pago de fato e o valor em aberto se encerra; o efeito de cada ajuste no resultado e na receita bruta do MEI tem fonte e vigência.
+- **FIN-09:** o caixa registra o que foi pago de fato; os juros e a multa não abatem o valor em aberto, e o desconto abate; os três contam no resultado do mês do pagamento; o estorno desfaz tudo junto; na receita bruta do MEI, o desconto não reduz e os juros recebidos entram só a partir de 2027.
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).
@@ -75,6 +75,8 @@ Consultadas em 24/12/2026. Todas dependem de revisão contábil.
 | [LC 123/2006, art. 3º, § 1º](https://planalto.gov.br/ccivil_03/leis/lcp/Lcp123.htm)                                            | Redação da LC 214/2025                                                                                                                                                                                                                                                                  | O que é receita bruta; vendas canceladas e descontos incondicionais ficam fora                     |
 | [Resolução CGSN 140/2018, art. 2º](https://guiatributario.net/wp-content/uploads/2026/08/resolucao140.pdf) (cópia não oficial) | Até 31/12/2026                                                                                                                                                                                                                                                                          | Conta no faturamento, na entrega ou na prestação, o que vier primeiro; juros por atraso ficam fora |
 | [Resolução CGSN 190/2026](https://www.normaslegais.com.br/legislacao/Resolucao-cgsn-190-2026.htm) (cópia não oficial)          | A partir de 01/01/2027, segundo o [material da Receita Federal](https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/reforma-tributaria-do-consumo/curso/material-de-apoio/modulos-do-curso/rtc-cfc-18-modulo-temas-complementares-gustavo-salton-rotunno.pdf) | Conta na emissão do documento fiscal; juros e multas por atraso entram                             |
+
+Interpretação nossa, a confirmar com um contador: o desconto dado no pagamento é condicional e, por isso, não reduz a receita bruta; a partir de 2027, os juros e a multa contam no mês em que são recebidos, na atividade da categoria da venda.
 
 Pendente: ler a cláusula de vigência e as revogações das Resoluções CGSN 190, 195 e 196/2026 no Diário Oficial.
 

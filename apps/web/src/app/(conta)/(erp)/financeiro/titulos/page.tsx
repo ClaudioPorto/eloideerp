@@ -196,7 +196,7 @@ interface SettlementItemProps {
 }
 
 function SettlementItem({ companyId, title, settlement }: SettlementItemProps) {
-  const { id, amount, paymentDate, account, reversal } = settlement;
+  const { id, amount, lateFee, discount, paymentDate, account, reversal } = settlement;
   const paid = title.kind === 'EXPENSE' ? 'pagos' : 'recebidos';
   const summary = `${formatReais(amount)} ${paid} em ${formatDate(paymentDate)}`;
   return (
@@ -204,6 +204,8 @@ function SettlementItem({ companyId, title, settlement }: SettlementItemProps) {
       <p>
         {summary}, na conta {account.name}
       </p>
+      {Number(lateFee) > 0 && <p>Inclui {formatReais(lateFee)} de juros e multa</p>}
+      {Number(discount) > 0 && <p>Desconto de {formatReais(discount)}</p>}
       {reversal ? (
         <p className="font-medium">Estornado. Motivo: {reversal.reason}</p>
       ) : (

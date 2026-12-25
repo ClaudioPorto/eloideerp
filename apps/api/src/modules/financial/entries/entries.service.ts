@@ -24,11 +24,17 @@ export interface NewEntry {
   paymentDate: string;
 }
 
-/** Lançamento pronto para gravar. Com `titleId`, é a baixa de um título. */
-interface EntryRecord extends NewEntry {
-  kind: FinancialCategoryKind;
-  titleId?: string;
+/** O que só a baixa de um título tem. */
+interface SettlementPart {
+  titleId: string;
+  /** Juros e multa, já incluídos em `amount`. */
+  lateFee: Prisma.Decimal;
+  /** Abatido do título, fora de `amount`. */
+  discount: Prisma.Decimal;
 }
+
+/** Lançamento pronto para gravar. Com `titleId`, é a baixa de um título. */
+type EntryRecord = NewEntry & Partial<SettlementPart> & { kind: FinancialCategoryKind };
 
 const RELATED = {
   account: { select: { id: true, name: true } },
@@ -96,7 +102,7 @@ export class EntriesService {
   async findRepeated(
     tx: TenantTransaction,
     { tenantId, companyId }: CompanyTarget,
-    data: NewEntry & { titleId?: string },
+    data: NewEntry & Partial<SettlementPart>,
   ) {
     const existing = await tx.financialEntry.findUnique({
       where: { tenantId_id: { tenantId, id: data.id } },
@@ -165,12 +171,14 @@ export class EntriesService {
   }
 }
 
-function isSame(entry: EntryWithRelated, data: NewEntry & { titleId?: string }): boolean {
+function isSame(entry: EntryWithRelated, data: NewEntry & Partial<SettlementPart>): boolean {
   return (
     entry.titleId === (data.titleId ?? null) &&
     entry.accountId === data.accountId &&
     entry.categoryId === data.categoryId &&
     entry.amount.equals(data.amount) &&
+    entry.lateFee.equals(data.lateFee ?? 0) &&
+    entry.discount.equals(data.discount ?? 0) &&
     entry.description === data.description &&
     fromDbDate(entry.competenceDate) === data.competenceDate &&
     fromDbDate(entry.paymentDate) === data.paymentDate

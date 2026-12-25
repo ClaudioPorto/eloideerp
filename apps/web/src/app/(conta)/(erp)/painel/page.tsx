@@ -40,6 +40,7 @@ import {
   getTitles,
   type Title,
 } from '../../../../lib/session';
+import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -94,7 +95,8 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   ]);
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
-  if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
+  const items = resultItems(result);
+  if (cashFlow.accounts.length + items.length + open.titles.length === 0) {
     return (
       <Notice
         title="Seu painel ainda está vazio"
@@ -109,7 +111,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
 
   const due = open.titles.filter(({ dueDate }) => dueDate <= addDays(today, DUE_SOON_DAYS));
   const latest = entries.entries.filter(({ reversal }) => !reversal).slice(0, MAX_ITEMS);
-  const expenses = result.categories.filter(({ kind }) => kind === 'EXPENSE');
+  const expenses = items.filter(({ kind }) => kind === 'EXPENSE');
   const meiLimit = revenue?.meiLimit;
   return (
     <>
