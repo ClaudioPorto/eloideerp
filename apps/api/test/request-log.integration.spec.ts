@@ -87,6 +87,30 @@ it('liga o erro inesperado à requisição, sem a mensagem original', async () =
   expect(lines.join('') + JSON.stringify(body)).not.toContain('maria');
 });
 
+it('guarda o erro do servidor, sem dados da requisição', async () => {
+  const http = supertest(test.app.getHttpServer());
+  const { headers } = await http.get('/v1/falha?email=maria@exemplo.com').expect(500);
+  await http.get('/v1/me').expect(401);
+  const requestId = headers['x-request-id'];
+
+  const { count, latest } = await vi.waitFor(async () => {
+    const { body } = await http.get('/v1/health/errors').expect(200);
+    const errors = body as { count: number; latest: { requestId: string; status: number }[] };
+    expect(errors.latest.map((error) => error.requestId)).toContain(requestId);
+    return errors;
+  }, 5_000);
+  expect(count).toBeGreaterThan(0);
+  expect(latest.length).toBeLessThanOrEqual(10);
+  expect(latest.every(({ status }) => status >= 500)).toBe(true);
+  expect(latest.find((error) => error.requestId === requestId)).toEqual({
+    requestId,
+    method: 'GET',
+    route: '/v1/falha',
+    status: 500,
+    occurredAt: expect.any(String),
+  });
+});
+
 it('cadastro e entrada não deixam dados pessoais no log', async () => {
   const person = await new Person(test).join();
   const { headers } = await person.http.get('/v1/me').expect(200);

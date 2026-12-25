@@ -1,6 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startTestApp } from './test-app.ts';
 import { testConfig } from './test-config.ts';
 
@@ -51,6 +51,7 @@ describe('API', () => {
       '/v1/contract',
       '/v1/data-export',
       '/v1/deletion-request',
+      '/v1/health/errors',
       '/v1/health/live',
       '/v1/health/ready',
       '/v1/me',
@@ -66,6 +67,21 @@ it('responde 503 sem expor detalhes quando o banco está fora do ar', async () =
     await request(app.getHttpServer()).get('/v1/health/live').expect(200);
     const response = await request(app.getHttpServer()).get('/v1/health/ready').expect(503);
     expect(response.text).not.toMatch(/segredo|127\.0\.0\.1/);
+  } finally {
+    await app.close();
+  }
+});
+
+it('responde 503 quando falta migração no banco', async () => {
+  const { app, database } = await startTestApp();
+  try {
+    vi.spyOn(database, 'isMigrated').mockResolvedValueOnce(false);
+    const { body } = await request(app.getHttpServer()).get('/v1/health/ready').expect(503);
+    expect(body.message).toBe('Falta aplicar migração no banco de dados');
+    // Um banco de antes da migração que dá a permissão recusa a leitura.
+    vi.spyOn(database, 'isMigrated').mockRejectedValueOnce(new Error('permission denied'));
+    await request(app.getHttpServer()).get('/v1/health/ready').expect(503);
+    await request(app.getHttpServer()).get('/v1/health/ready').expect(200);
   } finally {
     await app.close();
   }

@@ -4,16 +4,17 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 
 ## O que é guardado
 
-| Dado                                                              | Onde                                  | Por quanto tempo hoje                                           |
-| ----------------------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------- |
-| Nome e e-mail                                                     | `identity.user`                       | Sem prazo                                                       |
-| Senha, só como hash                                               | `identity.account`                    | Sem prazo                                                       |
-| Sessões, com IP e navegador                                       | `identity.session`                    | A sessão vale 7 dias; a linha não tem rotina própria de limpeza |
-| Códigos de confirmação e de senha nova                            | `identity.verification`               | Valem 1 hora                                                    |
-| Contagem de tentativas de entrada                                 | `identity.rate_limit`                 | Limpa pela biblioteca de login                                  |
-| Empresa, CNPJ, financeiro, obrigações, contratos e pedidos        | Tabelas de negócio, por cliente       | Sem prazo                                                       |
-| Ações importantes: quem, o quê e quando, sem nome, valor ou texto | `audit_event`                         | Sem prazo; a aplicação não apaga                                |
-| Cópia de tudo, menos sessões e códigos                            | Pasta `backups/` de quem roda o banco | Até alguém apagar                                               |
+| Dado                                                               | Onde                                  | Por quanto tempo hoje                                           |
+| ------------------------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------- |
+| Nome e e-mail                                                      | `identity.user`                       | Sem prazo                                                       |
+| Senha, só como hash                                                | `identity.account`                    | Sem prazo                                                       |
+| Sessões, com IP e navegador                                        | `identity.session`                    | A sessão vale 7 dias; a linha não tem rotina própria de limpeza |
+| Códigos de confirmação e de senha nova                             | `identity.verification`               | Valem 1 hora                                                    |
+| Contagem de tentativas de entrada                                  | `identity.rate_limit`                 | Limpa pela biblioteca de login                                  |
+| Empresa, CNPJ, financeiro, obrigações, contratos e pedidos         | Tabelas de negócio, por cliente       | Sem prazo                                                       |
+| Ações importantes: quem, o quê e quando, sem nome, valor ou texto  | `audit_event`                         | Sem prazo; a aplicação não apaga                                |
+| Erros do servidor: rota, resultado e quando, sem pessoa ou empresa | `operation.server_error`              | 30 dias                                                         |
+| Cópia de tudo, menos sessões e códigos                             | Pasta `backups/` de quem roda o banco | Até alguém apagar                                               |
 
 O CNPJ e a razão social de um MEI identificam uma pessoa. As descrições de lançamentos e títulos são livres e podem citar clientes e fornecedores.
 

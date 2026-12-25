@@ -8,7 +8,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["public", "identity", "catalog"]
+  schemas  = ["public", "identity", "catalog", "operation"]
 }
 
 /// Cliente da plataforma. Não é sinônimo de empresa: abaixo dele ficam
@@ -659,4 +659,20 @@ model MeiObligationRecord {
   @@id([tenantId, companyId, obligation, period])
   @@map("mei_obligation_record")
   @@schema("public")
+}
+
+/// Resposta com erro do servidor (5xx), para quem opera o sistema perceber a falha. Não tem
+/// `tenant_id` porque não diz de quem era a requisição, nem guarda mensagem ou dado do cliente.
+model ServerError {
+  /// O mesmo valor do cabeçalho X-Request-Id e dos logs.
+  requestId  String   @id @map("request_id") @db.Uuid
+  method     String
+  /// Modelo da rota, como `/v1/companies/:companyId`. Nulo se nenhuma rota atendeu.
+  route      String?
+  status     Int      @db.SmallInt
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(3)
+
+  @@index([occurredAt])
+  @@map("server_error")
+  @@schema("operation")
 }

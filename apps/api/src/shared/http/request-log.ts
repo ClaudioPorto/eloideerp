@@ -4,6 +4,12 @@ import type { NextFunction, Request, Response } from 'express';
 
 const logger = new Logger('HTTP');
 
+/** Modelo da rota que atendeu, como `/v1/companies/:id`. Nulo se nenhuma atendeu. */
+export function routeOf(request: Request): string | null {
+  const route = (request.route as { path?: unknown } | undefined)?.path;
+  return typeof route === 'string' ? route : null;
+}
+
 /**
  * Registra o resultado de cada requisição. Usa o modelo da rota, como `/v1/companies/:id`, e não
  * o endereço recebido: ele pode trazer identificadores, e-mails ou links de confirmação.
@@ -16,11 +22,10 @@ export function requestLogMiddleware(
   const startedAt = performance.now();
   // `bind` mantém o identificador da requisição, que o evento perderia.
   const record = AsyncLocalStorage.bind(() => {
-    const route = (request.route as { path?: unknown } | undefined)?.path;
     const entry = {
       event: 'request',
       method: request.method,
-      route: typeof route === 'string' ? route : null,
+      route: routeOf(request),
       status: response.statusCode,
       durationMs: Math.round(performance.now() - startedAt),
       // O cliente desistiu antes do fim da resposta.

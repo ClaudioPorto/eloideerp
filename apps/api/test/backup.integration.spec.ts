@@ -116,7 +116,7 @@ describe('banco restaurado', () => {
                                       pg_get_expr(p.polqual, c.oid), pg_get_expr(p.polwithcheck, c.oid))
                        FROM pg_policy p WHERE p.polrelid = c.oid ORDER BY 1) AS policies
           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-         WHERE n.nspname IN ('public', 'identity', 'catalog') AND c.relkind = 'r'
+         WHERE n.nspname IN ('public', 'identity', 'catalog', 'operation') AND c.relkind = 'r'
          ORDER BY 1`);
       await client.end();
       return rows;

@@ -64,7 +64,7 @@ apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
 apps/mobile App Flutter: entrar, resumo do mês e lançamento rápido
 docs/adr    Decisões de arquitetura
-docs        Backlog e inventário de dados pessoais
+docs        Backlog, operação e inventário de dados pessoais
 ```
 
 ## App
@@ -112,6 +112,10 @@ Para restaurar, ou para levar os dados a um projeto em outra região:
 
 As sessões não entram no backup: todos precisam entrar de novo. O que mudou depois do backup se perde.
 
+### Alertas e retorno à versão anterior
+
+O GitHub confere o ambiente a cada 30 minutos e abre uma issue quando algo falha. O que cada aviso quer dizer, como voltar à versão anterior e o que falta para a produção estão em [docs/operacao.md](docs/operacao.md).
+
 ## Contratos
 
 O contrato define os recursos de um cliente e, se houver, o prazo. Ainda não existem planos, preços nem cobrança. Quem cadastra a empresa começa com todos os recursos, sem contrato e sem prazo. Para definir ou trocar o contrato:
@@ -149,4 +153,4 @@ Valores trafegam na API como texto, por exemplo `"1234.56"`, e ficam no banco co
 
 São dois papéis no PostgreSQL. `eloide_owner` é dono das tabelas e só executa migrações. `eloide_app` é usado pela API e obedece à RLS. Consultas de negócio passam sempre por `DatabaseService.withTenant`. O tenant vem da sessão, e o vínculo do usuário é conferido a cada requisição.
 
-Para uma nova migração: edite `apps/api/prisma/schema.prisma`, rode `pnpm --filter @eloide/api db:migrate:dev --create-only --name <nome>` e acrescente ao SQL a RLS, as políticas e as permissões. O motivo está na [ADR-0003](docs/adr/0003-isolamento-multi-tenant.md).
+Para uma nova migração: edite `apps/api/prisma/schema.prisma`, rode `pnpm --filter @eloide/api db:migrate:dev --create-only --name <nome>` e acrescente ao SQL a RLS, as políticas e as permissões. Atualize também `latest-migration.ts`, que a API usa para perceber um banco desatualizado; um teste confere. A migração só acrescenta, para a [versão anterior continuar funcionando](docs/operacao.md#por-que-o-banco-não-volta). O motivo do isolamento está na [ADR-0003](docs/adr/0003-isolamento-multi-tenant.md).

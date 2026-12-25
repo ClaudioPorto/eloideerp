@@ -8,7 +8,7 @@ import { BillingModule } from './modules/billing/index.ts';
 import { EnterpriseModule } from './modules/enterprise/index.ts';
 import { FinancialModule } from './modules/financial/index.ts';
 import { FiscalModule } from './modules/fiscal/index.ts';
-import { PlatformModule } from './modules/platform/index.ts';
+import { PlatformModule, ServerErrorMiddleware } from './modules/platform/index.ts';
 import { PrivacyModule } from './modules/privacy/index.ts';
 import type { AppConfig } from './shared/config/config.ts';
 import { ConfigModule } from './shared/config/config.module.ts';
@@ -21,7 +21,7 @@ import { MailModule } from './shared/mail/mail.module.ts';
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
-      .apply(requestIdMiddleware, requestLogMiddleware, noStoreMiddleware)
+      .apply(requestIdMiddleware, requestLogMiddleware, noStoreMiddleware, ServerErrorMiddleware)
       .forRoutes('{*path}');
   }
 
