@@ -186,6 +186,23 @@ Map<String, Object?> _routes() => {
       },
     ],
   },
+  'GET companies/c1/quotes': [
+    {
+      'id': 'q1',
+      'number': 7,
+      'status': 'OPEN',
+      'contact': {'id': 'p1', 'name': 'Ana Fictícia', 'document': '52998224725'},
+      'issueDate': '2026-01-10',
+      'validUntil': '2026-01-20',
+      'discount': '5.00',
+      'notes': 'Entrega no sábado.',
+      'items': [
+        {'description': 'Bolo', 'quantity': '1.5', 'unitPrice': '40.00', 'total': '60.00'},
+      ],
+      'total': '55.00',
+      'sale': null,
+    },
+  ],
   'GET companies/c1/gross-revenue': {
     'total': '38500.00',
     'meiLimit': {

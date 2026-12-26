@@ -28,6 +28,11 @@ class Choices {
     _ => null,
   };
 
+  /// O que já está no registro continua na lista, mesmo arquivado depois.
+  static void keep<T extends Option>(List<T> options, T current) {
+    if (options.every((option) => option.id != current.id)) options.insert(0, current);
+  }
+
   List<Account> accountsOf(bool? cash) =>
       accounts.where((account) => cash == null || account.isCash == cash).toList();
 }
@@ -136,29 +141,31 @@ class CategoryField extends StatelessWidget {
   );
 }
 
-/// Cliente ou fornecedor, opcional.
+/// Cliente ou fornecedor. No orçamento, só `customer`, e é obrigatório.
 class ContactField extends StatelessWidget {
   const ContactField({
     super.key,
     required this.choices,
     required this.value,
     required this.onChanged,
+    this.customer = false,
   });
 
   final Choices choices;
   final String? value;
   final ValueChanged<String?> onChanged;
+  final bool customer;
 
   @override
   Widget build(BuildContext context) => _ChoiceField(
-    label: 'Cliente ou fornecedor, se quiser',
+    label: customer ? 'Cliente' : 'Cliente ou fornecedor, se quiser',
     options: choices.contacts,
     value: value,
     onChanged: onChanged,
-    addLabel: 'Novo cliente ou fornecedor',
+    addLabel: customer ? 'Novo cliente' : 'Novo cliente ou fornecedor',
     form: (onCreated) => ContactScreen(workspace: choices.workspace, onCreated: onCreated),
     onCreated: choices.contacts.add,
-    optional: true,
+    optional: !customer,
   );
 }
 

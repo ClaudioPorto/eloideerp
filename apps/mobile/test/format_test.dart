@@ -3,6 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
+  test('calcula a linha do orçamento como a API', () {
+    // As mesmas contas são testadas em `quote.spec.ts`.
+    for (final (quantity, unitPrice, total) in [
+      ('1,5', '45.90', '68.85'),
+      ('3', '10', '30.00'),
+      ('0,5', '0.01', '0.00'),
+      ('0,5', '0.03', '0.02'),
+      ('1,333', '10', '13.33'),
+    ]) {
+      expect(fromCents(lineCents(parseQuantity(quantity)!, unitPrice)), total);
+    }
+    for (final typed in ['', '1.5', '1,2345', '-1']) {
+      expect(parseQuantity(typed), isNull);
+    }
+    expect(formatQuantity('1.500'), '1,5');
+    expect(formatQuantity('100'), '100');
+  });
+
   test('apresenta valores em reais sem perder precisão', () {
     String plain(String value) => formatReais(value).replaceAll('\u00A0', ' ');
     expect(plain('0.00'), 'R\$ 0,00');

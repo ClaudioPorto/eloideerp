@@ -9,6 +9,8 @@ import 'operation.dart';
 /// bruta e o limite do MEI não são refeitos aqui: dependem de regras que ficam só na API.
 Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   final json = jsonDecode(jsonEncode(snapshot)) as Json;
+  // A cópia feita por uma versão anterior do app não tem orçamentos.
+  json['quotes'] ??= <dynamic>[];
   final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
@@ -45,20 +47,7 @@ class _Projection {
     final body = operation.body;
     switch (operation.type) {
       case OperationType.entry:
-        final category = _find('categories', body['categoryId']);
-        if (category == null) return;
-        final kind = Kind.parse(category['kind']);
-        final amount = toCents(body['amount']);
-        _move(kind, amount);
-        _count(kind, amount, body['competenceDate']);
-        _addEntry(
-          kind,
-          amount,
-          body['description'],
-          body,
-          category: category,
-          contact: _find('contacts', body['contactId']),
-        );
+        _addPaid(body);
       case OperationType.title:
         _addTitles(body);
       case OperationType.recurring:
@@ -121,9 +110,71 @@ class _Projection {
             entry['account'] = _find('accounts', body['accountId']) ?? entry['account'];
           }
         }
+      case OperationType.quote:
+        if (_find('quotes', operation.id) != null) return;
+        if (_quote(body, id: operation.id) case final quote?) {
+          (json['quotes'] as List).insert(0, quote);
+        }
+      case OperationType.quoteEdit:
+        final index = _quoteIndex(operation);
+        if (index < 0) return;
+        final old = list('quotes')[index];
+        final quote = _quote(body, id: old['id'], number: old['number'], contact: old['contact']);
+        if (quote != null) (json['quotes'] as List)[index] = quote;
+      case OperationType.quoteApproval:
+        final index = _quoteIndex(operation);
+        if (index < 0) return;
+        final Json quote = (json['quotes'] as List).removeAt(index);
+        final number = quote['number'];
+        final Json payment = body['payment'];
+        final sale = {
+          'id': body['id'],
+          'categoryId': body['categoryId'],
+          'contactId': quote['contact']['id'],
+          'amount': quote['total'],
+          'description': 'Venda do orçamento${number == null ? '' : ' $number'}',
+          'competenceDate': body['saleDate'],
+        };
+        if (payment['when'] == 'NOW') {
+          _addPaid({...sale, 'accountId': payment['accountId'], 'paymentDate': body['saleDate']});
+        } else {
+          _addTitles({
+            ...sale,
+            'dueDate': payment['dueDate'],
+            'installments': payment['installments'],
+          });
+        }
+      case OperationType.quoteRefusal:
+        final index = _quoteIndex(operation);
+        if (index >= 0) (json['quotes'] as List).removeAt(index);
       case OperationType.transfer:
       // O dinheiro só troca de conta, e o app mostra o saldo de todas juntas.
     }
+  }
+
+  int _quoteIndex(Operation operation) =>
+      list('quotes').indexWhere((quote) => quote['id'] == operation.quoteId);
+
+  /// O orçamento como a API o devolveria. `null` se o cliente não está na cópia.
+  Json? _quote(Json body, {required String id, int? number, Json? contact}) {
+    final client =
+        _find('contacts', body['contactId']) ??
+        (contact?['id'] == body['contactId'] ? contact : null);
+    if (client == null) return null;
+    final items = [
+      for (final item in (body['items'] as List).cast<Json>())
+        {...item, 'total': fromCents(lineCents(item['quantity'], item['unitPrice']))},
+    ];
+    final sum = toCents(sumAmounts(items.map((item) => item['total'] as String)));
+    return {
+      ...body,
+      'id': id,
+      'number': number,
+      'contact': client,
+      'items': items,
+      'total': fromCents(sum - toCents(body['discount'])),
+      'unsent': true,
+    };
   }
 
   List<Json> get _entries => (json['entries']['entries'] as List).cast<Json>();
@@ -182,6 +233,24 @@ class _Projection {
   void _open(Kind kind, BigInt cents) {
     final field = kind == Kind.income ? 'receivable' : 'payable';
     json['titles'][field] = _plus(json['titles'][field], cents);
+  }
+
+  /// Entrada ou saída já paga.
+  void _addPaid(Json body) {
+    final category = _find('categories', body['categoryId']);
+    if (category == null) return;
+    final kind = Kind.parse(category['kind']);
+    final amount = toCents(body['amount']);
+    _move(kind, amount);
+    _count(kind, amount, body['competenceDate']);
+    _addEntry(
+      kind,
+      amount,
+      body['description'],
+      body,
+      category: category,
+      contact: _find('contacts', body['contactId']),
+    );
   }
 
   /// `body` traz a conta e o dia do pagamento.

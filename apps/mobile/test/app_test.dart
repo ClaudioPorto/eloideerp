@@ -6,6 +6,7 @@ import 'package:eloide_mobile/app.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/screens/movement_screen.dart';
 import 'package:eloide_mobile/widgets/form.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -505,9 +506,176 @@ void main() {
     expect(api.store.value, isNull);
   });
 
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  Json body(FakeApi api, String method, String path) =>
+      jsonDecode(api.sent(method, 'companies/c1/$path').single.body);
+
+  testWidgets('envia o orçamento ao cliente em texto', (tester) async {
+    String? shared;
+    const channel = MethodChannel('dev.fluttercommunity.plus/share');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      shared = call.arguments['text'];
+      return 'ok';
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null),
+    );
+    final api = FakeApi();
+    await open(tester, api);
+    await tapText(tester, 'Vendas');
+    expect(find.textContaining('Valeu até 20/01/2026'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Orçamento 7');
+    await expectAccessible(tester);
+    await tapText(tester, 'Enviar ao cliente');
+    expect(shared, '''
+Orçamento 7 de Doces da Marina
+Para: Ana Fictícia
+Data: 10/01/2026
+
+- Bolo: 1,5 x R\$ 40,00 = R\$ 60,00
+Desconto: R\$ 5,00
+Total: R\$ 55,00
+
+Válido até 20/01/2026.
+
+Entrega no sábado.''');
+    // O documento do cliente não fica no aparelho.
+    expect(api.device.content, isNot(contains('52998224725')));
+  });
+
+  testWidgets('sem internet, monta, muda e aprova um orçamento, e tudo sai na ordem', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Orçamento');
+    await tapText(tester, 'Salvar orçamento');
+    expect(find.text('Escolha uma opção.'), findsOneWidget);
+    expect(find.text('Informe o produto ou serviço.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Novo cliente'));
+    await tapText(tester, 'Novo cliente');
+    await tester.enterText(field('Nome'), 'Cliente Novo');
+    await tapText(tester, 'Salvar');
+    await tester.enterText(field('Produto ou serviço'), 'Bolo de chocolate');
+    await tester.enterText(field('Quantidade'), '1,5');
+    await tester.enterText(field('Preço de cada (R\$)'), '45,90');
+    await tapText(tester, 'Mais um item');
+    await tester.enterText(field('Produto ou serviço').last, 'Errado');
+    await tester.ensureVisible(find.byTooltip('Tirar item 2'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Tirar item 2'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(field('Desconto em reais, se quiser'));
+    await tester.enterText(field('Desconto em reais, se quiser'), '68,85');
+    await tapText(tester, 'Salvar orçamento');
+    expect(find.text('O total precisa ser maior que zero.'), findsOneWidget);
+    await tester.enterText(field('Desconto em reais, se quiser'), '8,85');
+    await tester.pumpAndSettle();
+    expect(find.text('Total: R\$\u00A060,00'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar orçamento');
+    expect(keptOnDevice, findsOneWidget);
+    expect(find.text('Orçamento novo'), findsOneWidget);
+    expect(find.text('R\$\u00A060,00'), findsOneWidget);
+
+    await tapText(tester, 'Orçamento novo');
+    await tapText(tester, 'Editar orçamento');
+    await tester.enterText(field('Quantidade'), '2');
+    await tapText(tester, 'Tem prazo de validade');
+    await tapText(tester, 'Salvar orçamento');
+    expect(find.text('R\$\u00A082,95'), findsOneWidget);
+
+    await tapText(tester, 'Orçamento novo');
+    await tapText(tester, 'Cliente aprovou');
+    await expectAccessible(tester);
+    await tapText(tester, 'Registrar venda');
+    expect(find.text('Orçamento novo'), findsNothing);
+    // O valor já aparece nos números, com o app sem internet.
+    await tapText(tester, 'Resumo');
+    expect(find.text('R\$\u00A024.649,95'), findsOneWidget);
+
+    for (final route in ['contacts', 'quotes']) {
+      api.routes['POST companies/c1/$route'] = <String, Object?>{};
+    }
+    await reconnect(tester, api);
+    final Json quote = body(api, 'POST', 'quotes');
+    expect(quote['contactId'], body(api, 'POST', 'contacts')['id']);
+    expect(quote['discount'], '8.85');
+    expect(quote['items'], [
+      {'description': 'Bolo de chocolate', 'quantity': '1.5', 'unitPrice': '45.90'},
+    ]);
+    // A API recusou a mudança: a venda, que é do valor novo, espera a decisão da pessoa.
+    final path = 'quotes/${quote['id']}';
+    expect(body(api, 'PUT', path)['items'][0]['quantity'], '2');
+    expect(api.sent('POST', 'companies/c1/$path/approval'), isEmpty);
+    expect(api.sync.refusedCount, 1);
+    api.routes['PUT companies/c1/$path'] = <String, Object?>{};
+    api.routes['POST companies/c1/$path/approval'] = <String, Object?>{};
+    await api.sync.retry(api.sync.unsent.first);
+    await tester.pumpAndSettle();
+    final Json sale = body(api, 'POST', '$path/approval');
+    expect(sale['categoryId'], 'g1');
+    expect(sale['saleDate'], day(0));
+    expect(sale['payment'], {'when': 'NOW', 'accountId': 'a1'});
+    expect(api.sync.unsent, isEmpty);
+  });
+
+  testWidgets('a venda parcelada vai para os valores em aberto, e a recusa tira da lista', (
+    tester,
+  ) async {
+    final api = FakeApi({
+      'POST companies/c1/quotes/q1/refusal': json({
+        'message': 'Este orçamento já virou uma venda.',
+      }, 409),
+    });
+    await open(tester, api);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Orçamento 7');
+    await tapText(tester, 'Cliente recusou');
+    await tapText(tester, 'Recusou');
+    expect(find.text('Este orçamento já virou uma venda.'), findsOneWidget);
+
+    api.offline = true;
+    await tapText(tester, 'Cliente aprovou');
+    await tapText(tester, 'Ainda não');
+    await tester.enterText(field('Número de parcelas'), '2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(DateField, 'Vencimento da primeira parcela'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('28').last);
+    await tapText(tester, 'OK');
+    await expectAccessible(tester);
+    await tapText(tester, 'Registrar venda');
+    expect(find.text('Orçamento 7'), findsNothing);
+    await tapText(tester, 'Em aberto');
+    await tester.scrollUntilVisible(find.text('Venda do orçamento 7 (1/2)'), 200);
+    expect(find.text('Venda do orçamento 7 (2/2)'), findsOneWidget);
+    expect(find.textContaining('R\$\u00A027,50'), findsNWidgets(2));
+  });
+
   testWidgets('as telas cabem com o texto no dobro do tamanho', (tester) async {
     final api = FakeApi();
     await open(tester, api, textScale: 2);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Orçamento 7');
+    await tapText(tester, 'Cliente aprovou');
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Editar orçamento');
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Resumo');
     await tester.scrollUntilVisible(find.text('Conta de luz'), 200);
     await tester.tap(find.text('Em aberto').last);
     await tester.pumpAndSettle();

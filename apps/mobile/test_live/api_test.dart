@@ -77,6 +77,9 @@ Map<String, Object?> _visible(Summary summary) => {
         entry.contact?.name,
       ].join(', '),
   ]..sort(),
+  'orçamentos': [
+    for (final quote in summary.quotes) [quote.text('Loja'), quote.total, quote.contact.name],
+  ],
   'obrigações': [
     for (final item in summary.obligations!) [item.name, item.doneOn, item.status],
   ],
@@ -362,6 +365,77 @@ void main() {
     });
     expect(settled.receivable, '0.00');
 
+    // Orçamentos: o que o app calcula sem internet é o que a API devolve.
+    final customer = sync.workspace!.contacts.first.id;
+    Future<bool> quote(String description, String quantity, [Quote? change]) =>
+        sync.workspace!.saveQuote(
+          id: id(),
+          quote: change,
+          contactId: customer,
+          issueDate: today,
+          validUntil: later(15),
+          discount: '0.5',
+          notes: 'Entrega no sábado.\nPagamento por Pix.',
+          items: [
+            QuoteItem(description: description, quantity: quantity, unitPrice: '10.05'),
+            const QuoteItem(description: 'Meio centavo', quantity: '0.5', unitPrice: '0.03'),
+          ],
+          total: '0',
+        );
+    await refresh();
+    for (final name in ['Bolo', 'Torta', 'Doces']) {
+      expect(await quote(name, '1.5'), isTrue);
+    }
+    Quote named(String name) =>
+        sync.workspace!.summary!.quotes.firstWhere((item) => item.items.first.description == name);
+    // O número só vem com a cópia nova, que pode ainda estar chegando.
+    while (sync.isSyncing) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await refresh();
+    expect(named('Bolo').number, 1);
+    final answered = await offline((workspace) async {
+      await quote('Bolo', '2.333', named('Bolo'));
+      await sync.workspace!.approveQuote(
+        named('Bolo'),
+        id: id(),
+        categoryId: income,
+        saleDate: today,
+        accountId: bank.id,
+      );
+      await sync.workspace!.approveQuote(
+        named('Torta'),
+        id: id(),
+        categoryId: income,
+        saleDate: today,
+        dueDate: later(10),
+        installments: 3,
+      );
+      await sync.workspace!.refuseQuote(named('Doces'));
+    });
+    expect(answered.quotes, isEmpty);
+    // 2,333 × 10,05 + 0,02 − 0,50
+    expect(
+      answered.entries.firstWhere((item) => item.description.startsWith('Venda do')).amount,
+      '22.97',
+    );
+    expect(answered.receivable, '14.60');
+
+    // Criado e aprovado sem internet, o número só chega com o envio.
+    await refresh();
+    network.offline = true;
+    await quote('Pudim', '1');
+    await sync.workspace!.approveQuote(
+      named('Pudim'),
+      id: id(),
+      categoryId: income,
+      saleDate: today,
+      accountId: bank.id,
+    );
+    network.offline = false;
+    final settledQuotes = (await refresh()).summary!;
+    expect(settledQuotes.entries.map((item) => item.description), contains('Venda do orçamento 4'));
+
     // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
     network.offline = true;
     await sync.sync();
@@ -376,7 +450,7 @@ void main() {
     await sync.sync();
     expect(sync.unsent.single.refusal, 'Não há mais valor em aberto.');
     await sync.discard(sync.unsent.single);
-    expect(_visible((await refresh()).summary!), _visible(settled));
+    expect(_visible((await refresh()).summary!), _visible(settledQuotes));
 
     final cookie = store.value;
     await sync.signOut();

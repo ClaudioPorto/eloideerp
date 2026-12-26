@@ -28,9 +28,9 @@ class _EditEntryScreenState extends State<EditEntryScreen> {
   void initState() {
     super.initState();
     final Entry(:account, :category, :contact) = widget.entry;
-    _keep(_choices.accounts, account);
-    if (category != null) _keep(_choices.categories, category);
-    if (contact != null) _keep(_choices.contacts, contact);
+    Choices.keep(_choices.accounts, account);
+    if (category != null) Choices.keep(_choices.categories, category);
+    if (contact != null) Choices.keep(_choices.contacts, contact);
   }
 
   Future<String> _save() async {
@@ -106,8 +106,8 @@ class _EditTitleScreenState extends State<EditTitleScreen> {
   @override
   void initState() {
     super.initState();
-    _keep(_choices.categories, widget.title.category);
-    if (widget.title.contact case final contact?) _keep(_choices.contacts, contact);
+    Choices.keep(_choices.categories, widget.title.category);
+    if (widget.title.contact case final contact?) Choices.keep(_choices.contacts, contact);
   }
 
   Future<String> _save() async {
@@ -144,11 +144,6 @@ class _EditTitleScreenState extends State<EditTitleScreen> {
       ),
     );
   }
-}
-
-/// O que está no registro continua na lista, mesmo arquivado depois.
-void _keep<T extends Option>(List<T> options, T current) {
-  if (options.every((option) => option.id != current.id)) options.insert(0, current);
 }
 
 class _Record extends StatelessWidget {

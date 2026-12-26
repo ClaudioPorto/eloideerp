@@ -206,6 +206,7 @@ class DateField extends StatelessWidget {
     required this.value,
     required this.last,
     required this.onChanged,
+    this.first,
   });
 
   final String label;
@@ -213,6 +214,9 @@ class DateField extends StatelessWidget {
   /// `null` enquanto a pessoa não escolheu. O campo é obrigatório.
   final DateTime? value;
   final DateTime last;
+
+  /// Sem ele, vale o começo de 2000.
+  final DateTime? first;
   final ValueChanged<DateTime> onChanged;
 
   @override
@@ -226,7 +230,7 @@ class DateField extends StatelessWidget {
           final date = await showDatePicker(
             context: context,
             initialDate: value,
-            firstDate: DateTime(2000),
+            firstDate: first ?? DateTime(2000),
             lastDate: last,
           );
           if (date != null) onChanged(date);

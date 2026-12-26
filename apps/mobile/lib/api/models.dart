@@ -292,6 +292,76 @@ class Invoice extends OpenItem {
   String get openAmount => sumAmounts(purchases.map((purchase) => purchase.openAmount));
 }
 
+/// Item de um orçamento. Quantidade e valores no formato da API.
+class QuoteItem {
+  const QuoteItem({required this.description, required this.quantity, required this.unitPrice});
+
+  QuoteItem.fromJson(Json json)
+    : description = json['description'],
+      quantity = json['quantity'],
+      unitPrice = json['unitPrice'];
+
+  final String description;
+  final String quantity;
+  final String unitPrice;
+
+  String get total => fromCents(lineCents(quantity, unitPrice));
+
+  Json toJson() => {'description': description, 'quantity': quantity, 'unitPrice': unitPrice};
+}
+
+/// Orçamento que espera a resposta do cliente. Os aprovados e os recusados ficam só no site.
+class Quote {
+  Quote.fromJson(Json json)
+    : id = json['id'],
+      number = json['number'],
+      contact = Option.fromJson(json['contact']),
+      issueDate = json['issueDate'],
+      validUntil = json['validUntil'],
+      discount = json['discount'],
+      notes = json['notes'],
+      items = _list(json['items'], QuoteItem.fromJson),
+      total = json['total'],
+      unsent = json['unsent'] == true;
+
+  static List<Quote> list(Object? json) => _list(json, Quote.fromJson);
+
+  final String id;
+
+  /// Sequencial em cada empresa. Quem dá é a API: `null` até o primeiro envio.
+  final int? number;
+  final Option contact;
+  final String issueDate;
+  final String? validUntil;
+  final String discount;
+  final String? notes;
+  final List<QuoteItem> items;
+  final String total;
+
+  /// Se o orçamento ou a última mudança dele ainda está só no aparelho.
+  final bool unsent;
+
+  String get name => number == null ? 'Orçamento novo' : 'Orçamento $number';
+
+  bool isExpired(DateTime today) =>
+      validUntil != null && validUntil!.compareTo(toApiDate(today)) < 0;
+
+  /// O orçamento em texto, para mandar por mensagem. O mesmo da web.
+  String text(String company) => [
+    'Orçamento ${number == null ? '' : '$number '}de $company',
+    'Para: ${contact.name}',
+    'Data: ${formatDate(issueDate)}',
+    '',
+    for (final item in items)
+      '- ${item.description}: ${formatQuantity(item.quantity)} x '
+          '${formatReais(sumAmounts([item.unitPrice]))} = ${formatReais(item.total)}',
+    if (toCents(discount) > BigInt.zero) 'Desconto: ${formatReais(sumAmounts([discount]))}',
+    'Total: ${formatReais(total)}',
+    if (validUntil case final date?) ...['', 'Válido até ${formatDate(date)}.'],
+    if (notes case final notes? when notes.isNotEmpty) ...['', notes],
+  ].join('\n').replaceAll('\u00A0', ' ');
+}
+
 /// `pastDue` só diz que o prazo passou sem registro: pode ter sido cumprida fora do sistema.
 enum ObligationStatus {
   done('DONE'),
@@ -374,6 +444,7 @@ class Summary {
       payable = json['titles']['payable'],
       open = OpenItem.list(json['titles']['titles']),
       entries = Entry.list(json['entries']['entries']),
+      quotes = Quote.list(json['quotes']),
       revenue = json['revenue']?['total'],
       meiLimit = switch (json['revenue']?['meiLimit']) {
         final Json limit => MeiLimit.fromJson(limit),
@@ -392,6 +463,9 @@ class Summary {
   final String payable;
   final List<OpenItem> open;
   final List<Entry> entries;
+
+  /// Do mais novo para o mais antigo.
+  final List<Quote> quotes;
 
   /// Receita bruta do ano, se o cliente tem o recurso fiscal.
   final String? revenue;

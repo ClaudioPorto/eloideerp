@@ -1,0 +1,271 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import '../api/models.dart';
+import '../api/workspace.dart';
+import '../format.dart';
+import '../widgets/choice_fields.dart';
+import '../widgets/form.dart';
+
+const _maxItems = 50;
+
+/// O que está sendo digitado em um item.
+class _Row {
+  _Row([QuoteItem? item])
+    : description = TextEditingController(text: item?.description),
+      quantity = TextEditingController(text: formatQuantity(item?.quantity ?? '1')),
+      unitPrice = TextEditingController(text: item == null ? '' : _typed(item.unitPrice));
+
+  final TextEditingController description;
+  final TextEditingController quantity;
+  final TextEditingController unitPrice;
+
+  /// `null` enquanto falta a quantidade ou o preço.
+  QuoteItem? get item => switch ((parseQuantity(quantity.text), _price(unitPrice.text))) {
+    (final quantity?, final unitPrice?) => QuoteItem(
+      description: description.text.trim(),
+      quantity: quantity,
+      unitPrice: unitPrice,
+    ),
+    _ => null,
+  };
+
+  void dispose() {
+    description.dispose();
+    quantity.dispose();
+    unitPrice.dispose();
+  }
+}
+
+String _typed(String amount) => sumAmounts([amount]).replaceFirst('.', ',');
+
+/// Preço ou desconto digitado, a partir de zero.
+String? _price(String typed) => switch (parseReais(typed)) {
+  final value? when !value.startsWith('-') => value,
+  _ => null,
+};
+
+/// Monta um orçamento ou, com `quote`, muda um que o cliente ainda não respondeu.
+class QuoteScreen extends StatefulWidget {
+  const QuoteScreen({super.key, required this.workspace, this.quote});
+
+  final Workspace workspace;
+  final Quote? quote;
+
+  @override
+  State<QuoteScreen> createState() => _QuoteScreenState();
+}
+
+class _QuoteScreenState extends State<QuoteScreen> {
+  /// O mesmo do começo ao fim: tentar de novo após uma falha de conexão não duplica.
+  final _id = const Uuid().v4();
+  final _today = todayInBrazil();
+  late final _choices = Choices(widget.workspace);
+  late final List<_Row> _rows = switch (widget.quote) {
+    final quote? => quote.items.map(_Row.new).toList(),
+    null => [_Row()],
+  };
+  late final _discount = TextEditingController(
+    text: switch (widget.quote?.discount) {
+      final discount? when toCents(discount) > BigInt.zero => _typed(discount),
+      _ => '',
+    },
+  );
+  late final _notes = TextEditingController(text: widget.quote?.notes);
+  late String? _contactId = widget.quote?.contact.id;
+  late DateTime _issueDate = switch (widget.quote) {
+    final quote? => DateTime.parse(quote.issueDate),
+    null => _today,
+  };
+  late DateTime? _validUntil = DateTime.tryParse(widget.quote?.validUntil ?? '');
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.quote case final quote?) Choices.keep(_choices.contacts, quote.contact);
+  }
+
+  @override
+  void dispose() {
+    for (final row in _rows) {
+      row.dispose();
+    }
+    _discount.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  /// Soma do que já está preenchido, menos o desconto.
+  BigInt get _total =>
+      toCents(sumAmounts(_rows.map((row) => row.item?.total ?? '0'))) -
+      toCents(_price(_discount.text) ?? '0');
+
+  void _refresh(String _) => setState(() {});
+
+  Future<String> _save() async {
+    final sent = await widget.workspace.saveQuote(
+      id: _id,
+      quote: widget.quote,
+      contactId: _contactId!,
+      issueDate: _issueDate,
+      validUntil: _validUntil,
+      discount: _price(_discount.text) ?? '0',
+      notes: _notes.text.trim(),
+      items: [for (final row in _rows) row.item!],
+      total: fromCents(_total),
+    );
+    return savedMessage('Orçamento salvo.', sent: sent);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.quote == null ? 'Novo orçamento' : 'Editar orçamento')),
+    body: FormBody(
+      submitLabel: 'Salvar orçamento',
+      onSubmit: _save,
+      children: [
+        ContactField(
+          choices: _choices,
+          customer: true,
+          value: _contactId,
+          onChanged: (id) => setState(() => _contactId = id),
+        ),
+        for (final (index, row) in _rows.indexed) _item(index, row),
+        if (_rows.length < _maxItems)
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _rows.add(_Row())),
+            icon: const Icon(Icons.add),
+            label: const Text('Mais um item'),
+          ),
+        TextFormField(
+          controller: _discount,
+          decoration: const InputDecoration(labelText: 'Desconto em reais, se quiser'),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textInputAction: TextInputAction.next,
+          maxLength: 24,
+          buildCounter: noCounter,
+          onChanged: _refresh,
+          validator: (value) => (value ?? '').trim().isNotEmpty && _price(value!) == null
+              ? 'Informe o desconto com vírgula nos centavos, por exemplo 10,50.'
+              : _rows.every((row) => row.item != null) && _total <= BigInt.zero
+              ? 'O total precisa ser maior que zero.'
+              : null,
+        ),
+        Text(
+          'Total: ${formatReais(fromCents(_total > BigInt.zero ? _total : BigInt.zero))}',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+        ),
+        DateField(
+          label: 'Data',
+          value: _issueDate,
+          last: DateTime(2099, 12, 31),
+          onChanged: (date) => setState(() {
+            _issueDate = date;
+            if (_validUntil?.isBefore(date) ?? false) _validUntil = date;
+          }),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Tem prazo de validade'),
+          value: _validUntil != null,
+          onChanged: (limited) => setState(
+            () => _validUntil = limited
+                ? DateTime(_issueDate.year, _issueDate.month, _issueDate.day + 15)
+                : null,
+          ),
+        ),
+        if (_validUntil case final date?)
+          DateField(
+            label: 'Vale até',
+            value: date,
+            first: _issueDate,
+            last: DateTime(2099, 12, 31),
+            onChanged: (date) => setState(() => _validUntil = date),
+          ),
+        TextFormField(
+          controller: _notes,
+          decoration: const InputDecoration(
+            labelText: 'Observações, se quiser',
+            helperText: 'Aparecem para o cliente, como o prazo de entrega.',
+            helperMaxLines: 2,
+          ),
+          textCapitalization: TextCapitalization.sentences,
+          minLines: 2,
+          maxLines: 6,
+          maxLength: 1000,
+          buildCounter: noCounter,
+        ),
+      ],
+    ),
+  );
+
+  Widget _item(int index, _Row row) => Card(
+    // Tirar um item não troca o que foi digitado nos outros.
+    key: ObjectKey(row),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Item ${index + 1}',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (_rows.length > 1)
+                IconButton(
+                  tooltip: 'Tirar item ${index + 1}',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () {
+                    setState(() => _rows.removeAt(index));
+                    // Os campos ainda estão na tela até ela ser refeita.
+                    WidgetsBinding.instance.addPostFrameCallback((_) => row.dispose());
+                  },
+                ),
+            ],
+          ),
+          TextFormField(
+            controller: row.description,
+            decoration: const InputDecoration(labelText: 'Produto ou serviço'),
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.next,
+            maxLength: 140,
+            buildCounter: noCounter,
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Informe o produto ou serviço.' : null,
+          ),
+          TextFormField(
+            controller: row.quantity,
+            decoration: const InputDecoration(labelText: 'Quantidade'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.next,
+            maxLength: 10,
+            buildCounter: noCounter,
+            onChanged: _refresh,
+            validator: (value) => switch (parseQuantity(value ?? '')) {
+              final quantity? when double.parse(quantity) > 0 => null,
+              _ => 'Informe a quantidade, como 2 ou 1,5.',
+            },
+          ),
+          TextFormField(
+            controller: row.unitPrice,
+            decoration: const InputDecoration(labelText: 'Preço de cada (R\$)'),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.next,
+            maxLength: 24,
+            buildCounter: noCounter,
+            onChanged: _refresh,
+            validator: (value) => _price(value ?? '') == null
+                ? 'Informe o preço com vírgula nos centavos, por exemplo 45,90.'
+                : null,
+          ),
+          if (row.item case final item?) Text(formatReais(item.total), textAlign: TextAlign.end),
+        ],
+      ),
+    ),
+  );
+}

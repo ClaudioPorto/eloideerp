@@ -34,6 +34,32 @@ String? parseReais(String typed) {
   return text.replaceAll('.', '').replaceFirst(',', '.');
 }
 
+/// Lê uma quantidade digitada, como "1,5", e devolve "1.5". `null` quando não entende. Mesma regra
+/// da web.
+String? parseQuantity(String typed) {
+  final text = typed.trim();
+  return RegExp(r'^\d{1,6}(,\d{1,3})?$').hasMatch(text) ? text.replaceFirst(',', '.') : null;
+}
+
+/// "1.500" vira "1,5".
+String formatQuantity(String quantity) {
+  final [whole, ...decimals] = quantity.split('.');
+  final fraction = (decimals.firstOrNull ?? '').replaceFirst(RegExp(r'0+$'), '');
+  return fraction.isEmpty ? whole : '$whole,$fraction';
+}
+
+/// Quantidade vezes preço, em centavos. Meio centavo vai para o par, como na API.
+BigInt lineCents(String quantity, String unitPrice) {
+  final [whole, ...decimals] = quantity.split('.');
+  final thousandths = BigInt.parse('$whole${(decimals.firstOrNull ?? '').padRight(3, '0')}');
+  final product = thousandths * toCents(unitPrice);
+  final thousand = BigInt.from(1000);
+  final half = BigInt.from(500);
+  final cents = product ~/ thousand;
+  final rest = product % thousand;
+  return rest > half || (rest == half && cents.isOdd) ? cents + BigInt.one : cents;
+}
+
 /// Dia corrente no horário de Brasília, mesmo com o aparelho em outro fuso.
 DateTime todayInBrazil([DateTime? now]) {
   // O Brasil não tem horário de verão desde 2019.
