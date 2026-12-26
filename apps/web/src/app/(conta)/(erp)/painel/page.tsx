@@ -110,7 +110,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
     <Notice
       id="aviso-estoque"
       title={`Estoque baixo em ${lowStock.length} ${lowStock.length === 1 ? 'item' : 'itens'}`}
-      href={toBuy.length > 0 ? '/vendas/compras' : '/vendas/produtos'}
+      href={toBuy.length > 0 ? '/vendas/compras' : '/vendas/estoque'}
       action={toBuy.length > 0 ? 'Ver o que comprar' : 'Ver o que fazer'}
     >
       {summarize(lowStock.map(({ name }) => name))}
@@ -123,7 +123,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
         <Notice
           title="Seu painel ainda está vazio"
           href="/financeiro/cadastros"
-          action="Cadastrar contas e categorias"
+          action="Cadastrar caixa ou banco"
         >
           Cadastre o caixa, os bancos e os cartões da empresa, e as categorias de receitas e
           despesas. Os resumos aparecem aqui conforme você registra entradas e saídas.

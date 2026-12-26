@@ -28,6 +28,7 @@ export function EditEntry({ registry, entry }: { registry: Registry; entry: Edit
   return (
     <InlineForm
       label="Editar"
+      look="edit"
       item={entry.description}
       submitLabel="Salvar"
       submit={(data) =>
@@ -56,6 +57,7 @@ export function EditTitle({ registry, title }: { registry: Registry; title: Edit
   return (
     <InlineForm
       label="Editar"
+      look="edit"
       item={title.description}
       submitLabel="Salvar"
       submit={(data) => editTitle(registry.companyId, title.id, readClassification(data))}
@@ -77,6 +79,7 @@ export function EditInvoicePayment({
   return (
     <InlineForm
       label="Editar"
+      look="edit"
       item={payment.description}
       submitLabel="Salvar"
       submit={(data) =>

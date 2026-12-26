@@ -46,7 +46,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       <PageHeader
         icon={Package}
         title={product.name}
-        parent={{ href: '/vendas/produtos', label: 'Produtos e estoque' }}
+        parent={{ href: '/vendas/produtos', label: 'Produtos e serviços' }}
       />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">

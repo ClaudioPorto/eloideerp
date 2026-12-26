@@ -10,8 +10,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { formatReais } from '../lib/money';
-import { IconTile, type Tone } from './icon-tile';
-import { cardClass } from './ui';
+import type { Tone } from './icon-tile';
+import { Stats } from './stats';
 
 const LOOKS = {
   in: [ArrowUpRight, 'success'],
@@ -31,26 +31,14 @@ export interface Total {
   look: keyof typeof LOOKS;
 }
 
-/** Totais lado a lado, um por cartão. */
+/** Totais em reais lado a lado, um por cartão. */
 export function Totals({ items }: { items: Total[] }) {
   return (
-    <dl
-      className={`grid gap-4 ${items.length === 3 ? 'md:grid-cols-3' : 'sm:grid-cols-2'} ${items.length === 4 ? 'min-[90rem]:grid-cols-4' : ''}`}
-    >
-      {items.map(({ label, value, look }) => {
+    <Stats
+      items={items.map(({ label, value, look }) => {
         const [icon, tone] = LOOKS[look];
-        return (
-          <div key={label} className={`${cardClass} relative pl-20 wrap-anywhere`}>
-            <dt className="text-sm">{label}</dt>
-            <dd className="text-xl font-bold">
-              <span className="absolute top-5 left-5">
-                <IconTile icon={icon} tone={tone} />
-              </span>
-              {formatReais(value)}
-            </dd>
-          </div>
-        );
+        return { label, value: formatReais(value), icon, tone };
       })}
-    </dl>
+    />
   );
 }

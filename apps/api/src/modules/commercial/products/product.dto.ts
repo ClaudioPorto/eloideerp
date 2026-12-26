@@ -533,6 +533,9 @@ export class ProductResponse {
   @ApiProperty({ type: [ProductSupplier], description: 'Todos, com o principal, por nome' })
   suppliers!: ProductSupplier[];
 
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
   @ApiProperty()
   archived!: boolean;
 }

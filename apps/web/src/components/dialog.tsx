@@ -18,17 +18,24 @@ export function Dialog({ title, children, onClose }: DialogProps) {
   useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
+    // O navegador focaria o botão de fechar, que vem antes do formulário.
+    element
+      ?.querySelector<HTMLElement>('form :is(input:not([type=hidden]), select, textarea)')
+      ?.focus();
     return () => element?.close();
   }, []);
   return createPortal(
     <dialog
       ref={dialog}
       aria-labelledby={id}
-      onClose={onClose}
+      onClose={(event) => {
+        // O React também avisa quando fecha uma janela aberta por esta.
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl bg-white p-6 text-texto backdrop:bg-texto/50"
     >
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 id={id} className="text-xl font-semibold">
+        <h2 id={id} className="min-w-0 text-xl font-semibold wrap-anywhere">
           {title}
         </h2>
         <button

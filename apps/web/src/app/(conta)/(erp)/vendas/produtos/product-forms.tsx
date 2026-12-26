@@ -110,7 +110,7 @@ export function AddProduct({ companyId, contacts }: SupplierOptions) {
   const withRequestId = useRequestId();
   return (
     <AddForm
-      label="Adicionar"
+      label="Novo produto ou serviço"
       submit={(data) =>
         withRequestId((id) =>
           sendProduct(data, (product) => createProduct(companyId, { id, ...product })),
@@ -158,6 +158,7 @@ export function NewProductDialog({
                   onOrder: '0',
                   supplier: null,
                   suppliers: [],
+                  createdAt: new Date().toISOString(),
                   archived: false,
                 });
               }

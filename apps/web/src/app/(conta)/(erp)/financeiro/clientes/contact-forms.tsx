@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { AddForm } from '../../../../../components/add-form';
+import { Checkbox } from '../../../../../components/checkbox';
 import { Field, text } from '../../../../../components/form';
 import { RegistryActions } from '../../../../../components/registry-actions';
 import type { ActionResult } from '../../../../../lib/api-client';
@@ -13,6 +15,8 @@ import {
 import { parseReais } from '../../../../../lib/money';
 import { typedAmount } from '../../../../../lib/quote';
 import type { Contact } from '../../../../../lib/session';
+
+export type ContactRole = 'customer' | 'supplier';
 
 const INVALID_TERMS: ActionResult = {
   ok: false,
@@ -32,7 +36,12 @@ export async function sendContact(
     if (typed && amount === null) return INVALID_TERMS;
     terms[name] = amount;
   }
-  return send({ ...readContact(data), ...terms });
+  // Só a tela de cadastro pergunta. Sem marcar nada, a API explica.
+  const roles = data.has('asksRoles') && {
+    isCustomer: data.has('isCustomer'),
+    isSupplier: data.has('isSupplier'),
+  };
+  return send({ ...readContact(data), ...terms, ...roles });
 }
 
 const readContact = (data: FormData) => ({
@@ -42,13 +51,13 @@ const readContact = (data: FormData) => ({
   phone: text(data, 'phone'),
 });
 
-export function AddContact({ companyId }: { companyId: string }) {
+export function AddContact({ companyId, role }: { companyId: string; role: ContactRole }) {
   return (
     <AddForm
-      label="Adicionar cliente ou fornecedor"
+      label={role === 'customer' ? 'Novo cliente' : 'Novo fornecedor'}
       submit={(data) => sendContact(data, (contact) => createContact(companyId, contact))}
     >
-      <ContactFields supplier />
+      <RoleFields isCustomer={role === 'customer'} isSupplier={role === 'supplier'} />
     </AddForm>
   );
 }
@@ -63,8 +72,35 @@ export function ContactActions({ companyId, contact }: { companyId: string; cont
       submit={(data) => sendContact(data, (change) => changeContact(companyId, contact.id, change))}
       archive={(archived) => changeContact(companyId, contact.id, { archived })}
     >
-      <ContactFields contact={contact} supplier />
+      <RoleFields {...contact} contact={contact} />
     </RegistryActions>
+  );
+}
+
+interface RoleFieldsProps extends Pick<Contact, 'isCustomer' | 'isSupplier'> {
+  contact?: Contact;
+}
+
+/** O cadastro inteiro, com as listas em que ele aparece. */
+function RoleFields({ contact, ...initial }: RoleFieldsProps) {
+  const [isCustomer, setCustomer] = useState(initial.isCustomer);
+  const [isSupplier, setSupplier] = useState(initial.isSupplier);
+  return (
+    <>
+      <fieldset>
+        <legend className="font-medium">Esta pessoa ou empresa é</legend>
+        <input type="hidden" name="asksRoles" value="on" />
+        <div className="flex flex-wrap gap-x-6">
+          <Checkbox name="isCustomer" checked={isCustomer} onChange={setCustomer}>
+            Cliente
+          </Checkbox>
+          <Checkbox name="isSupplier" checked={isSupplier} onChange={setSupplier}>
+            Fornecedor
+          </Checkbox>
+        </div>
+      </fieldset>
+      <ContactFields {...(contact && { contact })} supplier={isSupplier} />
+    </>
   );
 }
 

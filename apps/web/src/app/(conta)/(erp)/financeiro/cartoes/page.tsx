@@ -24,7 +24,7 @@ import { EditTitle, type Registry } from '../edit-record';
 import { CancelInstallments, CancelTitle, ChangeAmount } from '../titulos/title-forms';
 import { PayInvoice } from './pay-invoice';
 
-export const metadata: Metadata = { title: 'Cartões de crédito' };
+export const metadata: Metadata = { title: 'Faturas dos cartões' };
 
 export default async function CardsPage() {
   await requireWorkspace();
@@ -32,7 +32,7 @@ export default async function CardsPage() {
     <>
       <PageHeader
         icon={CreditCard}
-        title="Cartões de crédito"
+        title="Faturas dos cartões"
         parent={{ href: '/financeiro', label: 'Financeiro' }}
       />
       <Area capability="FINANCIAL">
@@ -169,12 +169,14 @@ function Purchase({ registry, purchase }: { registry: Registry; purchase: Title 
         {contact && `, ${contact.name}`}
         {purchase.recurringTitleId && ', todo mês'}
       </p>
-      <EditTitle registry={registry} title={purchase} />
-      {!installmentPlanId && <ChangeAmount companyId={companyId} title={purchase} />}
-      <CancelTitle companyId={companyId} title={purchase} />
-      {installmentPlanId && (
-        <CancelInstallments companyId={companyId} title={purchase} planId={installmentPlanId} />
-      )}
+      <div className="flex flex-wrap gap-2 pt-2">
+        <EditTitle registry={registry} title={purchase} />
+        {!installmentPlanId && <ChangeAmount companyId={companyId} title={purchase} />}
+        <CancelTitle companyId={companyId} title={purchase} />
+        {installmentPlanId && (
+          <CancelInstallments companyId={companyId} title={purchase} planId={installmentPlanId} />
+        )}
+      </div>
     </li>
   );
 }

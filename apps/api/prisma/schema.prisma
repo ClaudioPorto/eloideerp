@@ -456,6 +456,9 @@ model Contact {
   minOrder         Decimal?          @map("min_order") @db.Decimal(15, 2)
   /// Quanto o fornecedor cobra para entregar uma compra.
   freight          Decimal?          @db.Decimal(15, 2)
+  /// Em quais listas aparece. A migração garante pelo menos uma.
+  isCustomer       Boolean           @default(true) @map("is_customer")
+  isSupplier       Boolean           @default(true) @map("is_supplier")
   archivedAt       DateTime?         @map("archived_at") @db.Timestamptz(3)
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   company          Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)

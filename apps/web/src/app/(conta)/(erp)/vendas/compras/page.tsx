@@ -1,14 +1,12 @@
-import { ShoppingCart } from 'lucide-react';
+import { Eye, Plus, ShoppingCart } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { DataTable } from '../../../../../components/data-table';
+import { periodFilter } from '../../../../../components/filters';
 import { PageHeader } from '../../../../../components/page-header';
-import {
-  cardClass,
-  linkClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-} from '../../../../../components/ui';
+import { RowLink } from '../../../../../components/row-button';
+import { cardClass, linkClass, primaryButtonClass } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import {
@@ -28,6 +26,7 @@ import {
   getPurchaseOrders,
   type PurchaseOrder,
 } from '../../../../../lib/session';
+import { periodsOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { readDemand, type Search } from './demand';
 import { OrderStatus } from './status';
@@ -42,7 +41,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<'/vendas
       <PageHeader
         icon={ShoppingCart}
         title="Compras"
-        parent={{ href: '/vendas', label: 'Orçamentos e vendas' }}
+        parent={{ href: '/vendas/estoque', label: 'Estoque' }}
       >
         O sistema monta os pedidos com o que está faltando. Você confere, muda o que quiser e envia
         ao fornecedor.
@@ -62,8 +61,6 @@ async function Purchases({ company, search }: { company: Company; search: Search
   ]);
   const demand = await readDemand(company.id, products, search);
   const suggested = suggestOrders(products, demand?.needs);
-  const open = orders.filter(({ status }) => status === 'OPEN');
-  const closed = orders.filter(({ status }) => status !== 'OPEN');
   return (
     <>
       <section aria-labelledby="comprar" className="flex flex-col gap-3">
@@ -92,18 +89,14 @@ async function Purchases({ company, search }: { company: Company; search: Search
         ) : (
           <p>
             Nada faltando. Os avisos usam o estoque que você informou em{' '}
-            <Link href="/vendas/produtos" className={linkClass}>
-              Produtos e estoque
+            <Link href="/vendas/estoque" className={linkClass}>
+              Estoque
             </Link>
             .
           </p>
         )}
-        <Link href="/vendas/compras/nova" className={`${secondaryButtonClass} self-start`}>
-          Fazer outro pedido
-        </Link>
       </section>
-      {open.length > 0 && <Orders id="esperando" title="Esperando chegar" orders={open} />}
-      {closed.length > 0 && <Orders id="anteriores" title="Anteriores" orders={closed} />}
+      <Orders orders={orders} />
     </>
   );
 }
@@ -158,29 +151,73 @@ function SuggestedCard({ order: { supplier, items }, contact, search }: Suggeste
   );
 }
 
-function Orders({ id, title, orders }: { id: string; title: string; orders: PurchaseOrder[] }) {
+const STATUSES: Record<PurchaseOrder['status'], string> = {
+  OPEN: 'Esperando chegar',
+  RECEIVED: 'Chegou',
+  CANCELLED: 'Cancelado',
+};
+
+function Orders({ orders }: { orders: PurchaseOrder[] }) {
+  const today = todayInBrazil();
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-xl font-semibold">
-        {title}
+    <section aria-labelledby="pedidos" className="flex flex-col gap-3">
+      <h2 id="pedidos" className="text-xl font-semibold">
+        Pedidos de compra
       </h2>
-      <ul className="grid gap-4 md:grid-cols-2">
-        {orders.map(({ id, number, status, supplier, items, createdAt }) => (
-          <li key={id} className={`${cardClass} flex flex-col gap-2 wrap-anywhere`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3>
-                <Link href={`/vendas/compras/${id}`} className={`${linkClass} inline-block py-2`}>
+      <DataTable
+        label="Pedidos de compra"
+        searchLabel="Buscar por número, fornecedor ou item"
+        title="number"
+        columns={[
+          { key: 'number', label: 'Pedido', sorts: true },
+          { key: 'supplier', label: 'Fornecedor', sorts: true },
+          { key: 'items', label: 'Itens' },
+          { key: 'date', label: 'Feito em', sorts: true },
+          { key: 'received', label: 'Chegou em', sorts: true, wide: true },
+          { key: 'status', label: 'Situação' },
+        ]}
+        filters={[
+          { key: 'status', label: 'Situação', all: 'Todas', options: STATUSES },
+          periodFilter('Feito em'),
+        ]}
+        action={
+          <Link href="/vendas/compras/nova" className={primaryButtonClass}>
+            <Plus aria-hidden="true" className="size-5" />
+            Novo pedido
+          </Link>
+        }
+        empty="Nenhum pedido de compra ainda."
+        rows={orders.map(({ id, number, status, supplier, items, createdAt, receivedAt }) => {
+          const date = todayInBrazil(new Date(createdAt));
+          const names = items.map(({ name }) => name).join(', ');
+          return {
+            id,
+            search: `Pedido ${number} ${supplier?.name ?? ''} ${names}`,
+            sort: { number, supplier: supplier?.name ?? null, date, received: receivedAt },
+            filters: { status: [status], periodo: periodsOf(date, today) },
+            cells: {
+              number: (
+                <Link href={`/vendas/compras/${id}`} className={`${linkClass} inline-block py-1.5`}>
                   Pedido {number}
                 </Link>
-              </h3>
-              <OrderStatus status={status} />
-            </div>
-            {supplier && <p>{supplier.name}</p>}
-            <p>{items.map(({ name }) => name).join(', ')}</p>
-            <p className="text-sm">Feito em {formatDate(todayInBrazil(new Date(createdAt)))}</p>
-          </li>
-        ))}
-      </ul>
+              ),
+              supplier: supplier?.name ?? null,
+              items: names,
+              date: formatDate(date),
+              received: receivedAt && formatDate(todayInBrazil(new Date(receivedAt))),
+              status: <OrderStatus status={status} />,
+            },
+            actions: (
+              <RowLink
+                icon={Eye}
+                label="Ver"
+                item={`pedido ${number}`}
+                href={`/vendas/compras/${id}`}
+              />
+            ),
+          };
+        })}
+      />
     </section>
   );
 }

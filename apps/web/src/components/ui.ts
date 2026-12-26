@@ -13,3 +13,7 @@ export const stepClass =
 /** Bloco branco das telas internas e do site. */
 export const cardClass = 'rounded-2xl border border-areia bg-white p-5 shadow-sm';
 export const cardTitleClass = 'text-lg font-semibold';
+
+/** Ação principal de uma linha da lista. */
+export const rowActionClass =
+  'inline-flex min-h-11 items-center rounded-xl border border-acao whitespace-nowrap px-3 text-sm font-semibold text-acao transition-colors hover:bg-acao hover:text-white @4xl:min-h-9';

@@ -28,8 +28,9 @@ export function SettleTitle({ companyId, title, accounts, today }: SettleTitlePr
   const withRequestId = useRequestId();
   return (
     <InlineForm
-      label={title.kind === 'EXPENSE' ? 'Registrar pagamento' : 'Registrar recebimento'}
-      item={`de ${title.description}`}
+      label={title.kind === 'EXPENSE' ? 'Pagar' : 'Receber'}
+      item={title.description}
+      look="button"
       submitLabel="Confirmar"
       submit={async (data) => {
         const amount = parseReais(text(data, 'amount'));
@@ -92,6 +93,7 @@ export function ChangeAmount({ companyId, title }: TitleActionProps) {
   return (
     <InlineForm
       label="Mudar valor"
+      look="amount"
       item={`de ${title.description}`}
       submitLabel="Salvar valor"
       submit={async (data) => {
@@ -116,6 +118,7 @@ export function ChangeAmount({ companyId, title }: TitleActionProps) {
 export function CancelTitle({ companyId, title }: TitleActionProps) {
   return (
     <CancelForm
+      look="cancel"
       label={title.installmentPlanId ? 'Cancelar esta parcela' : 'Cancelar'}
       item={title.description}
       hint={
@@ -135,6 +138,7 @@ interface CancelInstallmentsProps extends TitleActionProps {
 export function CancelInstallments({ companyId, title, planId }: CancelInstallmentsProps) {
   return (
     <CancelForm
+      look="cancelAll"
       label="Cancelar todas as parcelas"
       item={`junto com ${title.description}`}
       hint="Vale para todas as parcelas desta venda ou compra. Não pode ser desfeito."
@@ -144,16 +148,18 @@ export function CancelInstallments({ companyId, title, planId }: CancelInstallme
 }
 
 interface CancelFormProps {
+  look: 'cancel' | 'cancelAll';
   label: string;
   item: string;
   hint: string;
   cancel: (reason: string) => Promise<ActionResult>;
 }
 
-function CancelForm({ label, item, hint, cancel }: CancelFormProps) {
+function CancelForm({ look, label, item, hint, cancel }: CancelFormProps) {
   return (
     <InlineForm
       label={label}
+      look={look}
       item={item}
       submitLabel="Confirmar cancelamento"
       submit={(data) => cancel(text(data, 'reason'))}

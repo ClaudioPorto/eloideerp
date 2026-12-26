@@ -28,6 +28,7 @@ const product = (id: string, change: Partial<Product> = {}): Product => ({
   minStock: null,
   stock: '1',
   onOrder: '0',
+  createdAt: '2026-12-26T12:00:00.000Z',
   supplier: null,
   suppliers: [],
   archived: false,

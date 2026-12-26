@@ -22,7 +22,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           <Link href="/painel" className="outline-offset-4 focus-visible:outline-white">
             <Brand negative />
           </Link>
-          {/* Não cabe na barra do rodapé, que já tem cinco itens. */}
+          {/* Não cabe na barra do rodapé. */}
           <Link
             href="/conta"
             className="flex min-h-11 items-center gap-2 font-medium text-white focus-visible:outline-white lg:hidden"
@@ -55,7 +55,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
         <main
           id="conteudo"
           tabIndex={-1}
-          className="flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-24 outline-none sm:px-6 lg:px-10 lg:py-8 print:max-w-none print:p-0"
+          className="flex w-full max-w-6xl flex-col has-data-list:max-w-[100rem] gap-6 px-4 pt-6 pb-24 outline-none sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0"
         >
           {children}
         </main>

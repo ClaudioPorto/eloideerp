@@ -9,7 +9,7 @@ import {
 import type { TenantTransaction } from '../../../shared/database/database.service.ts';
 import { AuditService } from '../../platform/index.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
-import { ContactsService } from '../contacts/contacts.service.ts';
+import { ContactsService, roleOf } from '../contacts/contacts.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 import { lockTitles } from './title-lock.ts';
 
@@ -32,7 +32,7 @@ export class TitleEditsService {
   async requireChange(
     tx: TenantTransaction,
     { tenantId, companyId }: CompanyTarget,
-    current: Classification & { kind: string },
+    current: Classification & { kind: 'INCOME' | 'EXPENSE' },
     { categoryId, contactId }: Classification,
   ): Promise<boolean> {
     if (categoryId !== current.categoryId) {
@@ -44,7 +44,7 @@ export class TitleEditsService {
       }
     }
     if (contactId && contactId !== current.contactId) {
-      await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+      await this.contacts.requireActive(tx, tenantId, companyId, contactId, roleOf(current.kind));
     }
     return categoryId !== current.categoryId || contactId !== current.contactId;
   }

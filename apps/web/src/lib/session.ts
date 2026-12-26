@@ -75,6 +75,10 @@ export interface Contact {
   minOrder: string | null;
   /** Quanto o fornecedor cobra para entregar uma compra. */
   freight: string | null;
+  /** Em quais listas aparece: pelo menos uma. */
+  isCustomer: boolean;
+  isSupplier: boolean;
+  createdAt: string;
   archived: boolean;
 }
 
@@ -114,6 +118,7 @@ export interface Product {
     minQuantity: string | null;
     deliveryDays: number | null;
   }[];
+  createdAt: string;
   archived: boolean;
 }
 

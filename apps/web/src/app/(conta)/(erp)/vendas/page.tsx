@@ -1,43 +1,37 @@
-import { FileText } from 'lucide-react';
+import { CircleCheck, CircleX, Clock, Eye, FileText, Pencil, Plus } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
+import { DataTable } from '../../../../components/data-table';
+import { periodFilter } from '../../../../components/filters';
 import { PageHeader } from '../../../../components/page-header';
-import { cardClass, linkClass, primaryButtonClass } from '../../../../components/ui';
+import { RowLink } from '../../../../components/row-button';
+import { Stats } from '../../../../components/stats';
+import { linkClass, primaryButtonClass } from '../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../lib/dates';
 import { formatReais, sumAmounts } from '../../../../lib/money';
 import { type Company, getQuotes, type Quote } from '../../../../lib/session';
+import { periodsOf, shareOf } from '../../../../lib/table';
 import { requireWorkspace } from '../../../../lib/workspace';
 import { QuoteStatus } from './status';
 
 export const metadata: Metadata = { title: 'Orçamentos e vendas' };
 
-const FILTERS: { name: string | null; status: Quote['status']; label: string; empty: string }[] = [
-  {
-    name: null,
-    status: 'OPEN',
-    label: 'Esperando resposta',
-    empty: 'Nenhum orçamento esperando resposta.',
-  },
-  {
-    name: 'aprovados',
-    status: 'APPROVED',
-    label: 'Aprovados',
-    empty: 'Nenhum orçamento aprovado ainda.',
-  },
-  {
-    name: 'recusados',
-    status: 'DECLINED',
-    label: 'Recusados',
-    empty: 'Nenhum orçamento recusado.',
-  },
-];
-type Filter = (typeof FILTERS)[number];
+const SITUATIONS = {
+  esperando: 'Esperando resposta',
+  vencido: 'Validade vencida',
+  aprovado: 'Aprovado',
+  recusado: 'Recusado',
+};
 
-export default async function QuotesPage({ searchParams }: PageProps<'/vendas'>) {
+function situationOf({ status, validUntil }: Quote, today: string): keyof typeof SITUATIONS {
+  if (status === 'APPROVED') return 'aprovado';
+  if (status === 'DECLINED') return 'recusado';
+  return validUntil && validUntil < today ? 'vencido' : 'esperando';
+}
+
+export default async function QuotesPage() {
   await requireWorkspace();
-  const { situacao } = await searchParams;
-  const filter = FILTERS.find(({ name }) => name === situacao) ?? FILTERS[0]!;
   return (
     <>
       <PageHeader icon={FileText} title="Orçamentos e vendas">
@@ -45,72 +39,133 @@ export default async function QuotesPage({ searchParams }: PageProps<'/vendas'>)
         Financeiro.
       </PageHeader>
       <Area capability="FINANCIAL">
-        {(company) => <Quotes key={company.id} company={company} filter={filter} />}
+        {(company) => <Quotes key={company.id} company={company} />}
       </Area>
     </>
   );
 }
 
-async function Quotes({ company, filter }: { company: Company; filter: Filter }) {
-  const quotes = await getQuotes(company.id, filter.status);
+async function Quotes({ company }: { company: Company }) {
+  const [open, approved, declined] = await Promise.all([
+    getQuotes(company.id, 'OPEN'),
+    getQuotes(company.id, 'APPROVED'),
+    getQuotes(company.id, 'DECLINED'),
+  ]);
+  const quotes = [...open, ...approved, ...declined].sort((a, b) => b.number - a.number);
   const today = todayInBrazil();
+  const totalOf = (items: Quote[]) => formatReais(sumAmounts(items.map(({ total }) => total)));
   return (
     <>
-      <Link href="/vendas/novo" className={`${primaryButtonClass} self-start`}>
-        Novo orçamento
-      </Link>
-      <nav aria-label="Situação">
-        <ul className="flex flex-wrap gap-2">
-          {FILTERS.map(({ name, label }) => (
-            <li key={label}>
-              <Link
-                href={name ? `/vendas?situacao=${name}` : '/vendas'}
-                aria-current={filter.name === name ? 'page' : undefined}
-                className="flex min-h-11 items-center rounded-full border border-primaria/40 bg-white px-4 text-sm font-medium aria-[current]:border-primaria aria-[current]:bg-primaria aria-[current]:text-white"
-              >
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {quotes.length > 0 ? (
-        <>
-          <p>
-            {quotes.length === 1 ? '1 orçamento' : `${quotes.length} orçamentos`}, somando{' '}
-            <strong>{formatReais(sumAmounts(quotes.map(({ total }) => total)))}</strong>
-          </p>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {quotes.map((quote) => (
-              <QuoteItem key={quote.id} quote={quote} today={today} />
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p>{filter.empty}</p>
-      )}
-    </>
-  );
-}
-
-function QuoteItem({ quote, today }: { quote: Quote; today: string }) {
-  return (
-    <li className={`${cardClass} flex flex-col gap-2 wrap-anywhere`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2>
-          <Link href={`/vendas/${quote.id}`} className={`${linkClass} inline-block py-2`}>
-            Orçamento {quote.number}
+      <Stats
+        items={[
+          {
+            label: 'Total de orçamentos',
+            value: String(quotes.length),
+            icon: FileText,
+            tone: 'neutral',
+          },
+          {
+            label: `Esperando resposta (${open.length})`,
+            value: totalOf(open),
+            icon: Clock,
+            tone: 'warning',
+          },
+          {
+            label: `Aprovados (${approved.length})`,
+            value: totalOf(approved),
+            share: shareOf(approved.length, quotes.length),
+            icon: CircleCheck,
+            tone: 'success',
+          },
+          {
+            label: `Recusados (${declined.length})`,
+            value: totalOf(declined),
+            share: shareOf(declined.length, quotes.length),
+            icon: CircleX,
+            tone: 'action',
+          },
+        ]}
+      />
+      <DataTable
+        label="Orçamentos"
+        searchLabel="Buscar por número, cliente ou item"
+        title="number"
+        columns={[
+          { key: 'number', label: 'Orçamento', sorts: true },
+          { key: 'contact', label: 'Cliente', sorts: true },
+          { key: 'total', label: 'Total', sorts: true, numeric: true },
+          { key: 'date', label: 'Feito em', sorts: true },
+          { key: 'validUntil', label: 'Vale até', sorts: true, wide: true },
+          { key: 'sale', label: 'Vendido em', sorts: true, wide: true },
+          { key: 'situation', label: 'Situação' },
+        ]}
+        filters={[
+          { key: 'situation', label: 'Situação', all: 'Todas', options: SITUATIONS },
+          periodFilter('Feito em'),
+        ]}
+        action={
+          <Link href="/vendas/novo" className={primaryButtonClass}>
+            <Plus aria-hidden="true" className="size-5" />
+            Novo orçamento
           </Link>
-        </h2>
-        <QuoteStatus quote={quote} today={today} />
-      </div>
-      <p>{quote.contact.name}</p>
-      <p className="text-xl font-bold">{formatReais(quote.total)}</p>
-      <p className="text-sm">
-        {quote.sale
-          ? `Vendido em ${formatDate(quote.sale.date)}`
-          : `Feito em ${formatDate(quote.issueDate)}${quote.validUntil ? `, vale até ${formatDate(quote.validUntil)}` : ''}`}
-      </p>
-    </li>
+        }
+        empty="Nenhum orçamento ainda."
+        rows={quotes.map((quote) => {
+          const { id, number, contact, items, total, issueDate, validUntil, sale } = quote;
+          return {
+            id,
+            search: [
+              `Orçamento ${number}`,
+              contact.name,
+              contact.document,
+              ...items.map(({ description }) => description),
+            ].join(' '),
+            sort: {
+              number,
+              contact: contact.name,
+              total: Number(total),
+              date: issueDate,
+              validUntil,
+              sale: sale?.date ?? null,
+            },
+            filters: {
+              situation: [situationOf(quote, today)],
+              periodo: periodsOf(issueDate, today),
+            },
+            cells: {
+              number: (
+                <Link href={`/vendas/${id}`} className={`${linkClass} inline-block py-1.5`}>
+                  Orçamento {number}
+                </Link>
+              ),
+              contact: contact.name,
+              total: formatReais(total),
+              date: formatDate(issueDate),
+              validUntil: validUntil && formatDate(validUntil),
+              sale: sale && formatDate(sale.date),
+              situation: <QuoteStatus quote={quote} today={today} />,
+            },
+            actions: (
+              <>
+                <RowLink
+                  icon={Eye}
+                  label="Ver"
+                  item={`orçamento ${number}`}
+                  href={`/vendas/${id}`}
+                />
+                {quote.status === 'OPEN' && (
+                  <RowLink
+                    icon={Pencil}
+                    label="Editar"
+                    item={`orçamento ${number}`}
+                    href={`/vendas/${id}/editar`}
+                  />
+                )}
+              </>
+            ),
+          };
+        })}
+      />
+    </>
   );
 }

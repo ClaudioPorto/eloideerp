@@ -97,7 +97,7 @@ export class ProductsService {
           if (existing?.companyId === companyId) return readProduct(tx, tenantId, companyId, id);
           if (existing) throw new ConflictException('Este identificador já foi usado.');
           if (data.supplierId) {
-            await this.contacts.requireActive(tx, tenantId, companyId, data.supplierId);
+            await this.contacts.requireActive(tx, tenantId, companyId, data.supplierId, 'supplier');
           }
           await tx.product.create({
             data: { ...data, ...contentColumns(content), tenantId, id, companyId },
@@ -135,7 +135,7 @@ export class ProductsService {
         });
         if (events.length === 0) return readProduct(tx, tenantId, companyId, id);
         if ('supplierId' in data && change.supplierId) {
-          await this.contacts.requireActive(tx, tenantId, companyId, change.supplierId);
+          await this.contacts.requireActive(tx, tenantId, companyId, change.supplierId, 'supplier');
         }
         const isNowService = change.kind === 'SERVICE' && current.kind !== 'SERVICE';
         if (isNowService && (await hasStock(tx, current))) {
@@ -327,6 +327,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
       minQuantity: supplier.minQuantity?.toFixed() ?? null,
       deliveryDays: supplier.deliveryDays,
     })),
+    createdAt: product.createdAt.toISOString(),
     archived: product.archivedAt !== null,
   }));
 }

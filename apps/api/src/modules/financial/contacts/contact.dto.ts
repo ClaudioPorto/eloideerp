@@ -41,6 +41,7 @@ const minOrder = positiveOrZeroMoneySchema(
 const freight = positiveOrZeroMoneySchema(
   'Informe o frete em reais, com até duas casas decimais, ou deixe em branco.',
 ).nullable();
+const role = z.boolean('Informe se é cliente ou fornecedor.');
 
 export const newContactSchema: z.ZodType<ContactCreation> = z.object(
   {
@@ -51,6 +52,8 @@ export const newContactSchema: z.ZodType<ContactCreation> = z.object(
     phone: phone.default(null),
     minOrder: minOrder.default(null),
     freight: freight.default(null),
+    isCustomer: role.default(true),
+    isSupplier: role.default(true),
   },
   'Dados inválidos.',
 );
@@ -64,6 +67,8 @@ export const contactChangeSchema: z.ZodType<ContactChange> = z
       phone: phone.optional(),
       minOrder: minOrder.optional(),
       freight: freight.optional(),
+      isCustomer: role.optional(),
+      isSupplier: role.optional(),
       archived: z.boolean('Informe se está arquivado.').optional(),
     },
     'Dados inválidos.',
@@ -103,6 +108,8 @@ const FREIGHT = {
   example: '20.00',
   description: 'Fornecedor: quanto cobra para entregar uma compra',
 };
+const IS_CUSTOMER = { required: false, description: 'Aparece na lista de clientes' };
+const IS_SUPPLIER = { required: false, description: 'Aparece na lista de fornecedores' };
 
 export class NewContactRequest {
   @ApiProperty({
@@ -129,6 +136,12 @@ export class NewContactRequest {
 
   @ApiProperty(FREIGHT)
   freight?: string | null;
+
+  @ApiProperty(IS_CUSTOMER)
+  isCustomer?: boolean;
+
+  @ApiProperty(IS_SUPPLIER)
+  isSupplier?: boolean;
 }
 
 /** Só muda o que vier. Texto vazio ou nulo apaga o documento, o e-mail ou o telefone. */
@@ -150,6 +163,12 @@ export class ContactChangeRequest {
 
   @ApiProperty(FREIGHT)
   freight?: string | null;
+
+  @ApiProperty(IS_CUSTOMER)
+  isCustomer?: boolean;
+
+  @ApiProperty(IS_SUPPLIER)
+  isSupplier?: boolean;
 
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
@@ -176,6 +195,15 @@ export class ContactResponse {
 
   @ApiProperty({ ...FREIGHT, required: true })
   freight!: string | null;
+
+  @ApiProperty({ ...IS_CUSTOMER, required: true })
+  isCustomer!: boolean;
+
+  @ApiProperty({ ...IS_SUPPLIER, required: true })
+  isSupplier!: boolean;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
 
   @ApiProperty()
   archived!: boolean;

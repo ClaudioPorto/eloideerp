@@ -51,7 +51,8 @@ export class ProductSuppliersService {
       const unchanged =
         current && registryUpdate({ ...current, archivedAt: null }, data).events.length === 0;
       if (unchanged && product.supplierId) return readProduct(tx, tenantId, companyId, productId);
-      if (!current) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+      if (!current)
+        await this.contacts.requireActive(tx, tenantId, companyId, contactId, 'supplier');
       const key = { tenantId, productId, contactId };
       await tx.productSupplier.upsert({
         where: { tenantId_productId_contactId: key },

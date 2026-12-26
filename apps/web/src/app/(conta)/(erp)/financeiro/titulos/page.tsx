@@ -1,11 +1,14 @@
-import { ArrowDownRight, ArrowUpRight, CreditCard, HandCoins } from 'lucide-react';
+import { HandCoins } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
-import { Chip, IconTile } from '../../../../../components/icon-tile';
+import { DataTable, type Row } from '../../../../../components/data-table';
+import { Details } from '../../../../../components/details';
+import { choicesOf } from '../../../../../components/filters';
+import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { cardClass, linkClass } from '../../../../../components/ui';
+import { linkClass, rowActionClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
@@ -22,6 +25,7 @@ import {
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddMovement } from '../add-movement';
 import { EditTitle, type Registry } from '../edit-record';
+import { KindChip, Note, TITLE_KINDS } from '../labels';
 import { MonthNav } from '../month-nav';
 import { ReverseMovement } from '../reverse-movement';
 import { CancelInstallments, CancelTitle, ChangeAmount, SettleTitle } from './title-forms';
@@ -122,108 +126,184 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
             { label: 'Falta pagar', value: payable, look: 'out' },
           ]}
         />
-        {titles.length > 0 ? (
-          <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
-            {foldInvoices(titles).map((item) =>
-              isInvoice(item) ? (
-                <InvoiceItem key={item.id} invoice={item} today={today} />
-              ) : (
-                <TitleItem key={item.id} registry={registry} title={item} />
-              ),
-            )}
-          </ul>
-        ) : (
-          <p>{month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}</p>
-        )}
+        <DataTable
+          // Outra consulta começa sem a busca da anterior.
+          key={month ?? contact?.id ?? 'abertos'}
+          label="A pagar e a receber"
+          searchLabel="Buscar por descrição, nome, categoria ou valor"
+          title="description"
+          columns={[
+            { key: 'dueDate', label: 'Vencimento', sorts: true },
+            { key: 'description', label: 'Descrição', sorts: true },
+            { key: 'kind', label: 'Tipo', sorts: true },
+            { key: 'category', label: 'Categoria', sorts: true, wide: true },
+            { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
+            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+            { key: 'situation', label: 'Situação', sorts: true },
+          ]}
+          filters={[
+            { key: 'kind', label: 'Tipo', all: 'Todos', options: TITLE_KINDS },
+            { key: 'situation', label: 'Situação', all: 'Todas', options: SITUATIONS },
+            {
+              key: 'category',
+              label: 'Categoria',
+              all: 'Todas',
+              options: choicesOf(titles.map(({ category }) => category)),
+            },
+          ]}
+          empty={month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}
+          rows={foldInvoices(titles).map((item) =>
+            isInvoice(item) ? invoiceRow(item, today) : titleRow(registry, item),
+          )}
+        />
       </section>
     </>
   );
 }
 
+const SITUATIONS = {
+  vencido: 'Vencido',
+  aberto: 'A vencer',
+  quitado: 'Quitado',
+  cancelado: 'Cancelado',
+};
+type Situation = keyof typeof SITUATIONS;
+
+const SITUATION_TONES = {
+  vencido: 'action',
+  aberto: 'warning',
+  quitado: 'success',
+  cancelado: 'neutral',
+} as const;
+
+const SituationChip = ({ situation }: { situation: Situation }) => (
+  <Chip dot tone={SITUATION_TONES[situation]}>
+    {SITUATIONS[situation]}
+  </Chip>
+);
+
 /** As compras no cartão aparecem juntas, como na fatura do banco. */
-function InvoiceItem({ invoice, today }: { invoice: Invoice; today: string }) {
-  const { description, dueDate, amount, openAmount, purchases } = invoice;
+function invoiceRow(invoice: Invoice, today: string): Row {
+  const { id, description, dueDate, amount, openAmount, purchases } = invoice;
   const paid = Number(openAmount) === 0;
-  const overdue = !paid && dueDate < today;
-  return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile icon={CreditCard} tone="action" />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3>{description}</h3>
-            {overdue && <Chip tone="action">Vencida</Chip>}
-            {paid && <Chip tone="success">Paga</Chip>}
-          </div>
-          <p>{formatReais(amount)}</p>
-        </div>
-        <p>
-          A pagar: {purchases.length} {purchases.length === 1 ? 'compra' : 'compras'} no cartão
-        </p>
-        <p className={overdue ? 'font-medium' : ''}>
-          {overdue ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
-        </p>
-        {!paid && (
-          <Link
-            href="/financeiro/cartoes"
-            aria-label={`Ver e pagar ${description} de ${formatDate(dueDate)}`}
-            className={`${linkClass} flex min-h-11 items-center self-start`}
-          >
-            Ver e pagar
-          </Link>
-        )}
-      </div>
-    </li>
-  );
+  const situation = paid ? 'quitado' : dueDate < today ? 'vencido' : 'aberto';
+  return {
+    id,
+    search: [
+      description,
+      formatReais(amount),
+      ...purchases.flatMap((item) => [item.description, item.category.name, item.contact?.name]),
+    ].join(' '),
+    sort: {
+      dueDate,
+      description,
+      kind: TITLE_KINDS.EXPENSE,
+      amount: Number(amount),
+      situation: SITUATIONS[situation],
+    },
+    filters: {
+      kind: ['EXPENSE'],
+      situation: [situation],
+      category: purchases.map(({ category }) => category.id),
+    },
+    cells: {
+      dueDate: formatDate(dueDate),
+      description: (
+        <>
+          {description}
+          <Note>{`${purchases.length} ${purchases.length === 1 ? 'compra' : 'compras'} no cartão`}</Note>
+        </>
+      ),
+      kind: <KindChip kind="EXPENSE">{TITLE_KINDS.EXPENSE}</KindChip>,
+      amount: <span className="font-semibold">{formatReais(amount)}</span>,
+      situation: <SituationChip situation={situation} />,
+    },
+    actions: !paid && (
+      <Link
+        href="/financeiro/cartoes"
+        aria-label={`Ver e pagar ${description} de ${formatDate(dueDate)}`}
+        className={rowActionClass}
+      >
+        Ver e pagar
+      </Link>
+    ),
+  };
 }
 
-function TitleItem({ registry, title }: { registry: Registry; title: Title }) {
+function situationOf({ status, dueDate }: Title, today: string): Situation {
+  if (status !== 'OPEN') return status === 'SETTLED' ? 'quitado' : 'cancelado';
+  return dueDate < today ? 'vencido' : 'aberto';
+}
+
+function titleRow(registry: Registry, title: Title): Row {
+  const { id, kind, status, amount, openAmount, description, category, contact, dueDate } = title;
+  const { settlements, cancellation } = title;
+  const situation = situationOf(title, registry.today);
+  const hasPayments = settlements.some(({ reversal }) => !reversal);
+  return {
+    id,
+    search: [description, category.name, contact?.name, formatReais(amount)].join(' '),
+    sort: {
+      dueDate,
+      description,
+      kind: TITLE_KINDS[kind],
+      category: category.name,
+      contact: contact?.name ?? null,
+      amount: Number(amount),
+      situation: SITUATIONS[situation],
+    },
+    filters: { kind: [kind], situation: [situation], category: [category.id] },
+    cells: {
+      dueDate: formatDate(dueDate),
+      description: (
+        <>
+          {description}
+          {title.recurringTitleId && <Note>Todo mês</Note>}
+          {cancellation && <Note>{`Motivo: ${cancellation.reason}`}</Note>}
+        </>
+      ),
+      kind: <KindChip kind={kind}>{TITLE_KINDS[kind]}</KindChip>,
+      category: category.name,
+      contact: contact?.name ?? null,
+      amount: (
+        <>
+          <span className={status === 'CANCELLED' ? 'line-through' : 'font-semibold'}>
+            {formatReais(amount)}
+          </span>
+          {status === 'OPEN' && hasPayments && <Note>{`Falta ${formatReais(openAmount)}`}</Note>}
+        </>
+      ),
+      situation: <SituationChip situation={situation} />,
+    },
+    actions: <TitleActions registry={registry} title={title} hasPayments={hasPayments} />,
+  };
+}
+
+interface TitleActionsProps {
+  registry: Registry;
+  title: Title;
+  /** Se há pagamento que não foi estornado. */
+  hasPayments: boolean;
+}
+
+function TitleActions({ registry, title, hasPayments }: TitleActionsProps) {
   const { companyId, accounts, today } = registry;
-  const { kind, status, amount, openAmount, description, category, contact } = title;
-  const { dueDate, installmentPlanId, recurringTitleId } = title;
-  const isExpense = kind === 'EXPENSE';
+  const { status, description, settlements, installmentPlanId } = title;
   const isOpen = status === 'OPEN';
-  const hasPayments = title.settlements.some(({ reversal }) => !reversal);
   return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile
-        icon={isExpense ? ArrowDownRight : ArrowUpRight}
-        tone={isExpense ? 'action' : 'success'}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3>{description}</h3>
-            {isOpen && dueDate < today && <Chip tone="action">Vencido</Chip>}
-            {status === 'SETTLED' && <Chip tone="success">Quitado</Chip>}
-            {status === 'CANCELLED' && <Chip tone="neutral">Cancelado</Chip>}
-          </div>
-          <p className={status === 'CANCELLED' ? 'line-through' : ''}>{formatReais(amount)}</p>
-        </div>
-        <p>
-          {isExpense ? 'A pagar' : 'A receber'}: {category.name}
-          {recurringTitleId && ', todo mês'}
-        </p>
-        {contact && (
-          <p>
-            {isExpense ? 'Para' : 'De'} {contact.name}
-          </p>
-        )}
-        <p className={isOpen && dueDate < today ? 'font-medium' : ''}>
-          {isOpen && dueDate < today ? 'Venceu' : 'Vencimento'} em {formatDate(dueDate)}
-        </p>
-        {isOpen && hasPayments && (
-          <p className="font-medium">Ainda em aberto: {formatReais(openAmount)}</p>
-        )}
-        {status === 'SETTLED' && (
-          <p className="font-medium">{isExpense ? 'Pago' : 'Recebido'} por inteiro</p>
-        )}
-        {title.cancellation && (
-          <p className="font-medium">Cancelado. Motivo: {title.cancellation.reason}</p>
-        )}
-        {title.settlements.length > 0 && (
-          <ul className="ml-4 flex list-disc flex-col gap-1">
-            {title.settlements.map((settlement) => (
+    <>
+      {isOpen &&
+        (accounts.length > 0 ? (
+          <SettleTitle companyId={companyId} title={title} accounts={accounts} today={today} />
+        ) : (
+          <Link href="/financeiro/cadastros" className={rowActionClass}>
+            Cadastrar caixa ou banco
+          </Link>
+        ))}
+      {settlements.length > 0 && (
+        <Details label="Ver os pagamentos" item={`de ${description}`}>
+          <ul className="flex flex-col divide-y divide-areia">
+            {settlements.map((settlement) => (
               <SettlementItem
                 key={settlement.id}
                 companyId={companyId}
@@ -232,33 +312,19 @@ function TitleItem({ registry, title }: { registry: Registry; title: Title }) {
               />
             ))}
           </ul>
-        )}
-        {isOpen && (
-          <div className="flex flex-col">
-            {accounts.length > 0 ? (
-              <SettleTitle companyId={companyId} title={title} accounts={accounts} today={today} />
-            ) : (
-              <p>
-                Para registrar o pagamento,{' '}
-                <Link href="/financeiro/cadastros" className={linkClass}>
-                  tenha uma conta ativa
-                </Link>
-                .
-              </p>
-            )}
-            <EditTitle registry={registry} title={title} />
-            {!hasPayments && !installmentPlanId && (
-              <ChangeAmount companyId={companyId} title={title} />
-            )}
-            {!hasPayments && <CancelTitle companyId={companyId} title={title} />}
-            {!hasPayments && installmentPlanId && (
-              <CancelInstallments companyId={companyId} title={title} planId={installmentPlanId} />
-            )}
-          </div>
-        )}
-        {status === 'SETTLED' && <EditTitle registry={registry} title={title} />}
-      </div>
-    </li>
+        </Details>
+      )}
+      {status !== 'CANCELLED' && <EditTitle registry={registry} title={title} />}
+      {isOpen && !hasPayments && (
+        <>
+          {!installmentPlanId && <ChangeAmount companyId={companyId} title={title} />}
+          <CancelTitle companyId={companyId} title={title} />
+          {installmentPlanId && (
+            <CancelInstallments companyId={companyId} title={title} planId={installmentPlanId} />
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -273,15 +339,16 @@ function SettlementItem({ companyId, title, settlement }: SettlementItemProps) {
   const paid = title.kind === 'EXPENSE' ? 'pagos' : 'recebidos';
   const summary = `${formatReais(amount)} ${paid} em ${formatDate(paymentDate)}`;
   return (
-    <li>
-      <p>
-        {summary}, na conta {account.name}
-      </p>
-      {Number(lateFee) > 0 && <p>Inclui {formatReais(lateFee)} de juros e multa</p>}
-      {Number(discount) > 0 && <p>Desconto de {formatReais(discount)}</p>}
-      {reversal ? (
-        <p className="font-medium">Estornado. Motivo: {reversal.reason}</p>
-      ) : (
+    <li className="flex items-center justify-between gap-4 py-2 wrap-anywhere">
+      <div className="min-w-0">
+        <p>
+          {summary}, na conta {account.name}
+        </p>
+        {Number(lateFee) > 0 && <p>Inclui {formatReais(lateFee)} de juros e multa</p>}
+        {Number(discount) > 0 && <p>Desconto de {formatReais(discount)}</p>}
+        {reversal && <p className="font-medium">Estornado. Motivo: {reversal.reason}</p>}
+      </div>
+      {!reversal && (
         <ReverseMovement
           companyId={companyId}
           movement="financial-entries"
