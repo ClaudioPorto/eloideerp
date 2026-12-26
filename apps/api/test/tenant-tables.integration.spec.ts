@@ -69,6 +69,7 @@ const UNIQUE_VALUES: Record<string, Row> = {
   purchase_order: { number: 999 },
   quote: { number: 999 },
   quote_item: { position: 999 },
+  vehicle: { is_main: false },
 };
 
 /** Executa como a aplicação, no escopo do tenant, e sempre desfaz. */

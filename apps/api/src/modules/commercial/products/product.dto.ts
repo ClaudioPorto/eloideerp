@@ -42,6 +42,9 @@ const content = z
   .nullable();
 const name = lineSchema(MAX_NAME, `Informe o nome, com até ${MAX_NAME} caracteres.`);
 const price = positiveOrZeroMoneySchema(PRICE_MESSAGE).nullable();
+const cost = positiveOrZeroMoneySchema(
+  'Informe o custo em reais, com até duas casas decimais, ou deixe em branco.',
+).nullable();
 const literWeight = quantitySchema(
   'Informe quantos quilos tem um litro, com até três casas decimais, ou deixe em branco.',
 ).nullable();
@@ -59,6 +62,7 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
       forSale: forSale.default(true),
       name,
       price: price.default(null),
+      cost: cost.default(null),
       unit: unit.default('UNIT'),
       content: content.default(null),
       literWeight: literWeight.default(null),
@@ -88,6 +92,7 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
       forSale: forSale.optional(),
       name: name.optional(),
       price: price.optional(),
+      cost: cost.optional(),
       unit: unit.optional(),
       content: content.optional(),
       literWeight: literWeight.optional(),
@@ -245,6 +250,13 @@ const LITER_WEIGHT = {
   description: 'Quantos quilos tem um litro. Só no que se pesa; nulo vale 1',
 };
 
+const COST = {
+  type: String,
+  nullable: true,
+  example: '400.00',
+  description: 'Quanto custa para a empresa. Nulo usa o preço do fornecedor principal',
+};
+
 export class NewProductRequest {
   @ApiProperty({
     format: 'uuid',
@@ -264,6 +276,9 @@ export class NewProductRequest {
 
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
+
+  @ApiProperty({ ...COST, required: false })
+  cost?: string | null;
 
   @ApiProperty({ ...UNIT, required: false, default: 'UNIT' })
   unit?: string;
@@ -294,6 +309,9 @@ export class ProductChangeRequest {
 
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
+
+  @ApiProperty({ ...COST, required: false })
+  cost?: string | null;
 
   @ApiProperty({ ...UNIT, required: false, description: 'Não muda depois de usada' })
   unit?: string;
@@ -382,6 +400,14 @@ class MovementOrigin {
   number!: number;
 }
 
+class MovementVehicle {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
 export class StockMovementResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -410,6 +436,9 @@ export class StockMovementResponse {
     description: 'O pedido de compra que chegou',
   })
   purchaseOrder!: MovementOrigin | null;
+
+  @ApiProperty({ type: MovementVehicle, nullable: true, description: 'O veículo da troca' })
+  vehicle!: MovementVehicle | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
@@ -485,6 +514,29 @@ class ProductSupplier extends MainSupplier {
   deliveryDays!: number | null;
 }
 
+const UNIT_COST = {
+  type: String,
+  nullable: true,
+  example: '0.04',
+  description: 'Em reais, com até seis casas decimais. Nulo se falta algum custo',
+};
+
+class RecipeItemCost {
+  @ApiProperty({ format: 'uuid' })
+  productId!: string;
+
+  @ApiProperty(UNIT_COST)
+  cost!: string | null;
+}
+
+class ProductCosting {
+  @ApiProperty(UNIT_COST)
+  unit!: string | null;
+
+  @ApiProperty({ type: [RecipeItemCost], description: 'De cada insumo, para uma unidade' })
+  items!: RecipeItemCost[];
+}
+
 class ProductForecast {
   @ApiProperty({ ...QUANTITY_API, description: 'Quanto sai por dia, em média' })
   daily!: string;
@@ -523,6 +575,12 @@ export class ProductResponse {
 
   @ApiProperty(PRICE)
   price!: string | null;
+
+  @ApiProperty(COST)
+  cost!: string | null;
+
+  @ApiProperty({ type: ProductCosting, description: 'Calculado pela ficha técnica, se houver' })
+  costing!: ProductCosting;
 
   @ApiProperty(UNIT)
   unit!: ProductUnit;

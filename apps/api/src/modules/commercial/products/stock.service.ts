@@ -33,6 +33,7 @@ const ORIGIN = {
   production: { include: { product: { select: { name: true } } } },
   quote: { select: { id: true, number: true } },
   purchaseOrder: { select: { id: true, number: true } },
+  vehicleLog: { select: { vehicle: { select: { id: true, name: true } } } },
 } satisfies Prisma.StockMovementInclude;
 
 type MovementWithOrigin = Prisma.StockMovementGetPayload<{ include: typeof ORIGIN }>;
@@ -76,6 +77,7 @@ export class StockService {
             existing.productId === product.id &&
             existing.kind === kind &&
             existing.purchaseOrderId === null &&
+            existing.vehicleLogId === null &&
             (existing.counted ?? existing.quantity.abs()).equals(quantity) &&
             existing.note === note;
           if (same) return readProduct(tx, tenantId, companyId, productId);
@@ -238,6 +240,53 @@ export class StockService {
     });
   }
 
+  /**
+   * Tira do estoque o que foi posto em um veículo, na transação da troca. Quem nunca teve movimento
+   * não é controlado e continua assim.
+   */
+  async install(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    vehicleLogId: string,
+    { productId, quantity }: Demand,
+  ) {
+    await lockStock(tx, tenantId, companyId);
+    if (!(await stockOf(tx, tenantId, [productId])).has(productId)) return;
+    await tx.stockMovement.create({
+      data: {
+        tenantId,
+        id: randomUUID(),
+        companyId,
+        productId,
+        vehicleLogId,
+        kind: 'LOSS',
+        quantity: quantity.negated(),
+        createdBy: userId,
+      },
+    });
+  }
+
+  /** Devolve o que a troca tirou. */
+  async uninstall(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    vehicleLogId: string,
+  ) {
+    const movements = await tx.stockMovement.findMany({ where: { tenantId, vehicleLogId } });
+    await tx.stockMovement.createMany({
+      data: movements.map(({ productId, quantity }) => ({
+        tenantId,
+        id: randomUUID(),
+        companyId,
+        productId,
+        vehicleLogId,
+        kind: 'ENTRY',
+        quantity: quantity.negated(),
+        createdBy: userId,
+      })),
+    });
+  }
+
   async #consume(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
@@ -306,5 +355,6 @@ const toView = (movement: MovementWithOrigin) => ({
   },
   quote: movement.quote,
   purchaseOrder: movement.purchaseOrder,
+  vehicle: movement.vehicleLog?.vehicle ?? null,
   createdAt: movement.createdAt.toISOString(),
 });

@@ -99,6 +99,13 @@ describe('orçamento', () => {
         },
       ],
       total: '183.85',
+      vehicle: null,
+      result: {
+        cost: '0.00',
+        profit: '183.85',
+        perKm: null,
+        withoutCost: ['Bolo de chocolate', 'Docinhos'],
+      },
       sale: null,
     });
     expect(await me.get(`quotes/${quote.id}`)).toEqual(quote);

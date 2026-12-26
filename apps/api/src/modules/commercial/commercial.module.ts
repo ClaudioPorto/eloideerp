@@ -11,10 +11,12 @@ import { PurchaseOrdersController } from './purchases/purchase-orders.controller
 import { PurchaseOrdersService } from './purchases/purchase-orders.service.ts';
 import { QuotesController } from './quotes/quotes.controller.ts';
 import { QuotesService } from './quotes/quotes.service.ts';
+import { VehiclesController } from './vehicles/vehicles.controller.ts';
+import { VehiclesService } from './vehicles/vehicles.service.ts';
 
 @Module({
   imports: [EnterpriseModule, FinancialModule, PlatformModule],
-  controllers: [ProductsController, PurchaseOrdersController, QuotesController],
+  controllers: [ProductsController, PurchaseOrdersController, QuotesController, VehiclesController],
   providers: [
     ProductSuppliersService,
     ProductsService,
@@ -22,6 +24,7 @@ import { QuotesService } from './quotes/quotes.service.ts';
     QuotesService,
     RecipesService,
     StockService,
+    VehiclesService,
   ],
 })
 export class CommercialModule {}
