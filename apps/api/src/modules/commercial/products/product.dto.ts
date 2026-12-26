@@ -45,6 +45,7 @@ const price = positiveOrZeroMoneySchema(PRICE_MESSAGE).nullable();
 const cost = positiveOrZeroMoneySchema(
   'Informe o custo em reais, com até duas casas decimais, ou deixe em branco.',
 ).nullable();
+const tracksStock = z.boolean('Informe se controla o estoque.');
 const literWeight = quantitySchema(
   'Informe quantos quilos tem um litro, com até três casas decimais, ou deixe em branco.',
 ).nullable();
@@ -63,6 +64,7 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
       name,
       price: price.default(null),
       cost: cost.default(null),
+      tracksStock: tracksStock.default(true),
       unit: unit.default('UNIT'),
       content: content.default(null),
       literWeight: literWeight.default(null),
@@ -93,6 +95,7 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
       name: name.optional(),
       price: price.optional(),
       cost: cost.optional(),
+      tracksStock: tracksStock.optional(),
       unit: unit.optional(),
       content: content.optional(),
       literWeight: literWeight.optional(),
@@ -257,6 +260,10 @@ const COST = {
   description: 'Quanto custa para a empresa. Nulo usa o preço do fornecedor principal',
 };
 
+const TRACKS_STOCK = {
+  description: 'Falso no que só tem custo: não há saldo, falta, previsão nem aviso',
+};
+
 export class NewProductRequest {
   @ApiProperty({
     format: 'uuid',
@@ -276,6 +283,9 @@ export class NewProductRequest {
 
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
+
+  @ApiProperty({ ...TRACKS_STOCK, required: false, default: true })
+  tracksStock?: boolean;
 
   @ApiProperty({ ...COST, required: false })
   cost?: string | null;
@@ -309,6 +319,9 @@ export class ProductChangeRequest {
 
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
+
+  @ApiProperty({ ...TRACKS_STOCK, required: false })
+  tracksStock?: boolean;
 
   @ApiProperty({ ...COST, required: false })
   cost?: string | null;
@@ -575,6 +588,9 @@ export class ProductResponse {
 
   @ApiProperty(PRICE)
   price!: string | null;
+
+  @ApiProperty(TRACKS_STOCK)
+  tracksStock!: boolean;
 
   @ApiProperty(COST)
   cost!: string | null;

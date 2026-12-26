@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { searchData, searchScreens } from './search';
-import type { Contact, FoundMovement, Product, PurchaseOrder, Quote } from './session';
+import type { Contact, FoundMovement, Product, PurchaseOrder, Quote, Vehicle } from './session';
 
 const contact = (name: string, data: Partial<Contact> = {}): Contact => ({
   id: name,
@@ -54,7 +54,7 @@ const movement: FoundMovement = {
   cancelled: true,
 };
 
-const NOTHING = { contacts: [], products: [], quotes: [], orders: [], movements: [] };
+const NOTHING = { contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] };
 
 const titles = (query: string, data: Partial<Parameters<typeof searchData>[0]>) =>
   searchData({ ...NOTHING, ...data }, query).map(({ title, results }) => [
@@ -71,6 +71,13 @@ it('separa os achados por tipo e esconde os vazios', () => {
   expect(titles('pedido 3', data)).toEqual([['Pedidos de compra', 'Pedido 3']]);
   expect(titles('atacado', data)).toEqual([['Produtos e serviços', 'Bolo de fubá']]);
   expect(titles('nada', data)).toEqual([]);
+});
+
+it('acha o veículo pela placa, com ou sem traço', () => {
+  const vehicles = [{ id: 'gol', name: 'Gol', plate: 'ABC1234', odometer: 50_000 } as Vehicle];
+  for (const query of ['abc-1234', 'abc1234', 'gol']) {
+    expect(titles(query, { vehicles })).toEqual([['Veículos', 'Gol']]);
+  }
 });
 
 it('acha a pessoa pelo documento ou telefone, com ou sem pontuação', () => {

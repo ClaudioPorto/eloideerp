@@ -42,8 +42,8 @@ export interface FuelUse {
 
 /**
  * Consumo de verdade: o que entrou no tanque a cada abastecimento repõe o que se gastou desde o
- * anterior. Pelo total pago, serve também para quem alterna gasolina e etanol. Quem não enche o
- * tanque erra um pouco no começo, e o erro some com mais abastecimentos.
+ * anterior. Quem não enche o tanque erra um pouco no começo, e o erro some com mais abastecimentos.
+ * O preço é o último pago, para o custo ser o de hoje.
  */
 export function fuelUseOf(
   refuels: Refuel[],
@@ -52,24 +52,16 @@ export function fuelUseOf(
   const recent = refuels.toSorted((a, b) => a.odometer - b.odometer).slice(-MOST_REFUELS);
   const last = recent.at(-1);
   const kilometers = last ? last.odometer - recent[0]!.odometer : 0;
-  if (recent.length >= LEAST_REFUELS && kilometers > 0) {
-    const spent = recent.slice(1);
-    const liters = sum(spent.map((refuel) => refuel.liters));
-    const amount = sum(spent.map((refuel) => refuel.amount));
-    return {
-      consumption: new Prisma.Decimal(kilometers).div(liters),
-      price: amount.div(liters),
-      costPerKm: amount.div(kilometers),
-      isMeasured: true,
-    };
-  }
-  const { consumption } = informed;
+  const isMeasured = recent.length >= LEAST_REFUELS && kilometers > 0;
+  const consumption = isMeasured
+    ? new Prisma.Decimal(kilometers).div(sum(recent.slice(1).map(({ liters }) => liters)))
+    : informed.consumption;
   const price = last ? last.amount.div(last.liters) : informed.fuelPrice;
   return {
     consumption,
     price,
     costPerKm: consumption && price && price.div(consumption),
-    isMeasured: false,
+    isMeasured,
   };
 }
 

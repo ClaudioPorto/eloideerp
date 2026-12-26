@@ -709,6 +709,8 @@ model Product {
   literWeight     Decimal?            @map("liter_weight") @db.Decimal(9, 3)
   /// Quanto uma receita faz, na unidade do produto. Nulo se não tem ficha técnica.
   recipeYield     Decimal?            @map("recipe_yield") @db.Decimal(9, 3)
+  /// Se o saldo interessa. Desligado, nada entra nem sai, e o que já houve fica guardado.
+  tracksStock     Boolean             @default(true) @map("tracks_stock")
   /// Avisa quando o estoque chega a esta quantidade.
   minStock        Decimal?            @map("min_stock") @db.Decimal(9, 3)
   /// Fornecedor principal: de quem o produto costuma ser comprado.

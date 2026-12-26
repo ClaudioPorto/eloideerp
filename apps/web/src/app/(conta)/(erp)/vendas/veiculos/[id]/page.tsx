@@ -1,0 +1,291 @@
+import { Car } from 'lucide-react';
+import type { Metadata } from 'next';
+import { Area } from '../../../../../../components/area';
+import { DataTable } from '../../../../../../components/data-table';
+import { Chip } from '../../../../../../components/icon-tile';
+import { PageHeader } from '../../../../../../components/page-header';
+import { cardClass, cardTitleClass } from '../../../../../../components/ui';
+import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
+import { formatReais } from '../../../../../../lib/money';
+import { formatQuantity } from '../../../../../../lib/quote';
+import {
+  type Company,
+  getProducts,
+  getVehicleLogs,
+  type Product,
+  type Vehicle,
+  type VehicleLog,
+  type VehiclePart,
+} from '../../../../../../lib/session';
+import {
+  formatKm,
+  formatPlate,
+  formatUnitCost,
+  FUELS,
+  isTrip,
+  profitOf,
+  wearText,
+} from '../../../../../../lib/vehicles';
+import { findVehicle } from '../find-vehicle';
+import { loadPurchaseOptions } from '../load-options';
+import { RecordLog } from '../record-log';
+import { AddPart, CancelLog, PartActions } from './part-forms';
+
+// Título fixo: um que dependesse do veículo sumiria por um instante a cada atualização da tela.
+export const metadata: Metadata = { title: 'Veículo' };
+
+export default async function VehiclePage({ params }: PageProps<'/vendas/veiculos/[id]'>) {
+  const found = await findVehicle((await params).id);
+  if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
+  const { company, vehicle } = found;
+  const [products, logs, options] = await Promise.all([
+    getProducts(company.id),
+    getVehicleLogs(company.id, vehicle.id),
+    loadPurchaseOptions(company.id),
+  ]);
+  const active = products.filter(({ archived }) => !archived);
+  return (
+    <>
+      <PageHeader
+        icon={Car}
+        title={vehicle.name}
+        parent={{ href: '/vendas/veiculos', label: 'Veículos' }}
+      >
+        {[vehicle.plate && formatPlate(vehicle.plate), vehicle.isMain && 'Veículo principal']
+          .filter(Boolean)
+          .join(' · ')}
+      </PageHeader>
+      {!vehicle.archived && (
+        <RecordLog
+          companyId={company.id}
+          vehicles={[vehicle]}
+          today={todayInBrazil()}
+          {...options}
+        />
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} />
+        <Mileage vehicle={vehicle} />
+        <Parts
+          company={company}
+          vehicle={vehicle}
+          products={active.filter(({ kind, tracksStock }) => kind === 'PRODUCT' && tracksStock)}
+        />
+      </div>
+      <History company={company} vehicle={vehicle} logs={logs} />
+    </>
+  );
+}
+
+const rowClass = 'flex justify-between gap-4 py-2';
+
+/** De onde vem o custo de cada km e quanto sobra dele nas viagens. */
+function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
+  const { costPerKm, fuelUse, fuel, parts } = vehicle;
+  const { consumption, price, isMeasured } = fuelUse;
+  const { label, one } = FUELS[fuel];
+  return (
+    <section aria-labelledby="custo" className={`${cardClass} flex min-w-0 flex-col gap-3`}>
+      <h2 id="custo" className={cardTitleClass}>
+        Custo de cada km
+      </h2>
+      {costPerKm === null ? (
+        <p className="rounded-xl bg-alerta-claro px-4 py-2">
+          Falta o combustível. Edite o veículo e diga quantos km ele faz por {one} e o preço do{' '}
+          {one}, ou registre os abastecimentos.
+        </p>
+      ) : (
+        <p className="text-3xl font-bold">{formatUnitCost(costPerKm)}</p>
+      )}
+      <dl className="flex flex-col divide-y divide-areia">
+        {fuelUse.costPerKm && (
+          <div className={rowClass}>
+            <dt>
+              Combustível
+              {consumption && price && (
+                <span className="block text-sm">
+                  {formatQuantity(consumption)} km/{label}, a {formatUnitCost(price)} o {one}.{' '}
+                  {isMeasured ? 'Medido nos abastecimentos.' : 'Pelo que você informou.'}
+                </span>
+              )}
+            </dt>
+            <dd className="font-medium">{formatUnitCost(fuelUse.costPerKm)}</dd>
+          </div>
+        )}
+        {parts.map((part) => (
+          <div key={part.id} className={rowClass}>
+            <dt className="wrap-anywhere">{part.name}</dt>
+            <dd className="font-medium">{formatUnitCost(part.costPerKm)}</dd>
+          </div>
+        ))}
+      </dl>
+      {costPerKm !== null &&
+        trips.map(
+          ({ id, name, price }) =>
+            price && (
+              <p key={id} className="rounded-xl bg-primaria-claro px-4 py-3 wrap-anywhere">
+                {name}, a {formatReais(price)} por km: sobram{' '}
+                <strong>{formatUnitCost(profitOf(price, costPerKm))}</strong> em cada km.
+              </p>
+            ),
+        )}
+    </section>
+  );
+}
+
+function Mileage({ vehicle }: { vehicle: Vehicle }) {
+  const { odometer, lastReading, since, kilometers, soldKilometers } = vehicle;
+  return (
+    <section aria-labelledby="km" className={`${cardClass} flex min-w-0 flex-col gap-3`}>
+      <h2 id="km" className={cardTitleClass}>
+        Quilometragem
+      </h2>
+      <p className="text-3xl font-bold">{formatKm(odometer)}</p>
+      <p className="text-sm">
+        Último km anotado: {formatKm(lastReading.odometer)}, em {formatDate(lastReading.date)}.
+        {odometer > lastReading.odometer && ' As viagens vendidas depois já estão somadas.'}
+      </p>
+      <dl className="flex flex-col divide-y divide-areia">
+        <div className={rowClass}>
+          <dt>Rodou desde {formatDate(since)}</dt>
+          <dd className="font-medium">{formatKm(kilometers)}</dd>
+        </div>
+        <div className={rowClass}>
+          <dt>Em viagens vendidas</dt>
+          <dd className="font-medium">{formatKm(soldKilometers)}</dd>
+        </div>
+        <div className={rowClass}>
+          <dt>Sem venda</dt>
+          <dd className="font-medium">{formatKm(kilometers - soldKilometers)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+const STATUS = { OK: null, SOON: 'Está perto', DUE: 'Trocar' } as const;
+
+interface PartsProps {
+  company: Company;
+  vehicle: Vehicle;
+  products: Product[];
+}
+
+function Parts({ company, vehicle, products }: PartsProps) {
+  const actions = { companyId: company.id, vehicle, products };
+  return (
+    <section
+      aria-labelledby="itens"
+      className={`${cardClass} flex min-w-0 flex-col items-start gap-3 lg:col-span-2`}
+    >
+      <h2 id="itens" className={cardTitleClass}>
+        O que se gasta com os km
+      </h2>
+      {vehicle.parts.length === 0 && (
+        <p>
+          Adicione a troca de óleo, os pneus e o que mais tem hora de trocar. O valor dividido pelos
+          km que dura entra no custo de cada km, e o sistema avisa a hora da troca.
+        </p>
+      )}
+      <ul className="grid w-full gap-3 lg:grid-cols-2">
+        {vehicle.parts.map((part) => (
+          <li
+            key={part.id}
+            className="flex min-w-0 flex-col gap-2 rounded-xl border border-areia p-4 wrap-anywhere"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">{part.name}</h3>
+              {STATUS[part.status] && <Chip tone="warning">{STATUS[part.status]!}</Chip>}
+            </div>
+            <Wear part={part} />
+            <p className="text-sm">
+              {part.quantity === '1' ? '' : `${formatQuantity(part.quantity)} × `}
+              {formatReais(part.unitCost)}, a cada {formatKm(part.lifespanKm)}. Última troca com{' '}
+              {formatKm(part.installedAtKm)}.
+            </p>
+            <PartActions part={part} {...actions} />
+          </li>
+        ))}
+      </ul>
+      {!vehicle.archived && <AddPart {...actions} />}
+    </section>
+  );
+}
+
+/** Quanto da duração já foi usado, com o que falta por escrito. */
+function Wear({ part }: { part: VehiclePart }) {
+  const used = Math.min(Math.max(1 - part.remainingKm / part.lifespanKm, 0), 1);
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-medium">{wearText(part)}</p>
+      <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-primaria-claro">
+        <div
+          className={`h-full rounded-full ${part.status === 'OK' ? 'bg-primaria' : 'bg-alerta'}`}
+          style={{ width: `${used * 100}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const KINDS: Record<VehicleLog['kind'], string> = {
+  REFUEL: 'Abastecimento',
+  REPLACEMENT: 'Troca',
+  READING: 'Só o km',
+};
+
+interface HistoryProps {
+  company: Company;
+  vehicle: Vehicle;
+  logs: VehicleLog[];
+}
+
+function History({ company, vehicle, logs }: HistoryProps) {
+  const { label } = FUELS[vehicle.fuel];
+  return (
+    <section aria-labelledby="historico" className="flex flex-col gap-3">
+      <h2 id="historico" className="text-xl font-semibold">
+        Abastecimentos, trocas e km
+      </h2>
+      <DataTable
+        label="Abastecimentos, trocas e km"
+        searchLabel="Buscar por item ou data"
+        title="what"
+        columns={[
+          { key: 'what', label: 'O que foi', sorts: true },
+          { key: 'date', label: 'Data', sorts: true },
+          { key: 'odometer', label: 'Km', sorts: true, numeric: true },
+          { key: 'liters', label: 'Quantidade', numeric: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+        ]}
+        filters={[{ key: 'kind', label: 'Tipo', all: 'Todos', options: KINDS }]}
+        empty="Nada registrado ainda."
+        rows={logs.map((log) => {
+          const { id, kind, date, odometer, liters, amount, part } = log;
+          const what = part ? `Troca: ${part.name}` : KINDS[kind];
+          return {
+            id,
+            search: `${what} ${formatDate(date)} ${odometer}`,
+            sort: { what, date, odometer, amount: amount === null ? null : Number(amount) },
+            filters: { kind: [kind] },
+            cells: {
+              what,
+              date: formatDate(date),
+              odometer: formatKm(odometer),
+              liters: liters && `${formatQuantity(liters)} ${label}`,
+              amount: amount && formatReais(amount),
+            },
+            actions: logs.length > 1 && (
+              <CancelLog
+                companyId={company.id}
+                vehicleId={vehicle.id}
+                log={log}
+                item={`${what} de ${formatDate(date)}`}
+              />
+            ),
+          };
+        })}
+      />
+    </section>
+  );
+}

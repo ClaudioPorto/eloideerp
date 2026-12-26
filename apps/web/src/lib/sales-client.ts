@@ -1,5 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
-import type { Product } from './session';
+import type { Product, Vehicle, VehiclePart } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -9,6 +9,8 @@ export interface QuoteData {
   validUntil: string | null;
   discount: string;
   notes: string;
+  /** Das viagens. `null` se a pessoa não quis escolher. */
+  vehicleId: string | null;
   items: { description: string; productId: string | null; quantity: string; unitPrice: string }[];
 }
 
@@ -39,7 +41,16 @@ export const reopenQuote = (companyId: string, id: string) =>
 
 export type ProductData = Pick<
   Product,
-  'kind' | 'forSale' | 'name' | 'price' | 'unit' | 'content' | 'literWeight' | 'minStock'
+  | 'kind'
+  | 'forSale'
+  | 'name'
+  | 'price'
+  | 'cost'
+  | 'tracksStock'
+  | 'unit'
+  | 'content'
+  | 'literWeight'
+  | 'minStock'
 > & {
   /** Sem ele, o fornecedor continua como está. */
   supplierId?: string | null;
@@ -137,3 +148,55 @@ export const receivePurchaseOrder = (
 
 export const cancelPurchaseOrder = (companyId: string, id: string) =>
   callApi(`${orders(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);
+
+const vehicles = (companyId: string) => `companies/${companyId}/vehicles`;
+
+export type VehicleData = Pick<Vehicle, 'name' | 'plate' | 'fuel' | 'consumption' | 'fuelPrice'>;
+
+/** O primeiro vira o principal. */
+export const createVehicle = (
+  companyId: string,
+  data: VehicleData & { id: string; odometer: number },
+) => callApi(vehicles(companyId), jsonPost(data), apiErrorMessage);
+
+export const changeVehicle = (
+  companyId: string,
+  id: string,
+  change: VehicleData | { isMain: true } | { archived: boolean },
+) => callApi(`${vehicles(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
+
+export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'unitCost' | 'lifespanKm'> & {
+  productId: string | null;
+  /** Sem ele, conta a partir de hoje. */
+  installedAtKm?: number;
+};
+
+export const addPart = (companyId: string, vehicleId: string, data: PartData & { id: string }) =>
+  callApi(`${vehicles(companyId)}/${vehicleId}/parts`, jsonPost(data), apiErrorMessage);
+
+export const changePart = (
+  companyId: string,
+  vehicleId: string,
+  id: string,
+  change: PartData | { archived: true },
+) => callApi(`${vehicles(companyId)}/${vehicleId}/parts/${id}`, jsonPatch(change), apiErrorMessage);
+
+export type LogData = { date: string; odometer: number } & (
+  | { kind: 'READING' }
+  | { kind: 'REFUEL'; liters: string; amount: string }
+  | { kind: 'REPLACEMENT'; partId: string; unitCost: string }
+);
+
+/** Com `expense`, já registra a despesa inteira no Financeiro. */
+export const recordLog = (
+  companyId: string,
+  vehicleId: string,
+  log: LogData & { id: string; expense?: PurchaseExpense | null },
+) => callApi(`${vehicles(companyId)}/${vehicleId}/logs`, jsonPost(log), apiErrorMessage);
+
+export const cancelLog = (companyId: string, vehicleId: string, id: string) =>
+  callApi(
+    `${vehicles(companyId)}/${vehicleId}/logs/${id}/cancellation`,
+    jsonPost({}),
+    apiErrorMessage,
+  );

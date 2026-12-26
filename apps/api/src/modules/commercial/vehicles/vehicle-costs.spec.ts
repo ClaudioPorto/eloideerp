@@ -46,14 +46,14 @@ describe('consumo', () => {
   });
 
   it('a partir do terceiro abastecimento, é o medido', () => {
-    // O primeiro só marca a partida: 80 litros e R$ 500,00 para 800 km.
+    // O primeiro só marca a partida: 80 litros para 800 km. O preço é o do último.
     const refuels = [
-      refuel(1800, '45', '290'),
+      refuel(1800, '45', '288'),
       refuel(1000, '10', '99'),
       refuel(1400, '35', '210'),
     ];
     expect(text(fuelUseOf(refuels, informed))).toEqual({
-      ...{ consumption: '10', price: '6.25', costPerKm: '0.625' },
+      ...{ consumption: '10', price: '6.4', costPerKm: '0.64' },
       isMeasured: true,
     });
   });

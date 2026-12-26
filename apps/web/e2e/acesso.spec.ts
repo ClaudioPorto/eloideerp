@@ -855,6 +855,88 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('link', { name: 'Orçamento 1', exact: true }).click();
   await page.getByRole('link', { name: 'Ver no Financeiro' }).click();
   await expect(row('Venda do orçamento 1')).toContainText('105,90');
+
+  // Veículo: óleo e pneus pela duração, combustível e o lucro de uma viagem, por km e no total.
+  await page.goto('/vendas/veiculos');
+  await expect(page.getByText('Nenhum veículo ainda.')).toBeVisible();
+  await page.getByRole('button', { name: 'Novo veículo' }).click();
+  await page.getByLabel('Nome', { exact: true }).fill('Gol branco');
+  await page.getByLabel('Placa, se quiser').fill('abc-1234');
+  await page.getByLabel('Km do painel hoje').fill('50.000,5');
+  await page.getByLabel('Quantos km faz por litro').fill('10');
+  await page.getByLabel('Preço do litro em reais').fill('6');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Informe o km' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Km do painel hoje').fill('50.000');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const car = row('Gol branco');
+  await expect(car).toContainText('Principal');
+  await expect(car).toContainText('ABC-1234');
+  await expect(car).toContainText('R$ 0,60');
+  await expectAccessible(page);
+  await car.getByRole('link', { name: 'Custos, trocas e km' }).click();
+  for (const { name, quantity, cost, lifespan, last } of [
+    { name: 'Troca de óleo', quantity: '1', cost: '400', lifespan: '10.000', last: '40.500' },
+    { name: 'Pneus', quantity: '4', cost: '400', lifespan: '50.000', last: '' },
+  ]) {
+    await page.getByRole('button', { name: 'Adicionar item' }).click();
+    await page.getByLabel('O que é?').fill(name);
+    await page.getByLabel('Quantos usa ao mesmo tempo?').fill(quantity);
+    await page.getByLabel('Quanto custa cada um').fill(cost);
+    await page.getByLabel('Dura quantos km?').fill(lifespan);
+    await page.getByLabel('Com quantos km foi a última troca').fill(last);
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByRole('heading', { level: 3, name })).toBeVisible();
+  }
+  const perKm = page.getByRole('region', { name: 'Custo de cada km' });
+  await expect(perKm).toContainText('R$ 0,672');
+  await expect(perKm).toContainText('Pneus');
+  await expect(perKm).toContainText('sobram R$ 2,828 em cada km');
+  await expect(page.getByText('Faltam 500 km')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/avisos');
+  const due = page.getByRole('listitem').filter({ hasText: 'Troca de óleo, Gol branco' });
+  await due.getByRole('link', { name: /Registrar a troca/ }).click();
+  const record = page.getByRole('button', { name: 'Registrar abastecimento, troca ou km' });
+  await record.click();
+  await page.getByRole('dialog').getByText('Troca', { exact: true }).click();
+  await expect(page.getByLabel('O que foi trocado?')).toContainText('Troca de óleo');
+  await expect(page.getByRole('group', { name: 'De onde sai o dinheiro?' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByText('Registrar o valor no Financeiro').click();
+  await page.getByLabel('Km do painel').fill('50100');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Faltam 10.000 km')).toBeVisible();
+  await record.click();
+  await page.getByLabel('Km do painel').fill('50150');
+  await page.getByLabel('Quantos litros?').fill('40');
+  await page.getByLabel('Valor pago').fill('280');
+  await expectAccessible(page);
+  await page.getByText('Registrar o valor no Financeiro').click();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  // R$ 7,00 o litro, a 10 km por litro.
+  await expect(perKm).toContainText('R$ 0,772');
+  await expect(row('Abastecimento')).toContainText('R$ 280,00');
+  await expectAccessible(page);
+
+  await page.goto('/vendas/novo');
+  await page.getByLabel(/^Cliente/).selectOption('Cliente do Orçamento');
+  await expect(page.getByLabel('Veículo da viagem')).toHaveCount(0);
+  await page.getByLabel('Escolher da sua lista').selectOption('Viagem');
+  await page.getByLabel('Quantidade (km)').fill('100');
+  await expect(page.getByLabel('Veículo da viagem')).toContainText('Gol branco');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar orçamento' }).click();
+  const profit = page.getByRole('region', { name: 'Custo e lucro' });
+  await expect(profit).toContainText('CustoR$ 77,20R$ 0,772');
+  await expect(profit).toContainText('LucroR$ 272,80R$ 2,728');
+  await expectAccessible(page);
+  await page.emulateMedia({ media: 'print' });
+  await expect(profit).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+
   await page.goto('/vendas/estoque');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
     'FarinhaFalta: 0,2 kg',

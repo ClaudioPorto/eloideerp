@@ -3,7 +3,13 @@ import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
 import { PageHeader } from '../../../../../components/page-header';
 import { todayInBrazil } from '../../../../../lib/dates';
-import { type Company, getContacts, getProducts, type Quote } from '../../../../../lib/session';
+import {
+  type Company,
+  getContacts,
+  getProducts,
+  getVehicles,
+  type Quote,
+} from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { findQuote } from '../find-quote';
 import { QuoteForm } from '../quote-form';
@@ -31,15 +37,17 @@ export default async function NewQuotePage({ searchParams }: PageProps<'/vendas/
 }
 
 async function NewQuote({ company, source }: { company: Company; source: Quote | undefined }) {
-  const [contacts, products] = await Promise.all([
+  const [contacts, products, vehicles] = await Promise.all([
     getContacts(company.id),
     getProducts(company.id),
+    getVehicles(company.id),
   ]);
   return (
     <QuoteForm
       companyId={company.id}
       contacts={contacts.filter(({ archived }) => !archived)}
       products={products.filter(({ forSale, archived }) => forSale && !archived)}
+      vehicles={vehicles.filter(({ archived }) => !archived)}
       today={todayInBrazil()}
       source={source}
     />

@@ -28,6 +28,8 @@ export interface NewProduct {
   price: Prisma.Decimal | null;
   /** Quanto custa para a empresa. `null` usa o preço do fornecedor principal. */
   cost: Prisma.Decimal | null;
+  /** Se o saldo interessa. A gasolina pode ter só custo. */
+  tracksStock: boolean;
   unit: ProductUnit;
   /** Quanto há em cada unidade, como 0,3 litro. */
   content: Content | null;
@@ -269,11 +271,11 @@ async function refusingRepeated<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-/** Saldo de cada produto. Fica de fora quem nunca teve movimento. */
+/** Saldo de cada produto. Fica de fora quem nunca teve movimento ou não é controlado. */
 export async function stockOf(tx: TenantTransaction, tenantId: string, ids: string[]) {
   const sums = await tx.stockMovement.groupBy({
     by: ['productId'],
-    where: { tenantId, productId: { in: ids } },
+    where: { tenantId, productId: { in: ids }, product: { tracksStock: true } },
     _sum: { quantity: true },
   });
   return new Map(sums.map(({ productId, _sum }) => [productId, _sum.quantity!]));
@@ -312,7 +314,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
   const costs = await costsOf(tx, tenantId, first.companyId);
   const forecast = (product: ProductWithRelated) => {
     const used = usage.get(product.id);
-    if (!used || product.kind === 'SERVICE') return null;
+    if (!used || !product.tracksStock || product.kind === 'SERVICE') return null;
     const main = product.suppliers.find(({ contactId }) => contactId === product.supplierId);
     return forecastOf(used, {
       whole: isWhole(product.unit),
@@ -328,6 +330,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
     price: product.price && moneyToJson(product.price),
     cost: product.cost && moneyToJson(product.cost),
     costing: costingToJson(costs.get(product.id)!),
+    tracksStock: product.tracksStock,
     unit: product.unit,
     content: product.contentQuantity &&
       product.contentUnit && {

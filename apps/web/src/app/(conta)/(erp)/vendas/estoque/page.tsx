@@ -10,7 +10,13 @@ import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { replenish } from '../../../../../lib/purchases';
-import { type Company, getProducts, type Product } from '../../../../../lib/session';
+import {
+  type Company,
+  getProducts,
+  getVehicles,
+  type Product,
+  type Vehicle,
+} from '../../../../../lib/session';
 import {
   alertText,
   formatStock,
@@ -21,6 +27,7 @@ import {
   type StockAlert,
   stockAlert,
 } from '../../../../../lib/stock';
+import { partNeeds } from '../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Estoque' };
@@ -52,8 +59,9 @@ export default async function StockPage() {
 }
 
 async function Stock({ company }: { company: Company }) {
-  const products = (await getProducts(company.id)).filter(
-    ({ kind, archived }) => kind === 'PRODUCT' && !archived,
+  const [all, vehicles] = await Promise.all([getProducts(company.id), getVehicles(company.id)]);
+  const products = all.filter(
+    ({ kind, tracksStock, archived }) => kind === 'PRODUCT' && tracksStock && !archived,
   );
   const count = (test: (product: Product) => boolean) => String(products.filter(test).length);
   return (
@@ -86,7 +94,7 @@ async function Stock({ company }: { company: Company }) {
           },
         ]}
       />
-      <Alerts products={products} />
+      <Alerts products={products} vehicles={vehicles} />
       <DataTable
         label="Estoque"
         searchLabel="Buscar por produto ou fornecedor"
@@ -179,8 +187,8 @@ interface Alert {
 }
 
 /** O que precisa ser reposto, separado pelo que a pessoa precisa fazer. */
-function Alerts({ products }: { products: Product[] }) {
-  const { orders, productions } = replenish(products);
+function Alerts({ products, vehicles }: { products: Product[]; vehicles: Vehicle[] }) {
+  const { orders, productions } = replenish(products, partNeeds(vehicles));
   const suggestions = new Map(
     [...orders.flatMap(({ items }) => items), ...productions].map(({ product, quantity }) => [
       product.id,

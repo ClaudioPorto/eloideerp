@@ -86,6 +86,7 @@ export class StockService {
         if (product.kind === 'SERVICE') {
           throw new ConflictException('Um serviço não tem estoque.');
         }
+        requireTracked(product);
         const change = {
           ENTRY: () => quantity,
           LOSS: () => quantity.negated(),
@@ -135,6 +136,7 @@ export class StockService {
         if (product.kind === 'SERVICE') {
           throw new ConflictException('Um serviço não tem estoque para produzir.');
         }
+        requireTracked(product);
         if (!product.recipeYield) {
           throw new ConflictException('Informe a ficha técnica deste produto antes de produzir.');
         }
@@ -217,7 +219,7 @@ export class StockService {
     await this.#consume(tx, target, demands, { kind: 'SALE', quoteId });
   }
 
-  /** Soma o que chegou de um pedido de compra, na transação do recebimento. */
+  /** Soma o que chegou de um pedido de compra, menos o que não é controlado, na transação do recebimento. */
   async receive(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
@@ -225,9 +227,14 @@ export class StockService {
     items: Demand[],
   ) {
     await lockStock(tx, tenantId, companyId);
+    const untracked = await tx.product.findMany({
+      where: { tenantId, tracksStock: false, id: { in: items.map((item) => item.productId) } },
+      select: { id: true },
+    });
+    const skipped = new Set(untracked.map(({ id }) => id));
     await tx.stockMovement.createMany({
       data: items
-        .filter(({ quantity }) => quantity.gt(0))
+        .filter(({ productId, quantity }) => quantity.gt(0) && !skipped.has(productId))
         .map((item) => ({
           ...item,
           kind: 'ENTRY',
@@ -333,6 +340,13 @@ export class StockService {
       })),
     });
   }
+}
+
+function requireTracked({ name, tracksStock }: { name: string; tracksStock: boolean }) {
+  if (tracksStock) return;
+  throw new ConflictException(
+    `Você escolheu não controlar o estoque de “${name}”. Para voltar, edite o cadastro.`,
+  );
 }
 
 const alreadyRecorded = (what: string) =>

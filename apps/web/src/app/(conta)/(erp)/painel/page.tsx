@@ -40,6 +40,7 @@ import {
   getProducts,
   getResult,
   getTitles,
+  getVehicles,
   type Title,
 } from '../../../../lib/session';
 import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoices';
@@ -47,6 +48,7 @@ import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
 import { replenish } from '../../../../lib/purchases';
+import { partNeeds } from '../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
@@ -90,19 +92,21 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const months = Array.from({ length: CHART_MONTHS }, (_, index) =>
     addMonths(month, index - CHART_MONTHS + 1),
   );
-  const [cashFlow, results, open, entries, products, revenue, obligations] = await Promise.all([
-    getCashFlow(company.id, month),
-    Promise.all(months.map((item) => getResult(company.id, item))),
-    getTitles(company.id),
-    getEntries(company.id, month),
-    getProducts(company.id),
-    fiscal ? getGrossRevenue(company.id, Number(today.slice(0, 4))) : null,
-    fiscal ? getOpenObligations(company.id, today) : [],
-  ]);
+  const [cashFlow, results, open, entries, products, vehicles, revenue, obligations] =
+    await Promise.all([
+      getCashFlow(company.id, month),
+      Promise.all(months.map((item) => getResult(company.id, item))),
+      getTitles(company.id),
+      getEntries(company.id, month),
+      getProducts(company.id),
+      getVehicles(company.id),
+      fiscal ? getGrossRevenue(company.id, Number(today.slice(0, 4))) : null,
+      fiscal ? getOpenObligations(company.id, today) : [],
+    ]);
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
   const items = resultItems(result);
-  const { orders, productions } = replenish(products);
+  const { orders, productions } = replenish(products, partNeeds(vehicles));
   const toBuy = orders.flatMap((order) => order.items);
   const lowStock = [...toBuy, ...productions].map(({ product }) => product);
   const stockNotice = lowStock.length > 0 && (

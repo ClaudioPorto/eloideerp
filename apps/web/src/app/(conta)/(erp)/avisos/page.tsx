@@ -1,5 +1,6 @@
 import {
   Bell,
+  Car,
   CircleCheck,
   ClipboardPen,
   Clock,
@@ -23,6 +24,7 @@ export const metadata: Metadata = { title: 'Avisos' };
 const LOOKS = {
   missing: { icon: PackageX, tone: 'action' },
   low: { icon: PackageX, tone: 'warning' },
+  vehicle: { icon: Car, tone: 'warning' },
   production: { icon: Hammer, tone: 'warning' },
   purchase: { icon: ShoppingCart, tone: 'neutral' },
   late: { icon: Clock, tone: 'action' },

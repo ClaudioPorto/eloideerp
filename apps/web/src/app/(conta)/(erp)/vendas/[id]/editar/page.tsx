@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '../../../../../../components/page-header';
 import { todayInBrazil } from '../../../../../../lib/dates';
-import { getContacts, getProducts } from '../../../../../../lib/session';
+import { getContacts, getProducts, getVehicles } from '../../../../../../lib/session';
 import { findQuote } from '../../find-quote';
 import { QuoteForm } from '../../quote-form';
 
@@ -15,9 +15,10 @@ export default async function EditQuotePage({ params }: PageProps<'/vendas/[id]/
   // A tela do orçamento explica por que ele não pode ser editado.
   if (found?.quote.status !== 'OPEN') redirect(`/vendas/${id}`);
   const { company, quote } = found;
-  const [contacts, products] = await Promise.all([
+  const [contacts, products, vehicles] = await Promise.all([
     getContacts(company.id),
     getProducts(company.id),
+    getVehicles(company.id),
   ]);
   return (
     <>
@@ -33,6 +34,7 @@ export default async function EditQuotePage({ params }: PageProps<'/vendas/[id]/
           ({ id, forSale, archived }) =>
             (forSale && !archived) || quote.items.some(({ productId }) => productId === id),
         )}
+        vehicles={vehicles.filter(({ archived }) => !archived)}
         today={todayInBrazil()}
         source={quote}
         editing

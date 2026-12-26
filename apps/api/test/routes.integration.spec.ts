@@ -465,6 +465,9 @@ interface Target {
   quoteId: string;
   productId: string;
   ingredientId: string;
+  vehicleId: string;
+  partId: string;
+  logId: string;
   productionId: string;
   orderId: string;
   planId: string;
@@ -541,6 +544,9 @@ it.each(Object.entries(REQUESTS))(
       quoteId: randomUUID(),
       productId: randomUUID(),
       ingredientId: randomUUID(),
+      vehicleId: randomUUID(),
+      partId: randomUUID(),
+      logId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),
       planId: randomUUID(),

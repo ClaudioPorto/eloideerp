@@ -9,7 +9,9 @@ ALTER TYPE "audit_action" ADD VALUE 'VEHICLE_LOG_CANCELLED';
 -- Quanto o item custa para a empresa. Sem custo informado, vale o preço do fornecedor principal.
 ALTER TABLE "product" ADD COLUMN "cost" DECIMAL(15,2);
 ALTER TABLE "product" ADD CONSTRAINT "product_cost" CHECK ("cost" >= 0);
-GRANT UPDATE ("cost") ON "product" TO eloide_app;
+-- Gasolina, por exemplo: tem custo, mas não saldo. Desligar não apaga os movimentos.
+ALTER TABLE "product" ADD COLUMN "tracks_stock" BOOLEAN NOT NULL DEFAULT true;
+GRANT UPDATE ("cost", "tracks_stock") ON "product" TO eloide_app;
 
 CREATE TYPE "vehicle_fuel" AS ENUM ('FLEX', 'GASOLINE', 'ETHANOL', 'DIESEL', 'GAS', 'ELECTRIC');
 CREATE TYPE "vehicle_log_kind" AS ENUM ('READING', 'REFUEL', 'REPLACEMENT');

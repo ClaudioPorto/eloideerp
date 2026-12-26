@@ -48,6 +48,8 @@ it('escreve o orçamento em texto', () => {
       { productId: null, description: 'Bolo', quantity: '1.5', unitPrice: '40.00', total: '60.00' },
     ],
     total: '55.00',
+    vehicle: null,
+    result: { cost: '0.00', profit: '0.00', perKm: null, withoutCost: [] },
     sale: null,
   };
   expect(quoteText(quote, 'Loja Fictícia')).toBe(`Orçamento 7 de Loja Fictícia
