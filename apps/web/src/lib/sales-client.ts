@@ -37,7 +37,10 @@ export const declineQuote = (companyId: string, id: string) =>
 export const reopenQuote = (companyId: string, id: string) =>
   callApi(`${quotes(companyId)}/${id}/reopening`, jsonPost({}), apiErrorMessage);
 
-export type ProductData = Pick<Product, 'kind' | 'name' | 'price' | 'unit' | 'minStock'> & {
+export type ProductData = Pick<
+  Product,
+  'kind' | 'name' | 'price' | 'unit' | 'content' | 'literWeight' | 'minStock'
+> & {
   /** Sem ele, o fornecedor continua como está. */
   supplierId?: string | null;
 };
@@ -48,7 +51,7 @@ export const createProduct = (companyId: string, data: ProductData & { id: strin
 export const changeProduct = (
   companyId: string,
   id: string,
-  change: ProductData | Pick<Product, 'archived'>,
+  change: Partial<ProductData> | Pick<Product, 'archived'>,
 ) => callApi(`companies/${companyId}/products/${id}`, jsonPatch(change), apiErrorMessage);
 
 const product = (companyId: string, id: string) => `companies/${companyId}/products/${id}`;
@@ -58,6 +61,23 @@ export const saveRecipe = (companyId: string, id: string, recipe: NonNullable<Pr
 
 export const removeRecipe = (companyId: string, id: string) =>
   callApi(`${product(companyId, id)}/recipe`, { method: 'DELETE' }, apiErrorMessage);
+
+export type SupplierTerms = Omit<Product['suppliers'][number], 'id' | 'name'>;
+
+/** Grava como o fornecedor vende o produto. O primeiro vira o principal. */
+export const saveSupplier = (
+  companyId: string,
+  id: string,
+  contactId: string,
+  terms: SupplierTerms,
+) => callApi(`${product(companyId, id)}/suppliers/${contactId}`, jsonPut(terms), apiErrorMessage);
+
+export const removeSupplier = (companyId: string, id: string, contactId: string) =>
+  callApi(
+    `${product(companyId, id)}/suppliers/${contactId}`,
+    { method: 'DELETE' },
+    apiErrorMessage,
+  );
 
 export const moveStock = (
   companyId: string,
@@ -88,7 +108,13 @@ interface OrderItem {
 
 export const createPurchaseOrder = (
   companyId: string,
-  data: { id: string; contactId: string | null; notes: string; items: OrderItem[] },
+  data: {
+    id: string;
+    contactId: string | null;
+    notes: string;
+    freight: string | null;
+    items: (OrderItem & Pick<SupplierTerms, 'package' | 'price'>)[];
+  },
 ) => callApi(orders(companyId), jsonPost(data), apiErrorMessage);
 
 /** Despesa de uma compra que chegou. `id` é o do lançamento ou do valor a pagar. */

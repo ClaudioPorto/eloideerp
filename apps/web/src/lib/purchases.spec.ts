@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { orderText, suggestOrders } from './purchases';
+import {
+  cheapest,
+  formatOrdered,
+  isUnder,
+  isWholePackages,
+  itemsTotal,
+  type Offer,
+  orderText,
+  suggestOrders,
+  toBuy,
+  toOrdered,
+  unitPrice,
+  withFreight,
+} from './purchases';
 import type { Product } from './session';
 
 const product = (id: string, change: Partial<Product> = {}): Product => ({
@@ -8,11 +21,14 @@ const product = (id: string, change: Partial<Product> = {}): Product => ({
   kind: 'INGREDIENT',
   price: null,
   unit: 'KILOGRAM',
+  content: null,
+  literWeight: null,
   recipe: null,
   minStock: null,
   stock: '1',
   onOrder: '0',
   supplier: null,
+  suppliers: [],
   archived: false,
   ...change,
 });
@@ -90,6 +106,63 @@ describe('pedidos sugeridos', () => {
   });
 });
 
+const box: Offer = {
+  id: 'm',
+  name: 'Mercado 1',
+  package: { name: 'caixa', quantity: '12' },
+  price: '72.00',
+  minQuantity: '2',
+  deliveryDays: 3,
+};
+const loose: Offer = { ...box, id: 'n', package: null, price: '6.50', minQuantity: null };
+
+describe('embalagem do fornecedor', () => {
+  it('sobe até fechar as embalagens e o mínimo', () => {
+    expect(toBuy('25', 'UNIT', box)).toBe('36');
+    expect(toBuy('5', 'UNIT', box)).toBe('24');
+    expect(toBuy('5', 'UNIT', loose)).toBe('5');
+    expect(toBuy('5', 'UNIT', { ...loose, minQuantity: '10' })).toBe('10');
+    expect(toBuy('1.2', 'KILOGRAM', undefined)).toBe('1.2');
+  });
+
+  it('sugere na embalagem do fornecedor principal', () => {
+    const [order] = suggestOrders([
+      product('lata', {
+        ...{ unit: 'UNIT', stock: '1', minStock: '15' },
+        ...{ supplier: { id: 'm', name: 'Mercado 1' }, suppliers: [box, loose] },
+      }),
+    ]);
+    expect(order!.items).toMatchObject([{ quantity: '36', offer: { id: 'm' } }]);
+  });
+
+  it('mostra e lê em caixas', () => {
+    expect(formatOrdered('24', 'UNIT', box.package)).toBe('2 × caixa (12 un cada)');
+    expect(formatOrdered('12', 'UNIT', box.package)).toBe('1 × caixa (12 un)');
+    expect(formatOrdered('24', 'UNIT', null)).toBe('24 un');
+    expect(toOrdered('24', 'UNIT', box.package)).toEqual({
+      quantity: '2',
+      measure: 'caixa (12 un)',
+    });
+    expect(toOrdered('13', 'UNIT', box.package)).toEqual({ quantity: '13', measure: 'un' });
+    expect(isWholePackages('13', box.package!)).toBe(false);
+  });
+
+  it('soma o pedido e compara os preços por unidade', () => {
+    const items = [
+      { ...box, quantity: '24' },
+      { ...loose, quantity: '3' },
+    ];
+    expect(itemsTotal(items)).toBe('163.50');
+    expect(itemsTotal([...items, { ...loose, price: null, quantity: '1' }])).toBeNull();
+    expect(withFreight('163.50', '15')).toBe('178.50');
+    expect(isUnder('163.50', '163.51')).toBe(true);
+    expect(isUnder('163.50', null)).toBe(false);
+    expect(unitPrice(box)).toBe('6.00');
+    expect(cheapest([loose, box])).toBe(box);
+    expect(cheapest([box])).toBeNull();
+  });
+});
+
 it('escreve o pedido para mandar por mensagem', () => {
   const text = orderText(
     {
@@ -98,15 +171,26 @@ it('escreve o pedido para mandar por mensagem', () => {
       status: 'OPEN',
       supplier: null,
       notes: 'Entregar de manhã.',
+      freight: '20.00',
       items: [
         {
           productId: 'a',
           name: 'Farinha',
           unit: 'KILOGRAM',
-          quantity: '5',
+          quantity: '50',
+          package: { name: 'saco', quantity: '25' },
+          price: '90.00',
           receivedQuantity: null,
         },
-        { productId: 'b', name: 'Sal', unit: 'KILOGRAM', quantity: '0.5', receivedQuantity: null },
+        {
+          productId: 'b',
+          name: 'Sal',
+          unit: 'KILOGRAM',
+          quantity: '0.5',
+          package: null,
+          price: null,
+          receivedQuantity: null,
+        },
       ],
       expense: null,
       createdAt: '2026-12-27T01:00:00.000Z',
@@ -115,6 +199,6 @@ it('escreve o pedido para mandar por mensagem', () => {
     'Doces da Ana',
   );
   expect(text).toBe(
-    'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 5 kg\n- Sal: 500 g\n\nEntregar de manhã.',
+    'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 2 × saco (25 kg cada)\n- Sal: 500 g\n\nEntregar de manhã.',
   );
 });

@@ -1,9 +1,9 @@
 import { parseQuantity } from './quote';
-import type { Product } from './session';
+import type { Product, PurchaseOrder } from './session';
 
 type Unit = Product['unit'];
 
-interface Measure {
+interface UnitMeasure {
   /** Como aparece ao lado do número. */
   label: string;
   /** Quantas partes da unidade do produto cabem em uma dela: 1 kg tem 1000 g. */
@@ -11,7 +11,7 @@ interface Measure {
 }
 
 /** Unidades do cadastro e as medidas em que a pessoa pode digitar. A primeira é a do cadastro. */
-export const UNITS: Record<Unit, { name: string; measures: [Measure, ...Measure[]] }> = {
+export const UNITS: Record<Unit, { name: string; measures: [UnitMeasure, ...UnitMeasure[]] }> = {
   UNIT: { name: 'Unidade', measures: [{ label: 'un', perUnit: 1 }] },
   KILOGRAM: {
     name: 'Quilo (kg)',
@@ -35,6 +35,9 @@ export const UNITS: Record<Unit, { name: string; measures: [Measure, ...Measure[
     ],
   },
 };
+
+/** O estoque conta em unidade ou em quilo. Litro e metro só ficam em cadastros antigos. */
+export const isStockUnit = (unit: Unit) => unit === 'UNIT' || unit === 'KILOGRAM';
 
 /** Os cálculos usam seis casas, como os movimentos gravados pela API. */
 const ONE = 1_000_000n;
@@ -64,24 +67,120 @@ export function formatStock(quantity: string, unit: Unit): string {
   return `${NUMBER.format(value as `${number}`)} ${measure.label}`;
 }
 
+/** Uma medida em que a pessoa pode digitar. */
+export interface Measure {
+  label: string;
+  /** Quanto uma dela vale na unidade do cadastro, em fração: 1 g é [1, 1000] de quilo. */
+  worth: [bigint, bigint];
+}
+
+export const measuresOf = (unit: Unit): Measure[] =>
+  UNITS[unit].measures.map(({ label, perUnit }) => ({ label, worth: [1n, BigInt(perUnit)] }));
+
+type Measurable = Pick<Product, 'unit' | 'content' | 'literWeight'>;
+
+/** Na receita, "150 ml" de uma lata de 300 ml é meia unidade; em quilos, vale o peso do litro. */
+export function recipeMeasures({ unit, content, literWeight }: Measurable): Measure[] {
+  if (unit === 'UNIT' && content) {
+    const each = toParts(content.quantity);
+    const inside = UNITS[content.unit].measures.map(({ label, perUnit }): Measure => ({
+      label,
+      worth: [ONE, each * BigInt(perUnit)],
+    }));
+    return [...measuresOf(unit), ...inside.reverse()];
+  }
+  if (unit !== 'KILOGRAM') return measuresOf(unit);
+  const weight = toParts(literWeight ?? '1');
+  const volume = UNITS.LITER.measures.map(({ label, perUnit }): Measure => ({
+    label,
+    worth: [weight, ONE * BigInt(perUnit)],
+  }));
+  return [...measuresOf(unit), ...volume];
+}
+
+export type Package = NonNullable<PurchaseOrder['items'][number]['package']>;
+
+/** "caixa (12 un)", para digitar quantas caixas. */
+export const packageMeasure = ({ name, quantity }: Package, unit: Unit): Measure => ({
+  label: `${name} (${formatStock(quantity, unit)})`,
+  worth: [toParts(quantity), ONE],
+});
+
+/** O que chega pode vir na embalagem de um dos fornecedores. */
+export function entryMeasures(product: Product): Measure[] {
+  const packages = product.suppliers.flatMap(({ package: pack }) =>
+    pack ? [packageMeasure(pack, product.unit)] : [],
+  );
+  const measures = product.unit === 'KILOGRAM' ? recipeMeasures(product) : measuresOf(product.unit);
+  return [...new Map([...measures, ...packages].map((item) => [item.label, item])).values()];
+}
+
 /**
  * Lê uma quantidade digitada em uma medida, como "250" em gramas, e devolve na unidade do cadastro:
- * "0.25". `null` quando não entende ou quando passa das três casas que a API guarda.
+ * "0.25". `null` quando não entende ou quando é menos do que cabe em `decimals` casas: três no
+ * estoque e seis na receita, que é o que a API guarda.
  */
-export function parseMeasured(typed: string, unit: Unit, label: string): string | null {
+export function parseMeasured(
+  typed: string,
+  measures: Measure[],
+  label: string,
+  decimals: 3 | 6 = 3,
+): string | null {
   const quantity = parseQuantity(typed);
-  const { measures } = UNITS[unit];
-  const { perUnit } = measures.find((measure) => measure.label === label) ?? measures[0];
+  const [times, by] = (measures.find((measure) => measure.label === label) ?? measures[0]!).worth;
   if (quantity === null) return null;
   const parts = toParts(quantity);
-  const smallest = BigInt(perUnit) * 1000n;
-  return parts % smallest === 0n ? fromParts(parts / BigInt(perUnit)) : null;
+  const step = 10n ** BigInt(6 - decimals);
+  // O que é a mesma unidade em outra escala tem de caber; o que é convertido se arredonda.
+  if (times === 1n && parts % (by * step) !== 0n) return null;
+  const result = divideToEven(parts * times, by * step) * step;
+  return result === 0n && parts !== 0n ? null : fromParts(result);
+}
+
+/** Divisão que arredonda, com o meio indo para o par, como na API. */
+export function divideToEven(value: bigint, by: bigint): bigint {
+  const whole = value / by;
+  const rest = (value % by) * 2n;
+  return rest > by || (rest === by && whole % 2n === 1n) ? whole + 1n : whole;
+}
+
+/**
+ * Quanto entra no estoque com uma embalagem: "12" latas ou, no que é contado em quilos, "12" de
+ * "395 g" cada. `null` quando não dá para entender.
+ */
+export function packageSize(
+  count: string,
+  size: { quantity: string; measure: string } | null,
+  product: Measurable,
+): string | null {
+  const units = parseQuantity(count);
+  const each = size ? parseMeasured(size.quantity, recipeMeasures(product), size.measure, 6) : '1';
+  if (units === null || each === null) return null;
+  const parts = divideToEven(toParts(units) * toParts(each), ONE * 1000n) * 1000n;
+  return parts > 0n ? fromParts(parts) : null;
 }
 
 /** Medida e número para mostrar "0.25" kg em um campo: 250 em "g". */
 export function toMeasured(quantity: string, unit: Unit): { quantity: string; measure: string } {
   const [number, measure] = formatStock(quantity, unit).split(' ');
   return { quantity: number!.replaceAll('.', ''), measure: measure! };
+}
+
+/** Quanto a receita leva, na medida mais fácil de ler: meia lata de 300 ml aparece como 150 ml. */
+export function toRecipeMeasured(quantity: string, { unit, content }: Measurable) {
+  const parts = toParts(quantity);
+  if (unit !== 'UNIT' || !content || parts % ONE === 0n) return toMeasured(quantity, unit);
+  const inside = divideToEven(parts * toParts(content.quantity), ONE);
+  return toMeasured(fromParts(divideToEven(inside, 10n) * 10n), content.unit);
+}
+
+export function formatRecipe(quantity: string, product: Measurable): string {
+  const { unit, content } = product;
+  if (unit !== 'UNIT' || !content || toParts(quantity) % ONE === 0n) {
+    return formatStock(quantity, unit);
+  }
+  const { quantity: inside, measure } = toRecipeMeasured(quantity, product);
+  return `${inside} ${measure}`;
 }
 
 /** Quantidade zero, que só a contagem aceita. */
@@ -109,22 +208,31 @@ export const recipeNeeds = (recipe: Recipe, quantity: string): Need[] =>
 function needs(recipe: Recipe, quantity: bigint): Part[] {
   const makes = toParts(recipe.yield);
   return recipe.items
-    .map((item) => {
-      const product = toParts(item.quantity) * quantity;
-      const parts = product / makes;
-      const rest = (product % makes) * 2n;
-      const up = rest > makes || (rest === makes && parts % 2n === 1n);
-      return { productId: item.productId, parts: up ? parts + 1n : parts };
-    })
+    .map((item) => ({
+      productId: item.productId,
+      parts: divideToEven(toParts(item.quantity) * quantity, makes),
+    }))
     .filter(({ parts }) => parts > 0n);
 }
 
-/** O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. */
+/** A sobra da quarta casa em diante vem de arredondar a receita e não abre outra unidade. */
+export const wholeUnits = (parts: bigint): bigint =>
+  (((parts + 500n) / 1000n + 999n) / 1000n) * ONE;
+
+/**
+ * O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. O que conta em
+ * unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata.
+ */
 function plan(products: ReadonlyMap<string, Product>, demands: Part[]): Map<string, bigint> {
   const used = new Map<string, bigint>();
-  const take = ({ productId, parts }: Part) => {
+  const asked = new Map<string, bigint>();
+  const take = ({ productId, parts: wanted }: Part) => {
     const product = products.get(productId);
     if (!product) return;
+    const before = asked.get(productId) ?? 0n;
+    const total = before + wanted;
+    asked.set(productId, total);
+    const parts = product.unit === 'UNIT' ? wholeUnits(total) - wholeUnits(before) : wanted;
     const already = used.get(productId) ?? 0n;
     const left = toParts(product.stock ?? '0') - already;
     const ready = left > 0n ? left : 0n;

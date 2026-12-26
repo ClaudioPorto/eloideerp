@@ -16,7 +16,7 @@ import type { Account, Card, Category, CategoryKind, Contact } from '../../../..
 import { useRequestId } from '../../../../lib/use-request-id';
 import { AccountFields, INVALID_BALANCE, NameField, readAccount } from './cadastros/add-forms';
 import { CardFields, readCard } from './cadastros/card-fields';
-import { ContactFields, readContact } from './clientes/contact-forms';
+import { ContactFields, sendContact } from './clientes/contact-forms';
 import { byId } from './options';
 
 interface Item {
@@ -38,7 +38,7 @@ interface PickerProps {
   addLabel: string;
   fields: ReactNode;
   create: (id: string, data: FormData) => Promise<ActionResult>;
-  onChange?: (id: string) => void;
+  onChange?: ((id: string) => void) | undefined;
 }
 
 /** Lista de seleção que também cadastra. O que foi cadastrado já fica escolhido. */
@@ -160,12 +160,17 @@ export function ContactPicker({
   current,
   initial = current?.id,
   required = false,
+  supplierTerms = false,
+  onChange,
 }: CompanyProps & {
   kind: CategoryKind;
   contacts: Contact[];
   current?: Item | null;
   initial?: string | undefined;
   required?: boolean;
+  /** Em compras, o cadastro também pergunta o pedido mínimo e o frete. */
+  supplierTerms?: boolean;
+  onChange?: (id: string) => void;
 }) {
   const label = kind === 'EXPENSE' ? 'Fornecedor' : 'Cliente';
   return (
@@ -177,8 +182,11 @@ export function ContactPicker({
       optional={!required}
       placeholder={required ? 'Escolha' : undefined}
       addLabel={`Novo ${label.toLowerCase()}`}
-      fields={<ContactFields />}
-      create={(id, data) => createContact(companyId, { id, ...readContact(data) })}
+      fields={<ContactFields supplier={kind === 'EXPENSE' && supplierTerms} />}
+      create={(id, data) =>
+        sendContact(data, (contact) => createContact(companyId, { id, ...contact }))
+      }
+      onChange={onChange}
     />
   );
 }

@@ -3,12 +3,31 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { Form, SelectField, text, TextAreaField } from '../../../../../../components/form';
+import { Field, Form, SelectField, text, TextAreaField } from '../../../../../../components/form';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../../components/ui';
 import type { ActionResult } from '../../../../../../lib/api-client';
+import { formatReais, parseReais } from '../../../../../../lib/money';
+import {
+  difference,
+  formatDelivery,
+  formatOrdered,
+  isBelowMinimum,
+  isUnder,
+  isWholePackages,
+  itemsTotal,
+  itemTotal,
+  type Offer,
+  offerOf,
+  orderMeasures,
+  type Terms,
+  toBuy,
+  toOrdered,
+  withFreight,
+} from '../../../../../../lib/purchases';
+import { typedAmount } from '../../../../../../lib/quote';
 import { createPurchaseOrder } from '../../../../../../lib/sales-client';
 import type { Contact, Product } from '../../../../../../lib/session';
-import { isZero, parseMeasured, toMeasured, UNITS } from '../../../../../../lib/stock';
+import { formatStock, isZero, parseMeasured } from '../../../../../../lib/stock';
 import { useRequestId } from '../../../../../../lib/use-request-id';
 import { byId } from '../../../financeiro/options';
 import { ContactPicker } from '../../../financeiro/picker';
@@ -41,42 +60,90 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
   // O que acabou de ser cadastrado aparece antes de a tela ser atualizada.
   const [added, setAdded] = useState<Product[]>([]);
   const all = [...products, ...added.filter(({ id }) => !products.some((item) => item.id === id))];
-  const start = (productId: string): Measured => {
-    const unit = all.find(({ id }) => id === productId)?.unit ?? 'UNIT';
-    return { quantity: '', measure: UNITS[unit].measures[0].label };
+  const find = (productId: string) => all.find(({ id }) => id === productId);
+  const [contactId, setContactId] = useState(supplierId ?? '');
+  const freightOf = (id: string) =>
+    typedAmount(contacts.find((contact) => contact.id === id)?.freight ?? '');
+  const [freight, setFreight] = useState(freightOf(contactId));
+
+  /** Linha com a quantidade na embalagem do fornecedor. */
+  const start = (product: Product | undefined, quantity: string | null, from: string): Measured => {
+    const unit = product?.unit ?? 'UNIT';
+    const pack = product && offerOf(product, from)?.package;
+    if (quantity !== null) return toOrdered(quantity, unit, pack);
+    return { quantity: '', measure: orderMeasures(unit, pack)[0]!.label };
   };
   const [rows, setRows] = useState<Row[]>(
     initial.length > 0
       ? initial.map(({ productId, quantity }, key) => ({
           key,
           productId,
-          ...start(productId),
-          ...(quantity !== null &&
-            toMeasured(quantity, all.find(({ id }) => id === productId)?.unit ?? 'UNIT')),
+          ...start(find(productId), quantity, contactId),
         }))
-      : [{ key: 0, productId: '', ...start('') }],
+      : [{ key: 0, productId: '', ...start(undefined, null, '') }],
   );
   const [creating, setCreating] = useState<number>();
 
   const change = (key: number, part: Partial<Row>) =>
     setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
 
+  /** O que a linha pede, na unidade do estoque e com a embalagem e o preço do fornecedor. */
+  const read = ({ productId, quantity: typed, measure }: Row) => {
+    const product = find(productId);
+    if (!product) return null;
+    const offer = offerOf(product, contactId);
+    const measures = orderMeasures(product.unit, offer?.package);
+    const quantity = parseMeasured(typed, measures, measure);
+    const packed = !!offer?.package && measure === measures[0]!.label;
+    return {
+      product,
+      offer,
+      quantity: quantity === null || isZero(quantity) ? null : quantity,
+      package: packed ? offer.package : null,
+      // O preço da caixa não vale para a unidade solta.
+      price: offer && packed === !!offer.package ? offer.price : null,
+    };
+  };
+
+  /** Outro fornecedor vende em outra embalagem: a mesma necessidade é refeita para ele. */
+  function changeSupplier(id: string) {
+    setRows(
+      rows.map((row) => {
+        const item = read(row);
+        if (!item) return row;
+        const { product, quantity } = item;
+        const next = quantity && toBuy(quantity, product.unit, offerOf(product, id));
+        return { ...row, ...start(product, next, id) };
+      }),
+    );
+    setContactId(id);
+    setFreight(freightOf(id));
+  }
+
   async function submit(data: FormData): Promise<ActionResult> {
-    const items: { productId: string; quantity: string }[] = [];
-    for (const { productId, quantity: typed, measure } of rows) {
-      const product = all.find(({ id }) => id === productId);
-      if (!product) return invalid('Escolha o que comprar em cada linha, ou tire a que sobrou.');
-      const quantity = parseMeasured(typed, product.unit, measure);
-      if (quantity === null || isZero(quantity)) {
+    const items: Parameters<typeof createPurchaseOrder>[1]['items'] = [];
+    for (const row of rows) {
+      const item = read(row);
+      if (!item) return invalid('Escolha o que comprar em cada linha, ou tire a que sobrou.');
+      const { product, quantity, package: pack, price } = item;
+      if (quantity === null) {
         return invalid(`${product.name}: informe a quantidade, como 2 ou 1,5.`);
       }
-      items.push({ productId, quantity });
+      if (pack && !isWholePackages(quantity, pack)) {
+        return invalid(`${product.name}: peça ${pack.name} inteira, sem dividir.`);
+      }
+      items.push({ productId: product.id, quantity, package: pack, price });
+    }
+    const typedFreight = freight.trim() ? parseReais(freight) : null;
+    if (freight.trim() && typedFreight === null) {
+      return invalid('Informe o frete em reais, como 20,00, ou deixe em branco.');
     }
     return withRequestId(async (id) => {
       const result = await createPurchaseOrder(companyId, {
         id,
-        contactId: text(data, 'contactId') || null,
+        contactId: contactId || null,
         notes: text(data, 'notes'),
+        freight: typedFreight,
         items,
       });
       if (result.ok) router.push(`/vendas/compras/${id}`);
@@ -100,6 +167,8 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
           kind="EXPENSE"
           contacts={contacts}
           initial={supplierId}
+          supplierTerms
+          onChange={changeSupplier}
         />
         {!supplierId && (
           <p className="text-sm">
@@ -109,60 +178,72 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
         )}
         <fieldset className="flex min-w-0 flex-col gap-4">
           <legend className="mb-2 text-lg font-semibold">O que comprar</legend>
-          {rows.map((row, index) => (
-            <fieldset
-              key={row.key}
-              className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
-            >
-              <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
-              <SelectField
-                label="Produto ou ingrediente"
-                name="productId"
-                options={{ '': 'Escolha' }}
-                groups={{
-                  'Ingredientes e materiais': free(row, 'INGREDIENT'),
-                  Produtos: free(row, 'PRODUCT'),
-                }}
-                value={row.productId}
-                onChange={({ target }) =>
-                  change(row.key, { productId: target.value, ...start(target.value) })
-                }
-              />
-              {row.productId ? (
-                <MeasureField
-                  label="Quantidade"
-                  unit={all.find(({ id }) => id === row.productId)?.unit ?? 'UNIT'}
-                  value={row}
-                  onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
+          {rows.map((row, index) => {
+            const item = read(row);
+            return (
+              <fieldset
+                key={row.key}
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
+              >
+                <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
+                <SelectField
+                  label="Produto ou ingrediente"
+                  name="productId"
+                  options={{ '': 'Escolha' }}
+                  groups={{
+                    'Ingredientes e materiais': free(row, 'INGREDIENT'),
+                    Produtos: free(row, 'PRODUCT'),
+                  }}
+                  value={row.productId}
+                  onChange={({ target }) =>
+                    change(row.key, {
+                      productId: target.value,
+                      ...start(find(target.value), null, contactId),
+                    })
+                  }
                 />
-              ) : (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setCreating(row.key)}
-                  className={`${linkClass} min-h-11 self-start`}
-                >
-                  Cadastrar um novo
-                </button>
-              )}
-              {rows.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`Tirar item ${index + 1}`}
-                  onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
-                  className="flex min-h-11 items-center gap-2 self-end font-medium text-acao"
-                >
-                  <Trash2 aria-hidden="true" className="size-5" strokeWidth={1.75} />
-                  Tirar
-                </button>
-              )}
-            </fieldset>
-          ))}
+                {item ? (
+                  <>
+                    <MeasureField
+                      label="Quantidade"
+                      measures={orderMeasures(item.product.unit, item.offer?.package)}
+                      value={row}
+                      onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
+                    />
+                    <RowNotes {...item} />
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setCreating(row.key)}
+                    className={`${linkClass} min-h-11 self-start`}
+                  >
+                    Cadastrar um novo
+                  </button>
+                )}
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Tirar item ${index + 1}`}
+                    onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
+                    className="flex min-h-11 items-center gap-2 self-end font-medium text-acao"
+                  >
+                    <Trash2 aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                    Tirar
+                  </button>
+                )}
+              </fieldset>
+            );
+          })}
           {rows.length < MAX_ITEMS && (
             <button
               type="button"
               onClick={() =>
-                setRows([...rows, { key: nextKey.current++, productId: '', ...start('') }])
+                setRows([
+                  ...rows,
+                  { key: nextKey.current++, productId: '', ...start(undefined, null, '') },
+                ])
               }
               className={`${secondaryButtonClass} self-start`}
             >
@@ -171,6 +252,21 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
             </button>
           )}
         </fieldset>
+        <Field
+          label="Frete em reais, se tiver"
+          name="freight"
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          maxLength={24}
+          value={freight}
+          onChange={({ target }) => setFreight(target.value)}
+        />
+        <Summary
+          items={rows.map(read)}
+          freight={parseReais(freight)}
+          minOrder={contacts.find(({ id }) => id === contactId)?.minOrder ?? null}
+        />
         <TextAreaField
           label="Observações, se quiser"
           name="notes"
@@ -188,12 +284,67 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
             setAdded([...added, product]);
             change(creating, {
               productId: product.id,
-              quantity: '',
-              measure: UNITS[product.unit].measures[0].label,
+              ...start(product, null, contactId),
             });
           }}
           onClose={() => setCreating(undefined)}
         />
+      )}
+    </div>
+  );
+}
+
+interface OrderedItem extends Terms {
+  product: Product;
+  offer: Offer | undefined;
+  /** `null` enquanto não dá para entender o que foi digitado. */
+  quantity: string | null;
+}
+
+/** O que a embalagem vira no estoque, e o mínimo do fornecedor. */
+function RowNotes({ product, offer, quantity, package: pack, price }: OrderedItem) {
+  if (!quantity) return null;
+  const total = itemTotal(quantity, { package: pack, price });
+  return (
+    <div role="status" className="flex flex-col gap-1 empty:hidden">
+      {pack && <p>Entra no estoque: {formatStock(quantity, product.unit)}.</p>}
+      {total && <p>Valor: {formatReais(total)}.</p>}
+      {offer && isBelowMinimum(quantity, offer) && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-2 font-medium">
+          O mínimo deste fornecedor é{' '}
+          {formatOrdered(toBuy('0', product.unit, offer), product.unit, offer.package)}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface SummaryProps {
+  items: (OrderedItem | null)[];
+  freight: string | null;
+  minOrder: string | null;
+}
+
+/** Total previsto. Sem o preço de algum item, não há como somar. */
+function Summary({ items, freight, minOrder }: SummaryProps) {
+  const known = items.flatMap((item) =>
+    item?.quantity ? [{ ...item, quantity: item.quantity }] : [],
+  );
+  const subtotal = known.length > 0 && known.length === items.length ? itemsTotal(known) : null;
+  const days = Math.max(...known.map(({ offer }) => offer?.deliveryDays ?? -1));
+  return (
+    <div role="status" className="flex flex-col gap-1 empty:hidden">
+      {subtotal !== null && (
+        <p className="text-lg font-semibold">
+          Total previsto: {formatReais(withFreight(subtotal, freight))}
+        </p>
+      )}
+      {days >= 0 && <p>Entrega prevista {formatDelivery(days)}.</p>}
+      {subtotal !== null && isUnder(subtotal, minOrder) && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-2 font-medium">
+          O pedido mínimo deste fornecedor é {formatReais(minOrder!)}. Faltam{' '}
+          {formatReais(difference(minOrder!, subtotal))}.
+        </p>
       )}
     </div>
   );

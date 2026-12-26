@@ -13,7 +13,17 @@ import { parseReais } from '../../../../../lib/money';
 import { formatQuantity, parseQuantity, typedAmount } from '../../../../../lib/quote';
 import { changeProduct, createProduct, type ProductData } from '../../../../../lib/sales-client';
 import type { Contact, Product } from '../../../../../lib/session';
-import { UNITS } from '../../../../../lib/stock';
+import {
+  divideToEven,
+  fromParts,
+  isStockUnit,
+  isZero,
+  measuresOf,
+  parseMeasured,
+  toMeasured,
+  toParts,
+  UNITS,
+} from '../../../../../lib/stock';
 import { useRequestId } from '../../../../../lib/use-request-id';
 import { ContactPicker } from '../../financeiro/picker';
 
@@ -30,9 +40,22 @@ const KINDS: Choice<Kind>[] = [
   },
 ];
 
-const UNIT_NAMES = Object.fromEntries(
-  Object.entries(UNITS).map(([unit, { name }]) => [unit, name]),
-);
+/** Um cadastro antigo em litros continua mostrando a unidade dele, até a pessoa trocar. */
+const unitNames = (current: Product['unit'] | undefined) =>
+  Object.fromEntries(
+    Object.entries(UNITS)
+      .filter(([unit]) => isStockUnit(unit as Product['unit']) || unit === current)
+      .map(([unit, { name }]) => [unit, name]),
+  );
+
+/** Em que se diz quanto vem em cada unidade. */
+const CONTENT_MEASURES = {
+  ml: 'LITER',
+  L: 'LITER',
+  g: 'KILOGRAM',
+  kg: 'KILOGRAM',
+} as const satisfies Record<string, Product['unit']>;
+type ContentMeasure = keyof typeof CONTENT_MEASURES;
 
 const invalid = (message: string): ActionResult => ({ ok: false, message });
 
@@ -51,14 +74,43 @@ export async function sendProduct(
   if (typedMin && minStock === null) {
     return invalid('Informe a quantidade do aviso, como 2 ou 1,5, ou deixe em branco.');
   }
+  const unit = (text(data, 'unit') || 'UNIT') as Product['unit'];
+  const content = readContent(data);
+  const literWeight = readLiterWeight(data);
+  if (content === undefined) return invalid('Informe quanto vem em cada unidade, como 300.');
+  if (literWeight === undefined) {
+    return invalid('Informe os dois números do peso, como 300 ml e 395 g, ou deixe em branco.');
+  }
   return send({
     kind: text(data, 'kind') as Kind,
     name: text(data, 'name'),
     price,
-    unit: (text(data, 'unit') || 'UNIT') as Product['unit'],
+    unit,
+    content,
+    literWeight,
     minStock,
     ...(data.has('contactId') && { supplierId: text(data, 'contactId') || null }),
   });
+}
+
+/** `undefined` quando não dá para entender. */
+function readContent(data: FormData): Product['content'] | undefined {
+  const typed = text(data, 'content').trim();
+  if (!typed) return null;
+  const measure = text(data, 'contentMeasure') as ContentMeasure;
+  const unit = CONTENT_MEASURES[measure];
+  const quantity = parseMeasured(typed, measuresOf(unit), measure);
+  return quantity === null || isZero(quantity) ? undefined : { quantity, unit };
+}
+
+/** "300 ml pesam 395 g" vira o peso de um litro. `undefined` quando não dá para entender. */
+function readLiterWeight(data: FormData): string | null | undefined {
+  const [volume, weight] = [text(data, 'volume').trim(), text(data, 'weight').trim()];
+  if (!volume && !weight) return null;
+  const [ml, g] = [parseQuantity(volume), parseQuantity(weight)];
+  if (ml === null || g === null || isZero(ml) || isZero(g)) return undefined;
+  const liter = divideToEven(toParts(g) * 1000n, toParts(ml));
+  return liter > 0n ? fromParts(liter * 1000n) : undefined;
 }
 
 interface SupplierOptions {
@@ -121,6 +173,7 @@ export function NewProductDialog({
                   stock: null,
                   onOrder: '0',
                   supplier: null,
+                  suppliers: [],
                   archived: false,
                 });
               }
@@ -139,11 +192,8 @@ export function NewProductDialog({
   );
 }
 
-export function ProductActions({
-  companyId,
-  contacts,
-  product,
-}: SupplierOptions & { product: Product }) {
+/** Os fornecedores mudam na tela do produto, onde cada um tem embalagem e preço. */
+export function ProductActions({ companyId, product }: { companyId: string; product: Product }) {
   const { price, minStock } = product;
   return (
     <RegistryActions
@@ -156,7 +206,6 @@ export function ProductActions({
     >
       <ProductFields
         kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']}
-        suppliers={{ companyId, contacts }}
         initial={{
           ...product,
           price: price === null ? '' : typedAmount(price),
@@ -174,7 +223,8 @@ interface ProductFieldsProps {
   suppliers?: SupplierOptions;
   /** Números como a pessoa digita. */
   initial?: Partial<
-    Pick<Product, 'kind' | 'unit' | 'supplier'> & Record<'name' | 'price' | 'minStock', string>
+    Pick<Product, 'kind' | 'unit' | 'content' | 'literWeight'> &
+      Record<'name' | 'price' | 'minStock', string>
   >;
 }
 
@@ -207,7 +257,7 @@ export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsP
         <SelectField
           label={kind === 'PRODUCT' ? 'Vendido por' : 'Medido em'}
           name="unit"
-          options={UNIT_NAMES}
+          options={unitNames(initial.unit)}
           value={unit}
           onChange={(event) => setUnit(event.target.value as Product['unit'])}
           hint="Não muda depois que tiver estoque ou receita."
@@ -241,8 +291,65 @@ export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsP
         />
       )}
       {kind !== 'SERVICE' && suppliers && (
-        <ContactPicker {...suppliers} kind="EXPENSE" current={initial.supplier ?? null} />
+        <ContactPicker {...suppliers} kind="EXPENSE" current={null} />
+      )}
+      {kind !== 'SERVICE' && unit === 'UNIT' && <ContentField content={initial.content ?? null} />}
+      {kind !== 'SERVICE' && unit === 'KILOGRAM' && (
+        <WeightField literWeight={initial.literWeight ?? null} />
       )}
     </>
+  );
+}
+
+function ContentField({ content }: { content: Product['content'] }) {
+  const initial = content && toMeasured(content.quantity, content.unit);
+  return (
+    <div className="grid grid-cols-[1fr_6rem] gap-3">
+      <Field
+        label="Quanto vem em cada unidade, se quiser"
+        name="content"
+        inputMode="decimal"
+        autoComplete="off"
+        required={false}
+        maxLength={10}
+        defaultValue={initial?.quantity ?? ''}
+        hint="Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g."
+      />
+      <SelectField
+        label="Medida"
+        name="contentMeasure"
+        options={Object.fromEntries(Object.keys(CONTENT_MEASURES).map((label) => [label, label]))}
+        defaultValue={initial?.measure ?? 'ml'}
+      />
+    </div>
+  );
+}
+
+function WeightField({ literWeight }: { literWeight: string | null }) {
+  const number = { inputMode: 'decimal', autoComplete: 'off', required: false } as const;
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-1 font-medium">Peso da embalagem, se vier em ml ou litro</legend>
+      <div className="grid grid-cols-2 gap-3">
+        <Field
+          label="Volume (ml)"
+          name="volume"
+          maxLength={10}
+          defaultValue={literWeight ? '1000' : ''}
+          {...number}
+        />
+        <Field
+          label="Peso (g)"
+          name="weight"
+          maxLength={10}
+          defaultValue={literWeight ? formatQuantity(fromParts(toParts(literWeight) * 1000n)) : ''}
+          {...number}
+        />
+      </div>
+      <p className="text-sm">
+        Serve para passar de ml para quilo. Por exemplo, 300 ml de leite condensado pesam 395 g. Em
+        branco, 1 litro vale 1 kg.
+      </p>
+    </fieldset>
   );
 }
