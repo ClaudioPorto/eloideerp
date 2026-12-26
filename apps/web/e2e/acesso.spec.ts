@@ -869,7 +869,30 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Compras: o sistema monta o pedido, a pessoa confere, e o que chega entra no estoque.
   await page.goto('/painel');
-  await page.getByRole('link', { name: /^Avisos \d+$/ }).click();
+  // O sino abre a lista por cima da tela, sem passar do espaço, e fecha com Esc.
+  const bell = page.getByRole('button', { name: /^Avisos \d+$/ });
+  const notices = page.getByRole('dialog', { name: 'Avisos' });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, height: 360 });
+  await bell.click();
+  await expect(notices).toContainText('FarinhaFalta: 0,2 kg.');
+  await expect(notices.getByRole('link', { name: 'Ver a página de avisos' })).toBeInViewport({
+    ratio: 1,
+  });
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(notices).toBeHidden();
+  await expect(bell).toBeFocused();
+  await page.setViewportSize(viewport);
+  await bell.click();
+  await notices
+    .getByRole('link', { name: /^Farinha/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Farinha' })).toBeVisible();
+  await expect(notices).toBeHidden();
+  await bell.click();
+  await notices.getByRole('link', { name: 'Ver a página de avisos' }).click();
   await expect(page.getByRole('region', { name: 'Em falta' })).toContainText(
     'FarinhaFalta: 0,2 kg.',
   );
