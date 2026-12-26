@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../stock.dart';
 import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
 import 'product_screen.dart';
@@ -13,10 +14,12 @@ const _maxItems = 50;
 /// O que está sendo digitado em um item.
 class _Row {
   _Row([QuoteItem? item])
-    : description = TextEditingController(text: item?.description),
+    : productId = item?.productId,
+      description = TextEditingController(text: item?.description),
       quantity = TextEditingController(text: formatQuantity(item?.quantity ?? '1')),
       unitPrice = TextEditingController(text: item == null ? '' : typedAmount(item.unitPrice));
 
+  String? productId;
   final TextEditingController description;
   final TextEditingController quantity;
   final TextEditingController unitPrice;
@@ -24,6 +27,7 @@ class _Row {
   /// `null` enquanto falta a quantidade ou o preço.
   QuoteItem? get item => switch ((parseQuantity(quantity.text), parsePrice(unitPrice.text))) {
     (final quantity?, final unitPrice?) => QuoteItem(
+      productId: productId,
       description: description.text.trim(),
       quantity: quantity,
       unitPrice: unitPrice,
@@ -75,7 +79,15 @@ class _QuoteScreenState extends State<QuoteScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.quote case final quote?) Choices.keep(_choices.contacts, quote.contact);
+    if (widget.quote case final quote?) {
+      Choices.keep(_choices.contacts, quote.contact);
+      for (final item in quote.items) {
+        final product = widget.workspace.catalog
+            .where((product) => product.id == item.productId)
+            .firstOrNull;
+        if (product != null) Choices.keep(_choices.products, product);
+      }
+    }
   }
 
   @override
@@ -92,6 +104,13 @@ class _QuoteScreenState extends State<QuoteScreen> {
   BigInt get _total =>
       toCents(sumAmounts(_rows.map((row) => row.item?.total ?? '0'))) -
       toCents(parsePrice(_discount.text) ?? '0');
+
+  /// Medida do produto escolhido, se não for por unidade.
+  String? _measure(_Row row) =>
+      switch (_choices.products.where((product) => product.id == row.productId).firstOrNull?.unit) {
+        null || Unit.unit => null,
+        final unit => unit.measures.first.label,
+      };
 
   void _refresh(String _) => setState(() {});
 
@@ -119,7 +138,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
       children: [
         ContactField(
           choices: _choices,
-          customer: true,
+          role: ContactRole.customer,
           value: _contactId,
           onChanged: (id) => setState(() => _contactId = id),
         ),
@@ -229,13 +248,13 @@ class _QuoteScreenState extends State<QuoteScreen> {
             textInputAction: TextInputAction.next,
             maxLength: 140,
             buildCounter: noCounter,
-            onChanged: _refresh,
+            onChanged: (typed) => _describe(row, typed.trim()),
             validator: (value) =>
                 (value ?? '').trim().isEmpty ? 'Informe o produto ou serviço.' : null,
           ),
           TextFormField(
             controller: row.quantity,
-            decoration: const InputDecoration(labelText: 'Quantidade'),
+            decoration: InputDecoration(labelText: 'Quantidade', suffixText: _measure(row)),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.next,
             maxLength: 10,
@@ -264,11 +283,18 @@ class _QuoteScreenState extends State<QuoteScreen> {
     ),
   );
 
+  /// Digitar o nome de um produto da lista é o mesmo que escolher. Apagar o nome solta o item.
+  void _describe(_Row row, String typed) => setState(() {
+    final same = _choices.products.where((product) => product.name == typed).firstOrNull;
+    row.productId = same?.id ?? (typed.isEmpty ? null : row.productId);
+  });
+
   /// Preenche o item com o que está cadastrado, ou cadastra o que foi digitado.
   List<Widget> _picker(_Row row) {
     final typed = row.description.text.trim();
-    final chosen = _choices.products.where((product) => product.name == typed).firstOrNull;
+    final chosen = _choices.products.where((product) => product.id == row.productId).firstOrNull;
     void pick(Product? product) => setState(() {
+      row.productId = product?.id;
       row.description.text = product?.name ?? '';
       row.unitPrice.text = switch (product?.price) {
         final price? => typedAmount(price),
@@ -278,7 +304,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
     return [
       if (_choices.products.isNotEmpty)
         DropdownButtonFormField<String>(
-          // Digitar outro nome desfaz a escolha.
+          // Digitar um nome da lista também escolhe.
           key: ValueKey((chosen?.id, _choices.products.length)),
           initialValue: chosen?.id,
           isExpanded: true,

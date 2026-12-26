@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../api/models.dart';
 
 enum OperationType {
@@ -11,6 +13,13 @@ enum OperationType {
   contact,
   product,
   productEdit('PATCH'),
+  recipe('PUT'),
+  recipeRemoval('DELETE'),
+  stockMovement,
+  production,
+  purchaseOrder,
+  purchaseReceipt,
+  purchaseCancellation,
   account,
   category,
   card,
@@ -25,6 +34,16 @@ enum OperationType {
   const OperationType([this.method = 'POST']);
 
   final String method;
+
+  /// Se o resultado depende do que já está no estoque ou o muda.
+  bool get usesStock => const {
+    recipe,
+    recipeRemoval,
+    stockMovement,
+    production,
+    purchaseReceipt,
+    quoteApproval,
+  }.contains(this);
 }
 
 enum OperationState {
@@ -92,24 +111,32 @@ class Operation {
       state == OperationState.refused || (state == OperationState.waiting && !attempted);
 
   /// Se precisa ir depois de `earlier`, que ainda não chegou à API.
-  bool waitsFor(Operation earlier) => switch (earlier) {
+  bool waitsFor(Operation earlier) =>
+      _waitsForRecord(earlier) ||
+      // Uma contagem ou uma venda dá outro resultado fora da ordem.
+      (type.usesStock && earlier.type.usesStock && earlier.state == OperationState.waiting);
+
+  bool _waitsForRecord(Operation earlier) => switch (earlier) {
     // O que foi cadastrado no aparelho vem antes do que o cita.
     Operation(
       type: OperationType.contact ||
           OperationType.account ||
           OperationType.category ||
-          OperationType.card,
+          OperationType.card ||
+          OperationType.product ||
+          OperationType.purchaseOrder,
     ) =>
-      body.values.contains(earlier.id) || (body['payment'] as Json?)?['accountId'] == earlier.id,
+      _cites(earlier.id),
     // Recusado, também segura: aprovar sem a mudança venderia por outro valor.
     Operation(type: OperationType.quote || OperationType.quoteEdit) =>
       quoteId != null && quoteId == earlier.quoteId,
-    Operation(type: OperationType.product) =>
-      type == OperationType.productEdit && path.endsWith('/${earlier.id}'),
+    // A quantidade está na unidade nova.
+    Operation(type: OperationType.productEdit, state: OperationState.waiting)
+        when _cites(earlier.path.split('/').last) =>
+      true,
     // Marcar e desmarcar a mesma obrigação, ou editar de novo: vale a última.
     Operation(
       type: OperationType.obligation ||
-          OperationType.productEdit ||
           OperationType.entryEdit ||
           OperationType.titleEdit ||
           OperationType.invoicePaymentEdit,
@@ -126,6 +153,8 @@ class Operation {
           path.contains('/${earlier.body['cardId']}/'),
     _ => false,
   };
+
+  bool _cites(String id) => path.split('/').contains(id) || jsonEncode(body).contains('"$id"');
 
   /// Orçamento que o registro cria ou muda.
   String? get quoteId => switch (type) {

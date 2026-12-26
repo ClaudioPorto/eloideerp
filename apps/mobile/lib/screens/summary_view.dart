@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../format.dart';
+import '../stock.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';
 import 'entries_screen.dart';
@@ -17,6 +18,9 @@ class SummaryView extends StatelessWidget {
     required this.summary,
     required this.name,
     required this.today,
+    required this.catalog,
+    required this.onProducts,
+    required this.onPurchases,
     required this.onTransfer,
     required this.onEntry,
     required this.onAllEntries,
@@ -25,6 +29,9 @@ class SummaryView extends StatelessWidget {
   final Summary summary;
   final String name;
   final DateTime today;
+  final List<Product> catalog;
+  final VoidCallback onProducts;
+  final VoidCallback onPurchases;
   final VoidCallback onTransfer;
   final ValueChanged<Entry> onEntry;
   final VoidCallback onAllEntries;
@@ -47,6 +54,7 @@ class SummaryView extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         _Balance(summary.balance, onTransfer: onTransfer),
+        ..._lowStock(),
         const SizedBox(height: 16),
         Section(
           title: formatMonth(summary.month),
@@ -96,6 +104,35 @@ class SummaryView extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// O que precisa ser comprado ou feito.
+  List<Widget> _lowStock() {
+    final toBuy = [
+      for (final order in suggestOrders(catalog))
+        for (final item in order.items) item.product.name,
+    ];
+    final toMake = [
+      for (final product in catalog)
+        if (product.recipe != null && stockAlert(product) != null) product.name,
+    ];
+    final names = [...toBuy, ...toMake];
+    if (names.isEmpty) return const [];
+    final more = names.length - _maxItems;
+    return [
+      const SizedBox(height: 16),
+      Section(
+        title: 'Estoque baixo em ${names.length} ${names.length == 1 ? 'item' : 'itens'}',
+        color: Brand.alertaClaro,
+        children: [
+          Text('${names.take(_maxItems).join(', ')}${more > 0 ? ' e mais $more' : ''}.'),
+          OutlinedButton(
+            onPressed: toBuy.isEmpty ? onProducts : onPurchases,
+            child: Text(toBuy.isEmpty ? 'Ver o que fazer' : 'Ver o que comprar'),
+          ),
+        ],
+      ),
+    ];
   }
 }
 

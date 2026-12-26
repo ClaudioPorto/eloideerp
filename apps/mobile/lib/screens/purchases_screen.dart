@@ -1,0 +1,116 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api/models.dart';
+import '../format.dart';
+import '../offline/sync_service.dart';
+import '../stock.dart';
+import '../widgets/cards.dart';
+import '../widgets/open_form.dart';
+import 'purchase_order_details_screen.dart';
+import 'purchase_order_screen.dart';
+
+/// O que o sistema sugere comprar, um pedido por fornecedor, e o que ainda vai chegar.
+class PurchasesScreen extends StatelessWidget {
+  const PurchasesScreen({super.key, required this.sync, this.demands = const [], this.reason});
+
+  final SyncService sync;
+
+  /// O que um orçamento ou uma produção ainda vai gastar.
+  final List<Need> demands;
+
+  /// Completa "o que você precisa para".
+  final String? reason;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Compras')),
+    body: ListenableBuilder(
+      listenable: sync,
+      builder: (context, _) {
+        final workspace = sync.workspace;
+        final suggested = suggestOrders(workspace?.catalog ?? const [], demands);
+        final open = workspace?.purchaseOrders ?? const <PurchaseOrder>[];
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'O sistema monta os pedidos com o que está faltando. Você confere, muda o que quiser '
+              'e envia ao fornecedor.',
+            ),
+            if (reason case final reason?) ...[
+              const SizedBox(height: 12),
+              Text('Já conta o que você precisa para $reason.'),
+            ],
+            const SizedBox(height: 16),
+            if (suggested.isEmpty)
+              const Section(
+                title: 'Para comprar agora',
+                children: [
+                  Text(
+                    'Nada faltando. Os avisos usam o estoque que você informou em “Produtos e '
+                    'estoque”.',
+                  ),
+                ],
+              ),
+            for (final order in suggested) ...[
+              Section(
+                title: order.supplier?.name ?? 'Sem fornecedor definido',
+                children: [
+                  for (final (:product, :quantity) in order.items)
+                    ItemLine(
+                      product.name,
+                      quantity == null ? 'Diga quanto' : formatStock(quantity, product.unit),
+                    ),
+                  FilledButton(
+                    onPressed: () => openForm(
+                      context,
+                      sync,
+                      (workspace) => PurchaseOrderScreen(workspace: workspace, suggested: order),
+                    ),
+                    child: const Text('Conferir o pedido'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
+            OutlinedButton.icon(
+              onPressed: () =>
+                  openForm(context, sync, (workspace) => PurchaseOrderScreen(workspace: workspace)),
+              icon: const Icon(Icons.add),
+              label: const Text('Fazer outro pedido'),
+            ),
+            const SizedBox(height: 16),
+            Section(
+              title: 'Esperando chegar',
+              note: open.isEmpty
+                  ? 'Nenhum pedido em aberto.'
+                  : 'Toque em um para enviar ao fornecedor ou dizer que chegou.',
+              children: [
+                for (final order in open)
+                  Item(
+                    title: [order.name, ?order.supplier?.name].join(', '),
+                    detail: [
+                      order.items.map((item) => item.name).join(', '),
+                      'Feito em ${formatDate(order.date)}',
+                      if (order.unsent) unsentNote,
+                    ].join('\n'),
+                    onTap: () => openForm(
+                      context,
+                      sync,
+                      (workspace) => PurchaseOrderDetailsScreen(workspace: workspace, order: order),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Os que já chegaram e os cancelados ficam no site, onde também dá para imprimir ou '
+              'salvar em PDF.',
+              style: TextStyle(fontSize: 13),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}

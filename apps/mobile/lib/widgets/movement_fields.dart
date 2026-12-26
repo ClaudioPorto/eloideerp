@@ -1,6 +1,47 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api/models.dart';
 import '../format.dart';
+import 'choice_list.dart';
+
+/// De onde o dinheiro saiu ou para onde foi, com as mesmas opções da web.
+enum Origin {
+  cash('Caixa', 'Dinheiro', 'Dinheiro'),
+  bank('Banco', 'Pix, débito ou transferência', 'Pix, transferência ou depósito'),
+  card('Cartão de crédito', 'Paga na fatura', ''),
+  later('Ainda não paguei', 'Boleto, conta fixa ou fiado', 'Fiado, a prazo ou todo mês');
+
+  const Origin(this._label, this._expenseHint, this._incomeHint);
+
+  final String _label;
+  final String _expenseHint;
+  final String _incomeHint;
+
+  static List<Origin> of(Kind kind) =>
+      kind == Kind.expense ? values : values.where((origin) => origin != card).toList();
+
+  String label(Kind kind) => this == later && kind == Kind.income ? 'Ainda não recebi' : _label;
+
+  String hint(Kind kind) => kind == Kind.expense ? _expenseHint : _incomeHint;
+}
+
+class OriginField extends StatelessWidget {
+  const OriginField({super.key, required this.kind, required this.value, required this.onChanged});
+
+  final Kind kind;
+  final Origin value;
+  final ValueChanged<Origin> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ChoiceList(
+    label: kind == Kind.expense ? 'De onde sai o dinheiro?' : 'Onde entra o dinheiro?',
+    choices: Origin.of(kind),
+    title: (origin) => origin.label(kind),
+    hint: (origin) => origin.hint(kind),
+    value: value,
+    onChanged: onChanged,
+  );
+}
 
 int parseInstallments(String text) => int.tryParse(text) ?? 0;
 

@@ -26,26 +26,27 @@ Só acontece com o app aberto.
 
 O app só acrescenta registros; não edita nem estorna. Por isso, quase não há o que conciliar:
 
-| Situação                                                           | O que acontece                                                                                                                       |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| A resposta se perde no caminho                                     | O mesmo pedido vai de novo, e a API devolve o que já gravou                                                                          |
-| O valor já foi pago ou cancelado no site, ou a conta foi arquivada | A API recusa; o app mostra o motivo e deixa tentar de novo ou apagar                                                                 |
-| A fatura mudou depois que a pessoa viu o total                     | Igual ao anterior                                                                                                                    |
-| A mesma obrigação foi marcada nos dois lugares                     | Vale o último envio                                                                                                                  |
-| O cadastro de um cliente é recusado                                | Os registros que o citam esperam; se o cadastro for apagado, seguem sem ele                                                          |
-| O cadastro de uma conta, um cartão ou uma categoria é recusado     | Os registros que o citam esperam; se o cadastro for apagado, a API também os recusa, com o motivo                                    |
-| O mesmo registro é editado de novo antes do envio                  | As edições vão em ordem, e vale a última                                                                                             |
-| O orçamento ou uma mudança dele é recusada                         | A aprovação e a recusa dele esperam; se o registro for apagado, a aprovação segue, e a API responde pelo orçamento como estiver nela |
-| O cadastro de um produto é recusado                                | A mudança dele espera; o orçamento segue, porque leva uma cópia do nome e do preço                                                   |
-| O contrato terminou                                                | A fila espera o contrato voltar                                                                                                      |
-| A sessão venceu                                                    | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                                                      |
-| Outra pessoa entra no mesmo aparelho                               | Não vê a cópia nem a fila de quem estava antes                                                                                       |
-| A pessoa quer apagar um registro cujo envio já começou             | Não pode: a API pode ter gravado. Corrige depois, no site                                                                            |
+| Situação                                                             | O que acontece                                                                                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| A resposta se perde no caminho                                       | O mesmo pedido vai de novo, e a API devolve o que já gravou                                                                          |
+| O valor já foi pago ou cancelado no site, ou a conta foi arquivada   | A API recusa; o app mostra o motivo e deixa tentar de novo ou apagar                                                                 |
+| A fatura mudou depois que a pessoa viu o total                       | Igual ao anterior                                                                                                                    |
+| A mesma obrigação foi marcada nos dois lugares                       | Vale o último envio                                                                                                                  |
+| O cadastro de um cliente é recusado                                  | Os registros que o citam esperam; se o cadastro for apagado, seguem sem ele                                                          |
+| O cadastro de uma conta, um cartão ou uma categoria é recusado       | Os registros que o citam esperam; se o cadastro for apagado, a API também os recusa, com o motivo                                    |
+| O mesmo registro é editado de novo antes do envio                    | As edições vão em ordem, e vale a última                                                                                             |
+| O orçamento ou uma mudança dele é recusada                           | A aprovação e a recusa dele esperam; se o registro for apagado, a aprovação segue, e a API responde pelo orçamento como estiver nela |
+| O cadastro de um produto é recusado                                  | O que o cita espera; se ele for apagado, o orçamento segue com o nome e o preço, sem baixar o estoque                                |
+| Contagem, produção, venda e chegada de compra mexem no mesmo estoque | Vão uma de cada vez, na ordem em que foram feitas, porque uma contagem fora da ordem daria outro saldo                               |
+| O contrato terminou                                                  | A fila espera o contrato voltar                                                                                                      |
+| A sessão venceu                                                      | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                                                      |
+| Outra pessoa entra no mesmo aparelho                                 | Não vê a cópia nem a fila de quem estava antes                                                                                       |
+| A pessoa quer apagar um registro cujo envio já começou               | Não pode: a API pode ter gravado. Corrige depois, no site                                                                            |
 
 ## Proteção
 
 - O arquivo é cifrado com AES-GCM de 256 bits, na pasta do app, fora do backup do aparelho. A chave fica no Keychain do iOS ou no Keystore do Android.
-- Dos orçamentos, só os que esperam resposta entram na cópia.
+- Dos orçamentos, só os que esperam resposta entram na cópia; dos pedidos de compra, só os que ainda não chegaram.
 - Documento, e-mail e telefone de clientes e fornecedores não entram na cópia. Os de um cadastro novo ficam na fila só até o envio.
 - Sair apaga a cópia e a fila. Se há algo não enviado, o app avisa antes.
 - Se a chave ou o arquivo se perder, o que não tinha sido enviado se perde junto, e o app avisa.

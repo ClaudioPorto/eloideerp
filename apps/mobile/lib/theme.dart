@@ -13,6 +13,8 @@ abstract final class Brand {
   static const painel = Color(0xFF344650);
   static const sucesso = Color(0xFF2F6B3A);
   static const sucessoClaro = Color(0xFFE4F0E1);
+  static const alerta = Color(0xFF7A4B00);
+  static const alertaClaro = Color(0xFFFCEFCF);
 }
 
 ThemeData brandTheme() {

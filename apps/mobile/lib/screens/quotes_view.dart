@@ -12,12 +12,14 @@ class QuotesView extends StatelessWidget {
     required this.today,
     required this.onOpen,
     required this.onProducts,
+    required this.onPurchases,
   });
 
   final List<Quote> quotes;
   final DateTime today;
   final ValueChanged<Quote> onOpen;
   final VoidCallback onProducts;
+  final VoidCallback onPurchases;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -28,7 +30,13 @@ class QuotesView extends StatelessWidget {
       OutlinedButton.icon(
         onPressed: onProducts,
         icon: const Icon(Icons.inventory_2_outlined),
-        label: const Text('Produtos e serviços'),
+        label: const Text('Produtos e estoque'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: onPurchases,
+        icon: const Icon(Icons.shopping_cart_outlined),
+        label: const Text('Compras'),
       ),
       const SizedBox(height: 16),
       Section(

@@ -7,6 +7,7 @@ import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/offline_store.dart';
 import 'package:eloide_mobile/offline/operation.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
+import 'package:eloide_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
@@ -139,6 +140,103 @@ void main() {
     expect(descriptions(api), ['Sem ninguém', 'Com a Bia']);
     expect(jsonDecode(api.sent('POST', _entries).last.body)['contactId'], isNull);
     expect(api.sync.unsent, isEmpty);
+  });
+
+  test('o que mexe no estoque sai na ordem, mesmo se um envio falha', () async {
+    const flour = 'companies/c1/products/farinha/stock-movements';
+    final api = await ready({...bakery, 'POST $flour': json({}, 500)});
+    api.offline = true;
+    Product product(String id) => workspace(api).catalog.firstWhere((item) => item.id == id);
+    Future<bool> move(StockChange change, String quantity) => workspace(api)
+        .moveStock(product('farinha'), change, id: const Uuid().v4(), quantity: quantity, note: '');
+    await move(StockChange.count, '10');
+    await workspace(api).produce(product('bolo'), id: const Uuid().v4(), quantity: '2');
+    await move(StockChange.entry, '0.5');
+    await sell(api);
+    expect(product('farinha').stock, '9.5');
+    expect(product('leite').stock, '0.8');
+    expect(product('bolo').stock, '3');
+    // Sem controle de estoque, o recheio só repassa o que leva.
+    expect(product('recheio').stock, isNull);
+
+    api.offline = false;
+    await api.sync.sync();
+    // A venda no Financeiro não espera; a produção, sim.
+    expect(descriptions(api), ['Venda']);
+    expect(api.sent('POST', 'companies/c1/products/bolo/productions'), isEmpty);
+    api.routes['POST $flour'] = <String, Object?>{};
+    api.routes['POST companies/c1/products/bolo/productions'] = <String, Object?>{};
+    await api.sync.sync();
+    expect(api.sync.unsent, isEmpty);
+    expect(
+      api.requests.where((request) => request.method == 'POST').skip(2).map((r) {
+        return r.url.path.split('/').skip(6).join('/');
+      }),
+      ['farinha/stock-movements', 'bolo/productions', 'farinha/stock-movements'],
+    );
+  });
+
+  test('recusado o produto, o orçamento espera; apagado, segue sem ele', () async {
+    final api = await ready({
+      'POST companies/c1/products': json({'message': 'Já existe.'}, 409),
+      'POST companies/c1/quotes': <String, Object?>{},
+    });
+    api.offline = true;
+    final (cake, _) = await workspace(api).createProduct((
+      name: 'Torta',
+      type: ProductKind.product,
+      price: '30',
+      unit: Unit.unit,
+      minStock: null,
+      supplierId: null,
+    ));
+    await workspace(api).saveQuote(
+      id: const Uuid().v4(),
+      contactId: 'p1',
+      issueDate: todayInBrazil(),
+      validUntil: null,
+      discount: '0',
+      notes: '',
+      items: [QuoteItem(productId: cake.id, description: 'Torta', quantity: '1', unitPrice: '30')],
+      total: '30.00',
+    );
+    api.offline = false;
+    await api.sync.sync();
+    expect(api.sent('POST', 'companies/c1/quotes'), isEmpty);
+    await api.sync.discard(api.sync.unsent.first);
+    final quote = jsonDecode(api.sent('POST', 'companies/c1/quotes').single.body);
+    expect(quote['items'][0]['description'], 'Torta');
+    expect(quote['items'][0]['productId'], isNull);
+  });
+
+  test('cancelar um pedido de compra tira o que estava a caminho', () async {
+    final api = await ready(bakery);
+    api.offline = true;
+    Product milk() => workspace(api).catalog.firstWhere((item) => item.id == 'leite');
+    await workspace(api).createPurchaseOrder(
+      id: const Uuid().v4(),
+      supplierId: 'p3',
+      notes: '',
+      items: [(productId: 'leite', quantity: '3')],
+    );
+    expect(milk().onOrder, '3');
+    expect(milk().supplier!.name, 'Atacado Fictício');
+    await workspace(api).cancelPurchaseOrder(workspace(api).purchaseOrders.single);
+    expect(milk().onOrder, '0');
+    expect(workspace(api).purchaseOrders, isEmpty);
+  });
+
+  test('a cópia de uma versão anterior do app continua abrindo', () async {
+    final api = await ready();
+    api.offline = true;
+    final Json saved = jsonDecode(api.device.content!);
+    (saved['snapshot'] as Json).remove('purchaseOrders');
+    api.device.content = jsonEncode(saved);
+    api.restart();
+    await api.sync.sync();
+    expect(workspace(api).products.first.name, 'Bolo de pote');
+    expect(workspace(api).products.first.stock, isNull);
+    expect(workspace(api).purchaseOrders, isEmpty);
   });
 
   test('sem direito de acesso, nada se perde: espera o contrato voltar', () async {

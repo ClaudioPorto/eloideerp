@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../api/models.dart';
 import '../format.dart';
+import '../stock.dart';
 import 'operation.dart';
 
 /// A cópia dos dados da API com o que foi registrado no aparelho e ainda não está nela. Segue as
@@ -12,6 +13,7 @@ Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   // A cópia feita por uma versão anterior do app não tem estas listas.
   json['quotes'] ??= <dynamic>[];
   json['products'] ??= <dynamic>[];
+  json['purchaseOrders'] ??= <dynamic>[];
   final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
@@ -88,9 +90,43 @@ class _Projection {
       case OperationType.contact:
         _register('contacts', {'id': operation.id, 'name': body['name']});
       case OperationType.product:
-        _register('products', {...body, 'unsent': true});
+        _register('products', _withSupplier(body));
       case OperationType.productEdit:
-        _find('products', lastId(operation))?.addAll({...body, 'unsent': true});
+        _find('products', lastId(operation))?.addAll(_withSupplier(body));
+      case OperationType.recipe:
+        _product(operation)?['recipe'] = body;
+      case OperationType.recipeRemoval:
+        _product(operation)?['recipe'] = null;
+      case OperationType.stockMovement:
+        final product = _product(operation);
+        if (product == null) return;
+        final String quantity = body['quantity'];
+        product['stock'] = switch (body['kind']) {
+          'COUNT' => quantity,
+          'LOSS' => subtractQuantities(product['stock'] ?? '0', quantity),
+          _ => addQuantities(product['stock'] ?? '0', quantity),
+        };
+      case OperationType.production:
+        final product = _product(operation);
+        if (product == null) return;
+        if (Product.fromJson(product).recipe case final recipe?) {
+          _consume(recipeNeeds(recipe, body['quantity']));
+        }
+        _receive(product, body['quantity']);
+      case OperationType.purchaseOrder:
+        _order(operation);
+      case OperationType.purchaseReceipt:
+        final order = _closeOrder(operation);
+        if (order == null) return;
+        for (final item in (body['items'] as List).cast<Json>()) {
+          if (isZero(item['quantity'])) continue;
+          if (_find('products', item['productId']) case final product?) {
+            _receive(product, item['quantity']);
+          }
+        }
+        if (body['expense'] case final Json expense) _purchase(order, expense);
+      case OperationType.purchaseCancellation:
+        _closeOrder(operation);
       case OperationType.category:
         _register('categories', body);
       case OperationType.card:
@@ -131,30 +167,105 @@ class _Projection {
         if (index < 0) return;
         final Json quote = (json['quotes'] as List).removeAt(index);
         final number = quote['number'];
+        _consume([
+          for (final item in (quote['items'] as List).cast<Json>())
+            if (item['productId'] != null)
+              (productId: item['productId'], quantity: item['quantity']),
+        ]);
         final Json payment = body['payment'];
-        final sale = {
+        _byPayment(payment, {
           'id': body['id'],
           'categoryId': body['categoryId'],
           'contactId': quote['contact']['id'],
           'amount': quote['total'],
           'description': 'Venda do orçamento${number == null ? '' : ' $number'}',
           'competenceDate': body['saleDate'],
-        };
-        if (payment['when'] == 'NOW') {
-          _addPaid({...sale, 'accountId': payment['accountId'], 'paymentDate': body['saleDate']});
-        } else {
-          _addTitles({
-            ...sale,
-            'dueDate': payment['dueDate'],
-            'installments': payment['installments'],
-          });
-        }
+        });
       case OperationType.quoteRefusal:
         final index = _quoteIndex(operation);
         if (index >= 0) (json['quotes'] as List).removeAt(index);
       case OperationType.transfer:
       // O dinheiro só troca de conta, e o app mostra o saldo de todas juntas.
     }
+  }
+
+  /// Venda ou compra já paga ou, com `when` igual a "LATER", em aberto.
+  void _byPayment(Json payment, Json record) => payment['when'] == 'NOW'
+      ? _addPaid({
+          ...record,
+          'accountId': payment['accountId'],
+          'paymentDate': record['competenceDate'],
+        })
+      : _addTitles({...record, ...payment});
+
+  /// O produto que está no endereço do registro. Passa a ter algo por enviar.
+  Json? _product(Operation operation) =>
+      _find('products', operation.path.split('/')[3])?..['unsent'] = true;
+
+  Json _withSupplier(Json product) => {
+    ...product,
+    if (product.containsKey('supplierId')) 'supplier': _find('contacts', product['supplierId']),
+    'unsent': true,
+  };
+
+  static void _receive(Json product, String quantity) =>
+      product['stock'] = addQuantities(product['stock'] ?? '0', quantity);
+
+  void _consume(List<Need> demands) {
+    final products = [for (final product in list('products')) Product.fromJson(product)];
+    for (final (:productId, :quantity) in consume(products, demands)) {
+      final product = _find('products', productId)!;
+      product['stock'] = subtractQuantities(product['stock'], quantity);
+    }
+  }
+
+  void _order(Operation operation) {
+    final body = operation.body;
+    if (_find('purchaseOrders', operation.id) != null) return;
+    final supplier = _find('contacts', body['contactId']);
+    final items = <Json>[];
+    for (final item in (body['items'] as List).cast<Json>()) {
+      final product = _find('products', item['productId']);
+      if (product == null) continue;
+      product['onOrder'] = addQuantities(product['onOrder'] ?? '0', item['quantity']);
+      // Quem não tem fornecedor principal passa a ter este.
+      product['supplier'] ??= supplier;
+      items.add({...item, 'name': product['name'], 'unit': product['unit']});
+    }
+    (json['purchaseOrders'] as List).insert(0, {
+      'id': operation.id,
+      'number': null,
+      'supplier': supplier,
+      'notes': body['notes'],
+      'items': items,
+      'createdAt': operation.createdAt.toUtc().toIso8601String(),
+      'unsent': true,
+    });
+  }
+
+  /// Tira o pedido da lista e do que está a caminho.
+  Json? _closeOrder(Operation operation) {
+    final order = _find('purchaseOrders', operation.path.split('/')[3]);
+    if (order == null) return null;
+    (json['purchaseOrders'] as List).remove(order);
+    for (final item in (order['items'] as List).cast<Json>()) {
+      final product = _find('products', item['productId']);
+      if (product == null) continue;
+      product['onOrder'] = subtractQuantities(product['onOrder'], item['quantity']);
+    }
+    return order;
+  }
+
+  void _purchase(Json order, Json expense) {
+    final number = order['number'];
+    _byPayment(expense['payment'], {
+      'id': expense['id'],
+      'categoryId': expense['categoryId'],
+      'contactId': order['supplier']?['id'],
+      'amount': expense['amount'],
+      'description': 'Pedido de compra${number == null ? '' : ' $number'}',
+      'competenceDate': expense['purchaseDate'],
+    });
   }
 
   int _quoteIndex(Operation operation) =>

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/app.dart';
 import 'package:eloide_mobile/format.dart';
-import 'package:eloide_mobile/screens/movement_screen.dart';
+import 'package:eloide_mobile/widgets/movement_fields.dart';
 import 'package:eloide_mobile/widgets/form.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,7 +38,7 @@ void main() {
   Finder field(String label) => find.widgetWithText(TextFormField, label);
 
   Future<void> choose(WidgetTester tester, String label, String option) async {
-    final dropdown = find.widgetWithText(DropdownButtonFormField<String>, label);
+    final dropdown = find.widgetWithText(DropdownButtonFormField<String>, label).last;
     await tester.ensureVisible(dropdown);
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
@@ -513,6 +513,17 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// O alto de uma lista longa sai da tela.
+  Future<void> scrollToTop(WidgetTester tester) async {
+    await tester.drag(find.byType(ListView).last, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+  }
+
   Json body(FakeApi api, String method, String path) =>
       jsonDecode(api.sent(method, 'companies/c1/$path').single.body);
 
@@ -611,7 +622,12 @@ Entrega no sábado.''');
     expect(quote['contactId'], body(api, 'POST', 'contacts')['id']);
     expect(quote['discount'], '8.85');
     expect(quote['items'], [
-      {'description': 'Bolo de chocolate', 'quantity': '1.5', 'unitPrice': '45.90'},
+      {
+        'productId': null,
+        'description': 'Bolo de chocolate',
+        'quantity': '1.5',
+        'unitPrice': '45.90',
+      },
     ]);
     // A API recusou a mudança: a venda, que é do valor novo, espera a decisão da pessoa.
     final path = 'quotes/${quote['id']}';
@@ -636,7 +652,7 @@ Entrega no sábado.''');
     await open(tester, api);
     api.offline = true;
     await tapText(tester, 'Vendas');
-    await tapText(tester, 'Produtos e serviços');
+    await tapText(tester, 'Produtos e estoque');
     expect(find.text('A cada venda'), findsOneWidget);
     expect(find.text('Antigo'), findsNothing);
     await expectAccessible(tester);
@@ -694,9 +710,261 @@ Entrega no sábado.''');
     expect(body(api, 'PATCH', 'products/${delivery['id']}')['price'], '18');
     expect(body(api, 'PATCH', 'products/d2')['archived'], isTrue);
     expect(body(api, 'POST', 'quotes')['items'], [
-      {'description': 'Entrega', 'quantity': '1', 'unitPrice': '18.00'},
-      {'description': 'Vela', 'quantity': '1', 'unitPrice': '2.50'},
+      {
+        'productId': delivery['id'],
+        'description': 'Entrega',
+        'quantity': '1',
+        'unitPrice': '18.00',
+      },
+      {'productId': candle['id'], 'description': 'Vela', 'quantity': '1', 'unitPrice': '2.50'},
     ]);
+  });
+
+  testWidgets('sem internet, produz, compra o que falta e recebe, e tudo sai na ordem', (
+    tester,
+  ) async {
+    final api = FakeApi(bakery);
+    await open(tester, api);
+    api.offline = true;
+    // 1. O aviso do início leva às compras.
+    expect(find.text('Estoque baixo em 1 item'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    expect(find.text('Está acabando: 2\u00A0kg'), findsOneWidget);
+    await expectAccessible(tester);
+
+    // 2. Com 2 kg de farinha e 1 L de leite dá para fazer 4 kg de bolo.
+    await tapText(tester, 'Bolo');
+    expect(find.text('400\u00A0g'), findsOneWidget);
+    expect(find.text('200\u00A0ml'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Registrar produção');
+    expect(find.textContaining('dá para fazer 4\u00A0kg'), findsOneWidget);
+    expect(find.text('Comprar o que falta'), findsNothing);
+    await tester.enterText(field('Quanto você fez?'), '6');
+    await tester.pumpAndSettle();
+    expect(find.text('Comprar o que falta'), findsOneWidget);
+    expect(find.text('1\u00A0kg'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Registrar');
+    expect(keptOnDevice, findsOneWidget);
+    // Tinha 1 kg e fez 6 kg.
+    expect(find.text('7\u00A0kg'), findsOneWidget);
+    await back(tester);
+    await scrollToTop(tester);
+    expect(find.text('Falta: 1\u00A0kg'), findsOneWidget);
+
+    // 3. O pedido vem pronto: cobre 1 kg e deixa 4 kg, o dobro do aviso.
+    await tapText(tester, 'Ver compras');
+    expect(find.text('Atacado Fictício'), findsOneWidget);
+    expect(find.text('5\u00A0kg'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Conferir o pedido');
+    expect(tester.widget<TextFormField>(field('Quantidade')).controller!.text, '5');
+    await tapText(tester, 'Mais um item');
+    await tapText(tester, 'Salvar pedido');
+    expect(find.text('Escolha uma opção.'), findsOneWidget);
+    await expectAccessible(tester);
+    await choose(tester, 'O que comprar', 'Leite');
+    await tester.enterText(field('Quantidade').last, '500');
+    await tester.ensureVisible(find.text('Medida').last);
+    await tester.tap(find.text('L').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ml').last);
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Salvar pedido');
+    expect(find.textContaining('Pedido salvo.'), findsOneWidget);
+    expect(find.text('Conferir o pedido'), findsNothing);
+
+    // 4. A compra chega sem o leite, paga no banco.
+    await tapText(tester, 'Pedido novo, Atacado Fictício');
+    expect(find.text('500\u00A0ml'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'A compra chegou');
+    await tester.enterText(field('Farinha'), '0');
+    await tester.enterText(field('Leite'), '0');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Colocar no estoque');
+    expect(find.text('Se nada chegou, volte e cancele o pedido.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Farinha'), '5');
+    await tester.enterText(field('Valor da compra (R\$)'), '38,50');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await tapText(tester, 'Colocar no estoque');
+    expect(find.text('Nenhum pedido em aberto.'), findsOneWidget);
+    await back(tester);
+    expect(find.text('Estoque: 4\u00A0kg'), findsOneWidget);
+    expect(find.text('Avisos do estoque'), findsNothing);
+    await back(tester);
+    await tapText(tester, 'Resumo');
+    expect(find.textContaining('Estoque baixo'), findsNothing);
+    // 24.567,00 − 38,50
+    expect(find.text('R\$\u00A024.528,50'), findsOneWidget);
+
+    api.routes['POST companies/c1/products/bolo/productions'] = <String, Object?>{};
+    api.routes['POST companies/c1/purchase-orders'] = <String, Object?>{};
+    final order = api.sync.unsent[1].id;
+    api.routes['POST companies/c1/purchase-orders/$order/receipt'] = <String, Object?>{};
+    await reconnect(tester, api);
+    expect(api.sync.unsent, isEmpty);
+    expect(body(api, 'POST', 'products/bolo/productions')['quantity'], '6');
+    expect(body(api, 'POST', 'purchase-orders'), {
+      'id': order,
+      'contactId': 'p3',
+      'notes': '',
+      'items': [
+        {'productId': 'farinha', 'quantity': '5'},
+        {'productId': 'leite', 'quantity': '0.5'},
+      ],
+    });
+    final receipt = body(api, 'POST', 'purchase-orders/$order/receipt');
+    expect(receipt['items'], [
+      {'productId': 'farinha', 'quantity': '5'},
+      {'productId': 'leite', 'quantity': '0'},
+    ]);
+    expect(receipt['expense'], {
+      'id': isNotEmpty,
+      'categoryId': 'g2',
+      'amount': '38.50',
+      'purchaseDate': day(0),
+      'payment': {'when': 'NOW', 'accountId': 'a1'},
+    });
+  });
+
+  testWidgets('avisa o que falta para um orçamento, e a venda baixa os ingredientes', (
+    tester,
+  ) async {
+    final api = FakeApi(bakery);
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Orçamento 7');
+    // Há 1 kg pronto. Os outros 6 kg levam 3 kg de farinha, e há 2.
+    expect(find.text('Para atender, falta no estoque'), findsOneWidget);
+    expect(find.text('1\u00A0kg'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Comprar o que falta');
+    expect(find.textContaining('para o orçamento 7.'), findsOneWidget);
+    expect(find.text('5\u00A0kg'), findsOneWidget);
+    await back(tester);
+    await tapText(tester, 'Cliente aprovou');
+    await tapText(tester, 'Registrar venda');
+    await tapText(tester, 'Produtos e estoque');
+    expect(find.text('Falta: 1\u00A0kg'), findsOneWidget);
+    expect(find.textContaining('Estoque: 0\u00A0kg'), findsOneWidget);
+  });
+
+  testWidgets('monta a ficha técnica com um ingrediente novo, conta o estoque e apaga', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Bolo de pote');
+    expect(find.textContaining('Você ainda não informou quanto tem.'), findsOneWidget);
+    await tapText(tester, 'Montar ficha técnica');
+    await tester.enterText(field('Quanto a receita faz?'), '10');
+    await tapText(tester, 'Cadastrar um novo');
+    await tester.enterText(field('Nome'), 'Açúcar');
+    await tester.tap(find.text('Unidade'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quilo (kg)').last);
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    await tester.enterText(field('Quantidade'), '0,3');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    expect(find.text('Para fazer 10\u00A0un, você usa:'), findsOneWidget);
+    expect(find.text('300\u00A0g'), findsOneWidget);
+
+    await tapText(tester, 'Atualizar estoque');
+    await tapText(tester, 'Salvar');
+    expect(find.textContaining('ou 0 se não tem'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Quanto tem agora?'), '12');
+    await tapText(tester, 'Salvar');
+    expect(find.text('12\u00A0un'), findsOneWidget);
+    await tapText(tester, 'Atualizar estoque');
+    await tapText(tester, 'Saiu ou perdi');
+    await tester.enterText(field('Quanto saiu?'), '2');
+    await tapText(tester, 'Salvar');
+    expect(find.text('10\u00A0un'), findsOneWidget);
+
+    await tapText(tester, 'Mudar ficha técnica');
+    await tester.tap(find.byTooltip('Apagar ficha técnica'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Apagar');
+    expect(find.text('Montar ficha técnica'), findsOneWidget);
+
+    api.routes.addAll({
+      'POST companies/c1/products': <String, Object?>{},
+      'PUT companies/c1/products/d1/recipe': <String, Object?>{},
+      'DELETE companies/c1/products/d1/recipe': <String, Object?>{},
+      'POST companies/c1/products/d1/stock-movements': <String, Object?>{},
+    });
+    await reconnect(tester, api);
+    expect(api.sync.unsent, isEmpty);
+    final sugar = body(api, 'POST', 'products');
+    expect(sugar, containsPair('kind', 'INGREDIENT'));
+    expect(body(api, 'PUT', 'products/d1/recipe'), {
+      'yield': '10',
+      'items': [
+        {'productId': sugar['id'], 'quantity': '0.3'},
+      ],
+    });
+    expect(
+      [
+        for (final request in api.sent('POST', 'companies/c1/products/d1/stock-movements'))
+          (jsonDecode(request.body)['kind'], jsonDecode(request.body)['quantity']),
+      ],
+      [('COUNT', '12'), ('LOSS', '2')],
+    );
+  });
+
+  testWidgets('o estoque e as compras cabem com o texto no dobro do tamanho', (tester) async {
+    final api = FakeApi({
+      ...bakery,
+      'GET companies/c1/purchase-orders': [
+        {
+          'id': 'o1',
+          'number': 3,
+          'status': 'OPEN',
+          'supplier': {'id': 'p3', 'name': 'Atacado Fictício'},
+          'notes': 'Entregar cedo.',
+          'items': [
+            {'productId': 'leite', 'name': 'Leite', 'unit': 'LITER', 'quantity': '12'},
+          ],
+          'createdAt': '2026-12-26T12:00:00.000Z',
+        },
+      ],
+    });
+    await open(tester, api, textScale: 2);
+    await tapText(tester, 'Ver o que comprar');
+    await tapText(tester, 'Conferir o pedido');
+    await back(tester);
+    await tapText(tester, 'Pedido 3, Atacado Fictício');
+    await tapText(tester, 'A compra chegou');
+    await tapText(tester, 'Ainda não paguei');
+    await tapText(tester, 'Cartão de crédito');
+    await back(tester);
+    await back(tester);
+    await back(tester);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Bolo');
+    for (final form in ['Atualizar estoque', 'Mudar ficha técnica', 'Editar cadastro']) {
+      await tapText(tester, form);
+      await back(tester);
+    }
+    await tapText(tester, 'Registrar produção');
+    await tester.enterText(field('Quanto você fez?'), '6');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Comprar o que falta');
+    expect(find.textContaining('para fazer Bolo.'), findsOneWidget);
   });
 
   testWidgets('a venda parcelada vai para os valores em aberto, e a recusa tira da lista', (

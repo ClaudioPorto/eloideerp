@@ -1,0 +1,96 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api/models.dart';
+import '../api/workspace.dart';
+import '../widgets/form.dart';
+import '../widgets/measure_field.dart';
+import '../widgets/message.dart';
+import '../widgets/record_actions.dart';
+import '../widgets/supply_rows.dart';
+
+/// Monta ou muda a ficha técnica: o que um produto leva e quanto.
+class RecipeScreen extends StatefulWidget {
+  const RecipeScreen({super.key, required this.workspace, required this.product});
+
+  final Workspace workspace;
+  final Product product;
+
+  @override
+  State<RecipeScreen> createState() => _RecipeScreenState();
+}
+
+class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
+  late final _recipe = widget.product.recipe;
+  late final _makes = MeasureInput(widget.product.unit, _recipe?.makes ?? '1');
+
+  /// O que já está na ficha continua nela, mesmo arquivado depois.
+  late final _options = [
+    for (final option in widget.workspace.catalog)
+      if (option.id != widget.product.id &&
+          !option.isService &&
+          (!option.archived ||
+              (_recipe?.items.any((item) => item.productId == option.id) ?? false)))
+        option,
+  ];
+  late final _rows = [
+    for (final item in _recipe?.items ?? const [])
+      SupplyRow(_options.where((option) => option.id == item.productId).firstOrNull, item.quantity),
+    if (_recipe == null) SupplyRow(),
+  ];
+
+  @override
+  void dispose() {
+    _makes.dispose();
+    super.dispose();
+  }
+
+  Future<String> _save() async {
+    final sent = await widget.workspace.saveRecipe(widget.product, (
+      makes: _makes.quantity!,
+      items: [for (final row in _rows) row.need],
+    ));
+    return savedMessage('Ficha técnica salva.', sent: sent);
+  }
+
+  void _remove() => confirmAndRecord(
+    title: 'Apagar a ficha técnica?',
+    text: 'O produto continua cadastrado, e o estoque não muda.',
+    action: 'Apagar',
+    record: () => widget.workspace.removeRecipe(widget.product),
+    done: 'Ficha técnica apagada.',
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Ficha técnica'),
+      actions: [
+        if (_recipe != null)
+          IconButton(
+            tooltip: 'Apagar ficha técnica',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: sending ? null : _remove,
+          ),
+      ],
+    ),
+    body: FormBody(
+      enabled: !sending,
+      onSubmit: _save,
+      children: [
+        if (error case final error?) FormError(error),
+        Text(
+          widget.product.name,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
+        MeasureField(label: 'Quanto a receita faz?', input: _makes, onChanged: () {}),
+        SupplyRows(
+          workspace: widget.workspace,
+          options: _options,
+          rows: _rows,
+          itemLabel: 'Ingrediente',
+          productLabel: 'O que ela leva',
+        ),
+      ],
+    ),
+  );
+}
