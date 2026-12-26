@@ -127,6 +127,27 @@ class AmountField extends StatelessWidget {
   );
 }
 
+/// Nome de um cadastro.
+class NameField extends StatelessWidget {
+  const NameField({super.key, required this.controller, this.hint, this.maxLength = 60});
+
+  final TextEditingController controller;
+  final String? hint;
+  final int maxLength;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    autofocus: true,
+    decoration: InputDecoration(labelText: 'Nome', helperText: hint),
+    textCapitalization: TextCapitalization.words,
+    textInputAction: TextInputAction.next,
+    maxLength: maxLength,
+    buildCounter: noCounter,
+    validator: (value) => (value ?? '').trim().isEmpty ? 'Informe o nome.' : null,
+  );
+}
+
 class DescriptionField extends StatelessWidget {
   const DescriptionField({super.key, required this.controller});
 
@@ -141,39 +162,6 @@ class DescriptionField extends StatelessWidget {
     buildCounter: noCounter,
     validator: (value) => value == null || value.trim().isEmpty ? 'Informe a descrição.' : null,
   );
-}
-
-/// Categorias do tipo escolhido.
-class CategoryField extends StatelessWidget {
-  const CategoryField({
-    super.key,
-    required this.kind,
-    required this.categories,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final Kind kind;
-
-  /// Só as do tipo `kind`.
-  final List<Option> categories;
-  final String? value;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) => categories.isEmpty
-      ? Text(
-          'Não há categoria de ${kind.label.toLowerCase()}. Cadastre no site, em '
-          'Financeiro, Contas e categorias.',
-        )
-      : OptionField(
-          // A lista muda com o tipo; a escolha anterior não vale mais.
-          key: ValueKey(kind),
-          label: 'Categoria',
-          options: categories,
-          value: value,
-          onChanged: onChanged,
-        );
 }
 
 class OptionField extends StatelessWidget {

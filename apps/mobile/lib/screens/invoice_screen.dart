@@ -5,8 +5,9 @@ import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/cards.dart';
+import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
-import '../widgets/message.dart';
+import 'edit_screen.dart';
 
 /// As compras de uma fatura e o pagamento dela, sempre inteira.
 class InvoiceScreen extends StatefulWidget {
@@ -25,11 +26,8 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   final _today = todayInBrazil();
   late DateTime _paymentDate = _today;
 
-  /// Com uma opção só, não há o que escolher.
-  late String? _accountId = switch (widget.workspace.accounts) {
-    [final account] => account.id,
-    _ => null,
-  };
+  late final _choices = Choices(widget.workspace);
+  late String? _accountId = _choices.onlyAccount();
 
   Future<String> _save() async {
     final sent = await widget.workspace.payInvoice(
@@ -44,17 +42,21 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.invoice.description)),
-    body: widget.workspace.accounts.isEmpty
-        ? FullMessage(
-            title: 'Falta o caixa ou o banco',
-            text: 'Cadastre no site, em Financeiro, Contas e categorias, e abra esta tela de novo.',
-            actionLabel: 'Voltar',
-            onAction: () => Navigator.of(context).pop(),
-          )
-        : _fields(widget.workspace.accounts),
+    body: _fields(),
   );
 
-  Widget _fields(List<Account> accounts) {
+  /// Depois de editar, os dados desta tela já não valem: volta à lista.
+  Future<void> _edit(OpenTitle purchase) async {
+    final navigator = Navigator.of(context);
+    final saved = await navigator.push<String>(
+      MaterialPageRoute(
+        builder: (_) => EditTitleScreen(workspace: widget.workspace, title: purchase),
+      ),
+    );
+    if (saved != null && mounted) navigator.pop(saved);
+  }
+
+  Widget _fields() {
     final Invoice(:dueDate, :openAmount, :purchases) = widget.invoice;
     return FormBody(
       onSubmit: _save,
@@ -62,21 +64,27 @@ class _InvoiceScreenState extends State<InvoiceScreen> {
       children: [
         Section(
           title: 'Vencimento em ${formatDate(dueDate)}',
+          note: 'Toque em uma compra para trocar a categoria ou o fornecedor.',
           children: [
             Amount('Total', openAmount, strong: true),
             for (final purchase in purchases)
               Item(
                 title: purchase.description,
-                detail: '${purchase.category}, em ${formatDate(purchase.competenceDate)}',
+                detail: [
+                  '${purchase.category.name}, em ${formatDate(purchase.competenceDate)}',
+                  ?purchase.contact?.name,
+                ].join('\n'),
                 value: formatReais(purchase.openAmount),
+                onTap: () => _edit(purchase),
               ),
           ],
         ),
-        OptionField(
+        AccountField(
+          choices: _choices,
           label: 'De onde sai o dinheiro?',
-          options: accounts,
+          date: _paymentDate,
           value: _accountId,
-          onChanged: (id) => _accountId = id,
+          onChanged: (id) => setState(() => _accountId = id),
         ),
         DateField(
           label: 'Data do pagamento',

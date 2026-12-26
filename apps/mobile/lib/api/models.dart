@@ -32,6 +32,8 @@ class Option {
       _active(json, (item) => Option.fromJson(item, kind: Kind.parse(item['kind'])));
 
   static List<Option> contacts(Object? json) => _active(json, Option.fromJson);
+
+  static Option? maybe(Json? json) => json == null ? null : Option.fromJson(json);
 }
 
 /// Lê a lista da API, sem os itens arquivados.
@@ -40,12 +42,25 @@ List<T> _active<T>(Object? json, T Function(Json) read) =>
 
 /// Caixa ou banco.
 class Account extends Option {
-  Account.fromJson(super.json) : isCash = json['kind'] == 'CASH', super.fromJson();
+  const Account({
+    required super.id,
+    required super.name,
+    required this.isCash,
+    required this.openingDate,
+  });
+
+  Account.fromJson(super.json)
+    : isCash = json['kind'] == 'CASH',
+      openingDate = json['openingDate'],
+      super.fromJson();
 
   static List<Account> list(Object? json) => _active(json, Account.fromJson);
 
   /// Dinheiro em espécie. O resto, como conta-corrente e poupança, conta como banco.
   final bool isCash;
+
+  /// Dia do saldo inicial. Não há entradas nem saídas antes dele.
+  final String openingDate;
 }
 
 /// O dia `day` do mês, `later` meses depois, ou o último dia, se o mês for mais curto.
@@ -56,6 +71,13 @@ DateTime dayInMonth(DateTime month, int day, [int later = 0]) {
 
 /// Cartão de crédito. As datas seguem a mesma regra da web, em `invoices.ts`.
 class CreditCard extends Option {
+  const CreditCard({
+    required super.id,
+    required super.name,
+    required this.closingDay,
+    required this.dueDay,
+  });
+
   CreditCard.fromJson(super.json)
     : closingDay = json['closingDay'],
       dueDay = json['dueDay'],
@@ -84,20 +106,33 @@ class CreditCard extends Option {
 
 /// Entrada ou saída, no resumo do mês.
 class Entry {
-  const Entry({
+  const Entry._({
+    required this.id,
     required this.kind,
     required this.amount,
     required this.description,
     required this.paymentDate,
-    this.unsent = false,
+    required this.account,
+    required this.unsent,
+    this.category,
+    this.contact,
+    this.cardId,
+    this.isSettlement = false,
   });
 
   Entry._fromJson(Json json)
-    : kind = Kind.parse(json['kind']),
-      amount = json['amount'],
-      description = json['description'],
-      paymentDate = json['paymentDate'],
-      unsent = json['unsent'] == true;
+    : this._(
+        id: json['id'],
+        kind: Kind.parse(json['kind']),
+        amount: json['amount'],
+        description: json['description'],
+        paymentDate: json['paymentDate'],
+        account: Option.fromJson(json['account']),
+        category: Option.fromJson(json['category'], kind: Kind.parse(json['kind'])),
+        contact: Option.maybe(json['contact']),
+        isSettlement: json['titleId'] != null,
+        unsent: json['unsent'] == true,
+      );
 
   /// As que valem, sem os estornos. As compras pagas em uma fatura viram uma saída só.
   static List<Entry> list(Object? json) {
@@ -111,21 +146,40 @@ class Entry {
         continue;
       }
       final id = payment['id'] as String;
-      entries[id] = Entry(
+      entries[id] = Entry._(
+        id: id,
+        cardId: payment['card']['id'],
         kind: Kind.expense,
         amount: sumAmounts([entry.amount, ?entries[id]?.amount]),
         description: 'Fatura ${payment['card']['name']}',
         paymentDate: entry.paymentDate,
+        account: entry.account,
         unsent: entry.unsent,
       );
     }
     return entries.values.toList();
   }
 
+  /// Na fatura, o do pagamento dela.
+  final String id;
   final Kind kind;
   final String amount;
   final String description;
   final String paymentDate;
+
+  /// De onde o dinheiro saiu ou para onde foi.
+  final Option account;
+
+  /// `null` na fatura: cada compra tem a sua.
+  final Option? category;
+  final Option? contact;
+
+  /// Cartão da fatura paga.
+  final String? cardId;
+  bool get isInvoice => cardId != null;
+
+  /// Se é o pagamento ou o recebimento de um valor que estava em aberto.
+  final bool isSettlement;
 
   /// Se ainda está só no aparelho.
   final bool unsent;
@@ -180,9 +234,10 @@ class OpenTitle extends OpenItem {
   OpenTitle.fromJson(Json json)
     : id = json['id'],
       kind = Kind.parse(json['kind']),
-      category = json['category']['name'],
-      contact = json['contact']?['name'],
-      card = json['card'] == null ? null : Option.fromJson(json['card']),
+      category = Option.fromJson(json['category'], kind: Kind.parse(json['kind'])),
+      contact = Option.maybe(json['contact']),
+      card = Option.maybe(json['card']),
+      isInstallment = json['installmentPlanId'] != null,
       amount = json['amount'],
       openAmount = json['openAmount'],
       description = json['description'],
@@ -194,11 +249,13 @@ class OpenTitle extends OpenItem {
   @override
   final Kind kind;
 
-  /// Nome da categoria.
-  final String category;
+  final Option category;
 
-  /// Nome do cliente ou fornecedor, se informado.
-  final String? contact;
+  /// Cliente ou fornecedor, se informado.
+  final Option? contact;
+
+  /// Se é uma das parcelas de um valor.
+  final bool isInstallment;
 
   /// Cartão da compra, que é paga com a fatura.
   final Option? card;

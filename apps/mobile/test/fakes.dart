@@ -173,8 +173,11 @@ Map<String, Object?> _routes() => {
     'income': '0.00',
     'expense': '0.00',
     'entries': [
-      _entry('Cestas de Natal', 'INCOME', '3180.00'),
-      _entry('Conta de luz', 'EXPENSE', '190.50'),
+      _entry('Cestas de Natal', 'INCOME', '3180.00', id: 'n1'),
+      {
+        ..._entry('Conta de luz', 'EXPENSE', '190.50', id: 'n2'),
+        'contact': {'id': 'p2', 'name': 'Antigo Fictício'},
+      },
       {..._entry('Etiquetas', 'EXPENSE', '20.05'), 'invoicePayment': _payment},
       {..._entry('Embalagens', 'EXPENSE', '30.00'), 'invoicePayment': _payment},
       {
@@ -193,8 +196,20 @@ Map<String, Object?> _routes() => {
     },
   },
   'GET companies/c1/financial-accounts': [
-    {'id': 'a1', 'name': 'Banco', 'kind': 'CHECKING', 'archived': false},
-    {'id': 'a2', 'name': 'Conta antiga', 'kind': 'CASH', 'archived': true},
+    {
+      'id': 'a1',
+      'name': 'Banco',
+      'kind': 'CHECKING',
+      'openingDate': '2020-01-01',
+      'archived': false,
+    },
+    {
+      'id': 'a2',
+      'name': 'Conta antiga',
+      'kind': 'CASH',
+      'openingDate': '2020-01-01',
+      'archived': true,
+    },
   ],
   'GET companies/c1/credit-cards': [
     {'id': 'k1', 'name': 'Azul', 'closingDay': 28, 'dueDay': 5, 'archived': false},
@@ -237,7 +252,7 @@ Map<String, Object?> _title(
   'id': id,
   'card': card,
   'competenceDate': day(0),
-  'category': {'id': 'g1', 'name': 'Vendas'},
+  'category': kind == 'INCOME' ? {'id': 'g1', 'name': 'Vendas'} : {'id': 'g2', 'name': 'Aluguel'},
   'amount': amount,
   'description': description,
   'kind': kind,
@@ -245,7 +260,10 @@ Map<String, Object?> _title(
   'dueDate': dueDate,
 };
 
-Map<String, Object?> _entry(String description, String kind, String amount) => {
+Map<String, Object?> _entry(String description, String kind, String amount, {String id = ''}) => {
+  'id': id,
+  'account': {'id': 'a1', 'name': 'Banco'},
+  'category': kind == 'INCOME' ? {'id': 'g1', 'name': 'Vendas'} : {'id': 'g2', 'name': 'Aluguel'},
   'description': description,
   'kind': kind,
   'amount': amount,

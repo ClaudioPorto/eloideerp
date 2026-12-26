@@ -32,7 +32,7 @@ class TitlesView extends StatelessWidget {
           title: 'Vencimentos',
           note: items.isEmpty
               ? 'Nada em aberto.'
-              : 'Toque em um item para ver e registrar o pagamento ou o recebimento.',
+              : 'Toque em um item para ver, editar e registrar o pagamento ou o recebimento.',
           children: [
             for (final item in items)
               OpenItemRow(item, today: today, onTap: item.unsent ? null : () => onOpen(item)),
@@ -57,7 +57,7 @@ class OpenItemRow extends StatelessWidget {
       title: item.description,
       detail: [
         ?switch (item) {
-          OpenTitle(:final contact) => contact,
+          OpenTitle(:final contact) => contact?.name,
           Invoice(:final purchases) =>
             '${purchases.length} ${purchases.length == 1 ? 'compra' : 'compras'}',
         },
