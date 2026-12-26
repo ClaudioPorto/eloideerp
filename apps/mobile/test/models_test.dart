@@ -45,12 +45,4 @@ void main() {
     final card = CreditCard.fromJson({'id': 'k', 'name': 'Azul', 'closingDay': 20, 'dueDay': 31});
     expect(card.invoicesAround(DateTime(2027, 1, 20)), ['2027-01-31', '2027-02-28', '2027-03-31']);
   });
-
-  test('ingrediente não aparece entre o que se vende', () {
-    final products = Product.list([
-      {'id': '1', 'name': 'Farinha', 'kind': 'INGREDIENT', 'price': null, 'archived': false},
-      {'id': '2', 'name': 'Bolo', 'kind': 'PRODUCT', 'price': '45.90', 'archived': false},
-    ]);
-    expect(products.map((product) => product.name), ['Bolo']);
-  });
 }

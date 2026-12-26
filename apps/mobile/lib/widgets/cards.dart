@@ -8,14 +8,18 @@ const unsentNote = 'Ainda não enviado';
 
 /// Cartão com título.
 class Section extends StatelessWidget {
-  const Section({super.key, required this.title, required this.children, this.note});
+  const Section({super.key, required this.title, required this.children, this.note, this.color});
 
   final String title;
   final List<Widget> children;
   final String? note;
 
+  /// Fundo de um aviso. Sem ela, branco.
+  final Color? color;
+
   @override
   Widget build(BuildContext context) => Card(
+    color: color,
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -29,6 +33,30 @@ class Section extends StatelessWidget {
           ...children,
           if (note case final note?) Text(note, style: const TextStyle(fontSize: 13)),
         ],
+      ),
+    ),
+  );
+}
+
+/// Nome e quantidade.
+class ItemLine extends StatelessWidget {
+  const ItemLine(this.label, this.value, {super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: _Pair(
+      Text(label, style: const TextStyle(fontSize: 16)),
+      // Uma frase, como "Falta: 2 kg, 5 kg a caminho", quebra em vez de empurrar o nome.
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 180),
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
       ),
     ),
   );

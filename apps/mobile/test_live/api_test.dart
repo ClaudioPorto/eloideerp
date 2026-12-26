@@ -8,6 +8,7 @@ import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/api/workspace.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
+import 'package:eloide_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
@@ -116,6 +117,10 @@ void main() {
     await api.signIn(email, password);
     var sync = SyncService(api: api, store: device);
     Future<Workspace> refresh() async {
+      // A cópia nova pode ainda estar chegando.
+      while (sync.isSyncing) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       await sync.sync();
       expect(sync.error, isNull);
       expect(sync.unsent, isEmpty);
@@ -388,10 +393,6 @@ void main() {
     }
     Quote named(String name) =>
         sync.workspace!.summary!.quotes.firstWhere((item) => item.items.first.description == name);
-    // O número só vem com a cópia nova, que pode ainda estar chegando.
-    while (sync.isSyncing) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    }
     await refresh();
     expect(named('Bolo').number, 1);
     final answered = await offline((workspace) async {
@@ -436,45 +437,205 @@ void main() {
     final settledQuotes = (await refresh()).summary!;
     expect(settledQuotes.entries.map((item) => item.description), contains('Venda do orçamento 4'));
 
-    // Produtos: o que o app mostra sem internet é o que a API devolve.
-    List<List<Object?>> products() => [
-      for (final product in sync.workspace!.products)
-        [
-          product.id,
-          product.name,
-          product.isService,
+    // Estoque: as contas que o app faz sem internet são as que a API devolve.
+    Map<String, Object?> stock() => {
+      for (final product in sync.workspace!.catalog)
+        product.name: [
+          product.type,
+          product.unit,
           sumAmounts([product.price ?? '0']),
+          product.stock,
+          product.minStock,
+          product.onOrder,
+          product.supplier?.name,
+          product.archived,
+          product.recipe?.makes,
+          '${product.recipe?.items}',
         ],
-    ];
-    network.offline = true;
-    final (cake, _) = await sync.workspace!.createProduct(
-      name: 'Bolo',
-      isService: false,
-      price: '45.9',
+      'pedidos': [
+        for (final order in sync.workspace!.purchaseOrders)
+          [order.supplier?.name, order.notes, '${order.items}'],
+      ],
+    };
+    Future<void> stockOffline(Future<void> Function(Workspace workspace) register) async {
+      late Map<String, Object?> expected;
+      await offline((workspace) async {
+        await register(workspace);
+        expected = stock();
+      });
+      expect(stock(), expected);
+    }
+
+    ProductData data(
+      String name, {
+      ProductKind type = ProductKind.ingredient,
+      Unit unit = Unit.kilogram,
+      String? price,
+      String? minStock,
+      String? supplierId,
+    }) => (
+      name: name,
+      type: type,
+      price: price,
+      unit: unit,
+      minStock: minStock,
+      supplierId: supplierId,
     );
-    await sync.workspace!.createProduct(name: 'Entrega', isService: true, price: null);
-    await sync.workspace!.editProduct(
-      cake,
-      name: 'Bolo grande',
-      isService: false,
-      price: '60',
-      archived: false,
+    Product found(String name) =>
+        sync.workspace!.catalog.firstWhere((product) => product.name == name);
+    Future<bool> move(String name, StockChange change, String quantity) => sync.workspace!
+        .moveStock(found(name), change, id: id(), quantity: quantity, note: 'Pelo app');
+
+    await stockOffline((workspace) async {
+      final supplier = await workspace.createContact(
+        name: 'Atacado Fictício',
+        document: '',
+        phone: '',
+        email: '',
+      );
+      await workspace.createProduct(data('Farinha', minStock: '2', supplierId: supplier.id));
+      await workspace.createProduct(data('Leite', unit: Unit.liter));
+      await workspace.createProduct(data('Recheio'));
+      await workspace.createProduct(data('Bolo', type: ProductKind.product, price: '45.9'));
+      await workspace.createProduct(data('Entrega', type: ProductKind.service, unit: Unit.unit));
+      await sync.workspace!.editProduct(
+        found('Bolo'),
+        data('Bolo grande', type: ProductKind.product, price: '60'),
+        archived: false,
+      );
+      await sync.workspace!.saveRecipe(found('Recheio'), (
+        makes: '3',
+        items: [(productId: found('Leite').id, quantity: '0.5')],
+      ));
+      await sync.workspace!.saveRecipe(found('Bolo grande'), (
+        makes: '2',
+        items: [
+          (productId: found('Farinha').id, quantity: '1'),
+          (productId: found('Recheio').id, quantity: '0.4'),
+        ],
+      ));
+      await move('Farinha', StockChange.count, '10');
+      await move('Farinha', StockChange.loss, '0.25');
+      await move('Leite', StockChange.entry, '1.5');
+      await move('Recheio', StockChange.count, '0.1');
+      await sync.workspace!.produce(found('Bolo grande'), id: id(), quantity: '3.7');
+    });
+    expect(found('Farinha').stock, '7.9');
+    // 0,74 de recheio: 0,1 estava pronto, e os outros 0,64 levam leite.
+    expect(found('Leite').stock, '1.393333');
+
+    await sync.workspace!.saveQuote(
+      id: id(),
+      contactId: customer,
+      issueDate: today,
+      validUntil: null,
+      discount: '0',
+      notes: '',
+      items: [
+        QuoteItem(
+          productId: found('Bolo grande').id,
+          description: 'Bolo grande',
+          quantity: '30.333',
+          unitPrice: '60',
+        ),
+      ],
+      total: '0',
     );
-    final typed = products();
-    expect(typed, hasLength(2));
-    network.offline = false;
     await refresh();
-    expect(products(), typed);
-    expect(sync.unsent, isEmpty);
+    await stockOffline((workspace) async {
+      await sync.workspace!.approveQuote(
+        sync.workspace!.summary!.quotes.first,
+        id: id(),
+        categoryId: income,
+        saleDate: today,
+        accountId: bank.id,
+      );
+      final [order] = suggestOrders(sync.workspace!.catalog);
+      expect(order.supplier!.name, 'Atacado Fictício');
+      await sync.workspace!.createPurchaseOrder(
+        id: id(),
+        supplierId: order.supplier!.id,
+        notes: 'Entregar cedo.',
+        items: [
+          for (final item in order.items) (productId: item.product.id, quantity: item.quantity!),
+          (productId: found('Leite').id, quantity: '2'),
+        ],
+      );
+    });
+    expect(found('Leite').supplier!.name, 'Atacado Fictício');
+    expect(suggestOrders(sync.workspace!.catalog), isEmpty);
+
+    await stockOffline((workspace) async {
+      final order = workspace.purchaseOrders.single;
+      await workspace.receivePurchaseOrder(
+        order,
+        id: id(),
+        items: [
+          for (final item in order.items)
+            (productId: item.productId, quantity: item.name == 'Leite' ? '0' : item.quantity),
+        ],
+        expense: (
+          categoryId: expense,
+          amount: '100',
+          purchaseDate: today,
+          accountId: null,
+          dueDate: card.invoiceFor(today),
+          installments: 3,
+          cardId: card.id,
+        ),
+      );
+      final another = id();
+      await workspace.createPurchaseOrder(
+        id: another,
+        supplierId: null,
+        notes: '',
+        items: [(productId: found('Leite').id, quantity: '1')],
+      );
+      await sync.workspace!.cancelPurchaseOrder(
+        sync.workspace!.purchaseOrders.firstWhere((order) => order.id == another),
+      );
+      await sync.workspace!.removeRecipe(found('Recheio'));
+    });
+    // O dobro do aviso, e o que o arredondamento da compra para cima deixou.
+    expect(found('Farinha').stock, '4.0005');
+    expect(sync.workspace!.purchaseOrders, isEmpty);
+    expect(await api.get('$company/purchase-orders'), hasLength(2));
+
+    // Criado e recebido sem internet, com o valor já pago.
+    await refresh();
+    network.offline = true;
+    await sync.workspace!.createPurchaseOrder(
+      id: id(),
+      supplierId: null,
+      notes: '',
+      items: [(productId: found('Leite').id, quantity: '1')],
+    );
+    await sync.workspace!.receivePurchaseOrder(
+      sync.workspace!.purchaseOrders.single,
+      id: id(),
+      items: [(productId: found('Leite').id, quantity: '1')],
+      expense: (
+        categoryId: expense,
+        amount: '7.5',
+        purchaseDate: today,
+        accountId: bank.id,
+        dueDate: null,
+        installments: 1,
+        cardId: null,
+      ),
+    );
+    final arrived = stock();
+    network.offline = false;
+    final last = (await refresh()).summary!;
+    expect(stock(), arrived);
+    expect(last.entries.map((item) => item.description), contains('Pedido de compra 3'));
     await sync.workspace!.editProduct(
-      sync.workspace!.products.first,
-      name: 'Bolo grande',
-      isService: false,
-      price: '60',
+      found('Entrega'),
+      data('Entrega', type: ProductKind.service, unit: Unit.unit),
       archived: true,
     );
     await refresh();
-    expect(products().single, contains('Entrega'));
+    expect(sync.workspace!.products.single.name, 'Bolo grande');
 
     // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
     network.offline = true;
@@ -490,7 +651,7 @@ void main() {
     await sync.sync();
     expect(sync.unsent.single.refusal, 'Não há mais valor em aberto.');
     await sync.discard(sync.unsent.single);
-    expect(_visible((await refresh()).summary!), _visible(settledQuotes));
+    expect(_visible((await refresh()).summary!), _visible(last));
 
     final cookie = store.value;
     await sync.signOut();
