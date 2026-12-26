@@ -109,7 +109,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
   String? _measure(_Row row) =>
       switch (_choices.products.where((product) => product.id == row.productId).firstOrNull?.unit) {
         null || Unit.unit => null,
-        final unit => unit.measures.first.label,
+        final unit => unit.label,
       };
 
   void _refresh(String _) => setState(() {});

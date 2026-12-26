@@ -74,6 +74,47 @@ void main() {
     );
   });
 
+  test('converte só dentro da mesma grandeza', () {
+    List<String> labels(Unit unit) => [
+      for (final (:label, times: _, by: _) in measuresOf(unit)) label,
+    ];
+    expect(labels(Unit.ton), ['t', 'kg', 'g']);
+    expect(labels(Unit.kilometer), ['km', 'm']);
+    expect(labels(Unit.box), ['cx']);
+    expect(labels(Unit.day), ['diária']);
+    expect(parseMeasured('2', measuresOf(Unit.gram), 'kg'), '2000');
+    expect(parseMeasured('750', measuresOf(Unit.kilometer), 'm'), '0.75');
+    expect(parseMeasured('30', measuresOf(Unit.hour), 'min'), '0.5');
+    // Uma escala que não é decimal se arredonda.
+    expect(parseMeasured('10', measuresOf(Unit.hour), 'min'), '0.167');
+    expect(parseMeasured('5', measuresOf(Unit.dozen), 'un', decimals: 6), '0.416667');
+    final grams = product('leite', null, unit: Unit.gram, literWeight: '1.03');
+    expect(parseMeasured('100', recipeMeasures(grams), 'ml', decimals: 6), '103');
+  });
+
+  test('mostra cada unidade do jeito que se fala', () {
+    expect(formatStock('1', Unit.day), '1\u00A0diária');
+    expect(formatStock('1.5', Unit.day), '1,5\u00A0diária');
+    expect(formatStock('10', Unit.month), '10\u00A0meses');
+    expect(formatStock('0.5', Unit.hundred), '0,5\u00A0cento');
+    expect(formatStock('12.5', Unit.kilometer), '12,5\u00A0km');
+    String recipe(String quantity, Unit unit) =>
+        formatRecipe(quantity, product('item', null, unit: unit));
+    expect(recipe('0.416667', Unit.dozen), '5\u00A0un');
+    expect(recipe('0.166667', Unit.hour), '10\u00A0min');
+    expect(recipe('0.5', Unit.kilometer), '0,5\u00A0km');
+    expect(recipe('0.01234', Unit.squareMeter), '123,4\u00A0cm²');
+    expect(toMeasured('2', Unit.pair), (number: '2', measure: 'par'));
+  });
+
+  test('o que se conta sai inteiro, menos a dúzia, o cento e o milheiro', () {
+    String used(Unit unit) => consume(
+      [product('item', '10', unit: unit)],
+      [(productId: 'item', quantity: '1.5')],
+    ).single.quantity;
+    expect([Unit.pair, Unit.box, Unit.dozen, Unit.hour].map(used), ['2', '2', '1.5', '1.5']);
+  });
+
   test('o ingrediente guardado por uma versão anterior vira um produto que não é vendido', () {
     final old = {'id': 'd1', 'name': 'Farinha', 'kind': 'INGREDIENT'};
     final flour = Product.fromJson(old);

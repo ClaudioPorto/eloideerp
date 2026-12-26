@@ -518,6 +518,20 @@ void main() {
         data('Entrega', type: ProductKind.service, forSale: true, unit: Unit.unit),
       );
       await workspace.createProduct(data('Fita', unit: Unit.meter));
+      await workspace.createProduct(
+        data('Viagem', type: ProductKind.service, forSale: true, unit: Unit.kilometer, price: '3'),
+      );
+      await workspace.createProduct(data('Ovo', unit: Unit.dozen));
+      await workspace.createProduct(data('Luva', unit: Unit.pair));
+      await sync.workspace!.saveRecipe(found('Viagem'), (
+        makes: '100',
+        items: [
+          (productId: found('Ovo').id, quantity: '0.416667'),
+          (productId: found('Luva').id, quantity: '1'),
+        ],
+      ));
+      await move('Ovo', StockChange.entry, '3');
+      await move('Luva', StockChange.entry, '4');
       await sync.workspace!.saveRecipe(found('Entrega'), (
         makes: '1',
         items: [(productId: found('Fita').id, quantity: '1.5')],
@@ -563,6 +577,12 @@ void main() {
           quantity: '30.333',
           unitPrice: '60',
         ),
+        QuoteItem(
+          productId: found('Viagem').id,
+          description: 'Viagem',
+          quantity: '120.5',
+          unitPrice: '3',
+        ),
         // Vender o serviço baixa os insumos da ficha dele.
         QuoteItem(
           productId: found('Entrega').id,
@@ -594,6 +614,8 @@ void main() {
         ],
       );
     });
+    // 120,5 km levam meia dúzia, em fração, e o segundo par de luvas inteiro.
+    expect((found('Ovo').stock, found('Luva').stock), ('2.497916', '2'));
     expect((found('Entrega').stock, found('Fita').stock), (null, '7.75'));
     expect(found('Leite').supplier!.name, 'Atacado Fictício');
     expect(suggestOrders(sync.workspace!.catalog), isEmpty);
@@ -668,7 +690,7 @@ void main() {
       archived: true,
     );
     await refresh();
-    expect(sync.workspace!.products.single.name, 'Bolo grande');
+    expect(sync.workspace!.products.map((product) => product.name), ['Bolo grande', 'Viagem']);
 
     // Cada fornecedor com a sua embalagem, e a lata que sai inteira.
     Option seller(String name) =>

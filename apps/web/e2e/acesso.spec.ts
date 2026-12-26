@@ -707,6 +707,26 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('button', { name: 'Registrar produção' })).toHaveCount(0);
   await expectAccessible(page);
 
+  // A viagem é cobrada por quilômetro, e a ficha dela é para 100 km.
+  await page.goto('/vendas/produtos');
+  await page.getByRole('button', { name: 'Adicionar' }).click();
+  await page.getByRole('group', { name: 'O que é?' }).getByText('Serviço').click();
+  await page.getByLabel('Nome').fill('Viagem');
+  await page.getByLabel('Cobrado por').selectOption('Quilômetro (km)');
+  await page.getByLabel('Preço em reais por km, se tiver').fill('3,50');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const trip = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Viagem' });
+  await expect(trip).toContainText('R$ 3,50 por km');
+  await trip.getByRole('link', { name: 'Ficha técnica' }).click();
+  await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
+  await page.getByLabel('Esta ficha é para quanto?').fill('100');
+  await page.getByLabel('Insumo', { exact: true }).selectOption('Montagem');
+  await page.getByLabel('Quantidade').fill('0,5');
+  await page.getByRole('button', { name: 'Salvar ficha técnica' }).click();
+  await expect(recipe).toContainText('Para 100 km, você usa:');
+  await expectAccessible(page);
+
   // Orçamento: monta, muda, recusa, reabre e vira venda no Financeiro.
   await nav.getByRole('link', { name: 'Vendas' }).click();
   await expect(page).toHaveURL('/vendas');

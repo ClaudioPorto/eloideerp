@@ -44,12 +44,12 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
     },
   );
 
-  /// De quanto é cada uma que vem dentro. Só no que é medido em quilo, litro ou metro.
+  /// De quanto é cada uma que vem dentro. Só no que é medido, como em quilo ou litro.
   late final _size = MeasureInput(
     recipeMeasures(widget.product),
     start: switch (_offer?.package) {
       final pack? => toMeasured(pack.quantity, _unit),
-      null => (number: '', measure: _unit.measures.first.label),
+      null => (number: '', measure: _unit.label),
     },
     decimals: 6,
   );
@@ -77,7 +77,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
     super.dispose();
   }
 
-  bool get _isWeighed => _unit != Unit.unit;
+  bool get _isWeighed => !_unit.isWhole;
   String get _each => _unit.singular;
 
   /// Se já há outro fornecedor principal. Sem nenhum, este vira o principal sozinho.
@@ -235,7 +235,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
       decoration: InputDecoration(
         labelText: 'Quantas unidades vêm dentro?',
         helperText: _isWeighed
-            ? 'Uma embalagem de 25 ${_unit.measures.first.label} é 1.'
+            ? 'Uma embalagem de 25 ${_unit.label} é 1.'
             : 'Cada uma igual a “${widget.product.name}”. Se for de outro tamanho, cadastre outro '
                   'produto.',
         helperMaxLines: 4,
@@ -255,7 +255,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
       MeasureField(
         label: 'De quanto é cada uma?',
         input: _size,
-        hint: _unit == Unit.kilogram ? 'Se souber o peso, use g ou kg. É mais exato que ml.' : null,
+        hint: _unit.isMass ? 'Se souber o peso, use g ou kg. É mais exato que ml.' : null,
         check: (_) => _inside == null ? 'É pouco demais para o estoque contar.' : null,
         onChanged: () => setState(() {}),
       ),

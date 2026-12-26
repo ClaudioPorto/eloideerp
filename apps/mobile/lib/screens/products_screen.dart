@@ -98,7 +98,7 @@ class ProductsScreen extends StatelessWidget {
             null => 'A cada venda',
           },
     valueNote: product.price != null && product.unit != Unit.unit
-        ? 'por ${product.unit.measures.first.label}'
+        ? 'por ${product.unit.label}'
         : null,
     onTap: () => openScreen(context, ProductDetailsScreen(sync: sync, productId: product.id)),
   );

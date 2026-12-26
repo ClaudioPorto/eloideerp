@@ -94,7 +94,11 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         MeasureField(
-          label: widget.product.isService ? 'Para quantos serviços?' : 'Quanto esta ficha faz?',
+          label: switch (widget.product) {
+            Product(type: ProductKind.product) => 'Quanto esta ficha faz?',
+            Product(unit: Unit.unit) => 'Para quantos serviços?',
+            _ => 'Esta ficha é para quanto?',
+          },
           input: _makes,
           onChanged: () {},
         ),
@@ -105,7 +109,7 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
           itemLabel: 'Insumo',
           productLabel: 'O que ela leva',
           start: _input,
-          hint: (product) => product.unit == Unit.unit && !product.isService
+          hint: (product) => product.unit.isWhole && !product.isService
               ? 'Do estoque sai a unidade inteira, mesmo que a ficha use só uma parte.'
               : null,
         ),

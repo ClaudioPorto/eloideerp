@@ -3,7 +3,8 @@ import { cardClass, cardTitleClass } from '../../../../../../components/ui';
 import { formatReais } from '../../../../../../lib/money';
 import { cheapest, formatDelivery, type Offer, unitPrice } from '../../../../../../lib/purchases';
 import type { Contact, Product } from '../../../../../../lib/session';
-import { formatStock, UNITS } from '../../../../../../lib/stock';
+import { formatStock } from '../../../../../../lib/stock';
+import { UNITS } from '../../../../../../lib/units';
 import { AddSupplier, EditSupplier, MakeMain, RemoveSupplier } from './supplier-forms';
 
 interface SuppliersProps {
@@ -76,7 +77,7 @@ interface TermsProps {
 function Terms({ offer, unit, contact }: TermsProps) {
   const { package: pack, price, minQuantity, deliveryDays } = offer;
   const each = unitPrice(offer);
-  const { label } = UNITS[unit].measures[0];
+  const { label } = UNITS[unit];
   return (
     <>
       <p>

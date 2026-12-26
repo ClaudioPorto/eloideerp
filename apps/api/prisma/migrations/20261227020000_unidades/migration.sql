@@ -1,0 +1,35 @@
+-- Unidades de contagem e embalagem, peso, volume, comprimento, área e tempo. As regras que as usam
+-- ficam na migração seguinte: um valor novo só pode ser usado depois de gravado.
+ALTER TYPE "product_unit" ADD VALUE 'PIECE';
+ALTER TYPE "product_unit" ADD VALUE 'PAIR';
+ALTER TYPE "product_unit" ADD VALUE 'KIT';
+ALTER TYPE "product_unit" ADD VALUE 'SET';
+ALTER TYPE "product_unit" ADD VALUE 'BOX';
+ALTER TYPE "product_unit" ADD VALUE 'PACK';
+ALTER TYPE "product_unit" ADD VALUE 'BUNDLE';
+ALTER TYPE "product_unit" ADD VALUE 'SACK';
+ALTER TYPE "product_unit" ADD VALUE 'BOTTLE';
+ALTER TYPE "product_unit" ADD VALUE 'CAN';
+ALTER TYPE "product_unit" ADD VALUE 'JAR';
+ALTER TYPE "product_unit" ADD VALUE 'ROLL';
+ALTER TYPE "product_unit" ADD VALUE 'SHEET';
+ALTER TYPE "product_unit" ADD VALUE 'PORTION';
+ALTER TYPE "product_unit" ADD VALUE 'DOZEN';
+ALTER TYPE "product_unit" ADD VALUE 'HUNDRED';
+ALTER TYPE "product_unit" ADD VALUE 'THOUSAND';
+ALTER TYPE "product_unit" ADD VALUE 'GRAM';
+ALTER TYPE "product_unit" ADD VALUE 'TON';
+ALTER TYPE "product_unit" ADD VALUE 'MILLILITER';
+ALTER TYPE "product_unit" ADD VALUE 'CUBIC_METER';
+ALTER TYPE "product_unit" ADD VALUE 'MILLIMETER';
+ALTER TYPE "product_unit" ADD VALUE 'CENTIMETER';
+ALTER TYPE "product_unit" ADD VALUE 'KILOMETER';
+ALTER TYPE "product_unit" ADD VALUE 'SQUARE_CENTIMETER';
+ALTER TYPE "product_unit" ADD VALUE 'SQUARE_METER';
+ALTER TYPE "product_unit" ADD VALUE 'HECTARE';
+ALTER TYPE "product_unit" ADD VALUE 'MINUTE';
+ALTER TYPE "product_unit" ADD VALUE 'HOUR';
+ALTER TYPE "product_unit" ADD VALUE 'DAY';
+ALTER TYPE "product_unit" ADD VALUE 'WEEK';
+ALTER TYPE "product_unit" ADD VALUE 'MONTH';
+ALTER TYPE "product_unit" ADD VALUE 'YEAR';

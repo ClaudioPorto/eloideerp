@@ -13,6 +13,7 @@ import {
   toMeasured,
   toParts,
 } from './stock';
+import { isWhole } from './units';
 
 /** Como um fornecedor vende um produto. */
 export type Offer = Product['suppliers'][number];
@@ -81,11 +82,7 @@ const minimumOf = ({ package: pack, minQuantity }: Offer): bigint =>
  * embalagem, unidades inteiras ou, no que se pesa, três casas, que é o que a API guarda.
  */
 export function toBuy(quantity: string, unit: Product['unit'], offer: Offer | undefined): string {
-  const step = offer?.package
-    ? toParts(offer.package.quantity)
-    : unit === 'UNIT'
-      ? ONE
-      : ONE / 1000n;
+  const step = offer?.package ? toParts(offer.package.quantity) : isWhole(unit) ? ONE : ONE / 1000n;
   const least = offer ? minimumOf(offer) : 0n;
   const wanted = toParts(quantity);
   const parts = wanted > least ? wanted : least;

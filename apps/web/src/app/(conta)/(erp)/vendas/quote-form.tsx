@@ -16,7 +16,7 @@ import {
 } from '../../../../lib/quote';
 import { changeQuote, createQuote, type QuoteData } from '../../../../lib/sales-client';
 import type { Contact, Product, Quote } from '../../../../lib/session';
-import { UNITS } from '../../../../lib/stock';
+import { UNITS } from '../../../../lib/units';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
 import { ProductPicker } from './product-picker';
@@ -164,11 +164,7 @@ export function QuoteForm({
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <Field
-                    label={
-                      unit === 'UNIT'
-                        ? 'Quantidade'
-                        : `Quantidade (${UNITS[unit].measures[0].label})`
-                    }
+                    label={unit === 'UNIT' ? 'Quantidade' : `Quantidade (${UNITS[unit].label})`}
                     name="quantity"
                     inputMode="decimal"
                     autoComplete="off"

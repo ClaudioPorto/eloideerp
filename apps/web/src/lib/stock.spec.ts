@@ -231,6 +231,48 @@ it('lê a quantidade na medida escolhida', () => {
   expect(parseMeasured('1.5', measuresOf('KILOGRAM'), 'kg')).toBeNull();
 });
 
+it('converte só dentro da mesma grandeza', () => {
+  const labels = (unit: Product['unit']) => measuresOf(unit).map(({ label }) => label);
+  expect(labels('TON')).toEqual(['t', 'kg', 'g']);
+  expect(labels('KILOMETER')).toEqual(['km', 'm']);
+  expect(labels('BOX')).toEqual(['cx']);
+  expect(labels('DAY')).toEqual(['diária']);
+  expect(parseMeasured('2', measuresOf('GRAM'), 'kg')).toBe('2000');
+  expect(parseMeasured('750', measuresOf('KILOMETER'), 'm')).toBe('0.75');
+  expect(parseMeasured('30', measuresOf('HOUR'), 'min')).toBe('0.5');
+  // Uma escala que não é decimal se arredonda.
+  expect(parseMeasured('10', measuresOf('HOUR'), 'min')).toBe('0.167');
+  expect(parseMeasured('5', measuresOf('DOZEN'), 'un', 6)).toBe('0.416667');
+  const grams = { unit: 'GRAM', content: null, literWeight: '1.03' } as const;
+  expect(parseMeasured('100', recipeMeasures(grams), 'ml', 6)).toBe('103');
+});
+
+it('mostra cada unidade do jeito que se fala', () => {
+  const unit = (unit: Product['unit']) => ({ unit, content: null, literWeight: null });
+  expect(formatStock('1', 'DAY')).toBe('1 diária');
+  expect(formatStock('1.5', 'DAY')).toBe('1,5 diária');
+  expect(formatStock('10', 'MONTH')).toBe('10 meses');
+  expect(formatStock('0.5', 'HUNDRED')).toBe('0,5 cento');
+  expect(formatStock('12.5', 'KILOMETER')).toBe('12,5 km');
+  expect(formatRecipe('0.416667', unit('DOZEN'))).toBe('5 un');
+  expect(formatRecipe('0.166667', unit('HOUR'))).toBe('10 min');
+  expect(formatRecipe('0.5', unit('KILOMETER'))).toBe('0,5 km');
+  expect(formatRecipe('0.01234', unit('SQUARE_METER'))).toBe('123,4 cm²');
+  expect(toMeasured('2', 'PAIR')).toEqual({ quantity: '2', measure: 'par' });
+});
+
+it('o que se conta sai inteiro, menos a dúzia, o cento e o milheiro', () => {
+  const used = (unit: Product['unit']) =>
+    consume([{ ...product('item', '10'), unit }], [{ productId: 'item', quantity: '1.5' }])[0]!
+      .quantity;
+  expect([used('PAIR'), used('BOX'), used('DOZEN'), used('HOUR')]).toEqual([
+    '2',
+    '2',
+    '1.5',
+    '1.5',
+  ]);
+});
+
 it('avisa quando está acabando, acabou ou falta', () => {
   const alert = (change: Partial<Product>) => {
     const item = { ...product('farinha', '1'), ...change };

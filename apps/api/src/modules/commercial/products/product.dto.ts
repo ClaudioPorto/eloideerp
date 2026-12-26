@@ -13,6 +13,7 @@ import type { ProductChange, ProductCreation } from './products.service.ts';
 import type { Recipe } from './recipes.service.ts';
 import type { SupplierTerms } from './product-suppliers.service.ts';
 import type { NewProduction, NewStockMovement } from './stock.service.ts';
+import { isMass, isWhole } from './units.ts';
 
 /** O mesmo limite da descrição de um item do orçamento, que recebe o nome. */
 const MAX_NAME = 140;
@@ -27,7 +28,7 @@ const kind = z.enum(
 const forSale = z.boolean('Informe se você vende este item.');
 const CONTENT_UNITS = ['KILOGRAM', 'LITER', 'METER'] as const;
 
-const unit = z.enum(ProductUnit, 'Escolha entre unidade, quilo, litro e metro.');
+const unit = z.enum(ProductUnit, 'Escolha a unidade de medida.');
 const content = z
   .object(
     {
@@ -66,12 +67,12 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
     },
     'Dados inválidos.',
   )
-  .refine(({ unit, literWeight }) => unit === 'KILOGRAM' || !literWeight, {
-    message: 'O peso do litro só vale para o que é contado em quilos.',
+  .refine(({ unit, literWeight }) => isMass(unit) || !literWeight, {
+    message: 'O peso do litro só vale para o que se pesa.',
     when: ({ issues }) => issues.length === 0,
   })
-  .refine(({ unit, content }) => unit === 'UNIT' || !content, {
-    message: 'Só o que é contado em unidades tem conteúdo em cada uma.',
+  .refine(({ unit, content }) => isWhole(unit) || !content, {
+    message: 'Só o que se conta inteiro tem conteúdo em cada unidade.',
     when: ({ issues }) => issues.length === 0,
   })
   .transform(({ kind, ...product }) =>
@@ -234,14 +235,14 @@ class ProductContent {
 const CONTENT = {
   type: ProductContent,
   nullable: true,
-  description: 'Quanto há em cada unidade, como 0.3 litro. Só com a unidade UNIT',
+  description: 'Quanto há em cada unidade, como 0.3 litro. Só no que se conta inteiro',
 };
 
 const LITER_WEIGHT = {
   type: String,
   nullable: true,
   example: '1.03',
-  description: 'Quantos quilos tem um litro. Só com a unidade KILOGRAM; nulo vale 1',
+  description: 'Quantos quilos tem um litro. Só no que se pesa; nulo vale 1',
 };
 
 export class NewProductRequest {

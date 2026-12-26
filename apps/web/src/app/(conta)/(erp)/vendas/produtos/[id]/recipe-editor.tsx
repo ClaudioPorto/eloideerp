@@ -17,6 +17,7 @@ import {
   toMeasured,
   toRecipeMeasured,
 } from '../../../../../../lib/stock';
+import { isWhole } from '../../../../../../lib/units';
 import { byId } from '../../../financeiro/options';
 import { type Measured, MeasureField } from '../measure-field';
 import { NewProductDialog } from '../product-forms';
@@ -79,7 +80,6 @@ function RecipeForm({
 }: RecipeEditorProps & { onSaved: () => void }) {
   const router = useRouter();
   const { recipe, unit } = product;
-  const isService = product.kind === 'SERVICE';
   const [makes, setMakes] = useState(toMeasured(recipe?.yield ?? '1', unit));
   const nextKey = useRef(recipe?.items.length ?? 1);
   const find = (id: string, list = products) => list.find((item) => item.id === id);
@@ -141,7 +141,13 @@ function RecipeForm({
         }}
       >
         <MeasureField
-          label={isService ? 'Para quantos serviços?' : 'Quanto esta ficha faz?'}
+          label={
+            product.kind === 'PRODUCT'
+              ? 'Quanto esta ficha faz?'
+              : unit === 'UNIT'
+                ? 'Para quantos serviços?'
+                : 'Esta ficha é para quanto?'
+          }
           measures={measuresOf(unit)}
           value={makes}
           onChange={setMakes}
@@ -184,7 +190,7 @@ function RecipeForm({
                     label="Quantidade"
                     measures={recipeMeasures(chosen)}
                     hint={
-                      chosen.kind === 'PRODUCT' && chosen.unit === 'UNIT' ? OPENED_HINT : undefined
+                      chosen.kind === 'PRODUCT' && isWhole(chosen.unit) ? OPENED_HINT : undefined
                     }
                     value={row}
                     onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}

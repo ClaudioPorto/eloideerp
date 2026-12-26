@@ -396,6 +396,20 @@ describe('venda', () => {
     });
   });
 
+  it('o par sai inteiro, e a dúzia pode sair pela metade', async () => {
+    const { product, move, quote, approve, stock } = await shop();
+    const socks = await product('Meia', { unit: 'PAIR' });
+    const eggs = await product('Ovo', { unit: 'DOZEN' });
+    await move(socks.id, 'ENTRY', '10');
+    await move(eggs.id, 'ENTRY', '10');
+    const { id } = await quote([
+      { productId: socks.id, quantity: '1.5' },
+      { productId: eggs.id, quantity: '1.5' },
+    ]);
+    await approve(id);
+    expect(await stock()).toMatchObject({ Meia: '8', Ovo: '8.5' });
+  });
+
   it('recusa um produto de outra empresa', async () => {
     const [me, other] = [await shop(), await bakery()];
     await me.quote([{ productId: other.cake.id, quantity: '1' }], 404);

@@ -1,8 +1,8 @@
 import 'api/models.dart';
 import 'format.dart';
+import 'units.dart';
 
-/// Medida de uma unidade. `perUnit` diz quantas cabem na unidade do cadastro: 1 kg tem 1000 g.
-typedef UnitMeasure = ({String label, int perUnit});
+export 'units.dart';
 
 /// Medida em que a pessoa pode digitar. Uma delas vale `times / by` na unidade do cadastro: 1 g é
 /// 1 / 1000 de quilo.
@@ -10,34 +10,6 @@ typedef Measure = ({String label, BigInt times, BigInt by});
 
 /// Número e medida, como a pessoa digita.
 typedef Measured = ({String number, String measure});
-
-/// Unidade de um produto. `code` é o valor usado pela API, e a primeira medida é a do cadastro.
-enum Unit {
-  unit('UNIT', 'Unidade', 'unidade', 'unidades', [(label: 'un', perUnit: 1)]),
-  kilogram('KILOGRAM', 'Quilo (kg)', 'quilo', 'quilos', [
-    (label: 'kg', perUnit: 1),
-    (label: 'g', perUnit: 1000),
-  ]),
-  liter('LITER', 'Litro (L)', 'litro', 'litros', [
-    (label: 'L', perUnit: 1),
-    (label: 'ml', perUnit: 1000),
-  ]),
-  meter('METER', 'Metro (m)', 'metro', 'metros', [
-    (label: 'm', perUnit: 1),
-    (label: 'cm', perUnit: 100),
-  ]);
-
-  const Unit(this.code, this.name, this.singular, this.plural, this.measures);
-
-  final String code;
-  final String name;
-  final String singular;
-  final String plural;
-  final List<UnitMeasure> measures;
-
-  static Unit parse(Object? code) =>
-      values.firstWhere((unit) => unit.code == code, orElse: () => Unit.unit);
-}
 
 /// Quanto vem em cada unidade: uma lata de 0,3 litro.
 typedef Content = ({String quantity, Unit unit});
@@ -79,33 +51,51 @@ String subtractQuantities(String a, String b) => fromParts(toParts(a) - toParts(
 
 bool isZero(String quantity) => toParts(quantity) == BigInt.zero;
 
-/// Com até três casas. Abaixo de `limit`, usa a medida menor.
-Measured _readable(String quantity, Unit unit, BigInt limit) {
+typedef _Readable = ({String number, Unit unit});
+
+/// Com até três casas. Usa a medida menor, se houver, quando `isSmall` diz que a quantidade é pequena.
+_Readable _readable(String quantity, Unit unit, bool Function(BigInt parts) isSmall) {
   final parts = toParts(quantity);
-  final small = parts != BigInt.zero && parts.abs() < limit;
-  final measure = small ? unit.measures.last : unit.measures.first;
-  final rounded = (parts.abs() * BigInt.from(measure.perUnit) + BigInt.from(500)) ~/ _thousandth;
+  final next = unit.also.firstOrNull;
+  final goesDown =
+      parts != BigInt.zero && next != null && next.size < unit.size && isSmall(parts.abs());
+  final shown = goesDown ? next : unit;
+  final value = parts.abs() * BigInt.from(unit.size) ~/ BigInt.from(shown.size);
+  final rounded = (value + BigInt.from(500)) ~/ _thousandth;
   final number = formatQuantity(fromParts(rounded * _thousandth));
-  return (number: '${parts.isNegative ? '-' : ''}$number', measure: measure.label);
+  return (number: '${parts.isNegative ? '-' : ''}$number', unit: shown);
 }
+
+_Readable _inStock(String quantity, Unit unit) =>
+    _readable(quantity, unit, (parts) => parts < BigInt.from(500));
+
+_Readable _small(String quantity, Unit unit) => _readable(
+  quantity,
+  unit,
+  (parts) => parts < _one && (unit.prefersSmall || parts % _thousandth != BigInt.zero),
+);
 
 /// O estoque aparece sempre na unidade do cadastro: "0,25 L". Só o que não cabe em três casas passa
 /// para a medida menor.
-String formatStock(String quantity, Unit unit) => _format(toMeasured(quantity, unit));
+String formatStock(String quantity, Unit unit) => _format(_inStock(quantity, unit));
 
-String _format(Measured measured) {
-  final (:number, :measure) = measured;
+/// "2 kg", "1 diária" ou "2 diárias".
+String _format(_Readable readable) {
+  final (:number, :unit) = readable;
   final [whole, ...decimals] = number.split(',');
   final grouped = whole.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '.');
+  final label = const {'0', '1', '-0', '-1'}.contains(whole) ? unit.label : unit.labels;
   // Espaço sem quebra, para a medida não ficar em linha separada do número.
-  return '${[grouped, ...decimals].join(',')}\u00A0$measure';
+  return '${[grouped, ...decimals].join(',')}\u00A0$label';
 }
 
+Measured _toField(_Readable readable) => (number: readable.number, measure: readable.unit.label);
+
 /// Número e medida para mostrar em um campo: "1.5" litro é "1,5" em "L".
-Measured toMeasured(String quantity, Unit unit) => _readable(quantity, unit, BigInt.from(500));
+Measured toMeasured(String quantity, Unit unit) => _toField(_inStock(quantity, unit));
 
 /// O mesmo, na medida mais fácil de ler: "0.3" litro é "300" em "ml".
-Measured toSmallMeasured(String quantity, Unit unit) => _readable(quantity, unit, _one);
+Measured toSmallMeasured(String quantity, Unit unit) => _toField(_small(quantity, unit));
 
 /// Divisão que arredonda, com o meio indo para o par, como na API.
 BigInt divideToEven(BigInt value, BigInt by) {
@@ -115,25 +105,35 @@ BigInt divideToEven(BigInt value, BigInt by) {
 }
 
 List<Measure> measuresOf(Unit unit) => [
-  for (final (:label, :perUnit) in unit.measures)
-    (label: label, times: BigInt.one, by: BigInt.from(perUnit)),
+  for (final measure in [unit, ...unit.also]) _measureIn(measure, unit),
 ];
 
-/// Na receita, "150 ml" de uma lata de 300 ml é meia unidade; em quilos, vale o peso do litro.
+Measure _measureIn(Unit measure, Unit unit) => (
+  label: measure.label,
+  times: BigInt.from(measure.size > unit.size ? measure.size ~/ unit.size : 1),
+  by: BigInt.from(measure.size > unit.size ? 1 : unit.size ~/ measure.size),
+);
+
+/// Na receita, "150 ml" de uma lata de 300 ml é meia unidade; no que se pesa, vale o peso do litro.
 List<Measure> recipeMeasures(Product product) {
   final Product(:unit, :content, :literWeight) = product;
-  if (unit == Unit.unit && content != null) {
+  if (unit.isWhole && content != null) {
     return [
       ...measuresOf(unit),
-      for (final (:label, :perUnit) in content.unit.measures.reversed)
-        (label: label, times: _one, by: toParts(content.quantity) * BigInt.from(perUnit)),
+      for (final (:label, :times, :by) in measuresOf(content.unit).reversed)
+        (label: label, times: _one * times, by: toParts(content.quantity) * by),
     ];
   }
+  if (!unit.isMass) return measuresOf(unit);
+  final kilo = _measureIn(Unit.kilogram, unit);
   return [
     ...measuresOf(unit),
-    if (unit == Unit.kilogram)
-      for (final (:label, :perUnit) in Unit.liter.measures)
-        (label: label, times: toParts(literWeight ?? '1'), by: _one * BigInt.from(perUnit)),
+    for (final (:label, :times, :by) in measuresOf(Unit.liter))
+      (
+        label: label,
+        times: toParts(literWeight ?? '1') * kilo.times * times,
+        by: _one * kilo.by * by,
+      ),
   ];
 }
 
@@ -147,7 +147,7 @@ Measure packageMeasure(Package pack, Unit unit) => (
 /// O que chega pode vir na embalagem de um dos fornecedores.
 List<Measure> entryMeasures(Product product) => {
   for (final measure in [
-    ...product.unit == Unit.kilogram ? recipeMeasures(product) : measuresOf(product.unit),
+    ...product.unit.isMass ? recipeMeasures(product) : measuresOf(product.unit),
     for (final Offer(:package) in product.suppliers)
       if (package != null) packageMeasure(package, product.unit),
   ])
@@ -166,8 +166,10 @@ String? parseMeasured(String typed, List<Measure> measures, String label, {int d
   );
   final parts = toParts(quantity);
   final step = BigInt.from(10).pow(6 - decimals);
-  // O que é a mesma unidade em outra escala tem de caber; o que é convertido se arredonda.
-  if (times == BigInt.one && parts % (by * step) != BigInt.zero) return null;
+  // Em escala decimal, como g e kg, tem de caber; o que é convertido, como minuto e hora, se
+  // arredonda.
+  final isDecimal = times == BigInt.one && BigInt.from(1000000000) % by == BigInt.zero;
+  if (isDecimal && parts % (by * step) != BigInt.zero) return null;
   final result = divideToEven(parts * times, by * step) * step;
   return result == BigInt.zero && parts != BigInt.zero ? null : fromParts(result);
 }
@@ -201,13 +203,15 @@ Measured toRecipeMeasured(String quantity, Product product) {
   return toSmallMeasured(value, unit);
 }
 
-String formatRecipe(String quantity, Product product) =>
-    _format(toRecipeMeasured(quantity, product));
+String formatRecipe(String quantity, Product product) {
+  final (value, unit) = _inRecipe(quantity, product);
+  return _format(_small(value, unit));
+}
 
 (String, Unit) _inRecipe(String quantity, Product product) {
   final parts = toParts(quantity);
   final content = product.content;
-  if (product.unit != Unit.unit || content == null || parts % _one == BigInt.zero) {
+  if (!product.unit.isWhole || content == null || parts % _one == BigInt.zero) {
     return (quantity, product.unit);
   }
   final inside = divideToEven(parts * toParts(content.quantity), _one);
@@ -251,7 +255,7 @@ Map<String, BigInt> _plan(Map<String, Product> products, Iterable<_Part> demands
     if (product == null) return;
     final before = asked[product.id] ?? BigInt.zero;
     final total = asked[product.id] = before + demand.parts;
-    final parts = product.unit == Unit.unit && !product.isService
+    final parts = product.unit.isWhole && !product.isService
         ? _wholeUnits(total) - _wholeUnits(before)
         : demand.parts;
     final already = used[product.id] ?? BigInt.zero;
