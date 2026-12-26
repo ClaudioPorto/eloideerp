@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { ProductUnit } from '../src/generated/prisma/enums.ts';
 import { AuditService } from '../src/modules/platform/index.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
@@ -82,6 +83,30 @@ it('o ingrediente do app antigo vira um produto que não é vendido', async () =
     kind: 'PRODUCT',
     forSale: false,
   });
+});
+
+it('aceita todas as unidades de medida, em produto e em serviço', async () => {
+  const target = await owner();
+  for (const unit of Object.values(ProductUnit)) {
+    const kind = ['HOUR', 'DAY', 'KILOMETER'].includes(unit) ? 'SERVICE' : 'PRODUCT';
+    expect(await created(target, { kind, unit, name: `Item ${unit}` })).toMatchObject({ unit });
+  }
+  await create(target, { unit: 'ACRE' }).expect(400);
+});
+
+it('só o que se conta inteiro tem conteúdo, e só o que se pesa, o peso do litro', async () => {
+  const target = await owner();
+  const content = { quantity: '1.5', unit: 'LITER' };
+  const bottle = await created(target, { name: 'Suco', unit: 'BOTTLE', content });
+  expect(bottle).toMatchObject({ content });
+  expect((await change(target, bottle.id, { unit: 'DOZEN' }).expect(200)).body).toMatchObject({
+    content: null,
+  });
+  expect(await created(target, { unit: 'GRAM', literWeight: '1.03' })).toMatchObject({
+    literWeight: '1.03',
+  });
+  await create(target, { name: 'Ovo', unit: 'DOZEN', content }).expect(400);
+  await create(target, { name: 'Par', unit: 'PAIR', literWeight: '1' }).expect(400);
 });
 
 it('muda só o que veio, e repetir o pedido não muda nada', async () => {

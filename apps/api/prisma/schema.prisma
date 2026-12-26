@@ -831,9 +831,42 @@ enum StockMovementKind {
 
 enum ProductUnit {
   UNIT
+  PIECE
+  PAIR
+  KIT
+  SET
+  BOX
+  PACK
+  BUNDLE
+  SACK
+  BOTTLE
+  CAN
+  JAR
+  ROLL
+  SHEET
+  PORTION
+  DOZEN
+  HUNDRED
+  THOUSAND
+  GRAM
   KILOGRAM
+  TON
+  MILLILITER
   LITER
+  CUBIC_METER
+  MILLIMETER
+  CENTIMETER
   METER
+  KILOMETER
+  SQUARE_CENTIMETER
+  SQUARE_METER
+  HECTARE
+  MINUTE
+  HOUR
+  DAY
+  WEEK
+  MONTH
+  YEAR
 
   @@map("product_unit")
   @@schema("public")

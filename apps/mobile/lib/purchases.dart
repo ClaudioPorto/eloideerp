@@ -61,7 +61,7 @@ BigInt _minimumOf(Offer offer) =>
 String toBuy(String quantity, Unit unit, Offer? offer) {
   final step = switch (offer?.package) {
     final pack? => toParts(pack.quantity),
-    null => unit == Unit.unit ? _one : toParts('0.001'),
+    null => unit.isWhole ? _one : toParts('0.001'),
   };
   final least = offer == null ? BigInt.zero : _minimumOf(offer);
   final wanted = toParts(quantity);

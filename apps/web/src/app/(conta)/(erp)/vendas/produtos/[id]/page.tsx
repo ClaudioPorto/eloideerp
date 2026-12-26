@@ -139,8 +139,12 @@ function Recipe({ company, product, products }: SectionProps & { products: Produ
       {recipe ? (
         <>
           <p>
-            {isService ? (
+            {isService && unit === 'UNIT' ? (
               forServices(recipe.yield)
+            ) : isService ? (
+              <>
+                Para <strong>{formatStock(recipe.yield, unit)}</strong>
+              </>
             ) : (
               <>
                 Para fazer <strong>{formatStock(recipe.yield, unit)}</strong>

@@ -10,6 +10,7 @@ import type { CompanyTarget } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { lockProduct, lockStock, readProduct, stockOf } from './products.service.ts';
 import { consume, type Demand, recipeNeeds } from './stock-plan.ts';
+import { isWhole } from './units.ts';
 
 export interface NewStockMovement {
   id: string;
@@ -264,7 +265,7 @@ export class StockService {
           product.id,
           {
             ...product,
-            whole: product.unit === 'UNIT' && product.kind !== 'SERVICE',
+            whole: isWhole(product.unit) && product.kind !== 'SERVICE',
             stock: stock.get(product.id) ?? null,
           },
         ]),

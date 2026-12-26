@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { API_URL } from './api-url';
+import type { Unit } from './units';
 
 export interface Me {
   name: string;
@@ -86,10 +87,10 @@ export interface Product {
   name: string;
   /** Nulo se muda a cada venda. */
   price: string | null;
-  unit: 'UNIT' | 'KILOGRAM' | 'LITER' | 'METER';
-  /** Quanto há em cada unidade, como 0.3 litro. Só no que é contado em unidades. */
+  unit: Unit;
+  /** Quanto há em cada unidade, como 0.3 litro. Só no que se conta inteiro. */
   content: { quantity: string; unit: 'KILOGRAM' | 'LITER' | 'METER' } | null;
-  /** Quantos quilos tem um litro. Só no que é contado em quilos. Nulo vale 1. */
+  /** Quantos quilos tem um litro. Só no que se pesa. Nulo vale 1. */
   literWeight: string | null;
   /** Ficha técnica: quanto a receita faz e o que ela leva, na unidade de cada um. */
   recipe: { yield: string; items: { productId: string; quantity: string }[] } | null;

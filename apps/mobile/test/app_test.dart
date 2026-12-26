@@ -1014,6 +1014,12 @@ Entrega no sábado.''');
     await tester.enterText(field('Nome'), 'Açúcar');
     await tester.tap(find.text('Unidade'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Quilo (kg)'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Quilo (kg)').last);
     await tester.pumpAndSettle();
     await expectAccessible(tester);

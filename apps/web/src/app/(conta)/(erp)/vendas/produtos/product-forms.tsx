@@ -22,8 +22,8 @@ import {
   parseMeasured,
   toSmallMeasured,
   toParts,
-  UNITS,
 } from '../../../../../lib/stock';
+import { isMass, isWhole, UNIT_GROUPS, UNITS } from '../../../../../lib/units';
 import { useRequestId } from '../../../../../lib/use-request-id';
 import { ContactPicker } from '../../financeiro/picker';
 
@@ -33,10 +33,6 @@ const KINDS: Choice<Kind>[] = [
   { value: 'PRODUCT', label: 'Produto', icon: Package },
   { value: 'SERVICE', label: 'Serviço', icon: Wrench },
 ];
-
-const UNIT_NAMES = Object.fromEntries(
-  Object.entries(UNITS).map(([unit, { name }]) => [unit, name]),
-);
 
 /** Em que se diz quanto vem em cada unidade. */
 const CONTENT_MEASURES = {
@@ -255,21 +251,19 @@ export function ProductFields({
         defaultValue={initial.name}
         {...(sold && { hint: 'Como aparece no orçamento para o cliente.' })}
       />
-      {kind !== 'SERVICE' && (
-        <SelectField
-          label={sold ? 'Vendido por' : 'Medido em'}
-          name="unit"
-          options={UNIT_NAMES}
-          value={unit}
-          onChange={(event) => setUnit(event.target.value as Product['unit'])}
-          hint="Não muda depois que tiver estoque ou ficha técnica."
-        />
-      )}
+      <SelectField
+        label={sold ? (kind === 'SERVICE' ? 'Cobrado por' : 'Vendido por') : 'Medido em'}
+        name="unit"
+        groups={UNIT_GROUPS}
+        value={unit}
+        onChange={(event) => setUnit(event.target.value as Product['unit'])}
+        hint="Não muda depois que tiver estoque ou ficha técnica."
+      />
       {sold && (
         <Field
           label={
-            kind === 'PRODUCT' && unit !== 'UNIT'
-              ? `Preço em reais por ${UNITS[unit].measures[0].label}, se tiver`
+            unit !== 'UNIT'
+              ? `Preço em reais por ${UNITS[unit].label}, se tiver`
               : 'Preço em reais, se tiver'
           }
           name="price"
@@ -283,7 +277,7 @@ export function ProductFields({
       )}
       {kind !== 'SERVICE' && (
         <Field
-          label={`Avisar quando o estoque chegar a (${UNITS[unit].measures[0].label}), se quiser`}
+          label={`Avisar quando o estoque chegar a (${UNITS[unit].label}), se quiser`}
           name="minStock"
           inputMode="decimal"
           autoComplete="off"
@@ -295,20 +289,22 @@ export function ProductFields({
       {kind !== 'SERVICE' && suppliers && (
         <ContactPicker {...suppliers} kind="EXPENSE" current={null} />
       )}
-      {kind !== 'SERVICE' && unit === 'UNIT' && <ContentField content={initial.content ?? null} />}
-      {kind !== 'SERVICE' && unit === 'KILOGRAM' && (
+      {kind !== 'SERVICE' && isWhole(unit) && (
+        <ContentField unit={unit} content={initial.content ?? null} />
+      )}
+      {kind !== 'SERVICE' && isMass(unit) && (
         <WeightField literWeight={initial.literWeight ?? null} />
       )}
     </>
   );
 }
 
-function ContentField({ content }: { content: Product['content'] }) {
+function ContentField({ unit, content }: Pick<Product, 'unit' | 'content'>) {
   const initial = content && toSmallMeasured(content.quantity, content.unit);
   return (
     <div className="grid grid-cols-[1fr_6rem] gap-3">
       <Field
-        label="Quanto vem em cada unidade, se quiser"
+        label={`Quanto vem em cada ${UNITS[unit].one}, se quiser`}
         name="content"
         inputMode="decimal"
         autoComplete="off"

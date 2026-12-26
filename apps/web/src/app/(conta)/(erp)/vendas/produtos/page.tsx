@@ -7,14 +7,8 @@ import { PageHeader } from '../../../../../components/page-header';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatReais } from '../../../../../lib/money';
 import { type Company, getContacts, getProducts, type Product } from '../../../../../lib/session';
-import {
-  alertText,
-  formatStock,
-  isZero,
-  stockAlert,
-  UNITS,
-  usersOf,
-} from '../../../../../lib/stock';
+import { alertText, formatStock, isZero, stockAlert, usersOf } from '../../../../../lib/stock';
+import { UNITS } from '../../../../../lib/units';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddProduct, ProductActions } from './product-forms';
 
@@ -193,7 +187,7 @@ function ProductItem({ companyId, product, isSupply }: ProductItemProps) {
         <p className={price === null ? '' : 'text-xl font-bold'}>
           {price === null ? 'Preço a cada venda' : formatReais(price)}
           {price !== null && unit !== 'UNIT' && (
-            <span className="text-base font-normal"> por {UNITS[unit].measures[0].label}</span>
+            <span className="text-base font-normal"> por {UNITS[unit].label}</span>
           )}
         </p>
       )}

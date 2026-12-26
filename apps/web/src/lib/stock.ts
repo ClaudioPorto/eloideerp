@@ -1,54 +1,6 @@
 import { parseQuantity } from './quote';
 import type { Product, PurchaseOrder } from './session';
-
-type Unit = Product['unit'];
-
-interface UnitMeasure {
-  /** Como aparece ao lado do número. */
-  label: string;
-  /** Quantas partes da unidade do produto cabem em uma dela: 1 kg tem 1000 g. */
-  perUnit: number;
-}
-
-/** Unidades do cadastro e as medidas em que a pessoa pode digitar. A primeira é a do cadastro. */
-export const UNITS: Record<
-  Unit,
-  { name: string; one: string; many: string; measures: [UnitMeasure, ...UnitMeasure[]] }
-> = {
-  UNIT: {
-    name: 'Unidade',
-    one: 'unidade',
-    many: 'unidades',
-    measures: [{ label: 'un', perUnit: 1 }],
-  },
-  KILOGRAM: {
-    name: 'Quilo (kg)',
-    one: 'quilo',
-    many: 'quilos',
-    measures: [
-      { label: 'kg', perUnit: 1 },
-      { label: 'g', perUnit: 1000 },
-    ],
-  },
-  LITER: {
-    name: 'Litro (L)',
-    one: 'litro',
-    many: 'litros',
-    measures: [
-      { label: 'L', perUnit: 1 },
-      { label: 'ml', perUnit: 1000 },
-    ],
-  },
-  METER: {
-    name: 'Metro (m)',
-    one: 'metro',
-    many: 'metros',
-    measures: [
-      { label: 'm', perUnit: 1 },
-      { label: 'cm', perUnit: 100 },
-    ],
-  },
-};
+import { isMass, isWhole, type Unit, UNITS } from './units';
 
 /** Os cálculos usam seis casas, como os movimentos gravados pela API. */
 const ONE = 1_000_000n;
@@ -72,19 +24,43 @@ const NUMBER = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
  * O estoque aparece sempre na unidade do cadastro, com até três casas: "0,25 L". Só o que não cabe
  * nelas passa para a medida menor.
  */
-export const formatStock = (quantity: string, unit: Unit) => format(quantity, unit, 500n);
+export const formatStock = (quantity: string, unit: Unit) =>
+  toText(readable(quantity, unit, (parts) => parts < 500n));
 
 /** Na receita, menos de um quilo aparece em gramas: "250 g". */
-const formatSmall = (quantity: string, unit: Unit) => format(quantity, unit, ONE);
+const formatSmall = (quantity: string, unit: Unit) => toText(readableSmall(quantity, unit));
 
-/** Abaixo de `limit`, usa a medida menor. */
-function format(quantity: string, unit: Unit, limit: bigint): string {
-  const { measures } = UNITS[unit];
+const readableSmall = (quantity: string, unit: Unit) =>
+  readable(
+    quantity,
+    unit,
+    (parts) => parts < ONE && (!!UNITS[unit].prefersSmall || parts % 1000n !== 0n),
+  );
+
+interface Readable {
+  /** Com até três casas. */
+  number: string;
+  unit: Unit;
+}
+
+/** Usa a medida menor, se houver, quando `isSmall` diz que a quantidade é pequena. */
+function readable(quantity: string, unit: Unit, isSmall: (parts: bigint) => boolean): Readable {
   const parts = toParts(quantity);
-  const small = parts !== 0n && parts > -limit && parts < limit;
-  const measure = (small && measures[1]) || measures[0];
-  const value = fromParts(parts * BigInt(measure.perUnit));
-  return `${NUMBER.format(value as `${number}`)} ${measure.label}`;
+  const next = UNITS[unit].also[0];
+  const goesDown =
+    parts !== 0n &&
+    next !== undefined &&
+    UNITS[next].size < UNITS[unit].size &&
+    isSmall(parts < 0n ? -parts : parts);
+  const shown = goesDown ? next : unit;
+  const value = fromParts((parts * UNITS[unit].size) / UNITS[shown].size);
+  return { number: NUMBER.format(value as `${number}`), unit: shown };
+}
+
+/** "2 kg", "1 diária" ou "2 diárias". */
+function toText({ number, unit }: Readable): string {
+  const { label, labels = label } = UNITS[unit];
+  return `${number} ${/^-?[01](,|$)/.test(number) ? label : labels}`;
 }
 
 /** Uma medida em que a pessoa pode digitar. */
@@ -94,26 +70,35 @@ export interface Measure {
   worth: [bigint, bigint];
 }
 
+const worthIn = (measure: Unit, unit: Unit): [bigint, bigint] => {
+  const [times, by] = [UNITS[measure].size, UNITS[unit].size];
+  return times > by ? [times / by, 1n] : [1n, by / times];
+};
+
 export const measuresOf = (unit: Unit): Measure[] =>
-  UNITS[unit].measures.map(({ label, perUnit }) => ({ label, worth: [1n, BigInt(perUnit)] }));
+  [unit, ...UNITS[unit].also].map((measure) => ({
+    label: UNITS[measure].label,
+    worth: worthIn(measure, unit),
+  }));
 
 type Measurable = Pick<Product, 'unit' | 'content' | 'literWeight'>;
 
-/** Na receita, "150 ml" de uma lata de 300 ml é meia unidade; em quilos, vale o peso do litro. */
+/** Na receita, "150 ml" de uma lata de 300 ml é meia unidade; no que se pesa, vale o peso do litro. */
 export function recipeMeasures({ unit, content, literWeight }: Measurable): Measure[] {
-  if (unit === 'UNIT' && content) {
+  if (isWhole(unit) && content) {
     const each = toParts(content.quantity);
-    const inside = UNITS[content.unit].measures.map(({ label, perUnit }): Measure => ({
+    const inside = measuresOf(content.unit).map(({ label, worth: [times, by] }): Measure => ({
       label,
-      worth: [ONE, each * BigInt(perUnit)],
+      worth: [ONE * times, each * by],
     }));
     return [...measuresOf(unit), ...inside.reverse()];
   }
-  if (unit !== 'KILOGRAM') return measuresOf(unit);
+  if (!isMass(unit)) return measuresOf(unit);
   const weight = toParts(literWeight ?? '1');
-  const volume = UNITS.LITER.measures.map(({ label, perUnit }): Measure => ({
+  const [kilo, by] = worthIn('KILOGRAM', unit);
+  const volume = measuresOf('LITER').map(({ label, worth }): Measure => ({
     label,
-    worth: [weight, ONE * BigInt(perUnit)],
+    worth: [weight * kilo * worth[0], ONE * by * worth[1]],
   }));
   return [...measuresOf(unit), ...volume];
 }
@@ -131,7 +116,7 @@ export function entryMeasures(product: Product): Measure[] {
   const packages = product.suppliers.flatMap(({ package: pack }) =>
     pack ? [packageMeasure(pack, product.unit)] : [],
   );
-  const measures = product.unit === 'KILOGRAM' ? recipeMeasures(product) : measuresOf(product.unit);
+  const measures = isMass(product.unit) ? recipeMeasures(product) : measuresOf(product.unit);
   return [...new Map([...measures, ...packages].map((item) => [item.label, item])).values()];
 }
 
@@ -151,8 +136,8 @@ export function parseMeasured(
   if (quantity === null) return null;
   const parts = toParts(quantity);
   const step = 10n ** BigInt(6 - decimals);
-  // O que é a mesma unidade em outra escala tem de caber; o que é convertido se arredonda.
-  if (times === 1n && parts % (by * step) !== 0n) return null;
+  // Em escala decimal, como g e kg, tem de caber; o que é convertido, como minuto e hora, se arredonda.
+  if (times === 1n && 1_000_000_000n % by === 0n && parts % (by * step) !== 0n) return null;
   const result = divideToEven(parts * times, by * step) * step;
   return result === 0n && parts !== 0n ? null : fromParts(result);
 }
@@ -182,31 +167,37 @@ export function packageSize(
 }
 
 /** Número e medida para mostrar em um campo: "1.5" litro é "1,5" em "L". */
-export const toMeasured = (quantity: string, unit: Unit) => split(formatStock(quantity, unit));
+export const toMeasured = (quantity: string, unit: Unit) =>
+  toField(readable(quantity, unit, (parts) => parts < 500n));
 
 /** O mesmo, na medida mais fácil de ler: "0.3" litro é "300" em "ml". */
-export const toSmallMeasured = (quantity: string, unit: Unit) => split(formatSmall(quantity, unit));
+export const toSmallMeasured = (quantity: string, unit: Unit) =>
+  toField(readableSmall(quantity, unit));
 
-function split(text: string): { quantity: string; measure: string } {
-  const [number, measure] = text.split(' ');
-  return { quantity: number!.replaceAll('.', ''), measure: measure! };
-}
+const toField = ({ number, unit }: Readable) => ({
+  quantity: number.replaceAll('.', ''),
+  measure: UNITS[unit].label,
+});
 
 /** Quanto a receita leva, na medida mais fácil de ler: meia lata de 300 ml aparece como 150 ml. */
 export function toRecipeMeasured(quantity: string, { unit, content }: Measurable) {
   const parts = toParts(quantity);
-  if (unit !== 'UNIT' || !content || parts % ONE === 0n) return toSmallMeasured(quantity, unit);
-  const inside = divideToEven(parts * toParts(content.quantity), ONE);
-  return toSmallMeasured(fromParts(divideToEven(inside, 10n) * 10n), content.unit);
+  if (!isWhole(unit) || !content || parts % ONE === 0n) return toSmallMeasured(quantity, unit);
+  return toSmallMeasured(insideOf(quantity, content), content.unit);
+}
+
+/** Quanto há em uma parte da unidade, sem o arredondamento da receita: um terço de 300 ml são 100 ml. */
+function insideOf(quantity: string, content: NonNullable<Product['content']>): string {
+  const inside = divideToEven(toParts(quantity) * toParts(content.quantity), ONE);
+  return fromParts(divideToEven(inside, 10n) * 10n);
 }
 
 export function formatRecipe(quantity: string, product: Measurable): string {
   const { unit, content } = product;
-  if (unit !== 'UNIT' || !content || toParts(quantity) % ONE === 0n) {
+  if (!isWhole(unit) || !content || toParts(quantity) % ONE === 0n) {
     return formatSmall(quantity, unit);
   }
-  const { quantity: inside, measure } = toRecipeMeasured(quantity, product);
-  return `${inside} ${measure}`;
+  return formatSmall(insideOf(quantity, content), content.unit);
 }
 
 /** Quantidade zero, que só a contagem aceita. */
@@ -259,7 +250,7 @@ function plan(products: ReadonlyMap<string, Product>, demands: Part[]): Map<stri
     const before = asked.get(productId) ?? 0n;
     const total = before + wanted;
     asked.set(productId, total);
-    const whole = product.unit === 'UNIT' && product.kind !== 'SERVICE';
+    const whole = isWhole(product.unit) && product.kind !== 'SERVICE';
     const parts = whole ? wholeUnits(total) - wholeUnits(before) : wanted;
     const already = used.get(productId) ?? 0n;
     const left = toParts(product.stock ?? '0') - already;

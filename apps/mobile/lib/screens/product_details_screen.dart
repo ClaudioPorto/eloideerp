@@ -150,7 +150,7 @@ class ProductDetailsScreen extends StatelessWidget {
   List<String> _terms(Offer offer, Unit unit) {
     final Offer(:package, :price, :deliveryDays) = offer;
     final contact = sync.workspace?.contacts.where((contact) => contact.id == offer.id).firstOrNull;
-    final measure = unit.measures.first.label;
+    final measure = unit.label;
     return [
       package == null
           ? 'Vende por $measure'
@@ -179,8 +179,9 @@ class ProductDetailsScreen extends StatelessWidget {
         else ...[
           Text(
             '${switch (recipe.makes) {
-              '1' when product.isService => 'Para cada serviço',
-              final makes when product.isService => 'Para ${formatQuantity(makes)} serviços',
+              '1' when product.isService && product.unit == Unit.unit => 'Para cada serviço',
+              final makes when product.isService && product.unit == Unit.unit => 'Para ${formatQuantity(makes)} serviços',
+              final makes when product.isService => 'Para ${formatStock(makes, product.unit)}',
               final makes => 'Para fazer ${formatStock(makes, product.unit)}',
             }}, você usa:',
           ),

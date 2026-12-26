@@ -7,6 +7,7 @@ import {
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { lockProduct, readProduct } from './products.service.ts';
+import { isWhole } from './units.ts';
 
 export interface SupplierTerms {
   /** Como vem e quanto entra no estoque com cada uma. `null` se é vendido na unidade do estoque. */
@@ -41,7 +42,7 @@ export class ProductSuppliersService {
       if (product.kind === 'SERVICE') {
         throw new ConflictException('Um serviço não tem fornecedor de estoque.');
       }
-      if (product.unit === 'UNIT' && pack && !pack.quantity.isInteger()) {
+      if (isWhole(product.unit) && pack && !pack.quantity.isInteger()) {
         throw new BadRequestException(
           'Informe quantas unidades vêm na embalagem, em número inteiro. Outro tamanho é outro produto.',
         );

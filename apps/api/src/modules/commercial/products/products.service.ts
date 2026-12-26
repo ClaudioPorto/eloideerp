@@ -11,6 +11,7 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { isMass, isWhole } from './units.ts';
 
 export interface Content {
   quantity: Prisma.Decimal;
@@ -128,9 +129,9 @@ export class ProductsService {
         const unit = change.unit ?? current.unit;
         const { data, events } = registryUpdate(current, {
           ...change,
-          // Só o que é contado em unidades tem conteúdo, e só em quilos, o peso do litro.
-          ...contentColumns(unit === 'UNIT' ? content : null),
-          literWeight: unit === 'KILOGRAM' ? change.literWeight : null,
+          // Só o que se conta inteiro tem conteúdo, e só o que se pesa, o peso do litro.
+          ...contentColumns(isWhole(unit) ? content : null),
+          literWeight: isMass(unit) ? change.literWeight : null,
         });
         if (events.length === 0) return readProduct(tx, tenantId, companyId, id);
         if ('supplierId' in data && change.supplierId) {

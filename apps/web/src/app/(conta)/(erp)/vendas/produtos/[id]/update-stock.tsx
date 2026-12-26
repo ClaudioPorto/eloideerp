@@ -13,8 +13,8 @@ import {
   isZero,
   measuresOf,
   parseMeasured,
-  UNITS,
 } from '../../../../../../lib/stock';
+import { UNITS } from '../../../../../../lib/units';
 import { useRequestId } from '../../../../../../lib/use-request-id';
 import { MeasureField } from '../measure-field';
 
@@ -34,7 +34,7 @@ const QUESTIONS: Record<Kind, string> = {
 
 export function UpdateStock({ companyId, product }: { companyId: string; product: Product }) {
   const withRequestId = useRequestId();
-  const empty = { quantity: '', measure: UNITS[product.unit].measures[0].label };
+  const empty = { quantity: '', measure: UNITS[product.unit].label };
   // Sem saldo ainda, o primeiro passo é dizer quanto tem.
   const [kind, setKind] = useState<Kind>(product.stock === null ? 'COUNT' : 'ENTRY');
   const [amount, setAmount] = useState(empty);

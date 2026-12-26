@@ -103,10 +103,10 @@ class _ProductScreenState extends State<ProductScreen> {
   }
 
   bool get _isService => _type == ProductKind.service;
-  bool get _isCounted => !_isService && _unit == Unit.unit;
-  bool get _isWeighed => !_isService && _unit == Unit.kilogram;
+  bool get _isCounted => !_isService && _unit.isWhole;
+  bool get _isWeighed => !_isService && _unit.isMass;
   bool get _hasNoWeight => _volume.text.trim().isEmpty && _weight.text.trim().isEmpty;
-  String get _measure => _unit.measures.first.label;
+  String get _measure => _unit.label;
 
   Future<String> _save() async {
     final ProductData data = (
@@ -114,12 +114,12 @@ class _ProductScreenState extends State<ProductScreen> {
       type: _type,
       forSale: _forSale,
       price: _forSale ? parsePrice(_price.text) : null,
-      unit: _isService ? Unit.unit : _unit,
+      unit: _unit,
       content: switch (_content.positive) {
         final quantity? when _isCounted => (
           quantity: quantity,
           unit: _contentUnits.firstWhere(
-            (unit) => unit.measures.any((measure) => measure.label == _content.measure),
+            (unit) => measuresOf(unit).any((measure) => measure.label == _content.measure),
           ),
         ),
         _ => null,
@@ -176,23 +176,34 @@ class _ProductScreenState extends State<ProductScreen> {
           maxLength: 140,
           capitalization: TextCapitalization.sentences,
         ),
-        if (!_isService)
-          DropdownButtonFormField<Unit>(
-            initialValue: _unit,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: _forSale ? 'Vendido por' : 'Medido em',
-              helperText: 'Não muda depois que tiver estoque ou ficha técnica.',
-            ),
-            items: [
-              for (final unit in Unit.values) DropdownMenuItem(value: unit, child: Text(unit.name)),
-            ],
-            onChanged: (unit) => setState(() => _unit = unit!),
+        DropdownButtonFormField<Unit>(
+          initialValue: _unit,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: switch (_type) {
+              _ when !_forSale => 'Medido em',
+              ProductKind.service => 'Cobrado por',
+              ProductKind.product => 'Vendido por',
+            },
+            helperText: 'Não muda depois que tiver estoque ou ficha técnica.',
           ),
+          items: [
+            for (final MapEntry(key: title, value: dimensions) in unitGroups.entries) ...[
+              DropdownMenuItem(
+                enabled: false,
+                child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              for (final unit in Unit.values)
+                if (dimensions.contains(unit.dimension))
+                  DropdownMenuItem(value: unit, child: Text(unit.name)),
+            ],
+          ],
+          onChanged: (unit) => setState(() => _unit = unit!),
+        ),
         if (_forSale)
           PriceField(
             controller: _price,
-            label: _isService || _unit == Unit.unit
+            label: _unit == Unit.unit
                 ? 'Preço em reais, se tiver'
                 : 'Preço em reais por $_measure, se tiver',
             hint: 'Deixe em branco se o preço muda a cada venda.',
@@ -223,7 +234,7 @@ class _ProductScreenState extends State<ProductScreen> {
         ],
         if (_isCounted)
           MeasureField(
-            label: 'Conteúdo de cada, se quiser',
+            label: 'Conteúdo de cada ${_unit.singular}, se quiser',
             input: _content,
             optional: true,
             hint:
