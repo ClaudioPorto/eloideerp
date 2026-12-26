@@ -2,9 +2,10 @@
 
 import { Banknote, Clock, CreditCard, Landmark, TrendingDown, TrendingUp } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { AddForm } from '../../../../components/add-form';
 import { type Choice, ChoiceField } from '../../../../components/choice-field';
+import { Checkbox } from '../../../../components/checkbox';
 import { Field, SelectField, text } from '../../../../components/form';
 import { formatDate } from '../../../../lib/dates';
 import {
@@ -212,28 +213,6 @@ function PaidFields({ event, today }: DateProps) {
       </Checkbox>
       {other && <EventDate event={event} today={today} />}
     </>
-  );
-}
-
-interface CheckboxProps {
-  name?: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  children: ReactNode;
-}
-
-export function Checkbox({ name, checked, onChange, children }: CheckboxProps) {
-  return (
-    <label className="flex min-h-11 items-center gap-3">
-      <input
-        type="checkbox"
-        name={name}
-        checked={checked}
-        onChange={() => onChange(!checked)}
-        className="size-5 accent-acao"
-      />
-      {children}
-    </label>
   );
 }
 

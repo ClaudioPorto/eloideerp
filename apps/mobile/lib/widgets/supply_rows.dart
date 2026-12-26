@@ -28,6 +28,7 @@ class SupplyRows extends StatefulWidget {
     required this.itemLabel,
     required this.productLabel,
     required this.start,
+    this.newType,
     this.onChanged,
     this.hint,
     this.check,
@@ -38,12 +39,15 @@ class SupplyRows extends StatefulWidget {
   final List<Product> options;
   final List<SupplyRow> rows;
 
-  /// "Ingrediente" ou "Item".
+  /// "Insumo" ou "Item".
   final String itemLabel;
   final String productLabel;
 
   /// O campo de quantidade, vazio, de um produto que acabou de ser escolhido.
   final MeasureInput Function(Product product) start;
+
+  /// O tipo de um cadastro novo. Sem ele, a pessoa escolhe.
+  final ProductKind? newType;
   final VoidCallback? onChanged;
 
   /// Dica da quantidade.
@@ -93,7 +97,8 @@ class _SupplyRowsState extends State<SupplyRows> {
     MaterialPageRoute(
       builder: (_) => ProductScreen(
         workspace: widget.workspace,
-        type: ProductKind.ingredient,
+        type: widget.newType,
+        forSale: false,
         onCreated: (product) {
           _options.add(product);
           _choose(row, product);

@@ -247,7 +247,8 @@ export const wholeUnits = (parts: bigint): bigint =>
 
 /**
  * O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. O que conta em
- * unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata.
+ * unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata. Um serviço não: meia
+ * hora é meia hora.
  */
 function plan(products: ReadonlyMap<string, Product>, demands: Part[]): Map<string, bigint> {
   const used = new Map<string, bigint>();
@@ -258,7 +259,8 @@ function plan(products: ReadonlyMap<string, Product>, demands: Part[]): Map<stri
     const before = asked.get(productId) ?? 0n;
     const total = before + wanted;
     asked.set(productId, total);
-    const parts = product.unit === 'UNIT' ? wholeUnits(total) - wholeUnits(before) : wanted;
+    const whole = product.unit === 'UNIT' && product.kind !== 'SERVICE';
+    const parts = whole ? wholeUnits(total) - wholeUnits(before) : wanted;
     const already = used.get(productId) ?? 0n;
     const left = toParts(product.stock ?? '0') - already;
     const ready = left > 0n ? left : 0n;
@@ -280,6 +282,12 @@ export const consume = (products: Product[], demands: Need[]): Need[] =>
     productId,
     quantity: fromParts(parts),
   }));
+
+/** Quem leva este item na ficha técnica. Se há alguém, ele é um insumo. */
+export const usersOf = (products: Product[], id: string): Product[] =>
+  products.filter(
+    ({ recipe, archived }) => !archived && recipe?.items.some(({ productId }) => productId === id),
+  );
 
 export interface Shortage {
   product: Product;

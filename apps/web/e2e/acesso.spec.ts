@@ -587,45 +587,45 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await cake.getByRole('button', { name: 'Reativar' }).click();
   await expect(cake).not.toContainText('(arquivado)');
 
-  // Estoque e receita: o bolo leva farinha e recheio, e o recheio tem a receita dele.
-  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
+  // Estoque e ficha técnica: o bolo leva farinha e recheio, e o recheio tem a receita dele.
+  await cake.getByRole('link', { name: 'Estoque, ficha técnica e fornecedores' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bolo de chocolate');
-  await page.getByRole('button', { name: 'Montar a receita' }).click();
-  await page.getByLabel('Quanto a receita faz?').fill('2');
+  await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
+  await page.getByLabel('Quanto esta ficha faz?').fill('2');
   const addIngredient = async (index: number, name: string, quantity: string, measure: string) => {
     await page.getByRole('button', { name: 'Cadastrar um novo' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Novo ingrediente' });
+    const dialog = page.getByRole('dialog', { name: 'Novo insumo' });
     await dialog.getByLabel('Nome').fill(name);
     await dialog.getByLabel('Medido em').selectOption('Quilo (kg)');
     if (index === 0) await expectAccessible(page);
     await dialog.getByRole('button', { name: 'Cadastrar' }).click();
     await expect(dialog).toBeHidden();
-    const row = page.getByRole('group', { name: `Ingrediente ${index + 1}` });
+    const row = page.getByRole('group', { name: `Insumo ${index + 1}` });
     await expect(row.getByRole('option', { name, exact: true })).toBeAttached();
     await row.getByLabel('Quantidade').fill(quantity);
     await row.getByLabel('Medida').selectOption(measure);
   };
   await addIngredient(0, 'Farinha', '1', 'kg');
-  await page.getByRole('button', { name: 'Mais um ingrediente' }).click();
+  await page.getByRole('button', { name: 'Mais um insumo' }).click();
   await addIngredient(1, 'Recheio', '400', 'g');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar receita' }).click();
+  await page.getByRole('button', { name: 'Salvar ficha técnica' }).click();
   const recipe = page.getByRole('region', { name: 'Ficha técnica' });
   await expect(recipe).toContainText('Para fazer 2 kg, você usa:');
   await expect(recipe).toContainText('400 g');
   await recipe.getByRole('link', { name: 'Recheio' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recheio');
-  await page.getByRole('button', { name: 'Montar a receita' }).click();
-  await page.getByLabel('Ingrediente', { exact: true }).selectOption('Bolo de chocolate');
+  await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
+  await page.getByLabel('Insumo', { exact: true }).selectOption('Bolo de chocolate');
   await page.getByLabel('Quantidade').fill('1');
-  await page.getByRole('button', { name: 'Salvar receita' }).click();
+  await page.getByRole('button', { name: 'Salvar ficha técnica' }).click();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'já leva este produto na receita dele' }),
+    page.getByRole('alert').filter({ hasText: 'já leva este item na ficha técnica dele' }),
   ).toBeVisible();
-  await page.getByLabel('Ingrediente', { exact: true }).selectOption('Farinha');
+  await page.getByLabel('Insumo', { exact: true }).selectOption('Farinha');
   await page.getByLabel('Quantidade').fill('100');
   await page.getByLabel('Medida').last().selectOption('g');
-  await page.getByRole('button', { name: 'Salvar receita' }).click();
+  await page.getByRole('button', { name: 'Salvar ficha técnica' }).click();
   await recipe.getByRole('link', { name: 'Farinha' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Farinha');
   await page.getByRole('button', { name: 'Atualizar estoque' }).click();
@@ -638,7 +638,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Produzir avisa o que falta, sem impedir, e pode ser desfeito.
   await page.goto('/vendas/produtos');
-  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
+  await cake.getByRole('link', { name: 'Estoque, ficha técnica e fornecedores' }).click();
   await page.getByRole('button', { name: 'Registrar produção' }).click();
   await expect(page.getByText('dá para fazer 2,115 kg')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar', exact: true })).toBeVisible();
@@ -656,11 +656,56 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     'FarinhaFalta: 0,98 kg',
   );
   await expectAccessible(page);
-  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
+  await cake.getByRole('link', { name: 'Estoque, ficha técnica e fornecedores' }).click();
   await page.getByRole('button', { name: 'Desfazer a produção de 4 kg' }).click();
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText('Produção desfeita')).toBeVisible();
   await expect(stock).toContainText('0 kg');
+
+  // O recheio é insumo do bolo e também passa a ser vendido.
+  await page.goto('/vendas/produtos');
+  const forUse = page.getByRole('region', { name: 'O que você só usa' });
+  const filling = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Recheio' });
+  await expect(forUse).toContainText('RecheioProdutoInsumo');
+  await filling.getByRole('button', { name: 'Editar' }).click();
+  await filling.getByLabel('Eu vendo este item').check();
+  await filling.getByLabel('Preço em reais').fill('30');
+  await expectAccessible(page);
+  await filling.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('region', { name: 'O que você vende' })).toContainText(
+    'RecheioProdutoInsumoR$ 30,00',
+  );
+  await filling.getByRole('link', { name: 'ficha técnica' }).click();
+  await expect(page.getByText('É insumo de:')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Bolo de chocolate' })).toBeVisible();
+
+  // Um serviço também tem ficha técnica, com produtos e outros serviços.
+  await page.goto('/vendas/produtos');
+  await page.getByRole('button', { name: 'Adicionar' }).click();
+  await page.getByText('Serviço', { exact: true }).click();
+  await page.getByLabel('Nome').fill('Festa infantil');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('link', { name: 'Ficha técnica de Festa infantil' }).click();
+  await expect(page.getByRole('region', { name: 'Estoque' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
+  await expect(page.getByLabel('Para quantos serviços?')).toHaveValue('1');
+  await page.getByLabel('Insumo', { exact: true }).selectOption('Bolo de chocolate');
+  await page.getByLabel('Quantidade').fill('3');
+  await page.getByRole('button', { name: 'Mais um insumo' }).click();
+  await page.getByRole('button', { name: 'Cadastrar um novo' }).click();
+  const helper = page.getByRole('dialog', { name: 'Novo insumo' });
+  await helper.getByText('Serviço', { exact: true }).click();
+  await helper.getByLabel('Nome').fill('Montagem');
+  await helper.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(helper).toBeHidden();
+  await page.getByLabel('Quantidade').last().fill('1');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar ficha técnica' }).click();
+  await expect(recipe).toContainText('Para cada serviço, você usa:');
+  await expect(recipe).toContainText('Montagem1 un');
+  await expect(page.getByRole('button', { name: 'Registrar produção' })).toHaveCount(0);
+  await expectAccessible(page);
 
   // Orçamento: monta, muda, recusa, reabre e vira venda no Financeiro.
   await nav.getByRole('link', { name: 'Vendas' }).click();
@@ -804,7 +849,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(flour).toContainText('Estoque: 4,3 kg');
   await expect(flour).toContainText('Fornecedor: Atacado Fictício');
   await page.goto('/vendas/compras/nova');
-  await page.getByLabel('Produto ou ingrediente').selectOption('Farinha');
+  await page.getByLabel('Produto ou insumo').selectOption('Farinha');
   await page.getByLabel('Quantidade').fill('1');
   await page.getByRole('button', { name: 'Salvar pedido' }).click();
   await page.getByRole('button', { name: 'Cancelar o pedido 2' }).click();
@@ -813,13 +858,13 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   // Cada fornecedor vende na embalagem dele, e o estoque recebe em unidades.
   await page.goto('/vendas/produtos');
   await page.getByRole('button', { name: 'Adicionar' }).click();
-  await page.getByText('Ingrediente ou material').click();
+  await page.getByLabel('Eu vendo este item').uncheck();
   await page.getByLabel('Nome').fill('Leite condensado');
   await page.getByLabel('Quanto vem em cada unidade, se quiser').fill('300');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page
-    .getByRole('link', { name: 'Estoque, receita e fornecedores de Leite condensado' })
+    .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Leite condensado' })
     .click();
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
   await page.getByRole('button', { name: 'Novo fornecedor' }).click();
@@ -853,7 +898,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
 
   await page.goto('/vendas/compras/nova');
-  await page.getByLabel('Produto ou ingrediente').selectOption('Leite condensado');
+  await page.getByLabel('Produto ou insumo').selectOption('Leite condensado');
   await page.getByLabel('Quantidade').fill('20');
   // Ao escolher o fornecedor, as 20 unidades viram caixas fechadas.
   await page.getByLabel('Fornecedor, se quiser').selectOption('Mercado 1');
@@ -877,13 +922,13 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // O que é cadastrado em litro se compra em galão ou solto, e o estoque fica em litros.
   await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
-  await page.getByText('Ingrediente ou material').click();
+  await page.getByLabel('Eu vendo este item').uncheck();
   await page.getByLabel('Nome').fill('Gasolina comum');
   await page.getByLabel('Medido em').selectOption('Litro (L)');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page
-    .getByRole('link', { name: 'Estoque, receita e fornecedores de Gasolina comum' })
+    .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Gasolina comum' })
     .click();
   await expect(offers).toContainText('o estoque recebe em litros.');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();

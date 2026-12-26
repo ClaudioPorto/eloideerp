@@ -39,7 +39,7 @@ export const reopenQuote = (companyId: string, id: string) =>
 
 export type ProductData = Pick<
   Product,
-  'kind' | 'name' | 'price' | 'unit' | 'content' | 'literWeight' | 'minStock'
+  'kind' | 'forSale' | 'name' | 'price' | 'unit' | 'content' | 'literWeight' | 'minStock'
 > & {
   /** Sem ele, o fornecedor continua como está. */
   supplierId?: string | null;

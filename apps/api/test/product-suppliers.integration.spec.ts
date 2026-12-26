@@ -26,7 +26,8 @@ async function shop() {
     'post',
     'products',
     {
-      kind: 'INGREDIENT',
+      kind: 'PRODUCT',
+      forSale: false,
       name: 'Leite condensado',
       content: { quantity: '0.3', unit: 'LITER' },
     },
@@ -116,7 +117,7 @@ it('recusa embalagem quebrada e conteúdo no que é medido em quilo', async () =
     },
     400,
   );
-  const product = { kind: 'INGREDIENT', name: 'Óleo' };
+  const product = { kind: 'PRODUCT', forSale: false, name: 'Óleo' };
   await send(
     'post',
     'products',
@@ -137,7 +138,7 @@ it('compra e gasta gasolina em litros, com três casas', async () => {
   const fuel = await send(
     'post',
     'products',
-    { kind: 'INGREDIENT', name: 'Gasolina comum', unit: 'LITER' },
+    { kind: 'PRODUCT', forSale: false, name: 'Gasolina comum', unit: 'LITER' },
     201,
   );
   const order = {

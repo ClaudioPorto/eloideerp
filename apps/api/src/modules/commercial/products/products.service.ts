@@ -19,6 +19,8 @@ export interface Content {
 
 export interface NewProduct {
   kind: ProductKind;
+  /** Se a empresa vende. Pode ser vendido e também ser insumo de outro. */
+  forSale: boolean;
   name: string;
   price: Prisma.Decimal | null;
   unit: ProductUnit;
@@ -49,7 +51,7 @@ const RELATED = {
 
 type ProductWithRelated = Prisma.ProductGetPayload<{ include: typeof RELATED }>;
 
-/** Produtos e serviços que a empresa vende e ingredientes que ela usa. */
+/** Produtos e serviços que a empresa vende ou usa. */
 @Injectable()
 export class ProductsService {
   constructor(
@@ -135,11 +137,14 @@ export class ProductsService {
           await this.contacts.requireActive(tx, tenantId, companyId, change.supplierId);
         }
         const isNowService = change.kind === 'SERVICE' && current.kind !== 'SERVICE';
-        if (('unit' in data || isNowService) && (await isInUse(tx, current))) {
+        if (isNowService && (await hasStock(tx, current))) {
           throw new ConflictException(
-            isNowService
-              ? 'Um serviço não tem estoque nem receita, e este cadastro já tem. Cadastre o serviço à parte.'
-              : 'A unidade não muda depois que o produto tem estoque, receita ou embalagem de fornecedor. Cadastre outro com a unidade certa.',
+            'Um serviço não tem estoque nem fornecedor, e este cadastro já tem. Cadastre o serviço à parte.',
+          );
+        }
+        if ('unit' in data && (await isInUse(tx, current))) {
+          throw new ConflictException(
+            'A unidade não muda depois que o produto tem estoque, receita ou embalagem de fornecedor. Cadastre outro com a unidade certa.',
           );
         }
         await tx.product.update({
@@ -223,15 +228,20 @@ export async function lockProduct(
   return requireProduct(tx, { tenantId, companyId, id });
 }
 
-/** Se as quantidades já gravadas dependem da unidade do produto. */
-async function isInUse(tx: TenantTransaction, product: ProductWithRelated) {
-  const { tenantId, id, recipeYield, suppliers } = product;
-  if (recipeYield || suppliers.some(({ packageQuantity }) => packageQuantity)) return true;
+/** Se o produto já teve movimento ou tem embalagem de fornecedor. */
+async function hasStock(tx: TenantTransaction, { tenantId, id, suppliers }: ProductWithRelated) {
+  if (suppliers.some(({ packageQuantity }) => packageQuantity)) return true;
   const moved = await tx.stockMovement.findFirst({
     where: { tenantId, productId: id },
     select: { id: true },
   });
-  if (moved) return true;
+  return moved !== null;
+}
+
+/** Se as quantidades já gravadas dependem da unidade do produto. */
+async function isInUse(tx: TenantTransaction, product: ProductWithRelated) {
+  const { tenantId, id, recipeYield } = product;
+  if (recipeYield || (await hasStock(tx, product))) return true;
   const used = await tx.recipeItem.findFirst({
     where: { tenantId, componentId: id },
     select: { productId: true },
@@ -288,6 +298,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
   return products.map((product) => ({
     id: product.id,
     kind: product.kind,
+    forSale: product.forSale,
     name: product.name,
     price: product.price && moneyToJson(product.price),
     unit: product.unit,

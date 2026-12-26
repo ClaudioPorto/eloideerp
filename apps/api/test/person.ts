@@ -187,7 +187,7 @@ export class Person {
       .expect(201);
     const flour = await this.http
       .post(`${path}/products`)
-      .send({ kind: 'INGREDIENT', name: 'Farinha fictícia', unit: 'KILOGRAM' })
+      .send({ kind: 'PRODUCT', forSale: false, name: 'Farinha fictícia', unit: 'KILOGRAM' })
       .expect(201);
     await this.http
       .put(`${path}/products/${product.body.id}/recipe`)

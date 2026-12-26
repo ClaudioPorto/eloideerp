@@ -330,6 +330,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                   workspace: widget.workspace,
                   name: typed,
                   price: row.unitPrice.text,
+                  alwaysSold: true,
                   onCreated: (product) {
                     _choices.products.add(product);
                     pick(product);

@@ -65,7 +65,7 @@ export function ProductPicker({ companyId, products, item, onPick, onCreate }: P
         <NewProductDialog
           title="Novo produto ou serviço"
           companyId={companyId}
-          kinds={['PRODUCT', 'SERVICE']}
+          alwaysSold
           initial={{ name: item.description, price: item.unitPrice }}
           onCreate={(product) => {
             onCreate(product);

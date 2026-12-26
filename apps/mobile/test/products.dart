@@ -1,7 +1,7 @@
 import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/stock.dart';
 
-/// Ingrediente para os testes das contas.
+/// Insumo para os testes das contas.
 Product product(
   String id,
   String? stock, {
@@ -15,10 +15,12 @@ Product product(
   Content? content,
   String? literWeight,
   bool archived = false,
+  ProductKind type = ProductKind.product,
 }) => Product(
   id: id,
   name: id,
-  type: ProductKind.ingredient,
+  type: type,
+  forSale: false,
   unit: unit,
   stock: stock,
   minStock: minStock,

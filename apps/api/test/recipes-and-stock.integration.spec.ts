@@ -26,7 +26,7 @@ async function bakery() {
     (
       await person.http
         .post(base)
-        .send({ kind: 'INGREDIENT', name, unit: 'KILOGRAM', ...data })
+        .send({ kind: 'PRODUCT', forSale: false, name, unit: 'KILOGRAM', ...data })
         .expect(201)
     ).body as Product;
   const [cake, filling, flour, sugar, milk] = [
@@ -119,12 +119,32 @@ describe('ficha técnica', () => {
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 400]);
   });
 
-  it('recusa serviço, arquivado, repetido e quantidade inválida', async () => {
-    const me = await bakery();
-    const { cake, flour, sugar, recipe, change } = me;
-    const delivery = await me.product('Entrega', { kind: 'SERVICE', unit: 'UNIT' });
-    await recipe(delivery.id, [[flour, '1']], 409);
-    await recipe(cake.id, [[delivery, '1']], 409);
+  it('um serviço tem ficha técnica e entra na de outro, sem ter estoque', async () => {
+    const { person, base, flour, sugar, product, recipe, move, get } = await bakery();
+    const delivery = await product('Entrega', { kind: 'SERVICE', unit: 'UNIT' });
+    const party = await product('Festa', { kind: 'SERVICE', unit: 'UNIT', forSale: true });
+    await recipe(delivery.id, [[flour, '1']], 200, '1');
+    const saved = await recipe(
+      party.id,
+      [
+        [delivery, '1'],
+        [sugar, '2'],
+      ],
+      200,
+      '1',
+    );
+    // Entrar em uma ficha não muda se o item é vendido.
+    expect(saved).toMatchObject({ kind: 'SERVICE', forSale: true, stock: null });
+    expect(await get(delivery.id)).toMatchObject({ forSale: false });
+    await move(party.id, 'ENTRY', '1', 409);
+    await person.http
+      .post(`${base}/${party.id}/productions`)
+      .send({ id: randomUUID(), quantity: '1' })
+      .expect(409);
+  });
+
+  it('recusa arquivado, repetido e quantidade inválida', async () => {
+    const { cake, flour, sugar, recipe, change } = await bakery();
     await recipe(cake.id, [], 400);
     await recipe(cake.id, [[flour, '0']], 400);
     await recipe(cake.id, [[flour, '1']], 400, '0');
@@ -200,16 +220,17 @@ describe('estoque', () => {
     await move(flour.id, 'ENTRY', '1', 400, { note: 'a'.repeat(141) });
   });
 
-  it('a unidade e o tipo não mudam depois de usados', async () => {
+  it('a unidade não muda depois de usada, e o que tem estoque não vira serviço', async () => {
     const { cake, flour, sugar, milk, change, move, recipe } = await bakery();
     await change(milk.id, { unit: 'KILOGRAM' });
     await move(flour.id, 'ENTRY', '1');
     await recipe(cake.id, [[sugar, '1']]);
     for (const { id } of [flour, sugar, cake]) {
       await change(id, { unit: 'UNIT' }, 409);
-      await change(id, { kind: 'SERVICE' }, 409);
       await change(id, { unit: 'KILOGRAM', kind: 'PRODUCT' });
     }
+    await change(flour.id, { kind: 'SERVICE' }, 409);
+    await change(cake.id, { kind: 'SERVICE' });
   });
 
   it('o banco recusa mudar ou apagar um movimento', async () => {
@@ -321,7 +342,7 @@ describe('venda', () => {
     return { ...me, quote, approve };
   }
 
-  it('tira o pronto e, no que falta, os ingredientes, uma vez só', async () => {
+  it('tira o pronto e, no que falta, os insumos, uma vez só', async () => {
     const { cake, flour, move, quote, approve, stock, get } = await shop();
     await move(cake.id, 'ENTRY', '1');
     const { id, items } = await quote([
@@ -345,6 +366,33 @@ describe('venda', () => {
     expect((await get<object[]>(`${flour.id}/stock-movements`))[0]).toMatchObject({
       kind: 'SALE',
       quote: { id, number: 1 },
+    });
+  });
+
+  it('vender um serviço baixa os insumos da ficha, sem arredondar o serviço', async () => {
+    const { flour, milk, product, recipe, quote, approve, stock } = await shop();
+    const unit = { kind: 'SERVICE', unit: 'UNIT' };
+    const delivery = await product('Entrega', unit);
+    const party = await product('Festa', { ...unit, forSale: true });
+    await recipe(delivery.id, [[flour, '1']], 200, '1');
+    await recipe(
+      party.id,
+      [
+        [delivery, '0.5'],
+        [milk, '0.2'],
+      ],
+      200,
+      '1',
+    );
+    const before = await stock();
+    const { id } = await quote([{ productId: party.id, quantity: '1.5' }]);
+    await approve(id);
+    expect(await stock()).toEqual({
+      ...before,
+      Entrega: null,
+      Festa: null,
+      Farinha: '2.25',
+      Leite: '0.7',
     });
   });
 

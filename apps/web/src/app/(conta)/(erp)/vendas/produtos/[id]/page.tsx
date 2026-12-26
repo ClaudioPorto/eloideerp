@@ -1,11 +1,11 @@
 import { Package } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { Area } from '../../../../../../components/area';
 import { PageHeader } from '../../../../../../components/page-header';
 import { cardClass, cardTitleClass, linkClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
+import { formatQuantity } from '../../../../../../lib/quote';
 import {
   type Company,
   getContacts,
@@ -20,6 +20,7 @@ import {
   isZero,
   recipeNeeds,
   stockAlert,
+  usersOf,
 } from '../../../../../../lib/stock';
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
@@ -28,13 +29,14 @@ import { Suppliers } from './suppliers';
 import { UpdateStock } from './update-stock';
 
 // Título fixo: um que dependesse do produto sumiria por um instante a cada atualização da tela.
-export const metadata: Metadata = { title: 'Estoque e receita' };
+export const metadata: Metadata = { title: 'Estoque e ficha técnica' };
 
 export default async function ProductPage({ params }: PageProps<'/vendas/produtos/[id]'>) {
   const found = await findProduct((await params).id);
   if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
   const { company, product, products } = found;
-  if (product.kind === 'SERVICE') redirect('/vendas/produtos');
+  const isProduct = product.kind === 'PRODUCT';
+  const users = usersOf(products, product.id);
   const [movements, contacts] = await Promise.all([
     getStockMovements(company.id, product.id),
     getContacts(company.id),
@@ -46,15 +48,37 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
         title={product.name}
         parent={{ href: '/vendas/produtos', label: 'Produtos e estoque' }}
       />
+      {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Stock company={company} product={product} />
+        {isProduct && <Stock company={company} product={product} />}
         <Recipe company={company} product={product} products={products} />
-        {!product.recipe && (
+        {isProduct && !product.recipe && (
           <Suppliers companyId={company.id} product={product} contacts={contacts} />
         )}
       </div>
       <History companyId={company.id} product={product} movements={movements} />
     </>
+  );
+}
+
+/** Em quais fichas técnicas este item entra. */
+function Users({ users }: { users: Product[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4">
+      <p>É insumo de:</p>
+      <ul className="flex flex-wrap gap-x-4">
+        {users.map(({ id, name }) => (
+          <li key={id} className="wrap-anywhere">
+            <Link
+              href={`/vendas/produtos/${id}`}
+              className={`${linkClass} inline-flex min-h-11 items-center`}
+            >
+              {name}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -102,27 +126,39 @@ function Stock({ company, product }: SectionProps) {
 }
 
 function Recipe({ company, product, products }: SectionProps & { products: Product[] }) {
-  const { recipe, unit } = product;
+  const { recipe, unit, kind } = product;
+  const isService = kind === 'SERVICE';
   return (
     <section
-      aria-labelledby="receita"
+      aria-labelledby="ficha"
       className={`${cardClass} flex min-w-0 flex-col items-start gap-3`}
     >
-      <h2 id="receita" className={cardTitleClass}>
+      <h2 id="ficha" className={cardTitleClass}>
         Ficha técnica
       </h2>
       {recipe ? (
         <>
           <p>
-            Para fazer <strong>{formatStock(recipe.yield, unit)}</strong>, você usa:
+            {isService ? (
+              forServices(recipe.yield)
+            ) : (
+              <>
+                Para fazer <strong>{formatStock(recipe.yield, unit)}</strong>
+              </>
+            )}
+            , você usa:
           </p>
           <Ingredients recipe={recipe} quantity={recipe.yield} products={products} />
-          <Produce companyId={company.id} product={product} products={products} />
+          {isService ? (
+            <p className="text-sm">Quando você vende, isto sai do estoque.</p>
+          ) : (
+            <Produce companyId={company.id} product={product} products={products} />
+          )}
         </>
       ) : (
         <p>
-          Se você faz este item, diga o que ele leva e quanto. Assim o sistema baixa os ingredientes
-          e avisa o que falta comprar.
+          {isService ? 'Se este serviço gasta algo' : 'Se você faz este item'}, diga o que ele leva
+          e quanto. Assim o sistema baixa os insumos e avisa o que falta comprar.
         </p>
       )}
       <RecipeEditor companyId={company.id} product={product} products={products} />
@@ -130,13 +166,16 @@ function Recipe({ company, product, products }: SectionProps & { products: Produ
   );
 }
 
+const forServices = (quantity: string) =>
+  quantity === '1' ? 'Para cada serviço' : `Para ${formatQuantity(quantity)} serviços`;
+
 interface IngredientsProps {
   recipe: NonNullable<Product['recipe']>;
   quantity: string;
   products: Product[];
 }
 
-/** O que a receita leva e, dentro de cada item que também é feito, o que ele leva. */
+/** O que a ficha leva e, dentro de cada item que também é feito, o que ele leva. */
 function Ingredients({ recipe, quantity, products }: IngredientsProps) {
   return (
     <ul className="flex w-full flex-col divide-y divide-areia">

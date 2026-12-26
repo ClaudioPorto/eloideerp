@@ -123,7 +123,7 @@ export class ProductsController {
   @ApiBody({ type: RecipeRequest })
   @ApiOkResponse({ type: ProductResponse })
   @ApiBadRequestResponse({ description: 'Dados inválidos, ou o produto entraria nele mesmo' })
-  @ApiConflictResponse({ description: 'Serviço, ou ingrediente arquivado' })
+  @ApiConflictResponse({ description: 'Insumo arquivado' })
   saveRecipe(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,

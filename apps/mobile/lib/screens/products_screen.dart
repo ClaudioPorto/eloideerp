@@ -11,20 +11,11 @@ import 'product_details_screen.dart';
 import 'product_screen.dart';
 import 'purchases_screen.dart';
 
-/// O que a empresa vende e o que usa para fazer, com os avisos do estoque.
+/// Produtos e serviços, os que a empresa vende e os que só usa, com os avisos do estoque.
 class ProductsScreen extends StatelessWidget {
   const ProductsScreen({super.key, required this.sync});
 
   final SyncService sync;
-
-  /// Um serviço não tem estoque nem ficha técnica: abre direto a edição.
-  void _open(BuildContext context, Product product) => product.isService
-      ? openForm(
-          context,
-          sync,
-          (workspace) => ProductScreen(workspace: workspace, product: product),
-        )
-      : openScreen(context, ProductDetailsScreen(sync: sync, productId: product.id));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -39,9 +30,10 @@ class ProductsScreen extends StatelessWidget {
       builder: (context, _) {
         final workspace = sync.workspace;
         final sold = workspace?.products ?? const <Product>[];
+        final catalog = workspace?.catalog ?? const <Product>[];
         final used = [
-          for (final product in workspace?.supplies ?? const <Product>[])
-            if (product.isIngredient) product,
+          for (final product in catalog)
+            if (!product.archived && !product.forSale) product,
         ];
         final alerts = [
           for (final product in workspace?.supplies ?? const <Product>[])
@@ -72,14 +64,14 @@ class ProductsScreen extends StatelessWidget {
                   ? 'Nada cadastrado ainda. Cadastre o que você vende e escolha da lista ao montar '
                         'um orçamento.'
                   : 'Toque em um para ver o estoque, a ficha técnica ou mudar o cadastro.',
-              children: [for (final product in sold) _item(context, product)],
+              children: [for (final product in sold) _item(context, product, catalog)],
             ),
             if (used.isNotEmpty) ...[
               const SizedBox(height: 16),
               Section(
-                title: 'Ingredientes e materiais',
-                note: 'O que você usa para fazer. Não aparece nos orçamentos.',
-                children: [for (final product in used) _item(context, product)],
+                title: 'O que você só usa',
+                note: 'Não aparece nos orçamentos.',
+                children: [for (final product in used) _item(context, product, catalog)],
               ),
             ],
           ],
@@ -88,18 +80,18 @@ class ProductsScreen extends StatelessWidget {
     ),
   );
 
-  Widget _item(BuildContext context, Product product) => Item(
+  Widget _item(BuildContext context, Product product, List<Product> catalog) => Item(
     title: product.name,
     detail: [
-      if (product.isService)
-        'Serviço'
-      else if (product.stock case final stock?)
-        'Estoque: ${formatStock(stock, product.unit)}'
-      else
-        'Estoque não informado',
+      [product.type.label, if (usersOf(catalog, product.id).isNotEmpty) 'Insumo'].join(', '),
+      if (!product.isService)
+        if (product.stock case final stock?)
+          'Estoque: ${formatStock(stock, product.unit)}'
+        else
+          'Estoque não informado',
       if (product.unsent) unsentNote,
     ].join('\n'),
-    value: product.isIngredient
+    value: !product.forSale
         ? null
         : switch (product.price) {
             final price? => formatReais(sumAmounts([price])),
@@ -108,7 +100,7 @@ class ProductsScreen extends StatelessWidget {
     valueNote: product.price != null && product.unit != Unit.unit
         ? 'por ${product.unit.measures.first.label}'
         : null,
-    onTap: () => _open(context, product),
+    onTap: () => openScreen(context, ProductDetailsScreen(sync: sync, productId: product.id)),
   );
 }
 

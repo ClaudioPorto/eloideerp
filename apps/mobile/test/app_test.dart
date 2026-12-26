@@ -670,13 +670,18 @@ Entrega no sábado.''');
     expect(find.text('R\$\u00A015,00'), findsOneWidget);
     // O que ainda não foi enviado também pode mudar.
     await tapText(tester, 'Entrega');
+    await tapText(tester, 'Editar cadastro');
     await tester.enterText(field('Preço em reais, se tiver'), '18');
     await tapText(tester, 'Salvar');
+    await back(tester);
     expect(find.text('R\$\u00A018,00'), findsOneWidget);
     await tapText(tester, 'Decoração');
-    await tapText(tester, 'Não vendo mais');
+    await tapText(tester, 'Editar cadastro');
+    await tapText(tester, 'Arquivar este cadastro');
     await expectAccessible(tester);
     await tapText(tester, 'Salvar');
+    expect(find.textContaining('não está mais na sua lista'), findsOneWidget);
+    await back(tester);
     expect(find.text('Decoração'), findsNothing);
     await tester.tap(find.byTooltip('Voltar').last);
     await tester.pumpAndSettle();
@@ -706,7 +711,7 @@ Entrega no sábado.''');
     final [delivery, candle] = [
       for (final request in api.sent('POST', 'companies/c1/products')) jsonDecode(request.body),
     ];
-    expect(delivery, containsPair('kind', 'SERVICE'));
+    expect(delivery, allOf(containsPair('kind', 'SERVICE'), containsPair('forSale', true)));
     expect(candle, containsPair('price', '2.50'));
     expect(body(api, 'PATCH', 'products/${delivery['id']}')['price'], '18');
     expect(body(api, 'PATCH', 'products/d2')['archived'], isTrue);
@@ -795,7 +800,7 @@ Entrega no sábado.''');
     await tapText(tester, 'Colocar no estoque');
     expect(find.text('Nenhum pedido em aberto.'), findsOneWidget);
     await back(tester);
-    expect(find.text('Estoque: 4\u00A0kg'), findsOneWidget);
+    expect(find.textContaining('Estoque: 4\u00A0kg'), findsOneWidget);
     expect(find.text('Avisos do estoque'), findsNothing);
     await back(tester);
     await tapText(tester, 'Resumo');
@@ -974,9 +979,7 @@ Entrega no sábado.''');
     expect(body(api, 'POST', 'products/lata/stock-movements')['quantity'], '12');
   });
 
-  testWidgets('avisa o que falta para um orçamento, e a venda baixa os ingredientes', (
-    tester,
-  ) async {
+  testWidgets('avisa o que falta para um orçamento, e a venda baixa os insumos', (tester) async {
     final api = FakeApi(bakery);
     await open(tester, api);
     api.offline = true;
@@ -997,9 +1000,7 @@ Entrega no sábado.''');
     expect(find.textContaining('Estoque: 0\u00A0kg'), findsOneWidget);
   });
 
-  testWidgets('monta a ficha técnica com um ingrediente novo, conta o estoque e apaga', (
-    tester,
-  ) async {
+  testWidgets('monta a ficha técnica com um insumo novo, conta o estoque e apaga', (tester) async {
     final api = FakeApi();
     await open(tester, api);
     api.offline = true;
@@ -1008,7 +1009,7 @@ Entrega no sábado.''');
     await tapText(tester, 'Bolo de pote');
     expect(find.textContaining('Você ainda não informou quanto tem.'), findsOneWidget);
     await tapText(tester, 'Montar ficha técnica');
-    await tester.enterText(field('Quanto a receita faz?'), '10');
+    await tester.enterText(field('Quanto esta ficha faz?'), '10');
     await tapText(tester, 'Cadastrar um novo');
     await tester.enterText(field('Nome'), 'Açúcar');
     await tester.tap(find.text('Unidade'));
@@ -1051,7 +1052,7 @@ Entrega no sábado.''');
     await reconnect(tester, api);
     expect(api.sync.unsent, isEmpty);
     final sugar = body(api, 'POST', 'products');
-    expect(sugar, containsPair('kind', 'INGREDIENT'));
+    expect(sugar, allOf(containsPair('kind', 'PRODUCT'), containsPair('forSale', false)));
     expect(body(api, 'PUT', 'products/d1/recipe'), {
       'yield': '10',
       'items': [
@@ -1065,6 +1066,49 @@ Entrega no sábado.''');
       ],
       [('COUNT', '12'), ('LOSS', '2')],
     );
+  });
+
+  testWidgets('um serviço tem ficha técnica, e o insumo dele também pode ser vendido', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Decoração');
+    expect(find.text('Atualizar estoque'), findsNothing);
+    expect(find.text('Adicionar fornecedor'), findsNothing);
+    await tapText(tester, 'Montar ficha técnica');
+    expect(tester.widget<TextFormField>(field('Para quantos serviços?')).controller!.text, '1');
+    await tapText(tester, 'Cadastrar um novo');
+    await tester.enterText(field('Nome'), 'Balão');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    await tester.enterText(field('Quantidade'), '20');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Para cada serviço, você usa:'), findsOneWidget);
+    expect(find.text('Registrar produção'), findsNothing);
+    await expectAccessible(tester);
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Produto, Insumo'), findsOneWidget);
+    await tapText(tester, 'Balão');
+    expect(find.text('É insumo de: Decoração.'), findsOneWidget);
+    // O aviso de que salvou sai da frente do botão.
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    await tapText(tester, 'Editar cadastro');
+    expect(field('Preço em reais, se tiver'), findsNothing);
+    await tapText(tester, 'Eu vendo este item');
+    await tester.enterText(field('Preço em reais, se tiver'), '3');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+    expect(find.text('O que você só usa'), findsNothing);
+    expect(find.textContaining('Produto, Insumo'), findsOneWidget);
+    expect(find.text('R\$\u00A03,00'), findsOneWidget);
   });
 
   testWidgets('o estoque e as compras cabem com o texto no dobro do tamanho', (tester) async {

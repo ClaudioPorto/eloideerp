@@ -9,13 +9,15 @@ import '../widgets/choice_list.dart';
 import '../widgets/form.dart';
 import '../widgets/measure_field.dart';
 
-/// Cadastra um produto, serviço ou ingrediente ou, com `product`, muda um que já existe.
+/// Cadastra um produto ou serviço ou, com `product`, muda um que já existe.
 class ProductScreen extends StatefulWidget {
   const ProductScreen({
     super.key,
     required this.workspace,
     this.product,
     this.type,
+    this.forSale = true,
+    this.alwaysSold = false,
     this.name = '',
     this.price = '',
     this.onCreated,
@@ -26,6 +28,12 @@ class ProductScreen extends StatefulWidget {
 
   /// O que cadastrar. Sem ele, a pessoa escolhe.
   final ProductKind? type;
+
+  /// Como a marca "Eu vendo este item" começa em um cadastro novo.
+  final bool forSale;
+
+  /// No orçamento só entra o que é vendido, e a marca não aparece.
+  final bool alwaysSold;
 
   /// O que já foi digitado no orçamento.
   final String name;
@@ -78,6 +86,7 @@ class _ProductScreenState extends State<ProductScreen> {
     },
   );
   late ProductKind _type = widget.product?.type ?? widget.type ?? ProductKind.product;
+  late bool _forSale = widget.product?.forSale ?? widget.forSale;
   late Unit _unit = widget.product?.unit ?? Unit.unit;
   String? _supplierId;
   bool _archived = false;
@@ -94,7 +103,6 @@ class _ProductScreenState extends State<ProductScreen> {
   }
 
   bool get _isService => _type == ProductKind.service;
-  bool get _isIngredient => _type == ProductKind.ingredient;
   bool get _isCounted => !_isService && _unit == Unit.unit;
   bool get _isWeighed => !_isService && _unit == Unit.kilogram;
   bool get _hasNoWeight => _volume.text.trim().isEmpty && _weight.text.trim().isEmpty;
@@ -104,7 +112,8 @@ class _ProductScreenState extends State<ProductScreen> {
     final ProductData data = (
       name: _name.text.trim(),
       type: _type,
-      price: _isIngredient ? null : parsePrice(_price.text),
+      forSale: _forSale,
+      price: _forSale ? parsePrice(_price.text) : null,
       unit: _isService ? Unit.unit : _unit,
       content: switch (_content.positive) {
         final quantity? when _isCounted => (
@@ -135,7 +144,7 @@ class _ProductScreenState extends State<ProductScreen> {
     appBar: AppBar(
       title: Text(switch (widget) {
         ProductScreen(product: _?) => 'Editar cadastro',
-        ProductScreen(type: ProductKind.ingredient) => 'Novo ingrediente ou material',
+        ProductScreen(type: ProductKind.product) => 'Novo produto',
         _ => 'Novo cadastro',
       }),
     ),
@@ -146,15 +155,24 @@ class _ProductScreenState extends State<ProductScreen> {
           ChoiceList(
             label: 'O que é?',
             choices: ProductKind.values,
-            title: (type) =>
-                type == ProductKind.ingredient ? 'Ingrediente ou material' : type.label,
-            hint: (type) => type == ProductKind.ingredient ? 'Você usa para fazer' : null,
+            title: (type) => type.label,
             value: _type,
             onChanged: (type) => setState(() => _type = type),
           ),
+        if (!widget.alwaysSold)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Eu vendo este item'),
+            subtitle: const Text(
+              'O que você vende aparece nos orçamentos. Vendido ou não, ele pode entrar na ficha '
+              'técnica de outro.',
+            ),
+            value: _forSale,
+            onChanged: (forSale) => setState(() => _forSale = forSale),
+          ),
         NameField(
           controller: _name,
-          hint: _isIngredient ? null : 'Como aparece no orçamento para o cliente.',
+          hint: _forSale ? 'Como aparece no orçamento para o cliente.' : null,
           maxLength: 140,
           capitalization: TextCapitalization.sentences,
         ),
@@ -163,15 +181,15 @@ class _ProductScreenState extends State<ProductScreen> {
             initialValue: _unit,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: _isIngredient ? 'Medido em' : 'Vendido por',
-              helperText: 'Não muda depois que tiver estoque ou receita.',
+              labelText: _forSale ? 'Vendido por' : 'Medido em',
+              helperText: 'Não muda depois que tiver estoque ou ficha técnica.',
             ),
             items: [
               for (final unit in Unit.values) DropdownMenuItem(value: unit, child: Text(unit.name)),
             ],
             onChanged: (unit) => setState(() => _unit = unit!),
           ),
-        if (!_isIngredient)
+        if (_forSale)
           PriceField(
             controller: _price,
             label: _isService || _unit == Unit.unit
@@ -209,15 +227,15 @@ class _ProductScreenState extends State<ProductScreen> {
             input: _content,
             optional: true,
             hint:
-                'Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g. '
-                'Outro tamanho é outro produto.',
+                'Uma lata de 300 ml, por exemplo. Assim a ficha técnica pode pedir em ml '
+                'ou g. Outro tamanho é outro produto.',
             onChanged: () {},
           ),
         if (_isWeighed) ..._weightFields(),
         if (widget.product != null)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(_isIngredient ? 'Não uso mais' : 'Não vendo mais'),
+            title: const Text('Arquivar este cadastro'),
             subtitle: const Text('Sai da lista. Para voltar, reative no site.'),
             value: _archived,
             onChanged: (archived) => setState(() => _archived = archived),

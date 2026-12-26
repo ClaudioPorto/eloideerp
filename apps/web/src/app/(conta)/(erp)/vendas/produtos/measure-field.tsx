@@ -50,7 +50,7 @@ export function MeasureField({ label, measures, hint, value, onChange }: Measure
         />
       )}
       {hint && (
-        <p id={hintId} className="col-span-full -mt-2 text-sm">
+        <p id={hintId} className={`text-sm ${single ? 'mt-1' : 'col-span-full -mt-2'}`}>
           {hint}
         </p>
       )}

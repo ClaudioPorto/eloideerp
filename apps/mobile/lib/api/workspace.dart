@@ -34,6 +34,7 @@ enum Blocker {
 typedef ProductData = ({
   String name,
   ProductKind type,
+  bool forSale,
   String? price,
   Unit unit,
   Content? content,
@@ -101,7 +102,7 @@ class Workspace {
   final List<Option> categories;
   final List<Contact> contacts;
 
-  /// Tudo o que está cadastrado, também os ingredientes e os arquivados, que uma receita pode usar.
+  /// Tudo o que está cadastrado, também o que não se vende e os arquivados, que uma ficha técnica pode usar.
   final List<Product> catalog;
 
   /// Os que ainda não chegaram, do mais novo para o mais antigo.
@@ -111,10 +112,10 @@ class Workspace {
   /// O que se vende.
   List<Product> get products => [
     for (final product in catalog)
-      if (!product.archived && !product.isIngredient) product,
+      if (!product.archived && product.forSale) product,
   ];
 
-  /// O que se compra ou se usa em uma receita.
+  /// O que tem estoque e se compra.
   List<Product> get supplies => [
     for (final product in catalog)
       if (!product.archived && !product.isService) product,
@@ -286,7 +287,7 @@ class Workspace {
     return Contact(id: id, name: name, minOrder: minOrder, freight: freight);
   }
 
-  /// Produto, serviço ou ingrediente. `supplierId` é o fornecedor principal.
+  /// Produto ou serviço. `supplierId` é o fornecedor principal.
   Future<(Product, bool)> createProduct(ProductData data, {String? supplierId}) async {
     final id = const Uuid().v4();
     final sent = await _submit(OperationType.product, 'products', {
@@ -298,6 +299,7 @@ class Workspace {
       id: id,
       name: data.name,
       type: data.type,
+      forSale: data.forSale,
       price: data.price,
       unit: data.unit,
       content: data.content,
@@ -318,6 +320,7 @@ class Workspace {
 
   static Json _productData(ProductData data) => {
     'kind': data.type.code,
+    'forSale': data.forSale,
     'name': data.name,
     'price': data.price,
     'unit': data.unit.code,

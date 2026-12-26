@@ -185,6 +185,7 @@ void main() {
     final (cake, _) = await workspace(api).createProduct((
       name: 'Torta',
       type: ProductKind.product,
+      forSale: true,
       price: '30',
       unit: Unit.unit,
       minStock: null,

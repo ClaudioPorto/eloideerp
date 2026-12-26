@@ -25,7 +25,7 @@ export const EXPORTED_TABLES = {
   financial_title_cancellation: 'Valores a pagar e a receber cancelados, com o motivo.',
   financial_transfer: 'Transferências entre as suas contas.',
   financial_transfer_reversal: 'Transferências estornadas, com o motivo.',
-  product: 'Produtos, serviços e ingredientes, com preço e fornecedor principal.',
+  product: 'Produtos e serviços, vendidos ou não, com preço e fornecedor principal.',
   product_supplier: 'Como cada fornecedor vende: embalagem, preço, mínimo e prazo.',
   recipe_item: 'Ficha técnica: o que cada receita usa, com as quantidades.',
   production: 'O que você produziu, com a quantidade.',

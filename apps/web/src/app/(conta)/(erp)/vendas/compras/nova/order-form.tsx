@@ -151,11 +151,11 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
     });
   }
 
-  const free = (row: Row, kind: Product['kind']) =>
+  const free = (row: Row, sold: boolean) =>
     byId(
       all.filter(
         ({ id, ...product }) =>
-          product.kind === kind &&
+          product.forSale === sold &&
           !rows.some((other) => other.key !== row.key && other.productId === id),
       ),
     );
@@ -187,12 +187,12 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
               >
                 <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
                 <SelectField
-                  label="Produto ou ingrediente"
+                  label="Produto ou insumo"
                   name="productId"
                   options={{ '': 'Escolha' }}
                   groups={{
-                    'Ingredientes e materiais': free(row, 'INGREDIENT'),
-                    Produtos: free(row, 'PRODUCT'),
+                    'O que você só usa': free(row, false),
+                    'O que você vende': free(row, true),
                   }}
                   value={row.productId}
                   onChange={({ target }) =>
@@ -277,9 +277,10 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
       </Form>
       {creating !== undefined && (
         <NewProductDialog
-          title="Novo ingrediente ou material"
+          title="Novo produto"
           companyId={companyId}
-          kinds={['INGREDIENT']}
+          kind="PRODUCT"
+          initial={{ forSale: false }}
           onCreate={(product) => {
             setAdded([...added, product]);
             change(creating, {

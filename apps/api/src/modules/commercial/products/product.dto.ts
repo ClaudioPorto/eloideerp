@@ -18,7 +18,13 @@ import type { NewProduction, NewStockMovement } from './stock.service.ts';
 const MAX_NAME = 140;
 const PRICE_MESSAGE = 'Informe o preço em reais, com até duas casas decimais, ou deixe em branco.';
 
-const kind = z.enum(ProductKind, 'Escolha entre produto, serviço e ingrediente.');
+/** O app instalado antes da marca de venda ainda envia o ingrediente, que é um produto não vendido. */
+const LEGACY_INGREDIENT = 'INGREDIENT';
+const kind = z.enum(
+  [...Object.values(ProductKind), LEGACY_INGREDIENT],
+  'Escolha entre produto e serviço.',
+);
+const forSale = z.boolean('Informe se você vende este item.');
 const CONTENT_UNITS = ['KILOGRAM', 'LITER', 'METER'] as const;
 
 const unit = z.enum(ProductUnit, 'Escolha entre unidade, quilo, litro e metro.');
@@ -49,6 +55,7 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
     {
       id: z.uuid('Identificador inválido.').optional(),
       kind,
+      forSale: forSale.default(true),
       name,
       price: price.default(null),
       unit: unit.default('UNIT'),
@@ -66,12 +73,18 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
   .refine(({ unit, content }) => unit === 'UNIT' || !content, {
     message: 'Só o que é contado em unidades tem conteúdo em cada uma.',
     when: ({ issues }) => issues.length === 0,
-  });
+  })
+  .transform(({ kind, ...product }) =>
+    kind === LEGACY_INGREDIENT
+      ? { ...product, kind: ProductKind.PRODUCT, forSale: false }
+      : { ...product, kind },
+  );
 
 export const productChangeSchema: z.ZodType<ProductChange> = z
   .object(
     {
       kind: kind.optional(),
+      forSale: forSale.optional(),
       name: name.optional(),
       price: price.optional(),
       unit: unit.optional(),
@@ -86,10 +99,15 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
   .refine(
     (change) => Object.values(change).some((value) => value !== undefined),
     'Informe o que mudar.',
+  )
+  .transform(({ kind, ...change }) =>
+    kind === LEGACY_INGREDIENT
+      ? { ...change, kind: ProductKind.PRODUCT, forSale: false }
+      : { ...change, kind },
   );
 
 const MAX_ITEMS = 50;
-const ITEMS_MESSAGE = `Informe de 1 a ${MAX_ITEMS} ingredientes.`;
+const ITEMS_MESSAGE = `Informe de 1 a ${MAX_ITEMS} insumos.`;
 const QUANTITY_MESSAGE = 'Informe a quantidade, maior que zero e com até três casas decimais.';
 const MAX_NOTE = 140;
 
@@ -139,12 +157,12 @@ export const recipeSchema: z.ZodType<Recipe> = z.object(
       .array(
         z.object(
           {
-            productId: z.uuid('Escolha o ingrediente.'),
+            productId: z.uuid('Escolha o insumo.'),
             quantity: recipeQuantitySchema(
               'Informe a quantidade, maior que zero e com até seis casas decimais.',
             ),
           },
-          'Informe o ingrediente e a quantidade.',
+          'Informe o insumo e a quantidade.',
         ),
         ITEMS_MESSAGE,
       )
@@ -152,7 +170,7 @@ export const recipeSchema: z.ZodType<Recipe> = z.object(
       .max(MAX_ITEMS, ITEMS_MESSAGE)
       .refine(
         (items) => new Set(items.map((item) => item.productId.toLowerCase())).size === items.length,
-        'Cada ingrediente entra uma vez só. Some as quantidades.',
+        'Cada insumo entra uma vez só. Some as quantidades.',
       ),
   },
   'Dados inválidos.',
@@ -195,6 +213,9 @@ const SUPPLIER = {
   description: 'Fornecedor principal',
 };
 const KIND = { enum: ProductKind, enumName: 'ProductKind' };
+const FOR_SALE = {
+  description: 'Se a empresa vende. É insumo o que está na ficha técnica de outro, vendido ou não',
+};
 const PRICE = {
   type: String,
   nullable: true,
@@ -234,6 +255,9 @@ export class NewProductRequest {
   @ApiProperty(KIND)
   kind!: ProductKind;
 
+  @ApiProperty({ ...FOR_SALE, required: false, default: true })
+  forSale?: boolean;
+
   @ApiProperty({ maxLength: MAX_NAME })
   name!: string;
 
@@ -261,6 +285,9 @@ export class ProductChangeRequest {
   @ApiProperty({ ...KIND, required: false })
   kind?: ProductKind;
 
+  @ApiProperty({ ...FOR_SALE, required: false })
+  forSale?: boolean;
+
   @ApiProperty({ maxLength: MAX_NAME, required: false })
   name?: string;
 
@@ -287,7 +314,7 @@ export class ProductChangeRequest {
 }
 
 class RecipeItemData {
-  @ApiProperty({ format: 'uuid', description: 'Produto ou ingrediente que entra na receita' })
+  @ApiProperty({ format: 'uuid', description: 'Produto ou serviço que entra na ficha técnica' })
   productId!: string;
 
   @ApiProperty({
@@ -463,6 +490,9 @@ export class ProductResponse {
 
   @ApiProperty(KIND)
   kind!: ProductKind;
+
+  @ApiProperty(FOR_SALE)
+  forSale!: boolean;
 
   @ApiProperty()
   name!: string;
