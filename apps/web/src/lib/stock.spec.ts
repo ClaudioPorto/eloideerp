@@ -13,6 +13,7 @@ import {
   shortages,
   stockAlert,
   toMeasured,
+  toSmallMeasured,
   formatRecipe,
   entryMeasures,
   toRecipeMeasured,
@@ -139,6 +140,16 @@ it('no que é contado em quilos, ml vira quilo pelo peso do litro', () => {
   expect(packageSize('12', { quantity: '395', measure: 'g' }, milk)).toBe('4.74');
   expect(packageSize('12', null, { ...milk, unit: 'UNIT' })).toBe('12');
   expect(packageSize('0', null, { ...milk, unit: 'UNIT' })).toBeNull();
+  // A caixa de 1,5 litro não é uma e meia de 1 litro.
+  expect(packageSize('1,5', null, { ...milk, unit: 'UNIT' })).toBeNull();
+});
+
+it('o que é cadastrado em litro continua em litro, com três casas', () => {
+  const fuel: Product = { ...product('gasolina', '10'), unit: 'LITER' };
+  expect(parseMeasured('45,123', entryMeasures(fuel), 'L')).toBe('45.123');
+  expect(parseMeasured('45,1234', entryMeasures(fuel), 'L')).toBeNull();
+  expect(packageSize('4', { quantity: '5', measure: 'L' }, fuel)).toBe('20');
+  expect(packageSize('12', { quantity: '900', measure: 'ml' }, fuel)).toBe('10.8');
 });
 
 it('o que chega pode ser contado em caixas', () => {
@@ -172,15 +183,18 @@ it('diz quanto dá para fazer', () => {
   expect(canMake(products, free)).toBeNull();
 });
 
-it('mostra a quantidade na medida mais fácil de ler', () => {
+it('mostra o estoque na unidade do cadastro, com até três casas', () => {
   expect(formatStock('2.5', 'KILOGRAM')).toBe('2,5 kg');
-  expect(formatStock('0.25', 'KILOGRAM')).toBe('250 g');
-  expect(formatStock('-0.25', 'LITER')).toBe('-250 ml');
-  expect(formatStock('0.001667', 'KILOGRAM')).toBe('1,667 g');
+  expect(formatStock('0.25', 'KILOGRAM')).toBe('0,25 kg');
+  expect(formatStock('45.123', 'LITER')).toBe('45,123 L');
+  expect(formatStock('0.0004', 'KILOGRAM')).toBe('0,4 g');
+  expect(formatStock('-0.25', 'LITER')).toBe('-0,25 L');
+  expect(formatStock('0.001667', 'KILOGRAM')).toBe('0,002 kg');
   expect(formatStock('0', 'KILOGRAM')).toBe('0 kg');
   expect(formatStock('1200', 'UNIT')).toBe('1.200 un');
   expect(formatStock('0.5', 'UNIT')).toBe('0,5 un');
-  expect(toMeasured('0.25', 'KILOGRAM')).toEqual({ quantity: '250', measure: 'g' });
+  expect(toMeasured('0.25', 'KILOGRAM')).toEqual({ quantity: '0,25', measure: 'kg' });
+  expect(toSmallMeasured('0.25', 'KILOGRAM')).toEqual({ quantity: '250', measure: 'g' });
   expect(toMeasured('1200', 'UNIT')).toEqual({ quantity: '1200', measure: 'un' });
 });
 
@@ -204,7 +218,7 @@ it('avisa quando está acabando, acabou ou falta', () => {
   expect(alert({ stock: null, minStock: '2' })).toBeNull();
   expect(alert({ minStock: '1' })).toBe('Está acabando: 1 kg');
   expect(alert({ stock: '0' })).toBe('Acabou');
-  expect(alert({ stock: '-0.5' })).toBe('Falta: 500 g');
+  expect(alert({ stock: '-0.5' })).toBe('Falta: 0,5 kg');
   expect(alert({ stock: '-1', archived: true })).toBeNull();
   // Feito na hora: zerado é o normal.
   const recipe = { yield: '1', items: [] };

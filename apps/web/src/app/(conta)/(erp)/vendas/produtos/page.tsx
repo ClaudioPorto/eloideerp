@@ -9,7 +9,6 @@ import { formatReais } from '../../../../../lib/money';
 import { type Company, getContacts, getProducts, type Product } from '../../../../../lib/session';
 import { alertText, formatStock, isZero, stockAlert, UNITS } from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
-import { OldUnitNotice } from './old-unit';
 import { AddProduct, ProductActions } from './product-forms';
 
 export const metadata: Metadata = { title: 'Produtos e estoque' };
@@ -184,7 +183,6 @@ function ProductItem({ companyId, product }: ProductItemProps) {
                 ` e mais ${suppliers.length - 1 === 1 ? 'um' : suppliers.length - 1}`}
             </p>
           )}
-          <OldUnitNotice product={product} />
           <Link
             href={`/vendas/produtos/${id}`}
             aria-label={`Estoque, receita e fornecedores de ${name}`}

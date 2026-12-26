@@ -7,7 +7,6 @@ import '../purchases.dart';
 import '../stock.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';
-import '../widgets/notice.dart';
 import '../widgets/open_form.dart';
 import 'product_screen.dart';
 import 'production_screen.dart';
@@ -94,13 +93,6 @@ class ProductDetailsScreen extends StatelessWidget {
             ]
             case final notes when notes.isNotEmpty)
           Text(notes.join('\n')),
-        // Nada é convertido sozinho: a pessoa confere.
-        if (!unit.isStock)
-          Notice(
-            'Confira a unidade. Este item está em ${unit.name.toLowerCase()}, e o estoque agora '
-            'conta em unidade ou em quilo. Em Editar cadastro, troque a unidade. Se ele já tiver '
-            'estoque ou receita, cadastre outro com a unidade certa e pare de usar este.',
-          ),
         FilledButton(
           onPressed: () => openForm(
             context,
@@ -139,12 +131,11 @@ class ProductDetailsScreen extends StatelessWidget {
             detail: _terms(offer, unit).join('\n'),
             onTap: () => open(offer),
           ),
-        if (unit.isStock)
-          OutlinedButton.icon(
-            onPressed: open,
-            icon: const Icon(Icons.add),
-            label: const Text('Adicionar fornecedor'),
-          ),
+        OutlinedButton.icon(
+          onPressed: open,
+          icon: const Icon(Icons.add),
+          label: const Text('Adicionar fornecedor'),
+        ),
       ],
     );
   }

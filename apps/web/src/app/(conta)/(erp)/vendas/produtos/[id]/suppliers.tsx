@@ -26,7 +26,7 @@ export function Suppliers({ companyId, product, contacts }: SuppliersProps) {
       </h2>
       <p>
         Diga como cada um vende. Você compra na embalagem dele, e o estoque recebe em{' '}
-        {product.unit === 'UNIT' ? 'unidades' : 'quilos'}.
+        {UNITS[product.unit].many}.
       </p>
       {suppliers.length > 0 && (
         <ul className="grid w-full gap-4 md:grid-cols-2">

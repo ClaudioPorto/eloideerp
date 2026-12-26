@@ -1,4 +1,4 @@
-import { ConflictException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import {
   DatabaseService,
@@ -40,6 +40,11 @@ export class ProductSuppliersService {
       const product = await lockProduct(tx, tenantId, companyId, productId);
       if (product.kind === 'SERVICE') {
         throw new ConflictException('Um serviço não tem fornecedor de estoque.');
+      }
+      if (product.unit === 'UNIT' && pack && !pack.quantity.isInteger()) {
+        throw new BadRequestException(
+          'Informe quantas unidades vêm na embalagem, em número inteiro. Outro tamanho é outro produto.',
+        );
       }
       const current = product.suppliers.find((supplier) => supplier.contactId === contactId);
       const unchanged =

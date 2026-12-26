@@ -16,11 +16,10 @@ import type { Contact, Product } from '../../../../../lib/session';
 import {
   divideToEven,
   fromParts,
-  isStockUnit,
   isZero,
   measuresOf,
   parseMeasured,
-  toMeasured,
+  toSmallMeasured,
   toParts,
   UNITS,
 } from '../../../../../lib/stock';
@@ -40,13 +39,9 @@ const KINDS: Choice<Kind>[] = [
   },
 ];
 
-/** Um cadastro antigo em litros continua mostrando a unidade dele, até a pessoa trocar. */
-const unitNames = (current: Product['unit'] | undefined) =>
-  Object.fromEntries(
-    Object.entries(UNITS)
-      .filter(([unit]) => isStockUnit(unit as Product['unit']) || unit === current)
-      .map(([unit, { name }]) => [unit, name]),
-  );
+const UNIT_NAMES = Object.fromEntries(
+  Object.entries(UNITS).map(([unit, { name }]) => [unit, name]),
+);
 
 /** Em que se diz quanto vem em cada unidade. */
 const CONTENT_MEASURES = {
@@ -257,7 +252,7 @@ export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsP
         <SelectField
           label={kind === 'PRODUCT' ? 'Vendido por' : 'Medido em'}
           name="unit"
-          options={unitNames(initial.unit)}
+          options={UNIT_NAMES}
           value={unit}
           onChange={(event) => setUnit(event.target.value as Product['unit'])}
           hint="Não muda depois que tiver estoque ou receita."
@@ -302,7 +297,7 @@ export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsP
 }
 
 function ContentField({ content }: { content: Product['content'] }) {
-  const initial = content && toMeasured(content.quantity, content.unit);
+  const initial = content && toSmallMeasured(content.quantity, content.unit);
   return (
     <div className="grid grid-cols-[1fr_6rem] gap-3">
       <Field
@@ -313,7 +308,7 @@ function ContentField({ content }: { content: Product['content'] }) {
         required={false}
         maxLength={10}
         defaultValue={initial?.quantity ?? ''}
-        hint="Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g."
+        hint="Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g. Outro tamanho é outro produto."
       />
       <SelectField
         label="Medida"

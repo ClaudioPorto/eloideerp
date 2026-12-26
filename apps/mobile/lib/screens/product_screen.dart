@@ -51,7 +51,7 @@ class _ProductScreenState extends State<ProductScreen> {
   late final _content = MeasureInput(
     [for (final unit in _contentUnits) ...measuresOf(unit).reversed],
     start: switch (widget.product?.content) {
-      (:final quantity, :final unit) => toMeasured(quantity, unit),
+      (:final quantity, :final unit) => toSmallMeasured(quantity, unit),
       null => null,
     },
   );
@@ -167,10 +167,7 @@ class _ProductScreenState extends State<ProductScreen> {
               helperText: 'Não muda depois que tiver estoque ou receita.',
             ),
             items: [
-              // Um cadastro antigo em litros continua mostrando a unidade dele, até a pessoa trocar.
-              for (final unit in Unit.values)
-                if (unit.isStock || unit == widget.product?.unit)
-                  DropdownMenuItem(value: unit, child: Text(unit.name)),
+              for (final unit in Unit.values) DropdownMenuItem(value: unit, child: Text(unit.name)),
             ],
             onChanged: (unit) => setState(() => _unit = unit!),
           ),
@@ -211,7 +208,9 @@ class _ProductScreenState extends State<ProductScreen> {
             label: 'Conteúdo de cada, se quiser',
             input: _content,
             optional: true,
-            hint: 'Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g.',
+            hint:
+                'Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g. '
+                'Outro tamanho é outro produto.',
             onChanged: () {},
           ),
         if (_isWeighed) ..._weightFields(),

@@ -25,6 +25,7 @@ import {
   packageSize,
   recipeMeasures,
   toMeasured,
+  UNITS,
 } from '../../../../../../lib/stock';
 import { ContactPicker } from '../../../financeiro/picker';
 import { type Measured, MeasureField } from '../measure-field';
@@ -44,7 +45,7 @@ export function AddSupplier({
   /** Só os ativos que ainda não estão na lista. */
   contacts: Contact[];
 }) {
-  const [draft, setDraft] = useState<PackageDraft>(emptyPackage);
+  const [draft, setDraft] = useState(emptyPackage(product));
   return (
     <AddForm
       label="Adicionar fornecedor"
@@ -52,7 +53,7 @@ export function AddSupplier({
         const result = await sendTerms(data, product, draft, (terms) =>
           saveSupplier(companyId, product.id, text(data, 'contactId'), terms),
         );
-        if (result.ok) setDraft(emptyPackage);
+        if (result.ok) setDraft(emptyPackage(product));
         return result;
       }}
     >
@@ -138,27 +139,27 @@ interface PackageDraft {
   name: string;
   /** Quantas vêm dentro. */
   count: string;
-  /** De quanto é cada uma. Só no que é contado em quilos. */
+  /** De quanto é cada uma. Só no que é medido em quilo, litro ou metro. */
   size: Measured;
 }
 
-const emptyPackage: PackageDraft = {
+const emptyPackage = ({ unit }: Product): PackageDraft => ({
   way: 'PACKAGE',
   name: '',
   count: '',
-  size: { quantity: '', measure: 'g' },
-};
+  size: { quantity: '', measure: UNITS[unit].measures[0].label },
+});
 
 /** Depois de gravada, a embalagem é uma só: "caixa com 12 de 300 ml", com 3,6 kg. */
-const draftOf = (pack: Offer['package'], { unit }: Product): PackageDraft =>
+const draftOf = (pack: Offer['package'], product: Product): PackageDraft =>
   pack
     ? {
         way: 'PACKAGE',
         name: pack.name,
-        count: unit === 'UNIT' ? formatQuantity(pack.quantity) : '1',
-        size: toMeasured(pack.quantity, unit),
+        count: product.unit === 'UNIT' ? formatQuantity(pack.quantity) : '1',
+        size: toMeasured(pack.quantity, product.unit),
       }
-    : { ...emptyPackage, way: 'LOOSE' };
+    : { ...emptyPackage(product), way: 'LOOSE' };
 
 /** Lê o formulário e envia; sem números que dê para entender, nem envia. */
 async function sendTerms(
@@ -175,7 +176,13 @@ async function sendTerms(
   if (way === 'PACKAGE') {
     const weighed = product.unit !== 'UNIT';
     const quantity = packageSize(count, weighed ? size : null, product);
-    if (!quantity) return invalid('Informe quanto vem na embalagem, como 12.');
+    if (!quantity) {
+      return invalid(
+        weighed
+          ? 'Informe quanto vem na embalagem, como 12.'
+          : 'Informe quantas unidades vêm na embalagem, em número inteiro, como 12.',
+      );
+    }
     const inside =
       count.trim() === '1' ? '' : ` com ${count.trim()} de ${size.quantity} ${size.measure}`;
     pack = { name: `${name.trim()}${weighed ? inside : ''}`, quantity };
@@ -205,7 +212,7 @@ interface TermsFieldsProps {
 
 function TermsFields({ product, offer, draft, onChange }: TermsFieldsProps) {
   const weighed = product.unit !== 'UNIT';
-  const [each, plural] = weighed ? ['quilo', 'quilos'] : ['unidade', 'unidades'];
+  const { one: each, many: plural, measures } = UNITS[product.unit];
   const packed = draft.way === 'PACKAGE';
   const inside = packed ? packageSize(draft.count, weighed ? draft.size : null, product) : null;
   const optional = { autoComplete: 'off', required: false, inputMode: 'decimal' } as const;
@@ -244,13 +251,21 @@ function TermsFields({ product, offer, draft, onChange }: TermsFieldsProps) {
             maxLength={10}
             value={draft.count}
             onChange={({ target }) => onChange({ ...draft, count: target.value })}
-            {...(weighed && { hint: 'Um saco de 25 kg é 1.' })}
+            hint={
+              weighed
+                ? `Uma embalagem de 25 ${measures[0].label} é 1.`
+                : `Cada uma igual a “${product.name}”. Se for de outro tamanho, cadastre outro produto.`
+            }
           />
           {weighed && (
             <MeasureField
               label="De quanto é cada uma?"
               measures={recipeMeasures(product)}
-              hint="Se souber o peso, use g ou kg. É mais exato que ml."
+              hint={
+                product.unit === 'KILOGRAM'
+                  ? 'Se souber o peso, use g ou kg. É mais exato que ml.'
+                  : undefined
+              }
               value={draft.size}
               onChange={(size) => onChange({ ...draft, size })}
             />

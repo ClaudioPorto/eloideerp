@@ -780,7 +780,7 @@ Entrega no sábado.''');
 
     // 4. A compra chega sem o leite, paga no banco.
     await tapText(tester, 'Pedido novo, Atacado Fictício');
-    expect(find.text('500\u00A0ml'), findsOneWidget);
+    expect(find.text('0,5\u00A0L'), findsOneWidget);
     await expectAccessible(tester);
     await tapText(tester, 'A compra chegou');
     await tester.enterText(field('Farinha'), '0');
@@ -859,7 +859,7 @@ Entrega no sábado.''');
     await tapText(tester, 'Salvar');
     expect(find.text('Escolha uma opção.'), findsOneWidget);
     expect(find.text('Informe a embalagem.'), findsOneWidget);
-    expect(find.text('Informe quantas, como 12.'), findsOneWidget);
+    expect(find.text('Informe quantas, em número inteiro, como 12.'), findsOneWidget);
     await expectAccessible(tester);
     await tapText(tester, 'Novo fornecedor');
     await tester.enterText(field('Nome'), 'Mercado 1');

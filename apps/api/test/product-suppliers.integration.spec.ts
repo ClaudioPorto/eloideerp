@@ -104,7 +104,7 @@ it('compra uma caixa e dá entrada em unidades', async () => {
   expect(product).toMatchObject({ stock: '24', suppliers: [{ price: '80.00' }] });
 });
 
-it('recusa embalagem quebrada, unidade de estoque que não é UN nem KG e conteúdo em quilo', async () => {
+it('recusa embalagem quebrada e conteúdo no que é medido em quilo', async () => {
   const { send, market, milk, box, saveSupplier } = await shop();
   await send(
     'post',
@@ -117,8 +117,6 @@ it('recusa embalagem quebrada, unidade de estoque que não é UN nem KG e conte�
     400,
   );
   const product = { kind: 'INGREDIENT', name: 'Óleo' };
-  await send('post', 'products', { ...product, unit: 'LITER' }, 400);
-  await send('patch', `products/${milk.id}`, { unit: 'LITER' }, 400);
   await send(
     'post',
     'products',
@@ -126,10 +124,34 @@ it('recusa embalagem quebrada, unidade de estoque que não é UN nem KG e conte�
     400,
   );
   await saveSupplier(market.id, { package: { name: 'caixa', quantity: '0' } }, 400);
+  // A caixa de 1,5 litro não é uma e meia de 1 litro: é outro produto.
+  await saveSupplier(market.id, { package: { name: 'caixa', quantity: '1.5' } }, 400);
   await saveSupplier(market.id, { deliveryDays: 1.5 }, 400);
   await saveSupplier(randomUUID(), box, 404);
   const service = await send('post', 'products', { kind: 'SERVICE', name: 'Entrega' }, 201);
   await send('put', `products/${service.id}/suppliers/${market.id}`, box, 409);
+});
+
+it('compra e gasta gasolina em litros, com três casas', async () => {
+  const { send, market } = await shop();
+  const fuel = await send(
+    'post',
+    'products',
+    { kind: 'INGREDIENT', name: 'Gasolina comum', unit: 'LITER' },
+    201,
+  );
+  const order = {
+    id: randomUUID(),
+    contactId: market.id,
+    items: [{ productId: fuel.id, quantity: '45.123', price: '5.89' }],
+  };
+  await send('post', 'purchase-orders', order, 201);
+  await send('post', `purchase-orders/${order.id}/receipt`, {
+    items: [{ productId: fuel.id, quantity: '45.123' }],
+  });
+  const loss = { id: randomUUID(), kind: 'LOSS', quantity: '10.005' };
+  const used = await send('post', `products/${fuel.id}/stock-movements`, loss);
+  expect(used).toMatchObject({ unit: 'LITER', stock: '35.118' });
 });
 
 it('não muda a unidade de quem já tem embalagem, e em quilo o conteúdo some', async () => {

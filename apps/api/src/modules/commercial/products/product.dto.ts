@@ -19,11 +19,9 @@ const MAX_NAME = 140;
 const PRICE_MESSAGE = 'Informe o preço em reais, com até duas casas decimais, ou deixe em branco.';
 
 const kind = z.enum(ProductKind, 'Escolha entre produto, serviço e ingrediente.');
-/** O estoque conta em unidades ou em quilos. Litro e metro só ficam em cadastros antigos. */
-const STOCK_UNITS = ['UNIT', 'KILOGRAM'] as const;
 const CONTENT_UNITS = ['KILOGRAM', 'LITER', 'METER'] as const;
 
-const unit = z.enum(STOCK_UNITS, 'Escolha entre unidade e quilo.');
+const unit = z.enum(ProductUnit, 'Escolha entre unidade, quilo, litro e metro.');
 const content = z
   .object(
     {
@@ -76,8 +74,7 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
       kind: kind.optional(),
       name: name.optional(),
       price: price.optional(),
-      // Um cadastro antigo em litros repete a unidade que já tem. Passar a usá-la é recusado depois.
-      unit: z.enum(ProductUnit, 'Escolha entre unidade e quilo.').optional(),
+      unit: unit.optional(),
       content: content.optional(),
       literWeight: literWeight.optional(),
       minStock: minStock.optional(),
@@ -183,7 +180,6 @@ export const newProductionSchema: z.ZodType<NewProduction> = z.object(
   'Dados inválidos.',
 );
 
-const STOCK_UNIT = { enum: STOCK_UNITS, enumName: 'StockUnit' };
 const UNIT = { enum: ProductUnit, enumName: 'ProductUnit' };
 const MIN_STOCK = {
   type: String,
@@ -244,7 +240,7 @@ export class NewProductRequest {
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
 
-  @ApiProperty({ ...STOCK_UNIT, required: false, default: 'UNIT' })
+  @ApiProperty({ ...UNIT, required: false, default: 'UNIT' })
   unit?: string;
 
   @ApiProperty({ ...CONTENT, required: false })
@@ -271,7 +267,7 @@ export class ProductChangeRequest {
   @ApiProperty({ ...PRICE, required: false })
   price?: string | null;
 
-  @ApiProperty({ ...STOCK_UNIT, required: false, description: 'Não muda depois de usada' })
+  @ApiProperty({ ...UNIT, required: false, description: 'Não muda depois de usada' })
   unit?: string;
 
   @ApiProperty({ ...CONTENT, required: false })

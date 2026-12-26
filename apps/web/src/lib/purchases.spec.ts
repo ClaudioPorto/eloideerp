@@ -199,6 +199,6 @@ it('escreve o pedido para mandar por mensagem', () => {
     'Doces da Ana',
   );
   expect(text).toBe(
-    'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 2 × saco (25 kg cada)\n- Sal: 500 g\n\nEntregar de manhã.',
+    'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 2 × saco (25 kg cada)\n- Sal: 0,5 kg\n\nEntregar de manhã.',
   );
 });

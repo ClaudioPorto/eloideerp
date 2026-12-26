@@ -643,7 +643,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('dá para fazer 2,115 kg')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar', exact: true })).toBeVisible();
   await page.getByLabel('Quanto você fez?').fill('4');
-  await expect(recipe.getByRole('status')).toContainText('Farinha980 g');
+  await expect(recipe.getByRole('status')).toContainText('Farinha0,98 kg');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Registrar mesmo assim' }).click();
   await expect(stock).toContainText('4 kg');
@@ -653,7 +653,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.goto('/vendas/produtos');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
-    'FarinhaFalta: 980 g',
+    'FarinhaFalta: 0,98 kg',
   );
   await expectAccessible(page);
   await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
@@ -722,7 +722,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(paper).toContainText('Total: R$ 105,90');
   // 2,5 kg de bolo levam 1,3 kg de farinha, e há 1,1.
   await expect(page.getByText('falta no estoque')).toBeVisible();
-  await expect(page.getByRole('main')).toContainText('Farinha200 g');
+  await expect(page.getByRole('main')).toContainText('Farinha0,2 kg');
   await page.getByRole('button', { name: 'Cliente recusou' }).click();
   await page.getByRole('button', { name: 'Reabrir orçamento' }).click();
   await page.getByRole('button', { name: 'Cliente aprovou' }).click();
@@ -752,7 +752,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   ).toContainText('105,90');
   await page.goto('/vendas/produtos');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
-    'FarinhaFalta: 200 g',
+    'FarinhaFalta: 0,2 kg',
   );
   await page.getByRole('link', { name: 'Farinha', exact: true }).click();
   await page.getByRole('link', { name: 'Venda do orçamento 1' }).click();
@@ -762,18 +762,17 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/painel');
   await page.getByRole('link', { name: 'Ver o que comprar' }).click();
   await expect(page.getByRole('region', { name: 'Para comprar agora' })).toContainText(
-    'Farinha200 g',
+    'Farinha0,2 kg',
   );
   await expectAccessible(page);
   await page.getByRole('link', { name: 'Conferir o pedido' }).click();
-  await expect(page.getByLabel('Quantidade')).toHaveValue('200');
+  await expect(page.getByLabel('Quantidade')).toHaveValue('0,2');
   await page.getByRole('button', { name: 'Novo fornecedor' }).click();
   const supplier = page.getByRole('dialog', { name: 'Novo fornecedor' });
   await supplier.getByLabel('Nome').fill('Atacado Fictício');
   await supplier.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(supplier).toBeHidden();
   await page.getByLabel('Quantidade').fill('5');
-  await page.getByLabel('Medida').selectOption('kg');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar pedido' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido de compra 1');
@@ -875,6 +874,31 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(
     page.getByRole('main').getByRole('listitem').filter({ hasText: 'Leite condensado' }),
   ).toContainText('Estoque: 24 un');
+
+  // O que é cadastrado em litro se compra em galão ou solto, e o estoque fica em litros.
+  await page.getByRole('button', { name: 'Adicionar', exact: true }).click();
+  await page.getByText('Ingrediente ou material').click();
+  await page.getByLabel('Nome').fill('Gasolina comum');
+  await page.getByLabel('Medido em').selectOption('Litro (L)');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page
+    .getByRole('link', { name: 'Estoque, receita e fornecedores de Gasolina comum' })
+    .click();
+  await expect(offers).toContainText('o estoque recebe em litros.');
+  await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
+  await page.getByLabel('Fornecedor', { exact: true }).selectOption('Mercado 1');
+  await page.getByLabel('Qual embalagem?').fill('galão');
+  await page.getByLabel('Quantas unidades vêm dentro?').fill('1');
+  await page.getByLabel('De quanto é cada uma?').fill('20');
+  await expect(page.getByText('Cada galão que chegar soma 20 L no estoque.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(offers).toContainText('Vende em galão (20 L)');
+  await page.getByRole('button', { name: 'Atualizar estoque' }).click();
+  await page.getByLabel('Quanto tem agora?').fill('45,123');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(stock).toContainText('45,123 L');
   await page.goto('/vendas/00000000-0000-4000-8000-000000000000');
   await expect(page.getByRole('heading', { name: 'Não encontramos esta página' })).toBeVisible();
   await expectAccessible(page);
