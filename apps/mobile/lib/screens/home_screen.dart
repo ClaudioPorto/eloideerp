@@ -8,6 +8,8 @@ import '../offline/sync_service.dart';
 import '../widgets/message.dart';
 import '../widgets/sync_banner.dart';
 import 'account_screen.dart';
+import 'edit_screen.dart';
+import 'entries_screen.dart';
 import 'invoice_screen.dart';
 import 'movement_screen.dart';
 import 'obligation_screen.dart';
@@ -67,10 +69,21 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Abre um formulário e, se ele gravou algo, avisa.
   Future<void> _open(Widget Function(Workspace workspace) screen) async {
+    // O aviso anterior cobriria o botão do formulário.
+    ScaffoldMessenger.of(context).clearSnackBars();
     final saved = await Navigator.of(context)
         .push<String>(MaterialPageRoute(builder: (_) => screen(_sync.workspace!)));
     if (saved != null && mounted) _notify(saved);
   }
+
+  void _editEntry(Entry entry) =>
+      _open((workspace) => EditEntryScreen(workspace: workspace, entry: entry));
+
+  void _openEntries() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => EntriesScreen(sync: _sync, onOpen: _editEntry),
+    ),
+  );
 
   void _openUnsent() =>
       Navigator.of(context)
@@ -162,6 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
           summary: summary!,
           name: workspace.name,
           today: today,
+          onEntry: _editEntry,
+          onAllEntries: _openEntries,
           onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
         ),
         _Tab.titles => TitlesView(

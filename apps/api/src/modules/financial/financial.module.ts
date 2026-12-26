@@ -20,6 +20,7 @@ import { ResultController } from './result/result.controller.ts';
 import { ResultService } from './result/result.service.ts';
 import { TransfersController } from './transfers/transfers.controller.ts';
 import { TransfersService } from './transfers/transfers.service.ts';
+import { TitleEditsService } from './titles/title-edits.service.ts';
 import { TitlesController } from './titles/titles.controller.ts';
 import { TitlesService } from './titles/titles.service.ts';
 
@@ -45,6 +46,7 @@ import { TitlesService } from './titles/titles.service.ts';
     ContactsService,
     EntriesService,
     RecurringTitlesService,
+    TitleEditsService,
     TitlesService,
     TransfersService,
     CashFlowService,

@@ -19,6 +19,7 @@ export const EXPORTED_TABLES = {
   contact: 'Seus clientes e fornecedores, com documento e contato.',
   financial_entry: 'Receitas recebidas e despesas pagas.',
   financial_entry_reversal: 'Lançamentos estornados, com o motivo.',
+  financial_edit: 'O que cada registro tinha antes de você trocar conta, categoria ou cliente.',
   recurring_title: 'Contas fixas, que se repetem todo mês.',
   financial_title: 'Valores a pagar e a receber.',
   financial_title_cancellation: 'Valores a pagar e a receber cancelados, com o motivo.',

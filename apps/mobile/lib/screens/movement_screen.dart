@@ -4,8 +4,8 @@ import 'package:uuid/uuid.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
-import '../widgets/message.dart';
 import '../widgets/movement_fields.dart';
 
 /// De onde o dinheiro saiu ou para onde foi, com as mesmas opções da web.
@@ -50,6 +50,7 @@ class _MovementScreenState extends State<MovementScreen> {
   final _description = TextEditingController();
   final _installments = TextEditingController(text: '1');
   final _today = todayInBrazil();
+  late final _choices = Choices(widget.workspace);
 
   Kind _kind = Kind.expense;
 
@@ -94,15 +95,7 @@ class _MovementScreenState extends State<MovementScreen> {
   DateTime get _eventDate => _competenceDate ?? (_isPaid ? _paymentDate : _today);
   String get _event => _kind == Kind.expense ? 'compra' : 'venda';
 
-  /// Os caixas ou os bancos, conforme a origem.
-  List<Account> get _accounts => widget.workspace.accounts
-      .where((account) => account.isCash == (_origin == Origin.cash))
-      .toList();
-
-  void _chooseOnly() => _accountId = switch (_accounts) {
-    [final account] => account.id,
-    _ => null,
-  };
+  void _chooseOnly() => _accountId = _choices.onlyAccount(cash: _origin == Origin.cash);
 
   Future<String> _save() async {
     final amount = parseReais(_amount.text)!;
@@ -155,31 +148,8 @@ class _MovementScreenState extends State<MovementScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Registrar entrada ou saída')),
-    body: widget.workspace.categories.isEmpty
-        ? FullMessage(
-            title: 'Falta uma categoria',
-            text: 'Cadastre no site, em Financeiro, Contas e categorias, e abra esta tela de novo.',
-            actionLabel: 'Voltar',
-            onAction: () => Navigator.of(context).pop(),
-          )
-        : _fields(),
-  );
-
-  Widget _fields() {
-    final Workspace(:cards, :contacts) = widget.workspace;
-    final categories = widget.workspace.categories
-        .where((category) => category.kind == _kind)
-        .toList();
-    final accounts = _accounts;
-    final missing = switch (_origin) {
-      Origin.cash when accounts.isEmpty => 'o caixa',
-      Origin.bank when accounts.isEmpty => 'um banco',
-      Origin.card when cards.isEmpty => 'um cartão',
-      _ => null,
-    };
-    return FormBody(
+    body: FormBody(
       onSubmit: _save,
-      enabled: categories.isNotEmpty && missing == null,
       children: [
         SegmentedButton(
           segments: const [
@@ -200,28 +170,25 @@ class _MovementScreenState extends State<MovementScreen> {
         AmountField(controller: _amount),
         DescriptionField(controller: _description),
         CategoryField(
+          choices: _choices,
           kind: _kind,
-          categories: categories,
           value: _categoryId,
-          onChanged: (id) => _categoryId = id,
+          onChanged: (id) => setState(() => _categoryId = id),
         ),
         _origins(),
-        if (missing != null)
-          Text('Você ainda não cadastrou $missing. Cadastre no site, em Contas e categorias.')
-        else
-          ...switch (_origin) {
-            Origin.cash || Origin.bank => _paidFields(accounts),
-            Origin.card => _cardFields(cards),
-            Origin.later => _laterFields(),
-          },
+        ...switch (_origin) {
+          Origin.cash || Origin.bank => _paidFields(),
+          Origin.card => _cardFields(),
+          Origin.later => _laterFields(),
+        },
         ContactField(
-          workspace: widget.workspace,
-          contacts: contacts,
-          onChanged: (id) => _contactId = id,
+          choices: _choices,
+          value: _contactId,
+          onChanged: (id) => setState(() => _contactId = id),
         ),
       ],
-    );
-  }
+    ),
+  );
 
   Widget _origins() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,14 +218,14 @@ class _MovementScreenState extends State<MovementScreen> {
     ],
   );
 
-  List<Widget> _paidFields(List<Account> accounts) => [
-    OptionField(
-      // A escolha anterior não vale para a outra lista.
-      key: ValueKey(_origin),
+  List<Widget> _paidFields() => [
+    AccountField(
+      choices: _choices,
       label: _origin == Origin.cash ? 'Caixa' : 'Banco',
-      options: accounts,
+      cash: _origin == Origin.cash,
+      date: _paymentDate,
       value: _accountId,
-      onChanged: (id) => _accountId = id,
+      onChanged: (id) => setState(() => _accountId = id),
     ),
     DateField(
       label: 'Data',
@@ -275,14 +242,12 @@ class _MovementScreenState extends State<MovementScreen> {
     if (_competenceDate != null) _eventDateField(),
   ];
 
-  List<Widget> _cardFields(List<CreditCard> cards) => [
-    OptionField(
-      key: const ValueKey(Origin.card),
-      label: 'Cartão',
-      options: cards,
+  List<Widget> _cardFields() => [
+    CardField(
+      choices: _choices,
       value: _card?.id,
       onChanged: (id) => setState(() {
-        _card = cards.firstWhere((card) => card.id == id);
+        _card = _choices.cards.firstWhere((card) => card.id == id);
         _invoice = null;
       }),
     ),

@@ -4,7 +4,8 @@ import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { moneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
-import type { NewEntry } from './entries.service.ts';
+import type { Classification } from '../titles/title-edits.service.ts';
+import type { EntryEdit, NewEntry } from './entries.service.ts';
 
 export const MAX_TEXT = 140;
 const AMOUNT_MESSAGE = 'Informe o valor em reais, maior que zero e com até duas casas decimais.';
@@ -32,6 +33,22 @@ export const fields = {
 
 export const newEntrySchema: z.ZodType<NewEntry> = z.object(fields, 'Dados inválidos.');
 
+const classification = {
+  categoryId: fields.categoryId,
+  // Sem valor padrão: esquecer o campo não pode tirar o cliente.
+  contactId: z.uuid('Escolha o cliente ou fornecedor.').nullable(),
+};
+
+export const classificationSchema: z.ZodType<Classification> = z.object(
+  classification,
+  'Dados inválidos.',
+);
+
+export const entryEditSchema: z.ZodType<EntryEdit> = z.object(
+  { accountId: fields.accountId, ...classification },
+  'Dados inválidos.',
+);
+
 /** Motivo de um estorno ou de um cancelamento. */
 export const reasonSchema: z.ZodType<{ reason: string }> = z.object(
   { reason: lineSchema(MAX_TEXT, `Informe o motivo, com até ${MAX_TEXT} caracteres.`) },
@@ -41,6 +58,19 @@ export const reasonSchema: z.ZodType<{ reason: string }> = z.object(
 export const monthSchema: z.ZodType<string> = z
   .string('Informe o mês no formato AAAA-MM.')
   .regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Informe o mês no formato AAAA-MM.');
+
+export class ClassificationRequest {
+  @ApiProperty({ format: 'uuid', description: 'Do mesmo tipo da atual: receita ou despesa' })
+  categoryId!: string;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true, description: 'Nulo tira o cliente' })
+  contactId!: string | null;
+}
+
+export class EntryEditRequest extends ClassificationRequest {
+  @ApiProperty({ format: 'uuid' })
+  accountId!: string;
+}
 
 class EntryData {
   @ApiProperty({ format: 'uuid' })

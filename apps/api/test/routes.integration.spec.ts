@@ -170,6 +170,32 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/${titleId}/amount-change`,
     body: { id: randomUUID(), amount: '90' },
   }),
+  'PATCH /v1/companies/:companyId/financial-titles/:titleId': ({
+    companyId,
+    titleId,
+    categoryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/${titleId}`,
+    body: { categoryId, contactId: null },
+  }),
+  'PATCH /v1/companies/:companyId/financial-entries/:entryId': ({
+    companyId,
+    entryId,
+    accountId,
+    categoryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-entries/${entryId}`,
+    body: { accountId, categoryId, contactId: null },
+  }),
+  'PATCH /v1/companies/:companyId/credit-cards/:cardId/invoice-payments/:paymentId': ({
+    companyId,
+    cardId,
+    paymentId,
+    accountId,
+  }) => ({
+    path: `/v1/companies/${companyId}/credit-cards/${cardId}/invoice-payments/${paymentId}`,
+    body: { accountId },
+  }),
   'GET /v1/companies/:companyId/recurring-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/recurring-titles`,
   }),

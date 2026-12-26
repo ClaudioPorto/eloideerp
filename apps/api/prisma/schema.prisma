@@ -141,6 +141,9 @@ enum AuditAction {
   RECURRING_TITLE_CHANGED
   RECURRING_TITLE_ENDED
   FINANCIAL_TITLE_CHANGED
+  FINANCIAL_ENTRY_EDITED
+  FINANCIAL_TITLE_EDITED
+  CARD_INVOICE_PAYMENT_EDITED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
   FINANCIAL_INSTALLMENTS_CREATED
@@ -347,6 +350,7 @@ model FinancialAccount {
   transfersOut    FinancialTransfer[]  @relation("TransferFrom")
   transfersIn     FinancialTransfer[]  @relation("TransferTo")
   invoicePayments CardInvoicePayment[]
+  financialEdits  FinancialEdit[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -406,6 +410,7 @@ model CardInvoicePayment {
   account     FinancialAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_account_fkey")
   author      User             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   entries     FinancialEntry[]
+  edits       FinancialEdit[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, accountId, paymentDate], map: "card_invoice_payment_entry_key")
@@ -432,6 +437,7 @@ model Contact {
   entries         FinancialEntry[]
   titles          FinancialTitle[]
   recurringTitles RecurringTitle[]
+  financialEdits  FinancialEdit[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -454,6 +460,7 @@ model FinancialCategory {
   titles                 FinancialTitle[]
   revenueClassifications RevenueClassification[]
   recurringTitles        RecurringTitle[]
+  financialEdits         FinancialEdit[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, kind])
@@ -509,6 +516,7 @@ model FinancialEntry {
   /// mesma conta e a mesma data.
   invoicePaymentId String?                 @map("invoice_payment_id") @db.Uuid
   invoicePayment   CardInvoicePayment?     @relation(fields: [tenantId, companyId, invoicePaymentId, accountId, paymentDate], references: [tenantId, companyId, id, accountId, paymentDate], onDelete: Restrict, map: "financial_entry_invoice_payment_fkey")
+  edits            FinancialEdit[]
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -571,6 +579,7 @@ model FinancialTitle {
   recurringTitle    RecurringTitle?             @relation(fields: [tenantId, companyId, recurringTitleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_recurring_fkey")
   settlements       FinancialEntry[]
   cancellation      FinancialTitleCancellation?
+  edits             FinancialEdit[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, categoryId, kind, competenceDate], map: "financial_title_settlement_key")
@@ -619,6 +628,37 @@ model RecurringTitle {
   @@index([tenantId, contactId])
   @@index([tenantId, cardId])
   @@map("recurring_title")
+  @@schema("public")
+}
+
+/// O que um registro tinha antes de alguém trocar a conta, a categoria ou o cliente. Só um dos três
+/// primeiros vínculos vem preenchido: o do registro editado.
+model FinancialEdit {
+  tenantId         String              @map("tenant_id") @db.Uuid
+  id               String              @db.Uuid
+  entryId          String?             @map("entry_id") @db.Uuid
+  titleId          String?             @map("title_id") @db.Uuid
+  invoicePaymentId String?             @map("invoice_payment_id") @db.Uuid
+  /// Vazio no título, que não tem conta.
+  accountId        String?             @map("account_id") @db.Uuid
+  /// Vazia no pagamento da fatura, que não tem categoria.
+  categoryId       String?             @map("category_id") @db.Uuid
+  contactId        String?             @map("contact_id") @db.Uuid
+  createdBy        String              @map("created_by") @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  entry            FinancialEntry?     @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_entry_fkey")
+  title            FinancialTitle?     @relation(fields: [tenantId, titleId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_title_fkey")
+  invoicePayment   CardInvoicePayment? @relation(fields: [tenantId, invoicePaymentId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_invoice_payment_fkey")
+  account          FinancialAccount?   @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_account_fkey")
+  category         FinancialCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_category_fkey")
+  contact          Contact?            @relation(fields: [tenantId, contactId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_contact_fkey")
+  author           User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, entryId])
+  @@index([tenantId, titleId])
+  @@index([tenantId, invoicePaymentId])
+  @@map("financial_edit")
   @@schema("public")
 }
 
@@ -705,6 +745,7 @@ model User {
   deletionRequests       DeletionRequest[]            @relation("DeletionRequester")
   deletionCancellations  DeletionRequest[]            @relation("DeletionCanceller")
   recurringTitles        RecurringTitle[]
+  financialEdits         FinancialEdit[]
 
   @@map("user")
   @@schema("identity")

@@ -47,16 +47,7 @@ class _ContactScreenState extends State<ContactScreen> {
     body: FormBody(
       onSubmit: _save,
       children: [
-        TextFormField(
-          controller: _name,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Nome'),
-          textCapitalization: TextCapitalization.words,
-          textInputAction: TextInputAction.next,
-          maxLength: 120,
-          buildCounter: noCounter,
-          validator: (value) => (value ?? '').trim().isEmpty ? 'Informe o nome.' : null,
-        ),
+        NameField(controller: _name, maxLength: 120),
         TextFormField(
           controller: _document,
           // O CNPJ pode ter letras.

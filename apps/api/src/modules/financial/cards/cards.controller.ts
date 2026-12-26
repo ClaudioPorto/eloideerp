@@ -30,13 +30,15 @@ import {
   CardResponse,
   NewCardRequest,
   newCardSchema,
+  InvoicePaymentEditRequest,
+  invoicePaymentEditSchema,
   InvoicePaymentResponse,
   NewInvoicePaymentRequest,
   newInvoicePaymentSchema,
 } from './card.dto.ts';
 import { InvoicesService, type NewInvoicePayment } from './invoices.service.ts';
 import { ReasonRequest, reasonSchema } from '../entries/entry.dto.ts';
-import { type CardChange, CardsService, type NewCard } from './cards.service.ts';
+import { type CardChange, CardsService, type CardCreation } from './cards.service.ts';
 
 @ApiTags('financeiro')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
@@ -72,7 +74,7 @@ export class CardsController {
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Body(new ZodBodyPipe(newCardSchema)) data: NewCard,
+    @Body(new ZodBodyPipe(newCardSchema)) data: CardCreation,
   ): Promise<CardResponse> {
     return this.cards.create({ tenantId, companyId, userId }, data);
   }
@@ -109,6 +111,24 @@ export class CardsController {
     @Body(new ZodBodyPipe(newInvoicePaymentSchema)) data: NewInvoicePayment,
   ): Promise<InvoicePaymentResponse> {
     return this.invoices.pay({ tenantId, companyId, userId }, cardId, data);
+  }
+
+  /** Troca a conta de onde saiu o dinheiro da fatura. */
+  @Patch(':cardId/invoice-payments/:paymentId')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: InvoicePaymentEditRequest })
+  @ApiOkResponse({ type: InvoicePaymentResponse })
+  @ApiBadRequestResponse({ description: 'Dados inválidos' })
+  @ApiConflictResponse({ description: 'Pagamento estornado ou conta arquivada' })
+  editPayment(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('cardId', ParseUUIDPipe) cardId: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @Body(new ZodBodyPipe(invoicePaymentEditSchema)) { accountId }: { accountId: string },
+  ): Promise<InvoicePaymentResponse> {
+    return this.invoices.edit({ tenantId, companyId, userId }, cardId, paymentId, accountId);
   }
 
   /** Estorna o pagamento inteiro. A fatura volta a ficar em aberto. */

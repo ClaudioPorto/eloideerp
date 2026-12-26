@@ -4,6 +4,7 @@ import '../api/models.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';
+import 'entries_screen.dart';
 import 'obligations_view.dart';
 import 'titles_view.dart';
 
@@ -17,12 +18,16 @@ class SummaryView extends StatelessWidget {
     required this.name,
     required this.today,
     required this.onTransfer,
+    required this.onEntry,
+    required this.onAllEntries,
   });
 
   final Summary summary;
   final String name;
   final DateTime today;
   final VoidCallback onTransfer;
+  final ValueChanged<Entry> onEntry;
+  final VoidCallback onAllEntries;
 
   @override
   Widget build(BuildContext context) {
@@ -77,13 +82,15 @@ class SummaryView extends StatelessWidget {
         const SizedBox(height: 16),
         Section(
           title: 'Últimas entradas e saídas',
-          note: summary.entries.isEmpty ? 'Nenhuma entrada ou saída neste mês.' : null,
+          note: summary.entries.isEmpty
+              ? 'Nenhuma entrada ou saída neste mês.'
+              : 'Toque em um item para trocar a conta, a categoria ou o cliente.',
           children: [
-            for (final entry in summary.entries.take(_maxItems))
-              Item(
-                title: entry.description,
-                detail: '${formatDate(entry.paymentDate)}${entry.unsent ? '\n$unsentNote' : ''}',
-                value: formatReais('${entry.kind == Kind.expense ? '-' : ''}${entry.amount}'),
+            for (final entry in summary.entries.take(_maxItems)) EntryRow(entry, onOpen: onEntry),
+            if (summary.entries.length > _maxItems)
+              TextButton(
+                onPressed: onAllEntries,
+                child: Text('Ver as ${summary.entries.length} do mês'),
               ),
           ],
         ),

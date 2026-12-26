@@ -169,7 +169,7 @@ class Workspace {
       id: id ?? body['id'],
       user: email,
       type: type,
-      method: type == OperationType.obligation ? 'PUT' : 'POST',
+      method: type.method,
       path: '$_company/$path',
       body: body,
       title: title,
@@ -195,6 +195,85 @@ class Workspace {
     }, title: name);
     return Option(id: id, name: name);
   }
+
+  Future<Option> createCategory({required String name, required Kind kind}) async {
+    final id = const Uuid().v4();
+    await _submit(OperationType.category, 'financial-categories', {
+      'id': id,
+      'name': name,
+      'kind': kind.code,
+    }, title: 'Categoria $name');
+    return Option(id: id, name: name, kind: kind);
+  }
+
+  /// Caixa ou banco. `kind` é o valor usado pela API.
+  Future<Account> createAccount({
+    required String name,
+    required String kind,
+    required String openingBalance,
+    required DateTime openingDate,
+  }) async {
+    final id = const Uuid().v4();
+    final date = toApiDate(openingDate);
+    await _submit(OperationType.account, 'financial-accounts', {
+      'id': id,
+      'name': name,
+      'kind': kind,
+      'openingBalance': openingBalance,
+      'openingDate': date,
+    }, title: name);
+    return Account(id: id, name: name, isCash: kind == 'CASH', openingDate: date);
+  }
+
+  Future<CreditCard> createCard({
+    required String name,
+    required int closingDay,
+    required int dueDay,
+  }) async {
+    final id = const Uuid().v4();
+    await _submit(OperationType.card, 'credit-cards', {
+      'id': id,
+      'name': name,
+      'closingDay': closingDay,
+      'dueDay': dueDay,
+    }, title: 'Cartão $name');
+    return CreditCard(id: id, name: name, closingDay: closingDay, dueDay: dueDay);
+  }
+
+  /// Troca a conta, a categoria e o cliente ou fornecedor. Em uma fatura paga, só a conta.
+  Future<bool> editEntry(
+    Entry entry, {
+    required String accountId,
+    required String? categoryId,
+    required String? contactId,
+  }) => entry.isInvoice
+      ? _submit(
+          OperationType.invoicePaymentEdit,
+          'credit-cards/${entry.cardId}/invoice-payments/${entry.id}',
+          {'accountId': accountId},
+          id: const Uuid().v4(),
+          title: 'Edição: ${entry.description}',
+        )
+      : _submit(
+          OperationType.entryEdit,
+          'financial-entries/${entry.id}',
+          {'accountId': accountId, 'categoryId': categoryId, 'contactId': contactId},
+          id: const Uuid().v4(),
+          title: 'Edição: ${entry.description}',
+        );
+
+  /// Troca a categoria e o cliente ou fornecedor de um valor em aberto e das outras parcelas dele.
+  Future<bool> editTitle(
+    OpenTitle title, {
+    required String categoryId,
+    required String? contactId,
+  }) => _submit(
+    OperationType.titleEdit,
+    'financial-titles/${title.id}',
+    {'categoryId': categoryId, 'contactId': contactId},
+    id: const Uuid().v4(),
+    title: 'Edição: ${title.description}',
+  );
 
   Future<bool> createEntry({
     required String id,

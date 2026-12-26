@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -25,9 +26,11 @@ import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
-import { EntriesService, type NewEntry } from './entries.service.ts';
+import { EntriesService, type EntryEdit, type NewEntry } from './entries.service.ts';
 import {
   EntriesMonthResponse,
+  EntryEditRequest,
+  entryEditSchema,
   EntryResponse,
   monthSchema,
   NewEntryRequest,
@@ -77,6 +80,22 @@ export class EntriesController {
     @Body(new ZodBodyPipe(newEntrySchema)) data: NewEntry,
   ): Promise<EntryResponse> {
     return this.entries.create({ tenantId, companyId, userId }, data);
+  }
+
+  /** Troca a conta, a categoria e o cliente ou fornecedor. O valor e as datas não mudam. */
+  @Patch(':entryId')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: EntryEditRequest })
+  @ApiOkResponse({ type: EntryResponse })
+  @ApiConflictResponse({ description: 'Registro estornado, ou conta ou categoria arquivada' })
+  edit(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('entryId', ParseUUIDPipe) entryId: string,
+    @Body(new ZodBodyPipe(entryEditSchema)) data: EntryEdit,
+  ): Promise<EntryResponse> {
+    return this.entries.edit({ tenantId, companyId, userId }, entryId, data);
   }
 
   /** Anula o lançamento inteiro. Ele continua na lista, mas sai dos totais. */

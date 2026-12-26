@@ -13,7 +13,7 @@ import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
-import { isUniqueViolation } from '../../../shared/database/errors.ts';
+import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, toDbDate } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
@@ -26,6 +26,9 @@ export interface NewAccount {
   openingBalance: Prisma.Decimal;
   openingDate: string;
 }
+
+/** Sem `id`, quem o cria é a API. */
+export type AccountCreation = NewAccount & { id?: string | undefined };
 
 @Injectable()
 export class AccountsService {
@@ -70,27 +73,38 @@ export class AccountsService {
     }
   }
 
-  async create({ tenantId, companyId, userId }: CompanyTarget, data: NewAccount) {
+  /** Repetir o pedido com o mesmo `id` devolve o que já foi gravado. */
+  async create(
+    { tenantId, companyId, userId }: CompanyTarget,
+    { id = randomUUID(), ...data }: AccountCreation,
+  ) {
     return this.#refusingRepeatedName(
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const account = await tx.financialAccount.create({
-          data: {
-            ...data,
+      retryOnDuplicate('FinancialAccount', () =>
+        this.database.withTenant(tenantId, async (tx) => {
+          await this.companies.requireCompany(tx, tenantId, companyId);
+          const existing = await tx.financialAccount.findUnique({
+            where: { tenantId_id: { tenantId, id } },
+          });
+          if (existing?.companyId === companyId) return toView(existing);
+          if (existing) throw new ConflictException('Este identificador já foi usado.');
+          const account = await tx.financialAccount.create({
+            data: {
+              ...data,
+              tenantId,
+              id,
+              companyId,
+              openingDate: toDbDate(data.openingDate),
+            },
+          });
+          await this.audit.record(tx, {
             tenantId,
-            id: randomUUID(),
-            companyId,
-            openingDate: toDbDate(data.openingDate),
-          },
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'FINANCIAL_ACCOUNT_CREATED',
-          subjectId: account.id,
-        });
-        return toView(account);
-      }),
+            userId,
+            action: 'FINANCIAL_ACCOUNT_CREATED',
+            subjectId: account.id,
+          });
+          return toView(account);
+        }),
+      ),
     );
   }
 

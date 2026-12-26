@@ -28,6 +28,7 @@ const RELATED = {
     select: { id: true, reversal: { select: { reason: true, createdAt: true } } },
     orderBy: { id: 'asc' },
   },
+  edits: { select: { id: true }, take: 1 },
 } satisfies Prisma.CardInvoicePaymentInclude;
 
 type PaymentWithRelated = Prisma.CardInvoicePaymentGetPayload<{ include: typeof RELATED }>;
@@ -107,6 +108,42 @@ export class InvoicesService {
     );
   }
 
+  /** Troca a conta de onde o dinheiro saiu, para a fatura inteira. Repetir não muda nada. */
+  edit(target: CompanyTarget, cardId: string, id: string, accountId: string) {
+    const { tenantId, userId } = target;
+    return this.database.withTenant(tenantId, async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM card_invoice_payment
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+      const payment = await requirePayment(tx, target, cardId, id);
+      if (isReversed(payment)) throw new ConflictException('Este pagamento foi estornado.');
+      if (payment.accountId === accountId) return toView(payment);
+      const date = fromDbDate(payment.paymentDate);
+      await this.accounts.requireUsable(tx, target, accountId, date, 'O pagamento');
+      await tx.financialEdit.create({
+        data: {
+          tenantId,
+          id: randomUUID(),
+          invoicePaymentId: id,
+          accountId: payment.accountId,
+          createdBy: userId,
+        },
+      });
+      // A chave estrangeira leva a conta nova às compras da fatura.
+      await tx.cardInvoicePayment.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { accountId },
+      });
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'CARD_INVOICE_PAYMENT_EDITED',
+        subjectId: id,
+      });
+      return toView(await requirePayment(tx, target, cardId, id));
+    });
+  }
+
   /** Estorna o pagamento inteiro, e a fatura volta a ficar em aberto. Repetir não muda nada. */
   reverse(target: CompanyTarget, cardId: string, id: string, reason: string) {
     const { tenantId, userId } = target;
@@ -171,7 +208,8 @@ async function requirePayment(
 const isReversed = ({ entries }: PaymentWithRelated) => Boolean(entries[0]?.reversal);
 
 const isSame = (payment: PaymentWithRelated, data: NewInvoicePayment): boolean =>
-  payment.accountId === data.accountId &&
+  // Depois de uma edição, a conta já não é a do primeiro pedido.
+  (payment.edits.length > 0 || payment.accountId === data.accountId) &&
   payment.amount.equals(data.amount) &&
   fromDbDate(payment.dueDate) === data.dueDate &&
   fromDbDate(payment.paymentDate) === data.paymentDate;

@@ -57,10 +57,26 @@ Map<String, Object?> _visible(Summary summary) => {
   'a receber': summary.receivable,
   'a pagar': summary.payable,
   'em aberto': [
-    for (final item in summary.open) [item.description, item.openAmount, item.dueDate],
+    for (final item in summary.open)
+      [
+        item.description,
+        item.openAmount,
+        item.dueDate,
+        for (final title in item is Invoice ? item.purchases : [item as OpenTitle])
+          '${title.category.name}, ${title.contact?.name}',
+      ],
   ],
   // Do mesmo dia, a API devolve na ordem em que gravou.
-  'pagos': [for (final entry in summary.entries) '${entry.description} ${entry.amount}']..sort(),
+  'pagos': [
+    for (final entry in summary.entries)
+      [
+        entry.description,
+        entry.amount,
+        entry.account.name,
+        entry.category?.name,
+        entry.contact?.name,
+      ].join(', '),
+  ]..sort(),
   'obrigações': [
     for (final item in summary.obligations!) [item.name, item.doneOn, item.status],
   ],
@@ -116,17 +132,6 @@ void main() {
     expect(sync.workspace!.companyName, 'Loja do App');
     final today = todayInBrazil();
     DateTime later(int days) => DateTime(today.year, today.month, today.day + days);
-    for (final (name, kind, balance) in [('Banco', 'CHECKING', '100.00'), ('Caixa', 'CASH', '0')]) {
-      await api.post('$company/financial-accounts', {
-        'name': name,
-        'kind': kind,
-        'openingBalance': balance,
-        'openingDate': toApiDate(later(-1)),
-      });
-    }
-    await api.post('$company/financial-categories', {'name': 'Vendas', 'kind': 'INCOME'});
-    await api.post('$company/financial-categories', {'name': 'Combustível', 'kind': 'EXPENSE'});
-    await api.post('$company/credit-cards', {'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
 
     /// Registra sem internet, com o app fechado e aberto no meio, e depois sincroniza. Os números
     /// que o app calculou sozinho têm de ser os que a API devolve.
@@ -151,10 +156,30 @@ void main() {
     }
 
     String id() => const Uuid().v4();
-    final start = (await refresh());
+    final registered = await offline((workspace) async {
+      for (final (name, kind, balance) in [('Banco', 'CHECKING', '100'), ('Caixa', 'CASH', '0')]) {
+        await workspace.createAccount(
+          name: name,
+          kind: kind,
+          openingBalance: balance,
+          openingDate: later(-1),
+        );
+      }
+      for (final (name, kind) in [
+        ('Vendas', Kind.income),
+        ('Combustível', Kind.expense),
+        ('Máquinas', Kind.expense),
+      ]) {
+        await workspace.createCategory(name: name, kind: kind);
+      }
+      await workspace.createCard(name: 'Azul', closingDay: 28, dueDay: 5);
+    });
+    expect(registered.balance, '100.00');
+    final start = await refresh();
     final [bank, cash] = start.accounts;
     final income = start.categories.firstWhere((item) => item.kind == Kind.income).id;
-    final expense = start.categories.firstWhere((item) => item.kind == Kind.expense).id;
+    String category(String name) => start.categories.firstWhere((item) => item.name == name).id;
+    final expense = category('Combustível');
     final card = start.cards.single;
 
     final sold = await offline((workspace) async {
@@ -280,6 +305,50 @@ void main() {
     expect(paid.obligations!.firstWhere((item) => item.isPayment).status, ObligationStatus.done);
     final month = toApiDate(today).substring(0, 7);
     expect(await api.get('$company/financial-transfers?month=$month'), hasLength(1));
+
+    // As edições feitas sem internet mostram o mesmo que a API devolve depois.
+    final edited = await offline((workspace) async {
+      final supplier = await workspace.createContact(
+        name: 'Loja Fictícia',
+        document: '',
+        phone: '',
+        email: '',
+      );
+      Entry entry(String description) =>
+          paid.entries.firstWhere((item) => item.description == description);
+      await workspace.editEntry(
+        entry('Gasolina antiga'),
+        accountId: cash.id,
+        categoryId: category('Máquinas'),
+        contactId: supplier.id,
+      );
+      // O recebimento de um valor muda também o valor.
+      await workspace.editEntry(
+        entry('Encomenda'),
+        accountId: cash.id,
+        categoryId: income,
+        contactId: supplier.id,
+      );
+      await workspace.editEntry(
+        paid.entries.firstWhere((item) => item.isInvoice),
+        accountId: cash.id,
+        categoryId: null,
+        contactId: null,
+      );
+      await workspace.editTitle(
+        paid.open.whereType<OpenTitle>().firstWhere((item) => item.isInstallment),
+        categoryId: category('Máquinas'),
+        contactId: supplier.id,
+      );
+    });
+    expect(order(edited).contact!.name, 'Loja Fictícia');
+    expect(
+      edited.open
+          .whereType<OpenTitle>()
+          .where((item) => item.isInstallment)
+          .map((item) => item.category.name),
+      ['Máquinas', 'Máquinas', 'Máquinas'],
+    );
 
     final settled = await offline((workspace) async {
       await workspace.settle(

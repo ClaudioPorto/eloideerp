@@ -1,11 +1,10 @@
 import { ArrowDownRight, ArrowUpRight, CreditCard, Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { Area } from '../../../../components/area';
 import { IconTile } from '../../../../components/icon-tile';
 import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
-import { cardClass, secondaryButtonClass } from '../../../../components/ui';
+import { cardClass } from '../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { foldPayments, type InvoicePayment, isInvoicePayment } from '../../../../lib/invoices';
 import { formatReais } from '../../../../lib/money';
@@ -20,6 +19,7 @@ import {
 } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddMovement } from './add-movement';
+import { EditEntry, EditInvoicePayment, type Registry } from './edit-record';
 import { MonthNav } from './month-nav';
 import { ReverseMovement } from './reverse-movement';
 
@@ -48,33 +48,28 @@ async function Month({ company, month }: { company: Company; month: string }) {
     getEntries(company.id, month),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
-  const activeCards = cards.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
-  const ready = activeAccounts.length + activeCards.length > 0 && activeCategories.length > 0;
+  const activeContacts = contacts.filter(({ archived }) => !archived);
+  const today = todayInBrazil();
+  const registry = {
+    companyId: company.id,
+    accounts: activeAccounts,
+    categories: activeCategories,
+    contacts: activeContacts,
+    today,
+  };
   const { income = '0.00', expense = '0.00', entries = [] } = data ?? {};
 
   return (
     <>
-      {ready ? (
-        <AddMovement
-          companyId={company.id}
-          accounts={activeAccounts}
-          cards={activeCards}
-          categories={activeCategories}
-          contacts={contacts.filter(({ archived }) => !archived)}
-          today={todayInBrazil()}
-        />
-      ) : (
-        <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
-          <p>
-            Para registrar entradas e saídas, cadastre onde o dinheiro fica (caixa, banco ou cartão)
-            e pelo menos uma categoria.
-          </p>
-          <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
-            Contas e categorias
-          </Link>
-        </div>
-      )}
+      <AddMovement
+        companyId={company.id}
+        accounts={activeAccounts}
+        cards={cards.filter(({ archived }) => !archived)}
+        categories={activeCategories}
+        contacts={activeContacts}
+        today={today}
+      />
       <section aria-labelledby="mes" className="flex flex-col gap-4">
         <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
           {formatMonth(month)}
@@ -90,9 +85,9 @@ async function Month({ company, month }: { company: Company; month: string }) {
           <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
             {foldPayments(entries).map((item) =>
               isInvoicePayment(item) ? (
-                <InvoicePaymentItem key={item.id} companyId={company.id} payment={item} />
+                <InvoicePaymentItem key={item.id} registry={registry} payment={item} />
               ) : (
-                <EntryItem key={item.id} companyId={company.id} entry={item} />
+                <EntryItem key={item.id} registry={registry} entry={item} />
               ),
             )}
           </ul>
@@ -106,10 +101,10 @@ async function Month({ company, month }: { company: Company; month: string }) {
 
 /** A fatura é uma saída só. As compras ficam dentro, porque já contaram no dia de cada uma. */
 function InvoicePaymentItem({
-  companyId,
+  registry,
   payment,
 }: {
-  companyId: string;
+  registry: Registry;
   payment: InvoicePayment;
 }) {
   const { id, card, amount, description, paymentDate, account, reversal, purchases } = payment;
@@ -130,11 +125,18 @@ function InvoicePaymentItem({
           </summary>
           <ul className="flex flex-col gap-1 pl-4">
             {purchases.map((purchase) => (
-              <li key={purchase.id} className="flex justify-between gap-4">
-                <span>
-                  {purchase.description}, em {formatDate(purchase.competenceDate)}
-                </span>
-                <span className="shrink-0">{formatReais(purchase.amount)}</span>
+              <li key={purchase.id}>
+                <div className="flex justify-between gap-4">
+                  <span>
+                    {purchase.description}, em {formatDate(purchase.competenceDate)}
+                  </span>
+                  <span className="shrink-0">{formatReais(purchase.amount)}</span>
+                </div>
+                <p className="text-sm">
+                  {purchase.category.name}
+                  {purchase.contact && `, ${purchase.contact.name}`}
+                </p>
+                {!reversal && <EditEntry registry={registry} entry={purchase} />}
               </li>
             ))}
           </ul>
@@ -142,20 +144,23 @@ function InvoicePaymentItem({
         {reversal ? (
           <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
         ) : (
-          <ReverseMovement
-            companyId={companyId}
-            movement={`credit-cards/${card.id}/invoice-payments`}
-            id={id}
-            item={description}
-            hint="O pagamento sai dos totais, e a fatura volta a ficar em aberto."
-          />
+          <div>
+            <EditInvoicePayment registry={registry} payment={{ id, card, description, account }} />
+            <ReverseMovement
+              companyId={registry.companyId}
+              movement={`credit-cards/${card.id}/invoice-payments`}
+              id={id}
+              item={description}
+              hint="O pagamento sai dos totais, e a fatura volta a ficar em aberto."
+            />
+          </div>
         )}
       </div>
     </li>
   );
 }
 
-function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
+function EntryItem({ registry, entry }: { registry: Registry; entry: Entry }) {
   const { id, kind, amount, description, contact, competenceDate, paymentDate } = entry;
   const { titleId, reversal } = entry;
   const isExpense = kind === 'EXPENSE';
@@ -193,17 +198,20 @@ function EntryItem({ companyId, entry }: { companyId: string; entry: Entry }) {
         {reversal ? (
           <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
         ) : (
-          <ReverseMovement
-            companyId={companyId}
-            movement="financial-entries"
-            id={id}
-            item={description}
-            hint={
-              titleId
-                ? 'O registro sai dos totais, e o valor volta a ficar em aberto.'
-                : 'O registro sai dos totais e continua na lista.'
-            }
-          />
+          <div>
+            <EditEntry registry={registry} entry={entry} />
+            <ReverseMovement
+              companyId={registry.companyId}
+              movement="financial-entries"
+              id={id}
+              item={description}
+              hint={
+                titleId
+                  ? 'O registro sai dos totais, e o valor volta a ficar em aberto.'
+                  : 'O registro sai dos totais e continua na lista.'
+              }
+            />
+          </div>
         )}
       </div>
     </li>

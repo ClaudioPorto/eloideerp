@@ -51,7 +51,14 @@ class _Projection {
         final amount = toCents(body['amount']);
         _move(kind, amount);
         _count(kind, amount, body['competenceDate']);
-        _addEntry(kind, amount, body['description'], body['paymentDate']);
+        _addEntry(
+          kind,
+          amount,
+          body['description'],
+          body,
+          category: category,
+          contact: _find('contacts', body['contactId']),
+        );
       case OperationType.title:
         _addTitles(body);
       case OperationType.recurring:
@@ -71,10 +78,15 @@ class _Projection {
           final amount = toCents(purchase['openAmount']);
           _move(Kind.expense, amount);
           _open(Kind.expense, -amount);
-          _addEntry(Kind.expense, amount, purchase['description'], body['paymentDate'], {
-            'id': operation.id,
-            'card': purchase['card'],
-          });
+          _addEntry(
+            Kind.expense,
+            amount,
+            purchase['description'],
+            body,
+            category: purchase['category'],
+            contact: purchase['contact'],
+            payment: {'id': operation.id, 'card': purchase['card']},
+          );
         }
         titles.removeWhere(paid);
       case OperationType.obligation:
@@ -84,11 +96,66 @@ class _Projection {
           }
         }
       case OperationType.contact:
-        if (_find('contacts', operation.id) == null) {
-          list('contacts').add({'id': operation.id, 'name': body['name'], 'archived': false});
+        _register('contacts', {'id': operation.id, 'name': body['name']});
+      case OperationType.category:
+        _register('categories', body);
+      case OperationType.card:
+        _register('cards', body);
+      case OperationType.account:
+        // O saldo inicial já conta no total.
+        if (_register('accounts', body) &&
+            (body['openingDate'] as String).substring(0, 7).compareTo(month) <= 0) {
+          _move(Kind.income, toCents(body['openingBalance']));
+        }
+      case OperationType.entryEdit:
+        final entry = _entries.where((item) => item['id'] == lastId(operation)).firstOrNull;
+        if (entry == null) return;
+        entry['account'] = _find('accounts', body['accountId']) ?? entry['account'];
+        _reclassify(entry, body);
+        if (entry['titleId'] case final titleId?) _reclassifyTitle(titleId, body);
+      case OperationType.titleEdit:
+        _reclassifyTitle(lastId(operation), body);
+      case OperationType.invoicePaymentEdit:
+        for (final entry in _entries) {
+          if (entry['invoicePayment']?['id'] == lastId(operation)) {
+            entry['account'] = _find('accounts', body['accountId']) ?? entry['account'];
+          }
         }
       case OperationType.transfer:
       // O dinheiro só troca de conta, e o app mostra o saldo de todas juntas.
+    }
+  }
+
+  List<Json> get _entries => (json['entries']['entries'] as List).cast<Json>();
+
+  static String lastId(Operation operation) => operation.path.split('/').last;
+
+  /// Acrescenta um cadastro. Devolve `false` se ele já está na cópia.
+  bool _register(String name, Json item) {
+    if (_find(name, item['id']) != null) return false;
+    list(name).add({...item, 'archived': false});
+    return true;
+  }
+
+  /// Uma categoria ou um cliente que não está na cópia fica como estava, até a API responder.
+  void _reclassify(Json record, Json edit) {
+    record['category'] = _find('categories', edit['categoryId']) ?? record['category'];
+    record['contact'] = edit['contactId'] == null
+        ? null
+        : _find('contacts', edit['contactId']) ?? record['contact'];
+  }
+
+  /// A mudança vale para todas as parcelas e para os pagamentos delas.
+  void _reclassifyTitle(String id, Json edit) {
+    final plan = titles.where((title) => title['id'] == id).firstOrNull?['installmentPlanId'];
+    final ids = {id};
+    for (final title in titles) {
+      if (title['id'] != id && (plan == null || title['installmentPlanId'] != plan)) continue;
+      ids.add(title['id']);
+      _reclassify(title, edit);
+    }
+    for (final entry in _entries.where((entry) => ids.contains(entry['titleId']))) {
+      _reclassify(entry, edit);
     }
   }
 
@@ -117,13 +184,31 @@ class _Projection {
     json['titles'][field] = _plus(json['titles'][field], cents);
   }
 
-  void _addEntry(Kind kind, BigInt cents, Object? description, String date, [Json? payment]) {
-    if (!date.startsWith(month)) return;
+  /// `body` traz a conta e o dia do pagamento.
+  void _addEntry(
+    Kind kind,
+    BigInt cents,
+    Object? description,
+    Json body, {
+    required Json category,
+    Json? contact,
+    Json? payment,
+    String? titleId,
+  }) {
+    final date = body['paymentDate'] as String;
+    final account = _find('accounts', body['accountId']);
+    if (!date.startsWith(month) || account == null) return;
     (json['entries']['entries'] as List).insert(0, {
+      // Só serve para diferenciar: sem o envio, não dá para editar.
+      'id': '',
       'kind': kind.code,
       'amount': fromCents(cents),
       'description': description,
       'paymentDate': date,
+      'account': account,
+      'category': category,
+      'contact': contact,
+      'titleId': titleId,
       'reversal': null,
       'invoicePayment': payment,
       'unsent': true,
@@ -148,6 +233,7 @@ class _Projection {
       final part = fromCents(share + (index < left ? BigInt.one : BigInt.zero));
       titles.add({
         'id': '${body['id']}-$index',
+        'installmentPlanId': count > 1 ? body['id'] : null,
         'kind': kind.code,
         'category': category,
         'contact': _find('contacts', body['contactId']),
@@ -197,7 +283,15 @@ class _Projection {
     _open(kind, -settled);
     _count(kind, lateFee, date);
     _count(kind == Kind.income ? Kind.expense : Kind.income, discount, date);
-    _addEntry(kind, amount, title['description'], date);
+    _addEntry(
+      kind,
+      amount,
+      title['description'],
+      body,
+      category: title['category'],
+      contact: title['contact'],
+      titleId: title['id'],
+    );
     title['openAmount'] = _plus(title['openAmount'], -settled);
     if (toCents(title['openAmount']) <= BigInt.zero) titles.remove(title);
   }

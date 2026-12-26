@@ -21,17 +21,20 @@ import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import {
   nameSchema,
+  NEW_ID,
+  newIdSchema,
   type RegistryChange,
   RegistryChangeRequest,
   registryChangeSchema,
 } from '../registry.ts';
-import { AccountsService, type NewAccount } from './accounts.service.ts';
+import { AccountsService, type AccountCreation } from './accounts.service.ts';
 
 const BALANCE_MESSAGE = 'Informe o saldo inicial em reais, com até duas casas decimais.';
 const DATE_MESSAGE = 'Informe a data do saldo inicial, até hoje.';
 
-const newAccountSchema: z.ZodType<NewAccount> = z.object(
+const newAccountSchema: z.ZodType<AccountCreation> = z.object(
   {
+    id: newIdSchema,
     name: nameSchema,
     kind: z.enum(FinancialAccountKind, 'Tipo de conta inválido.'),
     openingBalance: moneySchema(BALANCE_MESSAGE),
@@ -41,6 +44,9 @@ const newAccountSchema: z.ZodType<NewAccount> = z.object(
 );
 
 export class NewAccountRequest {
+  @ApiProperty(NEW_ID)
+  id?: string;
+
   @ApiProperty({ maxLength: 60 })
   name!: string;
 
@@ -56,7 +62,7 @@ export class NewAccountRequest {
 
 export class AccountResponse extends NewAccountRequest {
   @ApiProperty({ format: 'uuid' })
-  id!: string;
+  declare id: string;
 
   @ApiProperty()
   archived!: boolean;
@@ -93,7 +99,7 @@ export class AccountsController {
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Body(new ZodBodyPipe(newAccountSchema)) data: NewAccount,
+    @Body(new ZodBodyPipe(newAccountSchema)) data: AccountCreation,
   ): Promise<AccountResponse> {
     return this.accounts.create({ tenantId, companyId, userId }, data);
   }

@@ -9,7 +9,6 @@ import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
 import {
-  type Account,
   type Card,
   type Company,
   getAccounts,
@@ -21,6 +20,7 @@ import {
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddMovement } from '../add-movement';
+import { EditTitle, type Registry } from '../edit-record';
 import { CancelInstallments, CancelTitle, ChangeAmount } from '../titulos/title-forms';
 import { PayInvoice } from './pay-invoice';
 
@@ -57,7 +57,13 @@ async function Cards({ company }: { company: Company }) {
   const shown = cards.filter(
     ({ id, archived }) => !archived || invoices.some(({ card }) => card.id === id),
   );
-  const today = todayInBrazil();
+  const registry = {
+    companyId: company.id,
+    accounts: active(accounts),
+    categories: active(categories),
+    contacts: active(contacts),
+    today: todayInBrazil(),
+  };
   if (shown.length === 0) {
     return (
       <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
@@ -73,25 +79,13 @@ async function Cards({ company }: { company: Company }) {
   }
   return (
     <>
-      {active(categories).length > 0 && (
-        <AddMovement
-          companyId={company.id}
-          accounts={active(accounts)}
-          cards={active(cards)}
-          categories={active(categories)}
-          contacts={active(contacts)}
-          today={today}
-          start="card"
-        />
-      )}
+      <AddMovement {...registry} cards={active(cards)} start="card" />
       {shown.map((card) => (
         <CardSection
           key={card.id}
-          companyId={company.id}
+          registry={registry}
           card={card}
           invoices={invoices.filter((invoice) => invoice.card.id === card.id)}
-          accounts={active(accounts)}
-          today={today}
         />
       ))}
     </>
@@ -99,14 +93,13 @@ async function Cards({ company }: { company: Company }) {
 }
 
 interface CardSectionProps {
-  companyId: string;
+  registry: Registry;
   card: Card;
   invoices: Invoice[];
-  accounts: Account[];
-  today: string;
 }
 
-function CardSection({ companyId, card, invoices, accounts, today }: CardSectionProps) {
+function CardSection({ registry, card, invoices }: CardSectionProps) {
+  const { companyId, accounts, today } = registry;
   return (
     <section aria-labelledby={card.id} className="flex flex-col gap-4">
       <div>
@@ -148,7 +141,7 @@ function CardSection({ companyId, card, invoices, accounts, today }: CardSection
               )}
               <ul className="flex flex-col divide-y divide-areia border-t border-areia">
                 {invoice.purchases.map((purchase) => (
-                  <Purchase key={purchase.id} companyId={companyId} purchase={purchase} />
+                  <Purchase key={purchase.id} registry={registry} purchase={purchase} />
                 ))}
               </ul>
             </li>
@@ -161,7 +154,8 @@ function CardSection({ companyId, card, invoices, accounts, today }: CardSection
   );
 }
 
-function Purchase({ companyId, purchase }: { companyId: string; purchase: Title }) {
+function Purchase({ registry, purchase }: { registry: Registry; purchase: Title }) {
+  const { companyId } = registry;
   const { description, category, contact, competenceDate, openAmount, installmentPlanId } =
     purchase;
   return (
@@ -175,6 +169,7 @@ function Purchase({ companyId, purchase }: { companyId: string; purchase: Title 
         {contact && `, ${contact.name}`}
         {purchase.recurringTitleId && ', todo mês'}
       </p>
+      <EditTitle registry={registry} title={purchase} />
       {!installmentPlanId && <ChangeAmount companyId={companyId} title={purchase} />}
       <CancelTitle companyId={companyId} title={purchase} />
       {installmentPlanId && (

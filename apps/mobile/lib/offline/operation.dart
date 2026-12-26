@@ -7,8 +7,18 @@ enum OperationType {
   settlement,
   invoicePayment,
   transfer,
-  obligation,
+  obligation('PUT'),
   contact,
+  account,
+  category,
+  card,
+  entryEdit('PATCH'),
+  titleEdit('PATCH'),
+  invoicePaymentEdit('PATCH');
+
+  const OperationType([this.method = 'POST']);
+
+  final String method;
 }
 
 enum OperationState {
@@ -77,10 +87,22 @@ class Operation {
 
   /// Se precisa ir depois de `earlier`, que ainda não chegou à API.
   bool waitsFor(Operation earlier) => switch (earlier) {
-    // O cliente cadastrado no aparelho vem antes do que o cita.
-    Operation(type: OperationType.contact) => body['contactId'] == earlier.id,
-    // Marcar e desmarcar a mesma obrigação: vale a última.
-    Operation(type: OperationType.obligation, state: OperationState.waiting) =>
+    // O que foi cadastrado no aparelho vem antes do que o cita.
+    Operation(
+      type: OperationType.contact ||
+          OperationType.account ||
+          OperationType.category ||
+          OperationType.card,
+    ) =>
+      body.values.contains(earlier.id),
+    // Marcar e desmarcar a mesma obrigação, ou editar de novo: vale a última.
+    Operation(
+      type: OperationType.obligation ||
+          OperationType.entryEdit ||
+          OperationType.titleEdit ||
+          OperationType.invoicePaymentEdit,
+      state: OperationState.waiting,
+    ) =>
       path == earlier.path,
     // A fatura é paga com o total que a pessoa viu, já com a compra.
     Operation(

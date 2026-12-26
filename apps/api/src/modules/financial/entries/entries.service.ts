@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
 import type { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
@@ -14,6 +15,7 @@ import { AccountsService } from '../accounts/accounts.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
 import { ContactsService } from '../contacts/contacts.service.ts';
 import type { CompanyTarget } from '../registry.ts';
+import { type Classification, TitleEditsService } from '../titles/title-edits.service.ts';
 
 export interface NewEntry {
   id: string;
@@ -25,6 +27,9 @@ export interface NewEntry {
   paymentDate: string;
   contactId: string | null;
 }
+
+/** O que se pode trocar depois de registrar. */
+export type EntryEdit = Classification & { accountId: string };
 
 /** O que só a baixa de um título tem. */
 interface SettlementPart {
@@ -45,7 +50,13 @@ const RELATED = {
   invoicePayment: {
     select: { id: true, dueDate: true, card: { select: { id: true, name: true } } },
   },
-  title: { select: { contact: { select: { id: true, name: true } } } },
+  title: {
+    select: {
+      contact: { select: { id: true, name: true } },
+      edits: { select: { id: true }, take: 1 },
+    },
+  },
+  edits: { select: { id: true }, take: 1 },
   reversal: { select: { reason: true, createdAt: true } },
 } satisfies Prisma.FinancialEntryInclude;
 
@@ -59,6 +70,7 @@ export class EntriesService {
     @Inject(AccountsService) private readonly accounts: AccountsService,
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
+    @Inject(TitleEditsService) private readonly titleEdits: TitleEditsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -151,6 +163,58 @@ export class EntriesService {
   }
 
   /**
+   * Troca a conta, a categoria e o cliente ou fornecedor. O valor e as datas não mudam. Na baixa de
+   * um título, a categoria e o cliente são os dele, e por isso mudam lá. Repetir não muda nada.
+   */
+  edit(target: CompanyTarget, id: string, { accountId, ...classification }: EntryEdit) {
+    const { tenantId, userId } = target;
+    return this.database.withTenant(tenantId, async (tx) => {
+      const { titleId } = await requireEntry(tx, target, id);
+      if (titleId) await this.titleEdits.edit(tx, target, titleId, classification);
+      await tx.$queryRaw`
+        SELECT id FROM financial_entry
+        WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+      const entry = await requireEntry(tx, target, id);
+      if (entry.reversal) throw new ConflictException('Este registro foi estornado.');
+      const changesAccount = accountId !== entry.accountId;
+      if (changesAccount) {
+        if (entry.invoicePayment) {
+          throw new ConflictException(
+            'Troque a conta no pagamento da fatura, e não só nesta compra.',
+          );
+        }
+        const date = fromDbDate(entry.paymentDate);
+        await this.accounts.requireUsable(tx, target, accountId, date, 'O pagamento');
+      }
+      const reclassifies =
+        !titleId && (await this.titleEdits.requireChange(tx, target, entry, classification));
+      if (!changesAccount && !reclassifies) return toView(entry);
+      await tx.financialEdit.create({
+        data: {
+          tenantId,
+          id: randomUUID(),
+          entryId: id,
+          accountId: entry.accountId,
+          categoryId: entry.categoryId,
+          contactId: entry.contactId,
+          createdBy: userId,
+        },
+      });
+      await tx.financialEntry.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { accountId, ...(!titleId && classification) },
+      });
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'FINANCIAL_ENTRY_EDITED',
+        subjectId: id,
+      });
+      return toView(await requireEntry(tx, target, id));
+    });
+  }
+
+  /**
    * Estornar de novo não muda nada e devolve o primeiro estorno. Se o lançamento é a baixa de um
    * título, o valor volta a ficar em aberto.
    */
@@ -160,11 +224,7 @@ export class EntriesService {
 
   #reverseOnce({ tenantId, companyId, userId }: CompanyTarget, id: string, reason: string) {
     return this.database.withTenant(tenantId, async (tx) => {
-      const entry = await tx.financialEntry.findFirst({
-        where: { tenantId, companyId, id },
-        include: RELATED,
-      });
-      if (!entry) throw new NotFoundException('Lançamento não encontrado.');
+      const entry = await requireEntry(tx, { tenantId, companyId }, id);
       if (entry.invoicePayment) {
         throw new ConflictException(
           'Estorne o pagamento da fatura do cartão, e não só esta compra.',
@@ -185,12 +245,28 @@ export class EntriesService {
   }
 }
 
+async function requireEntry(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Omit<CompanyTarget, 'userId'>,
+  id: string,
+) {
+  const entry = await tx.financialEntry.findFirst({
+    where: { tenantId, companyId, id },
+    include: RELATED,
+  });
+  if (!entry) throw new NotFoundException('Lançamento não encontrado.');
+  return entry;
+}
+
+/** Depois de uma edição, a conta, a categoria e o cliente já não são os do primeiro pedido. */
 function isSame(entry: EntryWithRelated, data: NewEntry & Partial<SettlementPart>): boolean {
+  const edited = entry.edits.length > 0 || !!entry.title?.edits.length;
   return (
     entry.titleId === (data.titleId ?? null) &&
-    entry.accountId === data.accountId &&
-    entry.categoryId === data.categoryId &&
-    entry.contactId === data.contactId &&
+    (edited ||
+      (entry.accountId === data.accountId &&
+        entry.categoryId === data.categoryId &&
+        entry.contactId === data.contactId)) &&
     entry.amount.equals(data.amount) &&
     entry.lateFee.equals(data.lateFee ?? 0) &&
     entry.discount.equals(data.discount ?? 0) &&

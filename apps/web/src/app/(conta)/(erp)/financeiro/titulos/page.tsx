@@ -5,12 +5,11 @@ import { Area } from '../../../../../components/area';
 import { Chip, IconTile } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
-import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
+import { cardClass, linkClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
 import {
-  type Account,
   type Company,
   getAccounts,
   getCards,
@@ -22,6 +21,7 @@ import {
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddMovement } from '../add-movement';
+import { EditTitle, type Registry } from '../edit-record';
 import { MonthNav } from '../month-nav';
 import { ReverseMovement } from '../reverse-movement';
 import { CancelInstallments, CancelTitle, ChangeAmount, SettleTitle } from './title-forms';
@@ -70,30 +70,29 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
   const { receivable = '0.00', payable = '0.00', titles = [] } = data ?? {};
+  const activeContacts = contacts.filter(({ archived }) => !archived);
   const today = todayInBrazil();
+  const registry = {
+    companyId: company.id,
+    accounts: activeAccounts,
+    categories: activeCategories,
+    contacts: activeContacts,
+    today,
+  };
 
   return (
     <>
-      {activeCategories.length > 0 ? (
-        <AddMovement
-          key={contact?.id}
-          companyId={company.id}
-          accounts={activeAccounts}
-          cards={cards.filter(({ archived }) => !archived)}
-          categories={activeCategories}
-          contacts={contacts.filter(({ archived }) => !archived)}
-          contactId={contact?.id}
-          start="later"
-          today={today}
-        />
-      ) : (
-        <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
-          <p>Para registrar valores a pagar e a receber, tenha pelo menos uma categoria ativa.</p>
-          <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
-            Contas e categorias
-          </Link>
-        </div>
-      )}
+      <AddMovement
+        key={contact?.id}
+        companyId={company.id}
+        accounts={activeAccounts}
+        cards={cards.filter(({ archived }) => !archived)}
+        categories={activeCategories}
+        contacts={activeContacts}
+        contactId={contact?.id}
+        start="later"
+        today={today}
+      />
       <section aria-labelledby="lista" className="flex flex-col gap-4">
         <h2 id="lista" className="text-xl font-semibold">
           {month && `Vencimentos de ${formatMonth(month)}`}
@@ -129,13 +128,7 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
               isInvoice(item) ? (
                 <InvoiceItem key={item.id} invoice={item} today={today} />
               ) : (
-                <TitleItem
-                  key={item.id}
-                  companyId={company.id}
-                  title={item}
-                  accounts={activeAccounts}
-                  today={today}
-                />
+                <TitleItem key={item.id} registry={registry} title={item} />
               ),
             )}
           </ul>
@@ -184,14 +177,8 @@ function InvoiceItem({ invoice, today }: { invoice: Invoice; today: string }) {
   );
 }
 
-interface TitleItemProps {
-  companyId: string;
-  title: Title;
-  accounts: Account[];
-  today: string;
-}
-
-function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
+function TitleItem({ registry, title }: { registry: Registry; title: Title }) {
+  const { companyId, accounts, today } = registry;
   const { kind, status, amount, openAmount, description, category, contact } = title;
   const { dueDate, installmentPlanId, recurringTitleId } = title;
   const isExpense = kind === 'EXPENSE';
@@ -259,6 +246,7 @@ function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
                 .
               </p>
             )}
+            <EditTitle registry={registry} title={title} />
             {!hasPayments && !installmentPlanId && (
               <ChangeAmount companyId={companyId} title={title} />
             )}
@@ -268,6 +256,7 @@ function TitleItem({ companyId, title, accounts, today }: TitleItemProps) {
             )}
           </div>
         )}
+        {status === 'SETTLED' && <EditTitle registry={registry} title={title} />}
       </div>
     </li>
   );

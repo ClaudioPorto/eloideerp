@@ -2,6 +2,7 @@
 
 import { AddForm } from '../../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../../components/form';
+import type { ActionResult } from '../../../../../lib/api-client';
 import { createAccount, createCard, createCategory } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
 import type { AccountKind, CategoryKind } from '../../../../../lib/session';
@@ -13,20 +14,61 @@ export function AddAccount({ companyId }: { companyId: string }) {
     <AddForm
       label="Adicionar caixa ou banco"
       submit={async (data) => {
-        const openingBalance = parseReais(text(data, 'openingBalance'));
-        if (openingBalance === null) {
-          return { ok: false, message: 'Informe o saldo em reais, como 1.234,56.' };
-        }
-        return createAccount(companyId, {
-          name: text(data, 'name'),
-          kind: text(data, 'kind') as AccountKind,
-          openingBalance,
-          openingDate: text(data, 'openingDate'),
-        });
+        const account = readAccount(data);
+        return account ? createAccount(companyId, account) : INVALID_BALANCE;
       }}
     >
-      <NameField hint="Por exemplo, Caixa ou o nome do banco." />
-      <SelectField label="Tipo" name="kind" options={ACCOUNT_KINDS} />
+      <AccountFields />
+    </AddForm>
+  );
+}
+
+export const INVALID_BALANCE: ActionResult = {
+  ok: false,
+  message: 'Informe o saldo em reais, como 1.234,56.',
+};
+
+/** `false` se o saldo não for um valor em reais. */
+export function readAccount(data: FormData) {
+  const openingBalance = parseReais(text(data, 'openingBalance'));
+  return (
+    openingBalance !== null && {
+      name: text(data, 'name'),
+      kind: text(data, 'kind') as AccountKind,
+      openingBalance,
+      openingDate: text(data, 'openingDate'),
+    }
+  );
+}
+
+interface AccountFieldsProps {
+  /** O caixa não tem o que escolher; o banco, só entre os tipos dele. */
+  place?: 'cash' | 'bank' | undefined;
+  today?: string;
+}
+
+export function AccountFields({ place, today }: AccountFieldsProps) {
+  const { CASH, ...banks } = ACCOUNT_KINDS;
+  return (
+    <>
+      <NameField
+        hint={
+          place === 'cash'
+            ? 'Por exemplo, Caixa da loja.'
+            : place === 'bank'
+              ? 'O nome do banco.'
+              : 'Por exemplo, Caixa ou o nome do banco.'
+        }
+      />
+      {place === 'cash' ? (
+        <input type="hidden" name="kind" value="CASH" />
+      ) : (
+        <SelectField
+          label="Tipo"
+          name="kind"
+          options={place === 'bank' ? banks : { CASH, ...banks }}
+        />
+      )}
       <Field
         label="Saldo inicial (R$)"
         name="openingBalance"
@@ -34,8 +76,16 @@ export function AddAccount({ companyId }: { companyId: string }) {
         maxLength={24}
         hint="Quanto havia no começo do dia informado abaixo. Não pode ser alterado depois."
       />
-      <Field label="Data do saldo inicial" name="openingDate" type="date" autoComplete="off" />
-    </AddForm>
+      <Field
+        label="Data do saldo inicial"
+        name="openingDate"
+        type="date"
+        autoComplete="off"
+        defaultValue={today}
+        max={today}
+        hint="A conta só aceita entradas e saídas a partir deste dia."
+      />
+    </>
   );
 }
 
@@ -64,6 +114,6 @@ export function AddCategory({ companyId }: { companyId: string }) {
   );
 }
 
-function NameField({ hint }: { hint: string }) {
+export function NameField({ hint }: { hint: string }) {
   return <Field label="Nome" name="name" autoComplete="off" autoFocus maxLength={60} hint={hint} />;
 }
