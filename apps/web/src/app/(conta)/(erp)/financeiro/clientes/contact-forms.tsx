@@ -7,7 +7,7 @@ import { formatDocument, formatPhone } from '../../../../../lib/document';
 import { changeContact, createContact } from '../../../../../lib/financial-client';
 import type { Contact } from '../../../../../lib/session';
 
-const read = (data: FormData) => ({
+export const readContact = (data: FormData) => ({
   name: text(data, 'name'),
   document: text(data, 'document'),
   email: text(data, 'email'),
@@ -18,7 +18,7 @@ export function AddContact({ companyId }: { companyId: string }) {
   return (
     <AddForm
       label="Adicionar cliente ou fornecedor"
-      submit={(data) => createContact(companyId, read(data))}
+      submit={(data) => createContact(companyId, readContact(data))}
     >
       <ContactFields />
     </AddForm>
@@ -32,7 +32,7 @@ export function ContactActions({ companyId, contact }: { companyId: string; cont
       archived={contact.archived}
       editLabel="Editar"
       submitLabel="Salvar"
-      submit={(data) => changeContact(companyId, contact.id, read(data))}
+      submit={(data) => changeContact(companyId, contact.id, readContact(data))}
       archive={(archived) => changeContact(companyId, contact.id, { archived })}
     >
       <ContactFields contact={contact} />
@@ -41,7 +41,7 @@ export function ContactActions({ companyId, contact }: { companyId: string; cont
 }
 
 /** `autoComplete="off"`: os dados são de outra pessoa, não de quem preenche. */
-function ContactFields({ contact }: { contact?: Contact }) {
+export function ContactFields({ contact }: { contact?: Contact }) {
   return (
     <>
       <Field

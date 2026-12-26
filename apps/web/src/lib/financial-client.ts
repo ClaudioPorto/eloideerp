@@ -15,6 +15,34 @@ export const createEntry = (
   },
 ) => callApi(`companies/${companyId}/financial-entries`, jsonPost(data), apiErrorMessage);
 
+/** O que se pode trocar depois de registrar. Vazio em `contactId` tira o cliente. */
+interface Classification {
+  categoryId: string;
+  contactId: string | null;
+}
+
+export const editEntry = (
+  companyId: string,
+  id: string,
+  data: Classification & { accountId: string },
+) => callApi(`companies/${companyId}/financial-entries/${id}`, jsonPatch(data), apiErrorMessage);
+
+/** Vale também para os pagamentos e as outras parcelas. */
+export const editTitle = (companyId: string, id: string, data: Classification) =>
+  callApi(`${titles(companyId)}/${id}`, jsonPatch(data), apiErrorMessage);
+
+export const editInvoicePayment = (
+  companyId: string,
+  cardId: string,
+  id: string,
+  accountId: string,
+) =>
+  callApi(
+    `companies/${companyId}/credit-cards/${cardId}/invoice-payments/${id}`,
+    jsonPatch({ accountId }),
+    apiErrorMessage,
+  );
+
 export const createTransfer = (
   companyId: string,
   data: {
@@ -115,7 +143,10 @@ interface CardData {
   dueDay: number;
 }
 
-export const createCard = (companyId: string, data: CardData) =>
+/** Repetir com o mesmo `id` não duplica. Sem ele, a API cria um. */
+type Creation<Data> = Data & { id?: string };
+
+export const createCard = (companyId: string, data: Creation<CardData>) =>
   callApi(`companies/${companyId}/credit-cards`, jsonPost(data), apiErrorMessage);
 
 export const changeCard = (
@@ -138,7 +169,7 @@ export const payInvoice = (
 
 type ContactData = Record<'name' | 'document' | 'email' | 'phone', string>;
 
-export const createContact = (companyId: string, data: ContactData) =>
+export const createContact = (companyId: string, data: Creation<ContactData>) =>
   callApi(`companies/${companyId}/contacts`, jsonPost(data), apiErrorMessage);
 
 /** Texto vazio apaga o documento, o e-mail ou o telefone. */
@@ -154,11 +185,18 @@ const path = (companyId: string, resource: Resource) => `companies/${companyId}/
 
 export const createAccount = (
   companyId: string,
-  data: { name: string; kind: AccountKind; openingBalance: string; openingDate: string },
+  data: Creation<{
+    name: string;
+    kind: AccountKind;
+    openingBalance: string;
+    openingDate: string;
+  }>,
 ) => callApi(path(companyId, 'financial-accounts'), jsonPost(data), apiErrorMessage);
 
-export const createCategory = (companyId: string, data: { name: string; kind: CategoryKind }) =>
-  callApi(path(companyId, 'financial-categories'), jsonPost(data), apiErrorMessage);
+export const createCategory = (
+  companyId: string,
+  data: Creation<{ name: string; kind: CategoryKind }>,
+) => callApi(path(companyId, 'financial-categories'), jsonPost(data), apiErrorMessage);
 
 export const changeItem = (
   companyId: string,

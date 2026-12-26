@@ -131,6 +131,8 @@ export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Um formulário aberto sobre outro não envia o de baixo.
+    event.stopPropagation();
     setPending(true);
     setError(undefined);
     const result = await submit(new FormData(event.currentTarget));

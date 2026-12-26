@@ -1,13 +1,11 @@
 'use client';
 
 import { Banknote, Clock, CreditCard, Landmark, TrendingDown, TrendingUp } from 'lucide-react';
-import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { AddForm } from '../../../../components/add-form';
 import { type Choice, ChoiceField } from '../../../../components/choice-field';
 import { Field, SelectField, text } from '../../../../components/form';
-import { linkClass } from '../../../../components/ui';
 import { formatDate } from '../../../../lib/dates';
 import {
   createEntry,
@@ -19,7 +17,8 @@ import { invoiceChoices } from '../../../../lib/invoices';
 import { parseReais } from '../../../../lib/money';
 import type { Account, Card, Category, CategoryKind, Contact } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
-import { byId, INVALID_AMOUNT } from './options';
+import { INVALID_AMOUNT } from './options';
+import { AccountPicker, CardPicker, CategoryPicker, ContactPicker } from './picker';
 
 /** De onde o dinheiro saiu ou para onde foi. `later` ainda não foi pago nem recebido. */
 export type Origin = 'cash' | 'bank' | 'card' | 'later';
@@ -87,7 +86,6 @@ export function AddMovement({
   const router = useRouter();
   const pathname = usePathname();
   const withRequestId = useRequestId();
-  const cash = accounts.filter((account) => account.kind === 'CASH');
   const banks = accounts.filter((account) => account.kind !== 'CASH');
   const initial = start ?? (banks.length > 0 ? 'bank' : 'cash');
   const [kind, setKind] = useState<CategoryKind>('EXPENSE');
@@ -96,7 +94,6 @@ export function AddMovement({
   const { question, choices } = ORIGINS[kind];
   const isExpense = kind === 'EXPENSE';
   const event = isExpense ? 'compra' : 'venda';
-  const ofKind = categories.filter((category) => category.kind === kind);
 
   async function submit(data: FormData) {
     const amount = parseReais(text(data, 'amount'));
@@ -166,13 +163,7 @@ export function AddMovement({
       />
       <Field label="Valor (R$)" name="amount" autoComplete="off" maxLength={24} />
       <Field label="Descrição" name="description" autoComplete="off" maxLength={140} />
-      {ofKind.length > 0 ? (
-        <SelectField key={kind} label="Categoria" name="categoryId" options={byId(ofKind)} />
-      ) : (
-        <Missing action="Cadastrar categoria">
-          Falta uma categoria de {isExpense ? 'despesa' : 'receita'}.
-        </Missing>
-      )}
+      <CategoryPicker companyId={companyId} kind={kind} categories={categories} />
       <ChoiceField
         label={question}
         name="origin"
@@ -180,55 +171,22 @@ export function AddMovement({
         value={origin}
         onChange={setOrigin}
       />
-      {origin === 'cash' &&
-        (cash.length > 0 ? (
-          <SelectField key="cash" label="Qual caixa?" name="accountId" options={byId(cash)} />
-        ) : (
-          <Missing action="Cadastrar caixa">Você ainda não cadastrou o caixa.</Missing>
-        ))}
-      {origin === 'bank' &&
-        (banks.length > 0 ? (
-          <SelectField key="bank" label="Qual banco?" name="accountId" options={byId(banks)} />
-        ) : (
-          <Missing action="Cadastrar banco">Você ainda não cadastrou um banco.</Missing>
-        ))}
-      {(origin === 'cash' || origin === 'bank') && <PaidFields event={event} today={today} />}
-      {origin === 'card' &&
-        (cards.length > 0 ? (
-          <CardFields cards={cards} today={today} />
-        ) : (
-          <Missing action="Cadastrar cartão">Você ainda não cadastrou um cartão.</Missing>
-        ))}
-      {origin === 'later' && <LaterFields event={event} today={today} />}
-      {contacts.length > 0 ? (
-        <SelectField
-          label={isExpense ? 'Fornecedor, se quiser' : 'Cliente, se quiser'}
-          name="contactId"
-          required={false}
-          defaultValue={contactId}
-          options={{ '': 'Não informar', ...byId(contacts) }}
-        />
-      ) : (
-        <p className="text-sm">
-          Para informar o {isExpense ? 'fornecedor' : 'cliente'},{' '}
-          <Link href="/financeiro/clientes" className={linkClass}>
-            cadastre o primeiro
-          </Link>
-          .
-        </p>
+      {(origin === 'cash' || origin === 'bank') && (
+        <>
+          <AccountPicker
+            companyId={companyId}
+            label={origin === 'cash' ? 'Qual caixa?' : 'Qual banco?'}
+            place={origin}
+            accounts={accounts}
+            today={today}
+          />
+          <PaidFields event={event} today={today} />
+        </>
       )}
+      {origin === 'card' && <CardFields companyId={companyId} cards={cards} today={today} />}
+      {origin === 'later' && <LaterFields event={event} today={today} />}
+      <ContactPicker companyId={companyId} kind={kind} contacts={contacts} initial={contactId} />
     </AddForm>
-  );
-}
-
-function Missing({ action, children }: { action: string; children: ReactNode }) {
-  return (
-    <p className="rounded-xl bg-areia p-4">
-      {children}{' '}
-      <Link href="/financeiro/cadastros" className={linkClass}>
-        {action}
-      </Link>
-    </p>
   );
 }
 
@@ -307,21 +265,23 @@ function Installments({ label }: { label: string }) {
   );
 }
 
-function CardFields({ cards, today }: { cards: Card[]; today: string }) {
+interface CardFieldsProps {
+  companyId: string;
+  cards: Card[];
+  today: string;
+}
+
+function CardFields({ companyId, cards, today }: CardFieldsProps) {
   const [cardId, setCardId] = useState(cards[0]?.id);
+  // O cartão que acabou de ser cadastrado: os dias dele já calculam a fatura.
+  const [created, setCreated] = useState<Card>();
   const [date, setDate] = useState(today);
-  const card = cards.find(({ id }) => id === cardId) ?? cards[0];
+  const card = cards.find(({ id }) => id === cardId) ?? created ?? cards[0];
   const [repeats, setRepeats] = useState(false);
   const invoice = card && date && !repeats ? invoiceChoices(date, card) : null;
   return (
     <>
-      <SelectField
-        label="Qual cartão?"
-        name="cardId"
-        options={byId(cards)}
-        value={card?.id}
-        onChange={(event) => setCardId(event.target.value)}
-      />
+      <CardPicker companyId={companyId} cards={cards} onChange={setCardId} onCreate={setCreated} />
       <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
         Repete todo mês
       </Checkbox>

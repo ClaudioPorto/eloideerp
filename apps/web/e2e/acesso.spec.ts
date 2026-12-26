@@ -98,7 +98,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page).toHaveURL('/financeiro');
   await expect(page.getByText('Nenhuma entrada ou saída neste mês.')).toBeVisible();
   await expectAccessible(page);
-  await content.getByRole('link', { name: 'Contas e categorias' }).click();
+  await page.getByRole('link', { name: 'Clientes e fornecedores' }).click();
+  await expect(page.getByText('Ninguém cadastrado ainda')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Contas e categorias' }).click();
   await expect(page).toHaveURL('/financeiro/cadastros');
   await expect(page.getByText('Nenhum caixa ou banco ainda')).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar caixa ou banco' }).click();
@@ -132,16 +135,34 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
       .filter({ has: page.getByRole('radio', { name }) })
       .click();
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
-  await expect(page.getByText('Falta uma categoria de despesa.')).toBeVisible();
+  // Dá para cadastrar sem sair do formulário nem perder o que já foi digitado.
+  const dialog = page.getByRole('dialog');
+  await page.getByLabel('Descrição').fill('Primeira venda');
+  await page.getByRole('button', { name: 'Nova categoria de despesa' }).click();
+  await expectAccessible(page);
+  await dialog.getByLabel('Nome').fill('Material');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel('Categoria')).toHaveValue(/.+/);
+  await expect(page.getByLabel('Categoria').getByRole('option')).toHaveText(['Material']);
+  await expect(page.getByLabel('Descrição')).toHaveValue('Primeira venda');
   await pick('Entrada');
   await page.getByLabel('Descrição').fill('Primeira venda');
   await page.getByLabel('Valor (R$)').fill('99,90');
   await pick('Caixa');
-  await expect(page.getByText('Você ainda não cadastrou o caixa.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo caixa' })).toBeVisible();
   await pick('Banco');
   await page.getByLabel('A venda foi em outro dia').check();
   await page.getByLabel('Data da venda').fill('2025-02-01');
-  await expect(page.getByRole('link', { name: 'cadastre o primeiro' })).toBeVisible();
+  await page.getByRole('button', { name: 'Novo cliente' }).click();
+  await dialog.getByLabel('Nome').fill('Cliente da Hora');
+  await dialog.getByLabel('CPF ou CNPJ, se tiver').fill('111');
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('CPF ou CNPJ inválido');
+  await dialog.getByLabel('CPF ou CNPJ, se tiver').fill('');
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Novo cliente' })).toBeFocused();
   await expectAccessible(page);
   // A resposta se perde na primeira tentativa; a segunda não pode duplicar o registro.
   await page.route('**/financial-entries', async (route) => {
@@ -156,6 +177,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Venda em 01/02/2025')).toBeVisible();
   const received = page.getByText('Recebido', { exact: true }).locator('..');
   await expect(received).toContainText('R$ 99,90');
+  await expect(page.getByText('De Cliente da Hora')).toBeVisible();
+  await page.getByRole('button', { name: 'Editar Primeira venda' }).click();
+  await page.getByLabel('Cliente, se quiser').selectOption('Não informar');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('De Cliente da Hora')).toBeHidden();
   await page.getByRole('button', { name: 'Estornar Primeira venda' }).click();
   await page.getByLabel('Motivo do estorno').fill('Teste');
   await expectAccessible(page);
@@ -213,13 +240,16 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/transferencias');
   await expect(page.getByText('tenha pelo menos duas contas ativas')).toBeVisible();
   await expectAccessible(page);
-  await page.goto('/financeiro/cadastros');
-  await page.getByRole('button', { name: 'Adicionar caixa ou banco' }).click();
-  await page.getByRole('textbox', { name: 'Nome' }).fill('Caixa da loja');
-  await page.getByLabel('Saldo inicial (R$)').fill('0');
-  await page.getByLabel('Data do saldo inicial').fill('2025-01-31');
-  await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByRole('button', { name: 'Arquivar Caixa da loja' })).toBeVisible();
+  await page.goto('/financeiro');
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await pick('Caixa');
+  await page.getByRole('button', { name: 'Novo caixa' }).click();
+  await dialog.getByLabel('Nome').fill('Caixa da loja');
+  await dialog.getByLabel('Saldo inicial (R$)').fill('0');
+  await dialog.getByLabel('Data do saldo inicial').fill('2025-01-31');
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(page.getByLabel('Qual caixa?').getByRole('option')).toHaveText(['Caixa da loja']);
   await page.goto('/financeiro/transferencias');
   await page.getByRole('button', { name: 'Transferir entre contas' }).click();
   await page.getByLabel('Para', { exact: true }).selectOption('Banco Novo');
@@ -320,7 +350,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   // O cadastro de clientes e fornecedores entra na venda e mostra o que cada um deve.
   await page.goto('/financeiro/clientes');
-  await expect(page.getByText('Ninguém cadastrado ainda')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Editar Cliente da Hora' })).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar cliente ou fornecedor' }).click();
   await page.getByRole('textbox', { name: 'Nome' }).fill('Maria Fictícia');
   await page.getByLabel('CPF ou CNPJ').fill('529.982.247-24');
@@ -335,7 +365,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('(11) 98765-4321')).toBeVisible();
-  await expect(page.getByText('Nada em aberto')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Maria Fictícia' })).toContainText('Nada em aberto');
   // Uma venda parcelada vira um vencimento por mês, e o cancelamento pode valer para todos.
   await page.goto('/financeiro/titulos');
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
@@ -403,6 +433,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Salvar' }).click();
   const sale = page.getByRole('listitem').filter({ hasText: 'Venda no balcão' });
   await expect(sale).toContainText('De Maria Fictícia');
+  await sale.getByRole('button', { name: 'Editar Venda no balcão' }).click();
+  await sale.getByLabel('Caixa ou banco').selectOption('Banco Novo');
+  await sale.getByRole('button', { name: 'Salvar' }).click();
+  await expect(sale).toContainText('na conta Banco Novo');
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
   await pick('Entrada');
   await page.getByLabel('Descrição').fill('Torta');
@@ -418,6 +452,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     'Torta (1/2)',
     'Torta (2/2)',
   ]);
+  await page.getByRole('button', { name: 'Editar Torta (1/2)' }).click();
+  await expect(page.getByText('Vale para todas as parcelas.')).toBeVisible();
+  await page.getByLabel('Cliente, se quiser').selectOption('Maria Fictícia');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const cakes = page.getByRole('listitem').filter({ hasText: 'Torta' });
+  await expect(cakes).toContainText(['De Maria Fictícia', 'De Maria Fictícia']);
 
   // A compra no cartão só mexe no saldo quando a fatura é paga, e as compras saem juntas.
   await page.goto('/financeiro/cartoes');
@@ -470,6 +510,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await payment.getByText('Ver as compras (2)').click();
   await expect(payment.getByText('Gasolina, em 25/12/2025')).toBeVisible();
   await expectAccessible(page);
+  await payment.getByRole('button', { name: 'Editar Fatura Cartão Azul' }).click();
+  await payment.getByLabel('De onde saiu o dinheiro?').selectOption('Caixa da loja');
+  await payment.getByRole('button', { name: 'Salvar' }).click();
+  await expect(payment).toContainText('na conta Caixa da loja');
   await payment.getByRole('button', { name: 'Estornar Fatura Cartão Azul' }).click();
   await page.getByLabel('Motivo do estorno').fill('Outra conta');
   await page.getByRole('button', { name: 'Confirmar estorno' }).click();
