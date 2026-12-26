@@ -24,10 +24,12 @@ import {
   getContacts,
   getProducts,
   getPurchaseOrders,
+  getVehicles,
   type PurchaseOrder,
 } from '../../../../../lib/session';
 import { formatStock } from '../../../../../lib/stock';
 import { periodsOf } from '../../../../../lib/table';
+import { partNeeds } from '../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { readDemand, type Search } from './demand';
 import { OrderStatus } from './status';
@@ -55,13 +57,17 @@ export default async function PurchasesPage({ searchParams }: PageProps<'/vendas
 }
 
 async function Purchases({ company, search }: { company: Company; search: Search }) {
-  const [products, contacts, orders] = await Promise.all([
+  const [products, contacts, orders, vehicles] = await Promise.all([
     getProducts(company.id),
     getContacts(company.id),
     getPurchaseOrders(company.id),
+    getVehicles(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const { orders: suggested, productions } = replenish(products, demand?.needs);
+  const { orders: suggested, productions } = replenish(products, [
+    ...(demand?.needs ?? []),
+    ...partNeeds(vehicles),
+  ]);
   return (
     <>
       <section aria-labelledby="comprar" className="flex flex-col gap-3">

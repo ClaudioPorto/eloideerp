@@ -33,6 +33,7 @@ const ORIGIN = {
   production: { include: { product: { select: { name: true } } } },
   quote: { select: { id: true, number: true } },
   purchaseOrder: { select: { id: true, number: true } },
+  vehicleLog: { select: { vehicle: { select: { id: true, name: true } } } },
 } satisfies Prisma.StockMovementInclude;
 
 type MovementWithOrigin = Prisma.StockMovementGetPayload<{ include: typeof ORIGIN }>;
@@ -76,6 +77,7 @@ export class StockService {
             existing.productId === product.id &&
             existing.kind === kind &&
             existing.purchaseOrderId === null &&
+            existing.vehicleLogId === null &&
             (existing.counted ?? existing.quantity.abs()).equals(quantity) &&
             existing.note === note;
           if (same) return readProduct(tx, tenantId, companyId, productId);
@@ -84,6 +86,7 @@ export class StockService {
         if (product.kind === 'SERVICE') {
           throw new ConflictException('Um serviço não tem estoque.');
         }
+        requireTracked(product);
         const change = {
           ENTRY: () => quantity,
           LOSS: () => quantity.negated(),
@@ -133,6 +136,7 @@ export class StockService {
         if (product.kind === 'SERVICE') {
           throw new ConflictException('Um serviço não tem estoque para produzir.');
         }
+        requireTracked(product);
         if (!product.recipeYield) {
           throw new ConflictException('Informe a ficha técnica deste produto antes de produzir.');
         }
@@ -215,7 +219,7 @@ export class StockService {
     await this.#consume(tx, target, demands, { kind: 'SALE', quoteId });
   }
 
-  /** Soma o que chegou de um pedido de compra, na transação do recebimento. */
+  /** Soma o que chegou de um pedido de compra, menos o que não é controlado, na transação do recebimento. */
   async receive(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
@@ -223,9 +227,14 @@ export class StockService {
     items: Demand[],
   ) {
     await lockStock(tx, tenantId, companyId);
+    const untracked = await tx.product.findMany({
+      where: { tenantId, tracksStock: false, id: { in: items.map((item) => item.productId) } },
+      select: { id: true },
+    });
+    const skipped = new Set(untracked.map(({ id }) => id));
     await tx.stockMovement.createMany({
       data: items
-        .filter(({ quantity }) => quantity.gt(0))
+        .filter(({ productId, quantity }) => quantity.gt(0) && !skipped.has(productId))
         .map((item) => ({
           ...item,
           kind: 'ENTRY',
@@ -235,6 +244,53 @@ export class StockService {
           companyId,
           createdBy: userId,
         })),
+    });
+  }
+
+  /**
+   * Tira do estoque o que foi posto em um veículo, na transação da troca. Quem nunca teve movimento
+   * não é controlado e continua assim.
+   */
+  async install(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    vehicleLogId: string,
+    { productId, quantity }: Demand,
+  ) {
+    await lockStock(tx, tenantId, companyId);
+    if (!(await stockOf(tx, tenantId, [productId])).has(productId)) return;
+    await tx.stockMovement.create({
+      data: {
+        tenantId,
+        id: randomUUID(),
+        companyId,
+        productId,
+        vehicleLogId,
+        kind: 'LOSS',
+        quantity: quantity.negated(),
+        createdBy: userId,
+      },
+    });
+  }
+
+  /** Devolve o que a troca tirou. */
+  async uninstall(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    vehicleLogId: string,
+  ) {
+    const movements = await tx.stockMovement.findMany({ where: { tenantId, vehicleLogId } });
+    await tx.stockMovement.createMany({
+      data: movements.map(({ productId, quantity }) => ({
+        tenantId,
+        id: randomUUID(),
+        companyId,
+        productId,
+        vehicleLogId,
+        kind: 'ENTRY',
+        quantity: quantity.negated(),
+        createdBy: userId,
+      })),
     });
   }
 
@@ -286,6 +342,13 @@ export class StockService {
   }
 }
 
+function requireTracked({ name, tracksStock }: { name: string; tracksStock: boolean }) {
+  if (tracksStock) return;
+  throw new ConflictException(
+    `Você escolheu não controlar o estoque de “${name}”. Para voltar, edite o cadastro.`,
+  );
+}
+
 const alreadyRecorded = (what: string) =>
   new ConflictException(
     `${what} já foi gravad${what.startsWith('Esta') ? 'a' : 'o'} com outros dados. Atualize a página para conferir.`,
@@ -306,5 +369,6 @@ const toView = (movement: MovementWithOrigin) => ({
   },
   quote: movement.quote,
   purchaseOrder: movement.purchaseOrder,
+  vehicle: movement.vehicleLog?.vehicle ?? null,
   createdAt: movement.createdAt.toISOString(),
 });

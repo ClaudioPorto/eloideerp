@@ -22,6 +22,8 @@ import {
   stockAlert,
   usersOf,
 } from '../../../../../../lib/stock';
+import { UNITS } from '../../../../../../lib/units';
+import { formatUnitCost, isTrip, profitOf } from '../../../../../../lib/vehicles';
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
@@ -51,8 +53,9 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Cost product={product} />
         {isProduct && <Stock company={company} product={product} />}
-        {isProduct && <Forecast product={product} />}
+        {isProduct && product.tracksStock && <Forecast product={product} />}
         <Recipe company={company} product={product} products={products} />
         {isProduct && !product.recipe && (
           <Suppliers companyId={company.id} product={product} contacts={contacts} />
@@ -89,8 +92,56 @@ interface SectionProps {
   product: Product;
 }
 
+/** Quanto custa e quanto sobra em cada unidade. Só para a empresa. */
+function Cost({ product }: { product: Product }) {
+  const { costing, unit, price, forSale, recipe } = product;
+  const per = unit === 'UNIT' ? '' : ` por ${UNITS[unit].label}`;
+  const sold = forSale ? price : null;
+  return (
+    <section aria-labelledby="custo" className={`${cardClass} flex min-w-0 flex-col gap-3`}>
+      <h2 id="custo" className={cardTitleClass}>
+        Custo e lucro
+      </h2>
+      {costing.unit === null ? (
+        <p>
+          {recipe
+            ? 'Falta o custo de algum item da ficha técnica. Informe-o no cadastro dele ou no preço do fornecedor.'
+            : 'Informe quanto custa para você no cadastro, ou o preço do fornecedor principal.'}
+        </p>
+      ) : (
+        <dl className="flex flex-col divide-y divide-areia">
+          <CostRow label={`Custo${per}`} value={costing.unit} />
+          {sold !== null && (
+            <>
+              <CostRow label={`Preço${per}`} value={sold} />
+              <CostRow label={`Sobra${per}`} value={profitOf(sold, costing.unit)} strong />
+            </>
+          )}
+        </dl>
+      )}
+      {isTrip(product) && (
+        <p>
+          Nas viagens, vale o custo por km do veículo escolhido.{' '}
+          <Link href="/vendas/veiculos" className={linkClass}>
+            Ver os veículos
+          </Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function CostRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex justify-between gap-4 py-2">
+      <dt>{label}</dt>
+      <dd className={strong ? 'text-lg font-bold' : 'font-medium'}>{formatUnitCost(value)}</dd>
+    </div>
+  );
+}
+
 function Stock({ company, product }: SectionProps) {
-  const { stock, unit, onOrder } = product;
+  const { stock, unit, onOrder, tracksStock } = product;
   const alert = stockAlert(product);
   return (
     <section
@@ -100,7 +151,9 @@ function Stock({ company, product }: SectionProps) {
       <h2 id="estoque" className={cardTitleClass}>
         Estoque
       </h2>
-      {stock === null ? (
+      {!tracksStock ? (
+        <p>Você escolheu não controlar o estoque deste item. Para mudar, edite o cadastro.</p>
+      ) : stock === null ? (
         <p>
           Você ainda não informou quanto tem. Sem isso, este item não entra nos avisos de falta.
         </p>
@@ -119,7 +172,7 @@ function Stock({ company, product }: SectionProps) {
           </Link>
         </p>
       )}
-      <UpdateStock companyId={company.id} product={product} />
+      {tracksStock && <UpdateStock companyId={company.id} product={product} />}
     </section>
   );
 }
@@ -155,7 +208,9 @@ function Recipe({ company, product, products }: SectionProps & { products: Produ
           {isService ? (
             <p className="text-sm">Quando você vende, isto sai do estoque.</p>
           ) : (
-            <Produce companyId={company.id} product={product} products={products} />
+            product.tracksStock && (
+              <Produce companyId={company.id} product={product} products={products} />
+            )
           )}
         </>
       ) : (
@@ -266,8 +321,12 @@ function History({ companyId, product, movements }: HistoryProps) {
   );
 }
 
-/** Venda ou compra que mexeu no estoque. */
-function originOf({ quote, purchaseOrder }: StockMovement) {
+/** Venda, compra ou troca que mexeu no estoque. */
+function originOf({ quote, purchaseOrder, vehicle, quantity }: StockMovement) {
+  if (vehicle) {
+    const what = quantity.startsWith('-') ? 'Posto em' : 'Devolvido: a troca foi desfeita em';
+    return { href: `/vendas/veiculos/${vehicle.id}`, label: `${what} ${vehicle.name}` };
+  }
   if (quote) return { href: `/vendas/${quote.id}`, label: `Venda do orçamento ${quote.number}` };
   return (
     purchaseOrder && {

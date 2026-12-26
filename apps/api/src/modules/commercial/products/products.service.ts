@@ -11,6 +11,7 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { costingToJson, costsOf } from './costs.ts';
 import { forecastOf, usageOf } from './forecast.ts';
 import { isMass, isWhole } from './units.ts';
 
@@ -25,6 +26,10 @@ export interface NewProduct {
   forSale: boolean;
   name: string;
   price: Prisma.Decimal | null;
+  /** Quanto custa para a empresa. `null` usa o preço do fornecedor principal. */
+  cost: Prisma.Decimal | null;
+  /** Se o saldo interessa. A gasolina pode ter só custo. */
+  tracksStock: boolean;
   unit: ProductUnit;
   /** Quanto há em cada unidade, como 0,3 litro. */
   content: Content | null;
@@ -101,7 +106,13 @@ export class ProductsService {
             await this.contacts.requireActive(tx, tenantId, companyId, data.supplierId, 'supplier');
           }
           await tx.product.create({
-            data: { ...data, ...contentColumns(content), tenantId, id, companyId },
+            data: {
+              ...data,
+              ...contentColumns(content),
+              tenantId,
+              id,
+              companyId,
+            },
           });
           if (data.supplierId) {
             await addSupplier(tx, { tenantId, companyId }, [id], data.supplierId);
@@ -260,11 +271,11 @@ async function refusingRepeated<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-/** Saldo de cada produto. Fica de fora quem nunca teve movimento. */
+/** Saldo de cada produto. Fica de fora quem nunca teve movimento ou não é controlado. */
 export async function stockOf(tx: TenantTransaction, tenantId: string, ids: string[]) {
   const sums = await tx.stockMovement.groupBy({
     by: ['productId'],
-    where: { tenantId, productId: { in: ids } },
+    where: { tenantId, productId: { in: ids }, product: { tracksStock: true } },
     _sum: { quantity: true },
   });
   return new Map(sums.map(({ productId, _sum }) => [productId, _sum.quantity!]));
@@ -298,9 +309,12 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
   const stock = await stockOf(tx, tenantId, ids);
   const onOrder = await onOrderOf(tx, tenantId, ids);
   const usage = await usageOf(tx, tenantId, ids);
+  const [first] = products;
+  if (!first) return [];
+  const costs = await costsOf(tx, tenantId, first.companyId);
   const forecast = (product: ProductWithRelated) => {
     const used = usage.get(product.id);
-    if (!used || product.kind === 'SERVICE') return null;
+    if (!used || !product.tracksStock || product.kind === 'SERVICE') return null;
     const main = product.suppliers.find(({ contactId }) => contactId === product.supplierId);
     return forecastOf(used, {
       whole: isWhole(product.unit),
@@ -314,6 +328,9 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
     forSale: product.forSale,
     name: product.name,
     price: product.price && moneyToJson(product.price),
+    cost: product.cost && moneyToJson(product.cost),
+    costing: costingToJson(costs.get(product.id)!),
+    tracksStock: product.tracksStock,
     unit: product.unit,
     content: product.contentQuantity &&
       product.contentUnit && {

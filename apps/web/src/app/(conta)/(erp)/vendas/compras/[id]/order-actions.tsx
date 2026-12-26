@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { AddForm } from '../../../../../../components/add-form';
-import { ChoiceField } from '../../../../../../components/choice-field';
 import { Checkbox } from '../../../../../../components/checkbox';
 import { Field, text } from '../../../../../../components/form';
 import { InlineForm } from '../../../../../../components/inline-form';
@@ -10,17 +9,12 @@ import type { ActionResult } from '../../../../../../lib/api-client';
 import { parseReais } from '../../../../../../lib/money';
 import { itemsTotal, orderMeasures, toOrdered, withFreight } from '../../../../../../lib/purchases';
 import { typedAmount } from '../../../../../../lib/quote';
-import {
-  cancelPurchaseOrder,
-  type PurchaseExpense,
-  receivePurchaseOrder,
-} from '../../../../../../lib/sales-client';
+import { cancelPurchaseOrder, receivePurchaseOrder } from '../../../../../../lib/sales-client';
 import type { Account, Card, Category, PurchaseOrder } from '../../../../../../lib/session';
 import { parseMeasured } from '../../../../../../lib/stock';
 import { useRequestId } from '../../../../../../lib/use-request-id';
-import { CardFields, LaterFields, type Origin, ORIGINS } from '../../../financeiro/add-movement';
 import { INVALID_AMOUNT } from '../../../financeiro/options';
-import { AccountPicker, CategoryPicker } from '../../../financeiro/picker';
+import { PurchaseFields, readPurchase } from '../../../financeiro/purchase-fields';
 import { MeasureField } from '../../produtos/measure-field';
 
 interface ReceiveOrderProps {
@@ -48,9 +42,6 @@ export function ReceiveOrder({
   );
   const expected = itemsTotal(order.items);
   const [pays, setPays] = useState(true);
-  const [origin, setOrigin] = useState<Origin>(
-    accounts.some(({ kind }) => kind !== 'CASH') ? 'bank' : 'cash',
-  );
 
   async function submit(data: FormData): Promise<ActionResult> {
     const items: { productId: string; quantity: string }[] = [];
@@ -65,25 +56,9 @@ export function ReceiveOrder({
     const amount = pays ? parseReais(text(data, 'amount')) : null;
     if (pays && amount === null) return INVALID_AMOUNT;
     return withRequestId((id) => {
-      const expense = amount === null ? null : { id, amount, ...readPayment(data) };
+      const expense = amount === null ? null : { id, amount, ...readPurchase(data) };
       return receivePurchaseOrder(companyId, order.id, { items, expense });
     });
-  }
-
-  function readPayment(data: FormData): Omit<PurchaseExpense, 'id' | 'amount'> {
-    const paid = origin === 'cash' || origin === 'bank';
-    return {
-      categoryId: text(data, 'categoryId'),
-      purchaseDate: text(data, 'competenceDate'),
-      payment: paid
-        ? { when: 'NOW', accountId: text(data, 'accountId') }
-        : {
-            when: 'LATER',
-            dueDate: text(data, 'dueDate'),
-            installments: Number(text(data, 'installments')),
-            cardId: origin === 'card' ? text(data, 'cardId') : null,
-          },
-    };
   }
 
   return (
@@ -117,37 +92,13 @@ export function ReceiveOrder({
               hint: 'É o que o pedido previa, com o frete. Corrija se a nota veio diferente.',
             })}
           />
-          <CategoryPicker companyId={companyId} kind="EXPENSE" categories={categories} />
-          <ChoiceField
-            label={ORIGINS.EXPENSE.question}
-            name="origin"
-            choices={ORIGINS.EXPENSE.choices}
-            value={origin}
-            onChange={setOrigin}
+          <PurchaseFields
+            companyId={companyId}
+            accounts={accounts}
+            cards={cards}
+            categories={categories}
+            today={today}
           />
-          {(origin === 'cash' || origin === 'bank') && (
-            <>
-              <AccountPicker
-                companyId={companyId}
-                label={origin === 'cash' ? 'Qual caixa?' : 'Qual banco?'}
-                place={origin}
-                accounts={accounts}
-                today={today}
-              />
-              <Field
-                label="Data"
-                name="competenceDate"
-                type="date"
-                autoComplete="off"
-                defaultValue={today}
-                max={today}
-              />
-            </>
-          )}
-          {origin === 'card' && (
-            <CardFields companyId={companyId} cards={cards} today={today} canRepeat={false} />
-          )}
-          {origin === 'later' && <LaterFields event="compra" today={today} canRepeat={false} />}
         </>
       )}
     </AddForm>

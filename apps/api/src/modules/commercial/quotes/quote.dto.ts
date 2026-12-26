@@ -51,6 +51,7 @@ const quoteFields = {
     .transform((text) => text || null)
     .nullable()
     .default(null),
+  vehicleId: z.uuid('Escolha o veículo.').toLowerCase().nullable().optional(),
   items: z.array(itemSchema, ITEMS_MESSAGE).min(1, ITEMS_MESSAGE).max(MAX_ITEMS, ITEMS_MESSAGE),
 };
 
@@ -125,6 +126,15 @@ export class QuoteChangeRequest {
   @ApiProperty({ type: String, nullable: true, required: false, maxLength: MAX_NOTES })
   notes?: string | null;
 
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    required: false,
+    description: 'Veículo das viagens. Sem o campo, vale o principal',
+  })
+  vehicleId?: string | null;
+
   @ApiProperty({ type: [QuoteItemData], minItems: 1, maxItems: MAX_ITEMS })
   items!: QuoteItemData[];
 }
@@ -162,6 +172,42 @@ class QuoteSale {
   date!: string;
 }
 
+class QuoteVehicle {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+}
+
+class ResultPerKm {
+  @ApiProperty({ example: '120.5', description: 'Km das viagens' })
+  kilometers!: string;
+
+  @ApiProperty({ example: '2.5', description: 'Em reais, com até seis casas decimais' })
+  price!: string;
+
+  @ApiProperty({ example: '0.672' })
+  cost!: string;
+
+  @ApiProperty({ example: '1.828' })
+  profit!: string;
+}
+
+class QuoteResult {
+  @ApiProperty({ example: '55.20', description: 'Soma dos custos conhecidos' })
+  cost!: string;
+
+  @ApiProperty({ example: '128.65', description: 'Total menos o custo' })
+  profit!: string;
+
+  @ApiProperty({ type: ResultPerKm, nullable: true, description: 'Nulo se não há viagem' })
+  perKm!: ResultPerKm | null;
+
+  @ApiProperty({ type: [String], description: 'Itens sem custo conhecido, que ficaram de fora' })
+  withoutCost!: string[];
+}
+
 export class QuoteResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -187,11 +233,20 @@ export class QuoteResponse {
   @ApiProperty({ type: String, nullable: true })
   notes!: string | null;
 
+  @ApiProperty({ type: QuoteVehicle, nullable: true, description: 'Só nas viagens' })
+  vehicle!: QuoteVehicle | null;
+
   @ApiProperty({ type: [QuoteItemResponse] })
   items!: QuoteItemResponse[];
 
   @ApiProperty({ example: '1234.56', description: 'Soma dos itens, menos o desconto' })
   total!: string;
+
+  @ApiProperty({
+    type: QuoteResult,
+    description: 'Só para a empresa: com o custo de hoje ou, depois de vendido, o do dia da venda',
+  })
+  result!: QuoteResult;
 
   @ApiProperty({ type: QuoteSale, nullable: true, description: 'Só nos aprovados' })
   sale!: QuoteSale | null;

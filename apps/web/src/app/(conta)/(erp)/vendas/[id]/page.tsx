@@ -16,6 +16,7 @@ import {
   type Quote,
 } from '../../../../../lib/session';
 import { shortages } from '../../../../../lib/stock';
+import { formatKm, formatUnitCost } from '../../../../../lib/vehicles';
 import { findQuote } from '../find-quote';
 import { ShareDocument } from '../share-document';
 import { ShortageList } from '../shortage-list';
@@ -43,6 +44,7 @@ export default async function QuotePage({ params }: PageProps<'/vendas/[id]'>) {
         />
         <QuoteStatus quote={quote} today={today} />
       </div>
+      <Result quote={quote} />
       <Answer company={company} quote={quote} today={today} />
       <Paper company={company} quote={quote} />
       <div className="flex flex-wrap items-start gap-3 print:hidden">
@@ -129,6 +131,69 @@ async function Answer({ company, quote, today }: AnswerProps) {
         today={today}
       />
       <AnswerButton companyId={company.id} quoteId={id} answer="decline" />
+    </section>
+  );
+}
+
+/** Quanto a venda custa e quanto sobra. Não sai na impressão nem vai para o cliente. */
+function Result({ quote }: { quote: Quote }) {
+  const { result, total, vehicle, sale } = quote;
+  const { cost, profit, perKm, withoutCost } = result;
+  // Sem nenhum custo conhecido, o lucro seria o preço inteiro.
+  if (withoutCost.length === quote.items.length && !perKm) return null;
+  const rows = [
+    { label: 'Preço', total, each: perKm?.price },
+    { label: 'Custo', total: cost, each: perKm?.cost },
+    { label: 'Lucro', total: profit, each: perKm?.profit },
+  ];
+  const cell = 'py-2 pl-4 text-right';
+  return (
+    <section
+      aria-labelledby="lucro"
+      className={`${cardClass} flex max-w-3xl flex-col gap-3 print:hidden`}
+    >
+      <div>
+        <h2 id="lucro" className="text-lg font-semibold">
+          Custo e lucro
+        </h2>
+        <p className="text-sm">
+          Só você vê.{' '}
+          {sale ? 'Com os custos do dia da venda.' : 'Com os custos de hoje, até você vender.'}
+          {vehicle && ` Veículo: ${vehicle.name}.`}
+        </p>
+      </div>
+      <table className="w-full max-w-md">
+        <thead className="border-b border-areia text-sm">
+          <tr>
+            <td />
+            <th scope="col" className={cell}>
+              Total
+            </th>
+            {perKm && (
+              <th scope="col" className={cell}>
+                Por km
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-areia">
+          {rows.map(({ label, total, each }) => (
+            <tr key={label} className="last:font-bold">
+              <th scope="row" className="py-2 text-left font-[inherit]">
+                {label}
+              </th>
+              <td className={cell}>{formatReais(total)}</td>
+              {each !== undefined && <td className={cell}>{formatUnitCost(each)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {perKm && <p className="text-sm">{formatKm(perKm.kilometers)} de viagem.</p>}
+      {withoutCost.length > 0 && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-2 wrap-anywhere">
+          Ainda sem custo, e por isso o lucro pode ser menor: {withoutCost.join(', ')}.
+        </p>
+      )}
     </section>
   );
 }

@@ -11,6 +11,7 @@ import {
   getProducts,
   getPurchaseOrders,
   getQuotes,
+  getVehicles,
   searchMovements,
 } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -59,9 +60,10 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
 }
 
 async function searchCompany({ id }: Company, query: string): Promise<ResultGroup[]> {
-  const [contacts, products, orders, movements, ...quotes] = await Promise.all([
+  const [contacts, products, vehicles, orders, movements, ...quotes] = await Promise.all([
     getContacts(id),
     getProducts(id),
+    getVehicles(id),
     getPurchaseOrders(id),
     searchMovements(id, query),
     getQuotes(id, 'OPEN'),
@@ -72,6 +74,7 @@ async function searchCompany({ id }: Company, query: string): Promise<ResultGrou
     {
       contacts,
       products,
+      vehicles,
       orders,
       movements,
       quotes: quotes.flat().sort((a, b) => b.number - a.number),

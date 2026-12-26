@@ -1,10 +1,11 @@
 'use client';
 
 import { Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { Field, Form, TextAreaField, text } from '../../../../components/form';
-import { cardClass, secondaryButtonClass } from '../../../../components/ui';
+import { Field, Form, SelectField, TextAreaField, text } from '../../../../components/form';
+import { cardClass, linkClass, secondaryButtonClass } from '../../../../components/ui';
 import type { ActionResult } from '../../../../lib/api-client';
 import { formatReais, parseReais } from '../../../../lib/money';
 import {
@@ -15,8 +16,9 @@ import {
   typedAmount,
 } from '../../../../lib/quote';
 import { changeQuote, createQuote, type QuoteData } from '../../../../lib/sales-client';
-import type { Contact, Product, Quote } from '../../../../lib/session';
+import type { Contact, Product, Quote, Vehicle } from '../../../../lib/session';
 import { UNITS } from '../../../../lib/units';
+import { isTrip } from '../../../../lib/vehicles';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
 import { ProductPicker } from './product-picker';
@@ -41,6 +43,8 @@ interface QuoteFormProps {
   contacts: Contact[];
   /** Os ativos que se vendem e, ao editar, os que o orçamento já tem. */
   products: Product[];
+  /** Os ativos, com o principal em primeiro. */
+  vehicles: Vehicle[];
   today: string;
   /** Orçamento que está sendo editado ou copiado. */
   source?: Quote | undefined;
@@ -52,6 +56,7 @@ export function QuoteForm({
   companyId,
   contacts,
   products,
+  vehicles,
   today,
   source,
   editing = false,
@@ -72,12 +77,25 @@ export function QuoteForm({
     source && Number(source.discount) > 0 ? typedAmount(source.discount) : '',
   );
 
+  // Ao editar uma viagem sem veículo, continua sem: foi o que a pessoa escolheu.
+  const wasWithout =
+    editing &&
+    !source?.vehicle &&
+    products.some((product) => isTrip(product) && isIn(source, product));
+  const [vehicleId, setVehicleId] = useState(
+    source?.vehicle?.id ?? (wasWithout ? '' : (vehicles[0]?.id ?? '')),
+  );
+
   // O que acabou de ser cadastrado aparece antes de a tela ser atualizada.
   const [added, setAdded] = useState<Product[]>([]);
   const allProducts = [
     ...products,
     ...added.filter(({ id }) => !products.some((product) => product.id === id)),
   ];
+
+  const hasTrip = rows.some(({ productId }) =>
+    isTrip(allProducts.find(({ id }) => id === productId)),
+  );
 
   const change = (key: number, part: Partial<Row>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
@@ -109,6 +127,7 @@ export function QuoteForm({
       validUntil: text(data, 'validUntil') || null,
       discount: off,
       notes: text(data, 'notes'),
+      vehicleId: hasTrip ? vehicleId || null : null,
       items,
     };
     if (editing && source) {
@@ -210,6 +229,14 @@ export function QuoteForm({
             </button>
           )}
         </fieldset>
+        {hasTrip && (
+          <VehicleField
+            vehicles={vehicles}
+            current={source?.vehicle ?? null}
+            value={vehicleId}
+            onChange={setVehicleId}
+          />
+        )}
         <Field
           label="Desconto em reais, se quiser"
           name="discount"
@@ -250,5 +277,46 @@ export function QuoteForm({
         />
       </Form>
     </div>
+  );
+}
+
+const isIn = (quote: Quote | undefined, product: Product) =>
+  quote?.items.some(({ productId }) => productId === product.id) ?? false;
+
+interface VehicleFieldProps {
+  vehicles: Vehicle[];
+  /** O do orçamento, que pode já estar arquivado. */
+  current: Quote['vehicle'];
+  value: string;
+  onChange: (id: string) => void;
+}
+
+/** O custo de cada km da viagem é o do veículo. O cliente não vê. */
+function VehicleField({ vehicles, current, value, onChange }: VehicleFieldProps) {
+  const options = [...(current ? [current] : []), ...vehicles];
+  if (options.length === 0) {
+    return (
+      <p>
+        Para saber o lucro da viagem, cadastre o veículo em{' '}
+        <Link href="/vendas/veiculos" className={linkClass}>
+          Veículos
+        </Link>
+        .
+      </p>
+    );
+  }
+  return (
+    <SelectField
+      label="Veículo da viagem"
+      name="vehicleId"
+      required={false}
+      options={{
+        '': 'Não sei ainda',
+        ...Object.fromEntries(options.map(({ id, name }) => [id, name])),
+      }}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      hint="O custo de cada km é o dele. Não aparece para o cliente."
+    />
   );
 }

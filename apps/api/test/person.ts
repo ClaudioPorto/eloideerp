@@ -241,6 +241,53 @@ export class Person {
       .post(`${path}/products/${product.body.id}/productions`)
       .send({ id: productionId, quantity: '1' })
       .expect(200);
+    const trip = await this.http
+      .post(`${path}/products`)
+      .send({ kind: 'SERVICE', name: 'Viagem fictícia', price: '2.50', unit: 'KILOMETER' })
+      .expect(201);
+    const vehicleId = randomUUID();
+    const partId = randomUUID();
+    await this.http
+      .post(`${path}/vehicles`)
+      .send({ id: vehicleId, name: 'Carro fictício', fuel: 'FLEX', odometer: 1000 })
+      .expect(201);
+    await this.http
+      .post(`${path}/vehicles/${vehicleId}/parts`)
+      .send({
+        id: partId,
+        name: 'Pneu fictício',
+        productId: flour.body.id,
+        quantity: '1',
+        unitCost: '400',
+        lifespanKm: 50_000,
+      })
+      .expect(201);
+    const spending = (payment: object) => ({
+      id: randomUUID(),
+      categoryId: expense.body.id,
+      amount: '60',
+      purchaseDate: todayInBrazil(),
+      payment,
+    });
+    const logId = randomUUID();
+    for (const log of [
+      { id: logId, kind: 'REPLACEMENT', partId },
+      {
+        kind: 'REFUEL',
+        ...{ liters: '10', amount: '60' },
+        expense: spending({ when: 'NOW', accountId: account.body.id }),
+      },
+      {
+        kind: 'REFUEL',
+        ...{ liters: '10', amount: '60' },
+        expense: spending({ when: 'LATER', dueDate: todayInBrazil(), installments: 1 }),
+      },
+    ]) {
+      await this.http
+        .post(`${path}/vehicles/${vehicleId}/logs`)
+        .send({ id: randomUUID(), date: todayInBrazil(), odometer: 1000, ...log })
+        .expect(201);
+    }
     const quote = async () =>
       (
         await this.http
@@ -255,6 +302,12 @@ export class Person {
                 productId: product.body.id,
                 quantity: '1.5',
                 unitPrice: '40.00',
+              },
+              {
+                description: 'Viagem fictícia',
+                productId: trip.body.id,
+                quantity: '10',
+                unitPrice: '2.50',
               },
             ],
           })
@@ -300,6 +353,9 @@ export class Person {
       productionId,
       orderId,
       ingredientId: flour.body.id as string,
+      vehicleId,
+      partId,
+      logId,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

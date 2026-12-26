@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { noticesOf } from './notices';
-import type { Contact, Product, PurchaseOrder } from './session';
+import type { Contact, Product, PurchaseOrder, Vehicle } from './session';
+import { vehicle } from './vehicles.spec-data';
 
 const TODAY = '2026-12-26';
 
@@ -12,6 +13,9 @@ const product = (id: string, data: Partial<Product> = {}): Product => ({
   kind: 'PRODUCT',
   forSale: true,
   price: null,
+  cost: null,
+  costing: { unit: null, items: [] },
+  tracksStock: true,
   unit: 'KILOGRAM',
   content: null,
   literWeight: null,
@@ -67,8 +71,13 @@ const order = (createdAt: string, data: Partial<PurchaseOrder> = {}): PurchaseOr
 const recipe = (productId: string) => ({ yield: '1', items: [{ productId, quantity: '1' }] });
 
 /** Só o grupo, o título e o texto. */
-const summary = (products: Product[], orders: PurchaseOrder[] = [], contacts = [contact()]) =>
-  noticesOf(products, contacts, orders, TODAY).map(
+const summary = (
+  products: Product[],
+  orders: PurchaseOrder[] = [],
+  contacts = [contact()],
+  vehicles: Vehicle[] = [],
+) =>
+  noticesOf(products, contacts, orders, vehicles, TODAY).map(
     ({ group, title, text }) => `${group}: ${title}: ${text}`,
   );
 
@@ -128,7 +137,7 @@ it('junta em um aviso o que há para conferir em cada cadastro', () => {
   ).toEqual([
     'registry: bolo: A ficha técnica usa cadastro inativo: fermento.',
     'registry: refrigerante: É vendido, mas você ainda não disse quanto tem em estoque.',
-    'registry: corante: Sem fornecedor: as compras não sabem de quem pedir. Não é vendido nem está em nenhuma ficha técnica.',
+    'registry: corante: Sem fornecedor: as compras não sabem de quem pedir. Não é vendido nem está em nenhuma ficha técnica ou veículo.',
   ]);
   expect(summary([product('farinha')], [], [contact(true)])).toEqual([
     'registry: farinha: O fornecedor Mercado está inativo.',
@@ -139,4 +148,28 @@ it('serviço não tem estoque nem fornecedor para conferir', () => {
   expect(summary([product('entrega', { kind: 'SERVICE', stock: null, supplier: null })])).toEqual(
     [],
   );
+});
+
+it('avisa a troca de cada veículo e já sugere comprar o que ela gasta', () => {
+  const tire = product('pneu', { unit: 'UNIT', stock: '1', forSale: false });
+  const parts = [
+    { name: 'Pneus', quantity: '4', product: tire, remainingKm: 800, daysLeft: 10 },
+    { name: 'Óleo', remainingKm: -200, status: 'DUE' as const },
+    { name: 'Correia', status: 'OK' as const },
+  ];
+  const vehicles = [vehicle(parts), vehicle(parts, { archived: true })];
+  expect(summary([tire], [], undefined, vehicles)).toEqual([
+    'vehicle: Óleo, Gol: Passou 200 km da hora de trocar.',
+    'vehicle: Pneus, Gol: Faltam 800 km, cerca de 10 dias.',
+    'purchase: Comprar de Mercado: pneu. Previsto: R$\u00A06,00.',
+  ]);
+});
+
+it('avisa que falta o combustível para o custo por km', () => {
+  const [first] = noticesOf([], [], [], [vehicle([], { costPerKm: null })], TODAY);
+  expect(first).toMatchObject({ group: 'registry', title: 'Gol', href: '/vendas/veiculos/gol' });
+});
+
+it('não pede o saldo do que não é controlado', () => {
+  expect(summary([product('gasolina', { tracksStock: false, stock: null })])).toEqual([]);
 });

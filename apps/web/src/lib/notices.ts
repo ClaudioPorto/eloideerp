@@ -7,8 +7,9 @@ import {
   type SuggestedProduction,
   suggestedTotal,
 } from './purchases';
-import type { Contact, Product, PurchaseOrder } from './session';
+import type { Contact, Product, PurchaseOrder, Vehicle } from './session';
 import { alertText, formatStock, onWay, stockAlert, usersOf } from './stock';
+import { dueParts, partNeeds, wearText } from './vehicles';
 
 /** O que pede uma ação da pessoa. Some sozinho quando ela resolve. */
 export interface Notice {
@@ -25,6 +26,7 @@ export interface Notice {
 export const NOTICE_GROUPS = {
   missing: 'Em falta',
   low: 'Estoque acabando',
+  vehicle: 'Trocas nos veículos',
   production: 'Produção sugerida',
   purchase: 'Compras para você aprovar',
   late: 'Compras atrasadas',
@@ -37,17 +39,20 @@ export function noticesOf(
   products: Product[],
   contacts: Contact[],
   orders: PurchaseOrder[],
+  vehicles: Vehicle[],
   today: string,
 ): Notice[] {
-  const { productions, orders: suggested } = replenish(products);
+  const { productions, orders: suggested } = replenish(products, partNeeds(vehicles));
   const toMake = new Set(productions.map(({ product }) => product.id));
   return [
     // O que se faz já vem com a quantidade sugerida, logo abaixo.
     ...stockNotices(products.filter(({ id }) => !toMake.has(id))),
+    ...partNotices(vehicles),
     ...productions.map(productionNotice),
     ...suggested.map(purchaseNotice),
     ...lateNotices(products, orders, today),
-    ...registryNotices(products, contacts),
+    ...registryNotices(products, contacts, vehicles),
+    ...fuelNotices(vehicles),
   ];
 }
 
@@ -74,6 +79,31 @@ function stockNotices(products: Product[]): Notice[] {
     ...notices.filter(({ group }) => group === 'low'),
   ];
 }
+
+const vehiclePath = (id: string) => `/vendas/veiculos/${id}`;
+
+const partNotices = (vehicles: Vehicle[]) =>
+  dueParts(vehicles).map(({ vehicle, part }): Notice => ({
+    id: `troca-${part.id}`,
+    group: 'vehicle',
+    title: `${part.name}, ${vehicle.name}`,
+    text: `${wearText(part)}.`,
+    href: vehiclePath(vehicle.id),
+    action: 'Registrar a troca',
+  }));
+
+/** Sem o combustível, o custo por km e o lucro das viagens não saem. */
+const fuelNotices = (vehicles: Vehicle[]) =>
+  vehicles
+    .filter(({ archived, costPerKm }) => !archived && costPerKm === null)
+    .map(({ id, name }): Notice => ({
+      id: `combustivel-${id}`,
+      group: 'registry',
+      title: name,
+      text: 'Falta quantos km faz por litro ou o preço do combustível: sem isso, não há custo por km.',
+      href: vehiclePath(id),
+      action: 'Ver o veículo',
+    }));
 
 function productionNotice({ product, quantity }: SuggestedProduction): Notice {
   const { id, name, unit } = product;
@@ -130,14 +160,17 @@ function lateNotices(products: Product[], orders: PurchaseOrder[], today: string
 }
 
 /** Um aviso por cadastro, com tudo o que há para conferir nele. */
-function registryNotices(products: Product[], contacts: Contact[]): Notice[] {
+function registryNotices(products: Product[], contacts: Contact[], vehicles: Vehicle[]): Notice[] {
+  const inVehicles = new Set(
+    vehicles.flatMap(({ parts }) => parts.flatMap(({ product }) => product?.id ?? [])),
+  );
   const active = new Set(contacts.filter(({ archived }) => !archived).map(({ id }) => id));
   const archived = new Map(
     products.filter((product) => product.archived).map(({ id, name }) => [id, name]),
   );
   return products.flatMap((product): Notice[] => {
     if (product.archived) return [];
-    const problems = problemsOf(product, products, active, archived);
+    const problems = problemsOf(product, products, active, archived, inVehicles);
     if (problems.length === 0) return [];
     return [
       {
@@ -153,10 +186,11 @@ function registryNotices(products: Product[], contacts: Contact[]): Notice[] {
 }
 
 function problemsOf(
-  { id, kind, forSale, recipe, stock, supplier }: Product,
+  { id, kind, forSale, recipe, tracksStock, stock, supplier }: Product,
   products: Product[],
   activeContacts: Set<string>,
   archived: Map<string, string>,
+  inVehicles: Set<string>,
 ): string[] {
   const inactive = (recipe?.items ?? []).flatMap(({ productId }) => archived.get(productId) ?? []);
   const isBought = kind === 'PRODUCT' && !recipe;
@@ -170,11 +204,11 @@ function problemsOf(
     ...(supplier && !activeContacts.has(supplier.id)
       ? [`O fornecedor ${supplier.name} está inativo.`]
       : []),
-    ...(isBought && forSale && stock === null
+    ...(isBought && forSale && tracksStock && stock === null
       ? ['É vendido, mas você ainda não disse quanto tem em estoque.']
       : []),
-    ...(!forSale && usersOf(products, id).length === 0
-      ? ['Não é vendido nem está em nenhuma ficha técnica.']
+    ...(!forSale && usersOf(products, id).length === 0 && !inVehicles.has(id)
+      ? ['Não é vendido nem está em nenhuma ficha técnica ou veículo.']
       : []),
   ];
 }

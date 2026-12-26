@@ -2,8 +2,9 @@ import { formatDate, todayInBrazil } from './dates';
 import { formatDocument, formatPhone } from './document';
 import { formatReais } from './money';
 import { type Access, areasFor } from './screens';
-import type { Contact, FoundMovement, Product, PurchaseOrder, Quote } from './session';
+import type { Contact, FoundMovement, Product, PurchaseOrder, Quote, Vehicle } from './session';
 import { matches } from './table';
+import { formatKm, formatPlate } from './vehicles';
 
 export interface SearchResult {
   id: string;
@@ -25,6 +26,7 @@ export const MIN_QUERY = 2;
 interface Data {
   contacts: Contact[];
   products: Product[];
+  vehicles: Vehicle[];
   quotes: Quote[];
   orders: PurchaseOrder[];
   /** Já vêm filtrados da API. */
@@ -75,6 +77,20 @@ export function searchData(data: Data, query: string): ResultGroup[] {
             inactive(archived),
           ),
           href: `/vendas/produtos/${id}`,
+        })),
+    },
+    {
+      title: 'Veículos',
+      list: listed('/vendas/veiculos', query),
+      results: data.vehicles
+        .filter(({ name, plate }) =>
+          matches([name, plate, plate && formatPlate(plate)].join(' '), query),
+        )
+        .map(({ id, name, plate, odometer, archived }) => ({
+          id,
+          title: name,
+          detail: join(plate && formatPlate(plate), formatKm(odometer), inactive(archived)),
+          href: `/vendas/veiculos/${id}`,
         })),
     },
     {

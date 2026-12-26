@@ -16,8 +16,10 @@ import {
   SalesService,
 } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { costsOf } from '../products/costs.ts';
 import { StockService } from '../products/stock.service.ts';
-import { lineTotal, type QuoteLine, quoteTotal } from './quote-total.ts';
+import { vehicleCostsOf } from '../vehicles/vehicles.service.ts';
+import { lineTotal, type QuoteLine, quoteTotal, resultOf } from './quote-total.ts';
 
 export type QuoteStatus = 'OPEN' | 'APPROVED' | 'DECLINED';
 
@@ -27,6 +29,11 @@ export interface QuoteChange {
   validUntil: string | null;
   discount: Prisma.Decimal;
   notes: string | null;
+  /**
+   * Veículo das viagens, que diz o custo de cada km. Sem ele, continua o de antes ou, no que é novo,
+   * o principal. O que não tem viagem fica sem veículo.
+   */
+  vehicleId?: string | null | undefined;
   /** Com `productId`, a venda baixa o estoque do produto. */
   items: (QuoteLine & { description: string; productId: string | null })[];
 }
@@ -41,7 +48,10 @@ interface Target {
   userId: string;
 }
 
-const WITH_ITEMS = { items: { orderBy: { position: 'asc' } } } satisfies Prisma.QuoteInclude;
+const WITH_ITEMS = {
+  items: { orderBy: { position: 'asc' }, include: { product: { select: { unit: true } } } },
+  vehicle: { select: { id: true, name: true } },
+} satisfies Prisma.QuoteInclude;
 
 type QuoteWithItems = Prisma.QuoteGetPayload<{ include: typeof WITH_ITEMS }>;
 
@@ -85,7 +95,7 @@ export class QuotesService {
   }
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o orçamento já gravado. */
-  create(target: Target, { id, items, ...data }: NewQuote) {
+  create(target: Target, { id, items, vehicleId, ...data }: NewQuote) {
     const { tenantId, companyId, userId } = target;
     return retryOnDuplicate('Quote', () =>
       this.database.withTenant(tenantId, async (tx) => {
@@ -95,7 +105,7 @@ export class QuotesService {
           include: WITH_ITEMS,
         });
         if (existing) {
-          if (existing.companyId === companyId && isSame(existing, { ...data, items })) {
+          if (existing.companyId === companyId && isSame(existing, { ...data, items, vehicleId })) {
             return this.#toView(tx, existing);
           }
           throw new ConflictException(
@@ -103,10 +113,10 @@ export class QuotesService {
           );
         }
         await this.contacts.requireActive(tx, tenantId, companyId, data.contactId, 'customer');
-        await requireProducts(tx, target, items);
         await tx.quote.create({
           data: {
             ...toRow(data),
+            vehicleId: await vehicleFor(tx, target, items, vehicleId),
             tenantId,
             id,
             companyId,
@@ -121,17 +131,20 @@ export class QuotesService {
   }
 
   /** Só enquanto está aberto: o que o cliente aprovou não muda. */
-  change(target: Target, id: string, { items, ...data }: QuoteChange) {
+  change(target: Target, id: string, { items, vehicleId, ...data }: QuoteChange) {
     const { tenantId, companyId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
       const quote = await lockQuote(tx, target, id);
-      if (isSame(quote, { ...data, items })) return this.#toView(tx, quote);
+      if (isSame(quote, { ...data, items, vehicleId })) return this.#toView(tx, quote);
       requireOpen(quote);
       if (quote.contactId !== data.contactId) {
         await this.contacts.requireActive(tx, tenantId, companyId, data.contactId, 'customer');
       }
-      await requireProducts(tx, target, items);
-      await tx.quote.update({ where: { tenantId_id: { tenantId, id } }, data: toRow(data) });
+      const vehicle = vehicleId === undefined ? (quote.vehicleId ?? undefined) : vehicleId;
+      await tx.quote.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { ...toRow(data), vehicleId: await vehicleFor(tx, target, items, vehicle) },
+      });
       await tx.quoteItem.deleteMany({ where: { tenantId, quoteId: id } });
       await createItems(tx, tenantId, id, items);
       return this.#finish(tx, target, id, 'QUOTE_CHANGED');
@@ -165,6 +178,7 @@ export class QuotesService {
             : { saleTitleId: recorded.titleId }),
         },
       });
+      await keepCosts(tx, quote);
       await this.stock.sell(
         tx,
         target,
@@ -213,7 +227,43 @@ export class QuotesService {
   async #toViews(tx: TenantTransaction, tenantId: string, quotes: QuoteWithItems[]) {
     const ids = quotes.map(({ contactId }) => contactId);
     const contacts = await this.contacts.summaries(tx, tenantId, ids);
-    return quotes.map((quote) => toView(quote, contacts.get(quote.contactId)!));
+    const isOpen = quotes.some(({ approvedAt }) => !approvedAt);
+    const costToday = isOpen ? await costFinder(tx, quotes[0]!) : undefined;
+    // Na venda vale o custo do dia dela; antes, o de hoje.
+    const costOf = (quote: QuoteWithItems) => (item: Item) =>
+      quote.approvedAt ? item.unitCost : (costToday?.(quote, item) ?? null);
+    return quotes.map((quote) => toView(quote, contacts.get(quote.contactId)!, costOf(quote)));
+  }
+}
+
+type Item = QuoteWithItems['items'][number];
+
+const isTrip = ({ product }: Pick<Item, 'product'>) => product?.unit === 'KILOMETER';
+
+/** O custo de hoje de cada item: em uma viagem com veículo, o do km dele. */
+async function costFinder(
+  tx: TenantTransaction,
+  { tenantId, companyId }: { tenantId: string; companyId: string },
+) {
+  const products = await costsOf(tx, tenantId, companyId);
+  const vehicles = await vehicleCostsOf(tx, { tenantId, companyId });
+  return ({ vehicleId }: QuoteWithItems, item: Item) =>
+    vehicleId && isTrip(item)
+      ? (vehicles.get(vehicleId) ?? null)
+      : (products.get(item.productId ?? '')?.unit ?? null);
+}
+
+/** Guarda o custo do dia da venda, para o lucro dela não mudar depois. */
+async function keepCosts(tx: TenantTransaction, quote: QuoteWithItems) {
+  const costToday = await costFinder(tx, quote);
+  const { tenantId, id: quoteId } = quote;
+  for (const item of quote.items) {
+    const unitCost = costToday(quote, item);
+    if (!unitCost) continue;
+    await tx.quoteItem.update({
+      where: { tenantId_quoteId_position: { tenantId, quoteId, position: item.position } },
+      data: { unitCost },
+    });
   }
 }
 
@@ -258,15 +308,31 @@ async function nextNumber(tx: TenantTransaction, tenantId: string, companyId: st
   return (_max.number ?? 0) + 1;
 }
 
-/** Um produto arquivado continua valendo: o orçamento pode ter sido copiado de outro. */
-async function requireProducts(
+/**
+ * Confere os produtos e diz o veículo, se há viagem. O que está arquivado continua valendo: o
+ * orçamento pode ter sido copiado de outro.
+ */
+async function vehicleFor(
   tx: TenantTransaction,
   { tenantId, companyId }: Target,
   items: QuoteChange['items'],
-) {
+  vehicleId: string | null | undefined,
+): Promise<string | null> {
   const ids = [...new Set(items.flatMap(({ productId }) => productId?.toLowerCase() ?? []))];
-  const found = await tx.product.count({ where: { tenantId, companyId, id: { in: ids } } });
-  if (found < ids.length) throw new NotFoundException('Produto ou serviço não encontrado.');
+  const products = await tx.product.findMany({
+    where: { tenantId, companyId, id: { in: ids } },
+    select: { unit: true },
+  });
+  if (products.length < ids.length) {
+    throw new NotFoundException('Produto ou serviço não encontrado.');
+  }
+  if (vehicleId === null || !products.some((product) => isTrip({ product }))) return null;
+  const vehicle = await tx.vehicle.findFirst({
+    where: { tenantId, companyId, ...(vehicleId ? { id: vehicleId } : { isMain: true }) },
+    select: { id: true },
+  });
+  if (vehicleId && !vehicle) throw new NotFoundException('Veículo não encontrado.');
+  return vehicle?.id ?? null;
 }
 
 const createItems = (
@@ -279,7 +345,7 @@ const createItems = (
     data: items.map((item, index) => ({ ...item, tenantId, quoteId, position: index + 1 })),
   });
 
-const toRow = ({ issueDate, validUntil, ...data }: Omit<QuoteChange, 'items'>) => ({
+const toRow = ({ issueDate, validUntil, ...data }: Omit<QuoteChange, 'items' | 'vehicleId'>) => ({
   ...data,
   issueDate: toDbDate(issueDate),
   validUntil: validUntil === null ? null : toDbDate(validUntil),
@@ -287,12 +353,17 @@ const toRow = ({ issueDate, validUntil, ...data }: Omit<QuoteChange, 'items'>) =
 
 const dateOrNull = (date: Date | null) => date && fromDbDate(date);
 
+/** Sem viagem não há veículo, ainda que tenha sido enviado um. */
+const isSameVehicle = (quote: QuoteWithItems, vehicleId: QuoteChange['vehicleId']) =>
+  vehicleId === undefined || !quote.items.some(isTrip) || quote.vehicleId === vehicleId;
+
 const isSame = (quote: QuoteWithItems, data: QuoteChange): boolean =>
   quote.contactId === data.contactId &&
   fromDbDate(quote.issueDate) === data.issueDate &&
   dateOrNull(quote.validUntil) === data.validUntil &&
   quote.discount.equals(data.discount) &&
   quote.notes === data.notes &&
+  isSameVehicle(quote, data.vehicleId) &&
   quote.items.length === data.items.length &&
   quote.items.every((item, index) => {
     const { description, productId, quantity, unitPrice } = data.items[index]!;
@@ -304,7 +375,14 @@ const isSame = (quote: QuoteWithItems, data: QuoteChange): boolean =>
     );
   });
 
-function toView(quote: QuoteWithItems, contact: ContactSummary) {
+function toView(
+  quote: QuoteWithItems,
+  contact: ContactSummary,
+  costOf: (item: Item) => Prisma.Decimal | null,
+) {
+  const total = quoteTotal(quote.items, quote.discount);
+  const costs = quote.items.map((item) => ({ quantity: item.quantity, unitCost: costOf(item) }));
+  const kilometers = quote.items.filter(isTrip).map(({ quantity }) => quantity);
   const status: QuoteStatus = quote.approvedAt
     ? 'APPROVED'
     : quote.declinedAt
@@ -319,6 +397,7 @@ function toView(quote: QuoteWithItems, contact: ContactSummary) {
     validUntil: dateOrNull(quote.validUntil),
     discount: moneyToJson(quote.discount),
     notes: quote.notes,
+    vehicle: quote.vehicle,
     items: quote.items.map((item) => ({
       description: item.description,
       productId: item.productId,
@@ -326,7 +405,11 @@ function toView(quote: QuoteWithItems, contact: ContactSummary) {
       unitPrice: moneyToJson(item.unitPrice),
       total: moneyToJson(lineTotal(item)),
     })),
-    total: moneyToJson(quoteTotal(quote.items, quote.discount)),
+    total: moneyToJson(total),
+    result: {
+      ...resultOf(total, costs, kilometers),
+      withoutCost: quote.items.filter((item) => !costOf(item)).map((item) => item.description),
+    },
     sale: quote.saleDate && {
       entryId: quote.saleEntryId,
       titleId: quote.saleTitleId,

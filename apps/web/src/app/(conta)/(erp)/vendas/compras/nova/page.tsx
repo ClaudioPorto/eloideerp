@@ -3,7 +3,8 @@ import type { Metadata } from 'next';
 import { Area } from '../../../../../../components/area';
 import { PageHeader } from '../../../../../../components/page-header';
 import { replenish } from '../../../../../../lib/purchases';
-import { type Company, getContacts, getProducts } from '../../../../../../lib/session';
+import { type Company, getContacts, getProducts, getVehicles } from '../../../../../../lib/session';
+import { partNeeds } from '../../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../../lib/workspace';
 import { readDemand, type Search } from '../demand';
 import { OrderForm } from './order-form';
@@ -31,14 +32,16 @@ export default async function NewOrderPage({ searchParams }: PageProps<'/vendas/
 
 /** Com `fornecedor`, começa com o que o sistema sugere comprar dele. */
 async function NewOrder({ company, search }: { company: Company; search: Search }) {
-  const [products, contacts] = await Promise.all([
+  const [products, contacts, vehicles] = await Promise.all([
     getProducts(company.id),
     getContacts(company.id),
+    getVehicles(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const suggested = replenish(products, demand?.needs).orders.find(
-    ({ supplier }) => (supplier?.id ?? 'nenhum') === search.fornecedor,
-  );
+  const suggested = replenish(products, [
+    ...(demand?.needs ?? []),
+    ...partNeeds(vehicles),
+  ]).orders.find(({ supplier }) => (supplier?.id ?? 'nenhum') === search.fornecedor);
   const active = contacts.filter(({ archived }) => !archived);
   return (
     <OrderForm

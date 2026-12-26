@@ -1,4 +1,5 @@
 import {
+  Car,
   ArrowDownUp,
   ArrowRightLeft,
   Building2,
@@ -53,6 +54,7 @@ const AREAS: Area[] = [
       { href: '/financeiro/clientes', label: 'Clientes', icon: Users },
       { href: '/financeiro/fornecedores', label: 'Fornecedores', icon: Truck },
       { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
+      { href: '/vendas/veiculos', label: 'Veículos', icon: Car },
       { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
     ],
   },

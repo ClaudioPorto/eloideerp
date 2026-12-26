@@ -1,0 +1,37 @@
+import type { Vehicle, VehiclePart } from './session';
+
+/** Veículo fictício dos testes, com as trocas em `parts`. */
+export const vehicle = (parts: Partial<VehiclePart>[], data: Partial<Vehicle> = {}): Vehicle => ({
+  id: 'gol',
+  name: 'Gol',
+  plate: null,
+  fuel: 'FLEX',
+  consumption: '10',
+  fuelPrice: '6',
+  isMain: true,
+  archived: false,
+  createdAt: '2026-12-01T12:00:00.000Z',
+  odometer: 50_000,
+  lastReading: { date: '2026-12-01', odometer: 50_000 },
+  since: '2026-12-01',
+  kilometers: 0,
+  soldKilometers: 0,
+  fuelUse: { consumption: '10', price: '6', costPerKm: '0.6', isMeasured: false },
+  parts: parts.map((part, index) => ({
+    id: `item-${index}`,
+    name: 'Óleo',
+    product: null,
+    quantity: '1',
+    unitCost: '400.00',
+    lifespanKm: 10_000,
+    installedAtKm: 40_800,
+    replaced: false,
+    costPerKm: '0.04',
+    remainingKm: 800,
+    daysLeft: null,
+    status: 'SOON',
+    ...part,
+  })),
+  costPerKm: '0.64',
+  ...data,
+});

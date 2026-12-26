@@ -321,6 +321,44 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
       payment: { when: 'NOW', accountId },
     },
   }),
+  'GET /v1/companies/:companyId/vehicles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/vehicles`,
+  }),
+  'POST /v1/companies/:companyId/vehicles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/vehicles`,
+    body: { id: randomUUID(), name: 'Moto', fuel: 'FLEX', odometer: 1 },
+  }),
+  'GET /v1/companies/:companyId/vehicles/:vehicleId': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}`,
+  }),
+  'PATCH /v1/companies/:companyId/vehicles/:vehicleId': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}`,
+    body: { name: 'Outro' },
+  }),
+  'POST /v1/companies/:companyId/vehicles/:vehicleId/parts': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}/parts`,
+    body: { id: randomUUID(), name: 'Óleo', quantity: '1', unitCost: '1', lifespanKm: 1 },
+  }),
+  'PATCH /v1/companies/:companyId/vehicles/:vehicleId/parts/:partId': ({
+    companyId,
+    vehicleId,
+    partId,
+  }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}/parts/${partId}`,
+    body: { name: 'Outro' },
+  }),
+  'GET /v1/companies/:companyId/vehicles/:vehicleId/logs': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}/logs`,
+  }),
+  'POST /v1/companies/:companyId/vehicles/:vehicleId/logs': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/vehicles/${vehicleId}/logs`,
+    body: { id: randomUUID(), kind: 'READING', date: '2026-01-01', odometer: 1 },
+  }),
+  'POST /v1/companies/:companyId/vehicles/:vehicleId/logs/:logId/cancellation': ({
+    companyId,
+    vehicleId,
+    logId,
+  }) => ({ path: `/v1/companies/${companyId}/vehicles/${vehicleId}/logs/${logId}/cancellation` }),
   'GET /v1/companies/:companyId/recurring-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/recurring-titles`,
   }),
@@ -427,6 +465,9 @@ interface Target {
   quoteId: string;
   productId: string;
   ingredientId: string;
+  vehicleId: string;
+  partId: string;
+  logId: string;
   productionId: string;
   orderId: string;
   planId: string;
@@ -503,6 +544,9 @@ it.each(Object.entries(REQUESTS))(
       quoteId: randomUUID(),
       productId: randomUUID(),
       ingredientId: randomUUID(),
+      vehicleId: randomUUID(),
+      partId: randomUUID(),
+      logId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),
       planId: randomUUID(),

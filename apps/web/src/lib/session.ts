@@ -92,6 +92,12 @@ export interface Product {
   name: string;
   /** Nulo se muda a cada venda. */
   price: string | null;
+  /** Falso no que só tem custo, como a gasolina: `stock` e `forecast` são nulos. */
+  tracksStock: boolean;
+  /** Informado pela pessoa. Nulo usa o preço do fornecedor principal. */
+  cost: string | null;
+  /** Custo de cada unidade, com até seis casas: pela ficha técnica, se houver. Nulo se falta algum. */
+  costing: { unit: string | null; items: { productId: string; cost: string | null }[] };
   unit: Unit;
   /** Quanto há em cada unidade, como 0.3 litro. Só no que se conta inteiro. */
   content: { quantity: string; unit: 'KILOGRAM' | 'LITER' | 'METER' } | null;
@@ -158,7 +164,77 @@ export interface StockMovement {
   } | null;
   quote: { id: string; number: number } | null;
   purchaseOrder: { id: string; number: number } | null;
+  /** Troca de um item de um veículo. */
+  vehicle: { id: string; name: string } | null;
   createdAt: string;
+}
+
+export type Fuel = 'FLEX' | 'GASOLINE' | 'ETHANOL' | 'DIESEL' | 'GAS' | 'ELECTRIC';
+
+/** O que se gasta com os quilômetros: pneu, óleo, correia. */
+export interface VehiclePart {
+  id: string;
+  name: string;
+  /** Produto que a troca tira do estoque. */
+  product: { id: string; name: string; unit: Unit } | null;
+  /** Quantos o veículo usa ao mesmo tempo. */
+  quantity: string;
+  /** De cada um. */
+  unitCost: string;
+  lifespanKm: number;
+  installedAtKm: number;
+  /** Se o km da última troca veio de uma troca registrada. */
+  replaced: boolean;
+  costPerKm: string;
+  /** Negativo se já passou da hora. */
+  remainingKm: number;
+  /** No ritmo atual. */
+  daysLeft: number | null;
+  status: 'OK' | 'SOON' | 'DUE';
+}
+
+/** Os custos por km têm até seis casas. */
+export interface Vehicle {
+  id: string;
+  name: string;
+  /** Sem traço. */
+  plate: string | null;
+  fuel: Fuel;
+  /** Km por litro e preço do litro que a pessoa informou. */
+  consumption: string | null;
+  fuelPrice: string | null;
+  /** Já vem escolhido. Só um em cada empresa. */
+  isMain: boolean;
+  archived: boolean;
+  createdAt: string;
+  /** Último km anotado mais as viagens vendidas depois dele. */
+  odometer: number;
+  lastReading: { date: string; odometer: number };
+  /** Quanto rodou desde `since`, e quanto disso foi em viagens vendidas. */
+  since: string;
+  kilometers: number;
+  soldKilometers: number;
+  /** Em uso na conta: o medido nos abastecimentos ou o informado. */
+  fuelUse: {
+    consumption: string | null;
+    price: string | null;
+    costPerKm: string | null;
+    isMeasured: boolean;
+  };
+  parts: VehiclePart[];
+  /** Combustível e desgaste. Nulo se falta o combustível. */
+  costPerKm: string | null;
+}
+
+export interface VehicleLog {
+  id: string;
+  kind: 'READING' | 'REFUEL' | 'REPLACEMENT';
+  date: string;
+  odometer: number;
+  liters: string | null;
+  amount: string | null;
+  part: { id: string; name: string } | null;
+  expense: { entryId: string | null; titleId: string | null } | null;
 }
 
 /** Pedido de compra. O estoque só sobe quando a compra chega. */
@@ -286,6 +362,8 @@ export interface Quote {
   validUntil: string | null;
   discount: string;
   notes: string | null;
+  /** Das viagens: o custo de cada km é o dele. */
+  vehicle: { id: string; name: string } | null;
   items: {
     description: string;
     /** Produto da lista que esta venda baixa do estoque. */
@@ -295,6 +373,15 @@ export interface Quote {
     total: string;
   }[];
   total: string;
+  /** Só para a empresa. Com o custo de hoje ou, depois de vendido, o do dia da venda. */
+  result: {
+    cost: string;
+    profit: string;
+    /** Só nas viagens. Com até seis casas. */
+    perKm: { kilometers: string; price: string; cost: string; profit: string } | null;
+    /** Itens sem custo conhecido, que ficaram de fora. */
+    withoutCost: string[];
+  };
   /** Lançamento, se já recebida, ou valor a receber. */
   sale: { entryId: string | null; titleId: string | null; date: string } | null;
 }
@@ -453,6 +540,15 @@ export const getProducts = cache(async (companyId: string) =>
     a.name.localeCompare(b.name, 'pt-BR'),
   ),
 );
+
+/** Veículos, com os arquivados e o principal em primeiro. Só para componentes de servidor. */
+export const getVehicles = cache(
+  async (companyId: string) => (await read<Vehicle[]>(`companies/${companyId}/vehicles`)) ?? [],
+);
+
+/** Km, abastecimentos e trocas, do mais novo para o mais antigo. Só para componentes de servidor. */
+export const getVehicleLogs = async (companyId: string, id: string) =>
+  (await read<VehicleLog[]>(`companies/${companyId}/vehicles/${id}/logs`)) ?? [];
 
 /** Pedidos de compra, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getPurchaseOrders = cache(

@@ -55,6 +55,11 @@ export async function sendProduct(
   if (typedPrice && price === null) {
     return invalid('Informe o preço em reais, como 1.234,56, ou deixe em branco.');
   }
+  const typedCost = text(data, 'cost').trim();
+  const cost = typedCost ? parseReais(typedCost) : null;
+  if (typedCost && cost === null) {
+    return invalid('Informe o custo em reais, como 1.234,56, ou deixe em branco.');
+  }
   const typedMin = text(data, 'minStock').trim();
   const minStock = typedMin ? parseQuantity(typedMin) : null;
   if (typedMin && minStock === null) {
@@ -67,11 +72,14 @@ export async function sendProduct(
   if (literWeight === undefined) {
     return invalid('Informe os dois números do peso, como 300 ml e 395 g, ou deixe em branco.');
   }
+  const kind = text(data, 'kind') as Kind;
   return send({
-    kind: text(data, 'kind') as Kind,
+    kind,
     forSale: data.has('forSale'),
     name: text(data, 'name'),
     price,
+    cost,
+    tracksStock: kind === 'SERVICE' || data.has('tracksStock'),
     unit,
     content,
     literWeight,
@@ -154,6 +162,7 @@ export function NewProductDialog({
                   id,
                   name,
                   recipe: null,
+                  costing: { unit: data.cost, items: [] },
                   stock: null,
                   onOrder: '0',
                   forecast: null,
@@ -180,7 +189,7 @@ export function NewProductDialog({
 
 /** Os fornecedores mudam na tela do produto, onde cada um tem embalagem e preço. */
 export function ProductActions({ companyId, product }: { companyId: string; product: Product }) {
-  const { price, minStock } = product;
+  const { price, cost, minStock } = product;
   return (
     <RegistryActions
       name={product.name}
@@ -194,6 +203,7 @@ export function ProductActions({ companyId, product }: { companyId: string; prod
         initial={{
           ...product,
           price: price === null ? '' : typedAmount(price),
+          cost: cost === null ? '' : typedAmount(cost),
           minStock: minStock === null ? '' : formatQuantity(minStock),
         }}
       />
@@ -210,8 +220,11 @@ interface ProductFieldsProps {
   suppliers?: SupplierOptions;
   /** Números como a pessoa digita. */
   initial?: Partial<
-    Pick<Product, 'kind' | 'forSale' | 'unit' | 'content' | 'literWeight'> &
-      Record<'name' | 'price' | 'minStock', string>
+    Pick<
+      Product,
+      'kind' | 'forSale' | 'unit' | 'content' | 'literWeight' | 'recipe' | 'tracksStock'
+    > &
+      Record<'name' | 'price' | 'cost' | 'minStock', string>
   >;
 }
 
@@ -223,6 +236,7 @@ export function ProductFields({
 }: ProductFieldsProps) {
   const [kind, setKind] = useState(initial.kind ?? onlyKind ?? 'PRODUCT');
   const [sold, setSold] = useState(initial.forSale ?? true);
+  const [tracked, setTracked] = useState(initial.tracksStock ?? true);
   const [unit, setUnit] = useState(initial.unit ?? 'UNIT');
   return (
     <>
@@ -277,7 +291,37 @@ export function ProductFields({
           hint="Deixe em branco se o preço muda a cada venda."
         />
       )}
+      {initial.recipe ? (
+        // Guarda o que já estava: volta a valer se a ficha técnica for tirada.
+        <input type="hidden" name="cost" value={initial.cost} />
+      ) : (
+        <Field
+          label={
+            unit !== 'UNIT'
+              ? `Quanto custa para você por ${UNITS[unit].label}, se souber`
+              : 'Quanto custa para você, se souber'
+          }
+          name="cost"
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          maxLength={24}
+          defaultValue={initial.cost}
+          hint="Serve para ver o lucro. Em branco, vale o preço do fornecedor principal ou a soma da ficha técnica."
+        />
+      )}
       {kind !== 'SERVICE' && (
+        <div>
+          <Checkbox name="tracksStock" checked={tracked} onChange={setTracked}>
+            Controlar estoque
+          </Checkbox>
+          <p className="text-sm">
+            Desmarque para o que só tem custo, como a gasolina: não há saldo, aviso de falta nem
+            sugestão de compra. O que já foi registrado continua guardado.
+          </p>
+        </div>
+      )}
+      {kind !== 'SERVICE' && tracked && (
         <Field
           label={`Avisar para repor quando chegar a (${UNITS[unit].label}), se quiser`}
           name="minStock"
