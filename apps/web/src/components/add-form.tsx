@@ -8,12 +8,13 @@ import { cardClass, primaryButtonClass } from './ui';
 
 interface AddFormProps {
   label: string;
+  submitLabel?: string;
   submit: (data: FormData) => Promise<ActionResult>;
   children: ReactNode;
 }
 
 /** Botão que abre o formulário. Ao salvar, o formulário fecha e a lista é atualizada. */
-export function AddForm({ label, submit, children }: AddFormProps) {
+export function AddForm({ label, submitLabel = 'Salvar', submit, children }: AddFormProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
@@ -29,7 +30,7 @@ export function AddForm({ label, submit, children }: AddFormProps) {
       {open && (
         <div className={`${cardClass} w-full`}>
           <Form
-            submitLabel="Salvar"
+            submitLabel={submitLabel}
             submit={submit}
             onSuccess={() => {
               setOpen(false);

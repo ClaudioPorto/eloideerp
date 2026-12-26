@@ -161,6 +161,23 @@ export interface Titles {
   titles: Title[];
 }
 
+/** Orçamento. Aprovado, traz a venda que criou no Financeiro. */
+export interface Quote {
+  id: string;
+  /** Sequencial em cada empresa. */
+  number: number;
+  status: 'OPEN' | 'APPROVED' | 'DECLINED';
+  contact: Pick<Contact, 'id' | 'name' | 'document'>;
+  issueDate: string;
+  validUntil: string | null;
+  discount: string;
+  notes: string | null;
+  items: { description: string; quantity: string; unitPrice: string; total: string }[];
+  total: string;
+  /** Lançamento, se já recebida, ou valor a receber. */
+  sale: { entryId: string | null; titleId: string | null; date: string } | null;
+}
+
 /** Saldo no início, o que entrou e saiu, e o saldo no fim do mês. */
 export interface Balance {
   opening: string;
@@ -257,12 +274,12 @@ export interface GrossRevenue extends RevenueAmounts {
   categories: RevenueCategory[];
 }
 
-/** Lê a API com o cookie do usuário. Devolve `null` se não houver sessão. */
-async function read<T>(path: string): Promise<T | null> {
+/** Lê a API com o cookie do usuário. Devolve `null` sem sessão ou se a API responder `missing`. */
+async function read<T>(path: string, missing?: number): Promise<T | null> {
   const cookie = (await headers()).get('cookie');
   if (!cookie) return null;
   const response = await fetch(`${API_URL}/v1/${path}`, { headers: { cookie }, cache: 'no-store' });
-  if (response.status === 401) return null;
+  if (response.status === 401 || response.status === missing) return null;
   if (!response.ok) throw new Error(`A API respondeu ${response.status}`);
   return (await response.json()) as T;
 }
@@ -307,6 +324,16 @@ export const getRecurringTitles = async (companyId: string) =>
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
 export const getContacts = async (companyId: string) =>
   (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [];
+
+/** Orçamentos de uma situação, do mais novo ao mais antigo. Só para componentes de servidor. */
+export const getQuotes = async (companyId: string, status: Quote['status']) =>
+  (await read<Quote[]>(`companies/${companyId}/quotes?status=${status}`)) ?? [];
+
+/** Um orçamento, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
+export const getQuote = async (companyId: string, id: string) =>
+  /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
+    ? read<Quote>(`companies/${companyId}/quotes/${id}`, 404)
+    : null;
 
 /** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getEntries = (companyId: string, month: string) =>

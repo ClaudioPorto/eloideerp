@@ -1,0 +1,218 @@
+'use client';
+
+import { Plus, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useRef, useState } from 'react';
+import { Field, Form, TextAreaField, text } from '../../../../components/form';
+import { cardClass, secondaryButtonClass } from '../../../../components/ui';
+import type { ActionResult } from '../../../../lib/api-client';
+import { formatReais, parseReais } from '../../../../lib/money';
+import {
+  draftLine,
+  draftTotal,
+  formatQuantity,
+  parseQuantity,
+  typedAmount,
+} from '../../../../lib/quote';
+import { changeQuote, createQuote, type QuoteData } from '../../../../lib/sales-client';
+import type { Contact, Quote } from '../../../../lib/session';
+import { useRequestId } from '../../../../lib/use-request-id';
+import { ContactPicker } from '../financeiro/picker';
+
+const MAX_ITEMS = 50;
+
+interface Row {
+  key: number;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+}
+
+const EMPTY = { description: '', quantity: '1', unitPrice: '' };
+
+const invalid = (message: string): ActionResult => ({ ok: false, message });
+
+interface QuoteFormProps {
+  companyId: string;
+  /** Só os ativos. */
+  contacts: Contact[];
+  today: string;
+  /** Orçamento que está sendo editado ou copiado. */
+  source?: Quote | undefined;
+  /** Grava em cima de `source`, em vez de criar outro. */
+  editing?: boolean;
+}
+
+export function QuoteForm({ companyId, contacts, today, source, editing = false }: QuoteFormProps) {
+  const router = useRouter();
+  const withRequestId = useRequestId();
+  const nextKey = useRef(source?.items.length ?? 1);
+  const [rows, setRows] = useState<Row[]>(
+    source?.items.map(({ description, quantity, unitPrice }, key) => ({
+      key,
+      description,
+      quantity: formatQuantity(quantity),
+      unitPrice: typedAmount(unitPrice),
+    })) ?? [{ key: 0, ...EMPTY }],
+  );
+  const [discount, setDiscount] = useState(
+    source && Number(source.discount) > 0 ? typedAmount(source.discount) : '',
+  );
+
+  const change = (key: number, part: Partial<Row>) =>
+    setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
+
+  async function submit(data: FormData): Promise<ActionResult> {
+    const items: QuoteData['items'] = [];
+    for (const [index, row] of rows.entries()) {
+      const quantity = parseQuantity(row.quantity);
+      const unitPrice = parseReais(row.unitPrice);
+      if (quantity === null)
+        return invalid(`Item ${index + 1}: informe a quantidade, como 2 ou 1,5.`);
+      if (unitPrice === null) {
+        return invalid(`Item ${index + 1}: informe o preço em reais, como 1.234,56.`);
+      }
+      items.push({ description: row.description, quantity, unitPrice });
+    }
+    const off = discount.trim() ? parseReais(discount) : '0';
+    if (off === null) return invalid('Informe o desconto em reais, como 10,00.');
+    const quote: QuoteData = {
+      contactId: text(data, 'contactId'),
+      issueDate: text(data, 'issueDate'),
+      validUntil: text(data, 'validUntil') || null,
+      discount: off,
+      notes: text(data, 'notes'),
+      items,
+    };
+    if (editing && source) {
+      const result = await changeQuote(companyId, source.id, quote);
+      if (result.ok) router.push(`/vendas/${source.id}`);
+      return result;
+    }
+    return withRequestId(async (id) => {
+      const result = await createQuote(companyId, { ...quote, id });
+      if (result.ok) router.push(`/vendas/${id}`);
+      return result;
+    });
+  }
+
+  // Um cadastro arquivado só continua no orçamento que já é dele.
+  const canKeep = editing || contacts.some((contact) => contact.id === source?.contact.id);
+  return (
+    <div className={`${cardClass} max-w-3xl`}>
+      <Form submitLabel="Salvar orçamento" submit={submit} onSuccess={() => router.refresh()}>
+        <ContactPicker
+          companyId={companyId}
+          kind="INCOME"
+          contacts={contacts}
+          current={canKeep ? source?.contact : undefined}
+          required
+        />
+        <fieldset className="flex min-w-0 flex-col gap-4">
+          <legend className="mb-2 text-lg font-semibold">Produtos e serviços</legend>
+          {rows.map(({ key, description, quantity, unitPrice }, index) => {
+            const total = draftLine({ quantity, unitPrice });
+            return (
+              <fieldset
+                key={key}
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
+              >
+                <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
+                <Field
+                  label="Produto ou serviço"
+                  name="description"
+                  autoComplete="off"
+                  maxLength={140}
+                  value={description}
+                  onChange={(event) => change(key, { description: event.target.value })}
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    label="Quantidade"
+                    name="quantity"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    maxLength={10}
+                    value={quantity}
+                    onChange={(event) => change(key, { quantity: event.target.value })}
+                  />
+                  <Field
+                    label="Preço (R$)"
+                    name="unitPrice"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    maxLength={24}
+                    value={unitPrice}
+                    onChange={(event) => change(key, { unitPrice: event.target.value })}
+                  />
+                </div>
+                <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+                  <p className="wrap-anywhere">{total ? formatReais(total) : ''}</p>
+                  {rows.length > 1 && (
+                    <button
+                      type="button"
+                      aria-label={`Tirar item ${index + 1}`}
+                      onClick={() => setRows(rows.filter((row) => row.key !== key))}
+                      className="flex min-h-11 items-center gap-2 font-medium text-acao"
+                    >
+                      <Trash2 aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                      Tirar
+                    </button>
+                  )}
+                </div>
+              </fieldset>
+            );
+          })}
+          {rows.length < MAX_ITEMS && (
+            <button
+              type="button"
+              onClick={() => setRows([...rows, { key: nextKey.current++, ...EMPTY }])}
+              className={`${secondaryButtonClass} self-start`}
+            >
+              <Plus aria-hidden="true" className="size-5" />
+              Mais um item
+            </button>
+          )}
+        </fieldset>
+        <Field
+          label="Desconto em reais, se quiser"
+          name="discount"
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={24}
+          required={false}
+          value={discount}
+          onChange={(event) => setDiscount(event.target.value)}
+        />
+        <p role="status" className="text-xl font-bold wrap-anywhere">
+          Total: {formatReais(draftTotal(rows, discount))}
+        </p>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field
+            label="Data"
+            name="issueDate"
+            type="date"
+            autoComplete="off"
+            defaultValue={editing ? source?.issueDate : today}
+          />
+          <Field
+            label="Vale até, se quiser"
+            name="validUntil"
+            type="date"
+            autoComplete="off"
+            required={false}
+            defaultValue={editing ? (source?.validUntil ?? '') : ''}
+          />
+        </div>
+        <TextAreaField
+          label="Observações, se quiser"
+          name="notes"
+          maxLength={1000}
+          required={false}
+          defaultValue={source?.notes ?? ''}
+          hint="Aparecem para o cliente. Por exemplo, prazo de entrega e forma de pagamento."
+        />
+      </Form>
+    </div>
+  );
+}

@@ -21,7 +21,7 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 
 A digital e o rosto nunca chegam ao EloideERP: quem confere é o aparelho. No app, se a pessoa pedir, o e-mail e a senha ficam cifrados no próprio celular.
 
-O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes e fornecedores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos são livres e também podem citar essas pessoas.
+O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes e fornecedores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos e os itens e as observações de orçamentos são livres e também podem citar essas pessoas.
 
 Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e API), Supabase (banco) e Resend (e-mail) operam dados em nome do EloideERP.
 

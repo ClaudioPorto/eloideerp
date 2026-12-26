@@ -1,6 +1,14 @@
 'use client';
 
-import { Building2, CircleUserRound, House, Landmark, type LucideIcon, Wallet } from 'lucide-react';
+import {
+  Building2,
+  CircleUserRound,
+  FileText,
+  House,
+  Landmark,
+  type LucideIcon,
+  Wallet,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Capability } from '../lib/session';
@@ -10,9 +18,15 @@ interface Item {
   label: string;
 }
 
-/** Só entram aqui telas que existem. */
-const ITEMS: (Item & { icon: LucideIcon; ownerNeeds?: Capability; screens?: Item[] })[] = [
+/** Só entram aqui telas que existem. `sideOnly` não aparece na barra do celular. */
+const ITEMS: (Item & {
+  icon: LucideIcon;
+  ownerNeeds?: Capability;
+  screens?: Item[];
+  sideOnly?: boolean;
+})[] = [
   { href: '/painel', label: 'Início', icon: House },
+  { href: '/vendas', label: 'Vendas', icon: FileText, ownerNeeds: 'FINANCIAL' },
   {
     href: '/financeiro',
     label: 'Financeiro',
@@ -41,7 +55,7 @@ const ITEMS: (Item & { icon: LucideIcon; ownerNeeds?: Capability; screens?: Item
     ],
   },
   { href: '/empresa', label: 'Empresa', icon: Building2 },
-  { href: '/conta', label: 'Conta', icon: CircleUserRound },
+  { href: '/conta', label: 'Conta', icon: CircleUserRound, sideOnly: true },
 ];
 
 interface NavProps {
@@ -68,8 +82,8 @@ export function MainNav(props: NavProps) {
       className="fixed inset-x-0 bottom-0 z-20 border-t border-areia bg-white lg:static lg:border-0 lg:bg-transparent"
     >
       <ul className="flex lg:flex-col lg:gap-1">
-        {items.map(({ href, label, icon: Icon, screens }) => (
-          <li key={href} className="flex-1">
+        {items.map(({ href, label, icon: Icon, screens, sideOnly }) => (
+          <li key={href} className={`flex-1 ${sideOnly ? 'hidden lg:block' : ''}`}>
             <Link
               href={href}
               aria-current={area?.href === href ? 'page' : undefined}
@@ -105,7 +119,7 @@ export function AreaNav(props: NavProps) {
   const { pathname, area } = useItems(props);
   if (!area?.screens) return null;
   return (
-    <nav aria-label={`Telas de ${area.label}`} className="px-4 pt-4 sm:px-6 lg:hidden">
+    <nav aria-label={`Telas de ${area.label}`} className="px-4 pt-4 sm:px-6 lg:hidden print:hidden">
       <ul className="flex flex-wrap gap-2">
         {area.screens.map(({ href, label }) => (
           <li key={href}>

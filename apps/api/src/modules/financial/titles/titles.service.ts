@@ -141,97 +141,113 @@ export class TitlesService {
   }
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o título já gravado. */
-  create({ tenantId, companyId, userId }: CompanyTarget, data: NewTitle) {
+  create(target: CompanyTarget, data: NewTitle) {
     return retryOnDuplicate('FinancialTitle', () =>
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const existing = await tx.financialTitle.findUnique({
-          where: { tenantId_id: { tenantId, id: data.id } },
-          include: RELATED,
-        });
-        if (existing) {
-          if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
-          throw repeatedId();
-        }
-        const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
-        const title = await tx.financialTitle.create({
-          data: {
-            ...data,
-            tenantId,
-            companyId,
-            kind,
-            competenceDate: toDbDate(data.competenceDate),
-            dueDate: toDbDate(data.dueDate),
-            createdBy: userId,
-          },
-          include: RELATED,
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'FINANCIAL_TITLE_CREATED',
-          subjectId: title.id,
-        });
-        return toView(title);
-      }),
+      this.database.withTenant(target.tenantId, (tx) => this.createIn(tx, target, data)),
     );
+  }
+
+  /** Como `create`, dentro de uma transação já aberta. */
+  async createIn(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    data: NewTitle,
+  ) {
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const existing = await tx.financialTitle.findUnique({
+      where: { tenantId_id: { tenantId, id: data.id } },
+      include: RELATED,
+    });
+    if (existing) {
+      if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
+      throw repeatedId();
+    }
+    const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
+    const title = await tx.financialTitle.create({
+      data: {
+        ...data,
+        tenantId,
+        companyId,
+        kind,
+        competenceDate: toDbDate(data.competenceDate),
+        dueDate: toDbDate(data.dueDate),
+        createdBy: userId,
+      },
+      include: RELATED,
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_TITLE_CREATED',
+      subjectId: title.id,
+    });
+    return toView(title);
   }
 
   /**
    * Divide o valor em títulos que vencem um por mês. Todos ficam com a data da venda ou da compra,
    * e por isso ela conta inteira no resultado daquele mês. Repetir o pedido não duplica.
    */
-  createInstallments({ tenantId, companyId, userId }: CompanyTarget, data: NewInstallments) {
+  createInstallments(target: CompanyTarget, data: NewInstallments) {
     return retryOnDuplicate('FinancialTitle', () =>
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const { id: planId, installments: count, amount, description, ...common } = data;
-        const card = data.cardId
-          ? await this.cards.requireCard(tx, { tenantId, companyId }, data.cardId)
-          : null;
-        const parts = splitAmount(amount, count).map((part, index) => ({
-          ...common,
-          id: index === 0 ? planId : randomUUID(),
-          amount: part,
-          description: `${description} (${index + 1}/${count})`,
-          dueDate: card
-            ? dayInMonth(data.dueDate.slice(0, 7), card.dueDay, index)
-            : dueDateAfter(data.dueDate, index),
-        }));
-        const existing = await tx.financialTitle.findMany({
-          where: { tenantId, OR: [{ id: planId }, { installmentPlanId: planId }] },
-          include: RELATED,
-          orderBy: { dueDate: 'asc' },
-        });
-        if (existing.length > 0) {
-          const same =
-            existing.length === count &&
-            existing.every((title, i) => title.companyId === companyId && isSame(title, parts[i]!));
-          if (same) return existing.map(toView);
-          throw repeatedId();
-        }
-        const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
-        await tx.financialTitle.createMany({
-          data: parts.map((part) => ({
-            ...part,
-            tenantId,
-            companyId,
-            kind,
-            installmentPlanId: planId,
-            competenceDate: toDbDate(part.competenceDate),
-            dueDate: toDbDate(part.dueDate),
-            createdBy: userId,
-          })),
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'FINANCIAL_INSTALLMENTS_CREATED',
-          subjectId: planId,
-        });
-        return (await findInstallments(tx, { tenantId, companyId }, planId)).map(toView);
-      }),
+      this.database.withTenant(target.tenantId, (tx) =>
+        this.createInstallmentsIn(tx, target, data),
+      ),
     );
+  }
+
+  /** Como `createInstallments`, dentro de uma transação já aberta. */
+  async createInstallmentsIn(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    data: NewInstallments,
+  ) {
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const { id: planId, installments: count, amount, description, ...common } = data;
+    const card = data.cardId
+      ? await this.cards.requireCard(tx, { tenantId, companyId }, data.cardId)
+      : null;
+    const parts = splitAmount(amount, count).map((part, index) => ({
+      ...common,
+      id: index === 0 ? planId : randomUUID(),
+      amount: part,
+      description: `${description} (${index + 1}/${count})`,
+      dueDate: card
+        ? dayInMonth(data.dueDate.slice(0, 7), card.dueDay, index)
+        : dueDateAfter(data.dueDate, index),
+    }));
+    const existing = await tx.financialTitle.findMany({
+      where: { tenantId, OR: [{ id: planId }, { installmentPlanId: planId }] },
+      include: RELATED,
+      orderBy: { dueDate: 'asc' },
+    });
+    if (existing.length > 0) {
+      const same =
+        existing.length === count &&
+        existing.every((title, i) => title.companyId === companyId && isSame(title, parts[i]!));
+      if (same) return existing.map(toView);
+      throw repeatedId();
+    }
+    const { kind } = await this.#requireReferences(tx, { tenantId, companyId }, data);
+    await tx.financialTitle.createMany({
+      data: parts.map((part) => ({
+        ...part,
+        tenantId,
+        companyId,
+        kind,
+        installmentPlanId: planId,
+        competenceDate: toDbDate(part.competenceDate),
+        dueDate: toDbDate(part.dueDate),
+        createdBy: userId,
+      })),
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_INSTALLMENTS_CREATED',
+      subjectId: planId,
+    });
+    return (await findInstallments(tx, { tenantId, companyId }, planId)).map(toView);
   }
 
   /**

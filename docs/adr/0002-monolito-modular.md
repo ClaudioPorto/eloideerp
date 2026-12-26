@@ -15,10 +15,10 @@ Um único repositório com dois aplicativos:
 - `apps/web`: Next.js com App Router. Não acessa o banco.
 - `apps/api`: NestJS, com REST versionada em `/v1` e contrato OpenAPI. Concentra as regras de negócio.
 
-A API é um monólito modular. Cada domínio (Platform, Enterprise, Financial, Fiscal, Billing) é um módulo:
+A API é um monólito modular. Cada domínio (Platform, Enterprise, Financial, Fiscal, Commercial, Billing) é um módulo:
 
 - Um módulo só usa outro pelo serviço que ele expõe, nunca pelas tabelas.
-- As dependências têm direção única: Platform ← Enterprise ← Financial ← Fiscal. Billing depende de Platform.
+- As dependências têm direção única: Platform ← Enterprise ← Financial ← Fiscal. Commercial (orçamentos, desde a COM-02) depende de Financial, e Fiscal e Commercial não se conhecem. Billing depende de Platform.
 - Uma regra de lint no CI impede importações internas entre módulos.
 - Módulos e pastas só são criados quando têm código.
 

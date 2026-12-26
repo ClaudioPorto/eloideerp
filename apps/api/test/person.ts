@@ -181,6 +181,29 @@ export class Person {
       .patch(`${path}/financial-titles/${title.body.id}`)
       .send({ categoryId: ids.categoryId, contactId: contact.body.id })
       .expect(200);
+    const quote = async () =>
+      (
+        await this.http
+          .post(`${path}/quotes`)
+          .send({
+            id: randomUUID(),
+            contactId: contact.body.id,
+            issueDate: '2025-01-10',
+            items: [{ description: 'Bolo fictício', quantity: '1.5', unitPrice: '40.00' }],
+          })
+          .expect(201)
+      ).body.id as string;
+    const quoteId = await quote();
+    // Uma venda já recebida e outra a receber.
+    for (const payment of [
+      { when: 'NOW', accountId: account.body.id },
+      { when: 'LATER', dueDate: '2025-02-10', installments: 1 },
+    ]) {
+      await this.http
+        .post(`${path}/quotes/${await quote()}/approval`)
+        .send({ id: randomUUID(), categoryId: ids.categoryId, saleDate: '2025-01-12', payment })
+        .expect(200);
+    }
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -205,6 +228,7 @@ export class Person {
       entryId: entry.body.id as string,
       titleId: title.body.id as string,
       recurringTitleId: recurring.body.id as string,
+      quoteId,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

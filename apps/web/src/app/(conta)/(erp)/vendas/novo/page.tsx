@@ -1,0 +1,43 @@
+import { FileText } from 'lucide-react';
+import type { Metadata } from 'next';
+import { Area } from '../../../../../components/area';
+import { PageHeader } from '../../../../../components/page-header';
+import { todayInBrazil } from '../../../../../lib/dates';
+import { type Company, getContacts, type Quote } from '../../../../../lib/session';
+import { requireWorkspace } from '../../../../../lib/workspace';
+import { findQuote } from '../find-quote';
+import { QuoteForm } from '../quote-form';
+
+export const metadata: Metadata = { title: 'Novo orçamento' };
+
+export default async function NewQuotePage({ searchParams }: PageProps<'/vendas/novo'>) {
+  await requireWorkspace();
+  const { de } = await searchParams;
+  const source = typeof de === 'string' ? await findQuote(de) : null;
+  return (
+    <>
+      <PageHeader
+        icon={FileText}
+        title="Novo orçamento"
+        parent={{ href: '/vendas', label: 'Orçamentos e vendas' }}
+      >
+        {source && `Copiado do orçamento ${source.quote.number}. Confira antes de salvar.`}
+      </PageHeader>
+      <Area capability="FINANCIAL">
+        {(company) => <NewQuote key={company.id} company={company} source={source?.quote} />}
+      </Area>
+    </>
+  );
+}
+
+async function NewQuote({ company, source }: { company: Company; source: Quote | undefined }) {
+  const contacts = await getContacts(company.id);
+  return (
+    <QuoteForm
+      companyId={company.id}
+      contacts={contacts.filter(({ archived }) => !archived)}
+      today={todayInBrazil()}
+      source={source}
+    />
+  );
+}

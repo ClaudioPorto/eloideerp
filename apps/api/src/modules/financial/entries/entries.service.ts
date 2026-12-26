@@ -105,18 +105,21 @@ export class EntriesService {
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o lançamento já gravado. */
   create(target: CompanyTarget, data: NewEntry) {
-    const { tenantId, companyId } = target;
     return retryOnDuplicate('FinancialEntry', () =>
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const repeated = await this.findRepeated(tx, target, data);
-        if (repeated) return toView(repeated);
-        const { categoryId, contactId } = data;
-        const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
-        return toView(await this.record(tx, target, { ...data, kind }));
-      }),
+      this.database.withTenant(target.tenantId, (tx) => this.createIn(tx, target, data)),
     );
+  }
+
+  /** Como `create`, dentro de uma transação já aberta. */
+  async createIn(tx: TenantTransaction, target: CompanyTarget, data: NewEntry) {
+    const { tenantId, companyId } = target;
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const repeated = await this.findRepeated(tx, target, data);
+    if (repeated) return toView(repeated);
+    const { categoryId, contactId } = data;
+    const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+    if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+    return toView(await this.record(tx, target, { ...data, kind }));
   }
 
   /** Lançamento já gravado por este mesmo pedido. Recusa o `id` usado com outros dados. */

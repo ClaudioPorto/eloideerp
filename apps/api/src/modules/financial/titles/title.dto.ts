@@ -10,7 +10,12 @@ import {
   NamedReference,
   ReasonResponse,
 } from '../entries/entry.dto.ts';
-import { dueDateAfter, MAX_INSTALLMENTS } from './installments.ts';
+import {
+  dueDateAfter,
+  fitsInstallments,
+  MAX_INSTALLMENTS,
+  TOO_MANY_INSTALLMENTS,
+} from './installments.ts';
 import {
   type AmountChange,
   type NewInstallments,
@@ -23,13 +28,15 @@ import {
 /** Só confere um campo contra o outro quando cada um já é válido sozinho. */
 const when = ({ issues }: { issues: unknown[] }) => issues.length === 0;
 
+export const titleDueDateSchema = anyDateSchema('Informe a data de vencimento, entre 2000 e 2099.');
+
 const titleFields = {
   id: fields.id,
   categoryId: fields.categoryId,
   amount: fields.amount,
   description: fields.description,
   competenceDate: fields.competenceDate,
-  dueDate: anyDateSchema('Informe a data de vencimento, entre 2000 e 2099.'),
+  dueDate: titleDueDateSchema,
   contactId: fields.contactId,
   cardId: z.uuid('Escolha o cartão.').nullable().default(null),
 };
@@ -46,8 +53,8 @@ export const newInstallmentsSchema: z.ZodType<NewInstallments> = z
     },
     'Dados inválidos.',
   )
-  .refine(({ amount, installments }) => amount.times(100).gte(installments), {
-    message: 'Cada parcela precisa ter pelo menos um centavo.',
+  .refine(({ amount, installments }) => fitsInstallments(amount, installments), {
+    message: TOO_MANY_INSTALLMENTS,
     when,
   })
   .refine(({ dueDate, installments }) => dueDateAfter(dueDate, installments - 1) < '2100', {

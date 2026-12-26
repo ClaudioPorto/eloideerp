@@ -32,6 +32,8 @@ interface PickerProps {
   /** Escolha ao abrir. Sem ela, a primeira opção ou, se `optional`, nenhuma. */
   initial?: string | undefined;
   optional?: boolean;
+  /** Primeira linha da lista, para obrigar a pessoa a escolher. */
+  placeholder?: string | undefined;
   /** Botão e título da janela de cadastro. */
   addLabel: string;
   fields: ReactNode;
@@ -46,6 +48,7 @@ function Picker({
   items,
   initial,
   optional = false,
+  placeholder,
   addLabel,
   fields,
   create,
@@ -70,8 +73,12 @@ function Picker({
             label={label}
             name={name}
             required={!optional}
-            options={{ ...(optional && { '': 'Não informar' }), ...byId(all) }}
-            value={value ?? (optional ? '' : all[0]?.id)}
+            options={{
+              ...(optional && { '': 'Não informar' }),
+              ...(placeholder && { '': placeholder }),
+              ...byId(all),
+            }}
+            value={value ?? (optional || placeholder ? '' : all[0]?.id)}
             onChange={(event) => choose(event.target.value)}
           />
         </div>
@@ -152,20 +159,24 @@ export function ContactPicker({
   contacts,
   current,
   initial = current?.id,
+  required = false,
 }: CompanyProps & {
   kind: CategoryKind;
   contacts: Contact[];
   current?: Item | null;
   initial?: string | undefined;
+  required?: boolean;
 }) {
+  const label = kind === 'EXPENSE' ? 'Fornecedor' : 'Cliente';
   return (
     <Picker
-      label={kind === 'EXPENSE' ? 'Fornecedor, se quiser' : 'Cliente, se quiser'}
+      label={required ? label : `${label}, se quiser`}
       name="contactId"
       items={withCurrent(contacts, current)}
       initial={initial}
-      optional
-      addLabel={kind === 'EXPENSE' ? 'Novo fornecedor' : 'Novo cliente'}
+      optional={!required}
+      placeholder={required ? 'Escolha' : undefined}
+      addLabel={`Novo ${label.toLowerCase()}`}
       fields={<ContactFields />}
       create={(id, data) => createContact(companyId, { id, ...readContact(data) })}
     />

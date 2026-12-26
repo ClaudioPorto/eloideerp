@@ -18,6 +18,7 @@ import { RecurringTitlesController } from './recurring/recurring-titles.controll
 import { RecurringTitlesService } from './recurring/recurring-titles.service.ts';
 import { ResultController } from './result/result.controller.ts';
 import { ResultService } from './result/result.service.ts';
+import { SalesService } from './sales/sales.service.ts';
 import { TransfersController } from './transfers/transfers.controller.ts';
 import { TransfersService } from './transfers/transfers.service.ts';
 import { TitleEditsService } from './titles/title-edits.service.ts';
@@ -51,7 +52,8 @@ import { TitlesService } from './titles/titles.service.ts';
     TransfersService,
     CashFlowService,
     ResultService,
+    SalesService,
   ],
-  exports: [CategoriesService, ResultService],
+  exports: [CategoriesService, ContactsService, ResultService, SalesService],
 })
 export class FinancialModule {}
