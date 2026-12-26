@@ -98,6 +98,16 @@ void main() {
     final can = product('lata', '1', unit: Unit.unit);
     expect(packageSize('12', null, can), '12');
     expect(packageSize('0', null, can), isNull);
+    // A caixa de 1,5 litro não é uma e meia de 1 litro.
+    expect(packageSize('1,5', null, can), isNull);
+  });
+
+  test('o que é cadastrado em litro continua em litro, com três casas', () {
+    final fuel = product('gasolina', '10', unit: Unit.liter);
+    expect(parseMeasured('45,123', entryMeasures(fuel), 'L'), '45.123');
+    expect(parseMeasured('45,1234', entryMeasures(fuel), 'L'), isNull);
+    expect(packageSize('4', (number: '5', measure: 'L'), fuel), '20');
+    expect(packageSize('12', (number: '900', measure: 'ml'), fuel), '10.8');
   });
 
   test('o que chega pode ser contado em caixas', () {
@@ -135,13 +145,16 @@ void main() {
     String shown(String quantity, Unit unit) =>
         formatStock(quantity, unit).replaceAll('\u00A0', ' ');
     expect(shown('2.5', Unit.kilogram), '2,5 kg');
-    expect(shown('0.25', Unit.kilogram), '250 g');
-    expect(shown('-0.25', Unit.liter), '-250 ml');
-    expect(shown('0.001667', Unit.kilogram), '1,667 g');
+    expect(shown('0.25', Unit.kilogram), '0,25 kg');
+    expect(shown('45.123', Unit.liter), '45,123 L');
+    expect(shown('0.0004', Unit.kilogram), '0,4 g');
+    expect(shown('-0.25', Unit.liter), '-0,25 L');
+    expect(shown('0.001667', Unit.kilogram), '0,002 kg');
     expect(shown('0', Unit.kilogram), '0 kg');
     expect(shown('1200', Unit.unit), '1.200 un');
     expect(shown('0.5', Unit.unit), '0,5 un');
-    expect(toMeasured('0.25', Unit.kilogram), (number: '250', measure: 'g'));
+    expect(toMeasured('0.25', Unit.kilogram), (number: '0,25', measure: 'kg'));
+    expect(toSmallMeasured('0.25', Unit.kilogram), (number: '250', measure: 'g'));
     expect(toMeasured('1200', Unit.unit), (number: '1200', measure: 'un'));
   });
 
@@ -163,7 +176,7 @@ void main() {
     expect(alert(null, minStock: '2'), isNull);
     expect(alert('1', minStock: '1'), 'Está acabando: 1 kg');
     expect(alert('0'), 'Acabou');
-    expect(alert('-0.5'), 'Falta: 500 g');
+    expect(alert('-0.5'), 'Falta: 0,5 kg');
     expect(alert('-1', archived: true), isNull);
     // Feito na hora: zerado é o normal.
     expect(alert('0', makes: '1'), isNull);

@@ -1,11 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  BadRequestException,
-  ConflictException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { ProductKind, ProductUnit } from '../../../generated/prisma/enums.ts';
 import {
@@ -139,9 +133,6 @@ export class ProductsService {
         if (events.length === 0) return readProduct(tx, tenantId, companyId, id);
         if ('supplierId' in data && change.supplierId) {
           await this.contacts.requireActive(tx, tenantId, companyId, change.supplierId);
-        }
-        if ('unit' in data && change.unit !== 'UNIT' && change.unit !== 'KILOGRAM') {
-          throw new BadRequestException('Escolha entre unidade e quilo.');
         }
         const isNowService = change.kind === 'SERVICE' && current.kind !== 'SERVICE';
         if (('unit' in data || isNowService) && (await isInUse(tx, current))) {

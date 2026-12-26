@@ -23,7 +23,6 @@ import {
 } from '../../../../../../lib/stock';
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
-import { OldUnitNotice } from '../old-unit';
 import { RecipeEditor } from './recipe-editor';
 import { Suppliers } from './suppliers';
 import { UpdateStock } from './update-stock';
@@ -97,7 +96,6 @@ function Stock({ company, product }: SectionProps) {
           </Link>
         </p>
       )}
-      <OldUnitNotice product={product} />
       <UpdateStock companyId={company.id} product={product} />
     </section>
   );

@@ -44,12 +44,12 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
     },
   );
 
-  /// De quanto é cada uma que vem dentro. Só no que é contado em quilos.
+  /// De quanto é cada uma que vem dentro. Só no que é medido em quilo, litro ou metro.
   late final _size = MeasureInput(
     recipeMeasures(widget.product),
     start: switch (_offer?.package) {
       final pack? => toMeasured(pack.quantity, _unit),
-      null => (number: '', measure: _unit.measures.last.label),
+      null => (number: '', measure: _unit.measures.first.label),
     },
     decimals: 6,
   );
@@ -78,7 +78,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
   }
 
   bool get _isWeighed => _unit != Unit.unit;
-  String get _each => _isWeighed ? 'quilo' : 'unidade';
+  String get _each => _unit.singular;
 
   /// Se já há outro fornecedor principal. Sem nenhum, este vira o principal sozinho.
   bool get _canBeMain => switch (widget.product.supplier) {
@@ -169,7 +169,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
           controller: _minimum,
           decoration: InputDecoration(
             labelText: 'Quantidade mínima, se tiver',
-            helperText: 'O mínimo que ele vende, em ${_packed ? 'embalagens' : '${_each}s'}.',
+            helperText: 'O mínimo que ele vende, em ${_packed ? 'embalagens' : _unit.plural}.',
             helperMaxLines: 2,
             errorMaxLines: 3,
           ),
@@ -234,20 +234,28 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
       controller: _count,
       decoration: InputDecoration(
         labelText: 'Quantas unidades vêm dentro?',
-        helperText: _isWeighed ? 'Um saco de 25 kg é 1.' : null,
+        helperText: _isWeighed
+            ? 'Uma embalagem de 25 ${_unit.measures.first.label} é 1.'
+            : 'Cada uma igual a “${widget.product.name}”. Se for de outro tamanho, cadastre outro '
+                  'produto.',
+        helperMaxLines: 4,
       ),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textInputAction: TextInputAction.next,
       maxLength: 10,
       buildCounter: noCounter,
       onChanged: (_) => setState(() {}),
-      validator: (typed) => _isPositive(typed ?? '') ? null : 'Informe quantas, como 12.',
+      validator: (typed) => (_isWeighed ? _isPositive(typed ?? '') : _inside != null)
+          ? null
+          : _isWeighed
+          ? 'Informe quantas, como 12.'
+          : 'Informe quantas, em número inteiro, como 12.',
     ),
     if (_isWeighed)
       MeasureField(
         label: 'De quanto é cada uma?',
         input: _size,
-        hint: 'Se souber o peso, use g ou kg. É mais exato que ml.',
+        hint: _unit == Unit.kilogram ? 'Se souber o peso, use g ou kg. É mais exato que ml.' : null,
         check: (_) => _inside == null ? 'É pouco demais para o estoque contar.' : null,
         onChanged: () => setState(() {}),
       ),

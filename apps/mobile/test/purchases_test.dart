@@ -100,7 +100,7 @@ void main() {
     });
     expect(
       order.text('Doces da Ana'),
-      'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 2 × saco (25 kg cada)\n- Sal: 500 g\n\n'
+      'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 2 × saco (25 kg cada)\n- Sal: 0,5 kg\n\n'
       'Entregar de manhã.',
     );
   });

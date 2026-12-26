@@ -13,23 +13,27 @@ typedef Measured = ({String number, String measure});
 
 /// Unidade de um produto. `code` é o valor usado pela API, e a primeira medida é a do cadastro.
 enum Unit {
-  unit('UNIT', 'Unidade', 'unidades', [(label: 'un', perUnit: 1)]),
-  kilogram('KILOGRAM', 'Quilo (kg)', 'quilos', [
+  unit('UNIT', 'Unidade', 'unidade', 'unidades', [(label: 'un', perUnit: 1)]),
+  kilogram('KILOGRAM', 'Quilo (kg)', 'quilo', 'quilos', [
     (label: 'kg', perUnit: 1),
     (label: 'g', perUnit: 1000),
   ]),
-  liter('LITER', 'Litro (L)', 'litros', [(label: 'L', perUnit: 1), (label: 'ml', perUnit: 1000)]),
-  meter('METER', 'Metro (m)', 'metros', [(label: 'm', perUnit: 1), (label: 'cm', perUnit: 100)]);
+  liter('LITER', 'Litro (L)', 'litro', 'litros', [
+    (label: 'L', perUnit: 1),
+    (label: 'ml', perUnit: 1000),
+  ]),
+  meter('METER', 'Metro (m)', 'metro', 'metros', [
+    (label: 'm', perUnit: 1),
+    (label: 'cm', perUnit: 100),
+  ]);
 
-  const Unit(this.code, this.name, this.plural, this.measures);
+  const Unit(this.code, this.name, this.singular, this.plural, this.measures);
 
   final String code;
   final String name;
+  final String singular;
   final String plural;
   final List<UnitMeasure> measures;
-
-  /// O estoque conta em unidade ou em quilo. Litro e metro só ficam em cadastros antigos.
-  bool get isStock => this == unit || this == kilogram;
 
   static Unit parse(Object? code) =>
       values.firstWhere((unit) => unit.code == code, orElse: () => Unit.unit);
@@ -75,27 +79,33 @@ String subtractQuantities(String a, String b) => fromParts(toParts(a) - toParts(
 
 bool isZero(String quantity) => toParts(quantity) == BigInt.zero;
 
-/// Com até três casas, na medida mais fácil de ler: "0.25" de um quilo é "250" em "g".
-Measured _readable(String quantity, Unit unit) {
+/// Com até três casas. Abaixo de `limit`, usa a medida menor.
+Measured _readable(String quantity, Unit unit, BigInt limit) {
   final parts = toParts(quantity);
-  final small = parts != BigInt.zero && parts.abs() < _one;
+  final small = parts != BigInt.zero && parts.abs() < limit;
   final measure = small ? unit.measures.last : unit.measures.first;
   final rounded = (parts.abs() * BigInt.from(measure.perUnit) + BigInt.from(500)) ~/ _thousandth;
   final number = formatQuantity(fromParts(rounded * _thousandth));
   return (number: '${parts.isNegative ? '-' : ''}$number', measure: measure.label);
 }
 
-/// "0.25" de um produto por quilo vira "250 g".
-String formatStock(String quantity, Unit unit) {
-  final (:number, :measure) = _readable(quantity, unit);
+/// O estoque aparece sempre na unidade do cadastro: "0,25 L". Só o que não cabe em três casas passa
+/// para a medida menor.
+String formatStock(String quantity, Unit unit) => _format(toMeasured(quantity, unit));
+
+String _format(Measured measured) {
+  final (:number, :measure) = measured;
   final [whole, ...decimals] = number.split(',');
   final grouped = whole.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => '.');
   // Espaço sem quebra, para a medida não ficar em linha separada do número.
   return '${[grouped, ...decimals].join(',')}\u00A0$measure';
 }
 
-/// Número e medida para mostrar em um campo: "0.25" de um quilo é "250" em "g".
-Measured toMeasured(String quantity, Unit unit) => _readable(quantity, unit);
+/// Número e medida para mostrar em um campo: "1.5" litro é "1,5" em "L".
+Measured toMeasured(String quantity, Unit unit) => _readable(quantity, unit, BigInt.from(500));
+
+/// O mesmo, na medida mais fácil de ler: "0.3" litro é "300" em "ml".
+Measured toSmallMeasured(String quantity, Unit unit) => _readable(quantity, unit, _one);
 
 /// Divisão que arredonda, com o meio indo para o par, como na API.
 BigInt divideToEven(BigInt value, BigInt by) {
@@ -162,14 +172,15 @@ String? parseMeasured(String typed, List<Measure> measures, String label, {int d
   return result == BigInt.zero && parts != BigInt.zero ? null : fromParts(result);
 }
 
-/// Quanto entra no estoque com uma embalagem: "12" latas ou, no que é contado em quilos, "12" de
-/// "395 g" cada. `null` quando não dá para entender.
+/// Quanto entra no estoque com uma embalagem: "12" latas ou, no que é medido, "12" de "395 g" cada.
+/// `null` quando não dá para entender. Meia unidade não existe: outro tamanho é outro produto.
 String? packageSize(String count, Measured? size, Product product) {
   final units = parseQuantity(count);
   final each = size == null
       ? '1'
       : parseMeasured(size.number, recipeMeasures(product), size.measure, decimals: 6);
   if (units == null || each == null) return null;
+  if (size == null && toParts(units) % _one != BigInt.zero) return null;
   final parts = divideToEven(toParts(units) * toParts(each), _one * _thousandth) * _thousandth;
   return parts > BigInt.zero ? fromParts(parts) : null;
 }
@@ -187,13 +198,11 @@ String? parseLiterWeight(String milliliters, String grams) {
 /// Quanto a receita leva, na medida mais fácil de ler: meia lata de 300 ml aparece como 150 ml.
 Measured toRecipeMeasured(String quantity, Product product) {
   final (value, unit) = _inRecipe(quantity, product);
-  return toMeasured(value, unit);
+  return toSmallMeasured(value, unit);
 }
 
-String formatRecipe(String quantity, Product product) {
-  final (value, unit) = _inRecipe(quantity, product);
-  return formatStock(value, unit);
-}
+String formatRecipe(String quantity, Product product) =>
+    _format(toRecipeMeasured(quantity, product));
 
 (String, Unit) _inRecipe(String quantity, Product product) {
   final parts = toParts(quantity);
