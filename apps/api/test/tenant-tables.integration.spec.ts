@@ -65,6 +65,8 @@ type Row = Record<string, unknown>;
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
 const UNIQUE_VALUES: Record<string, Row> = {
   establishment: { cnpj: '11222333000181' },
+  product: { name: 'Outro nome' },
+  purchase_order: { number: 999 },
   quote: { number: 999 },
   quote_item: { position: 999 },
 };

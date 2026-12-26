@@ -34,6 +34,7 @@ const ITEMS: (Item & {
     screens: [
       { href: '/vendas', label: 'Orçamentos' },
       { href: '/vendas/produtos', label: 'Produtos e estoque' },
+      { href: '/vendas/compras', label: 'Compras' },
     ],
   },
   {

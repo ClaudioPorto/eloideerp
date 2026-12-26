@@ -15,10 +15,9 @@ const receivedSchema = z.object({
   payment: z.object({ when: z.literal('NOW'), accountId: fields.accountId }),
 });
 
-const toReceiveSchema = z.object({
-  ...common,
-  saleDate: fields.competenceDate,
-  payment: z
+/** Vencimento e parcelas do que é pago depois. */
+export const installmentsPayment = <Extra extends z.ZodRawShape>(extra: Extra) =>
+  z
     .object({
       when: z.literal('LATER'),
       dueDate: titleDueDateSchema,
@@ -27,31 +26,39 @@ const toReceiveSchema = z.object({
     .refine(({ dueDate, installments }) => dueDateAfter(dueDate, installments - 1) < '2100', {
       message: 'A última parcela precisa vencer até 2099.',
       when: ({ issues }) => issues.length === 0,
-    }),
-});
+    })
+    .and(z.object(extra));
 
-const paymentSchema = z.object(
-  {
-    payment: z.object(
-      { when: z.enum(['NOW', 'LATER'], 'Diga se já recebeu ou se vai receber depois.') },
-      'Diga se já recebeu ou se vai receber depois.',
-    ),
-  },
-  'Dados inválidos.',
-);
+const toReceiveSchema = z.object({
+  ...common,
+  saleDate: fields.competenceDate,
+  payment: installmentsPayment({}),
+});
 
 /** O momento do pagamento decide o que mais é pedido. */
-export const newSaleSchema: z.ZodType<NewSale> = z.unknown().transform((data, context) => {
-  const kind = paymentSchema.safeParse(data);
-  const result = !kind.success
-    ? kind
-    : (kind.data.payment.when === 'NOW' ? receivedSchema : toReceiveSchema).safeParse(data);
-  if (result.success) return result.data as NewSale;
-  for (const { message, path } of result.error.issues) {
-    context.addIssue({ code: 'custom', message, path });
-  }
-  return z.NEVER;
-});
+export function byPayment<T>(message: string, now: z.ZodType, later: z.ZodType): z.ZodType<T> {
+  const paymentSchema = z.object(
+    { payment: z.object({ when: z.enum(['NOW', 'LATER'], message) }, message) },
+    'Dados inválidos.',
+  );
+  return z.unknown().transform((data, context) => {
+    const kind = paymentSchema.safeParse(data);
+    const result = kind.success
+      ? (kind.data.payment.when === 'NOW' ? now : later).safeParse(data)
+      : kind;
+    if (result.success) return result.data as T;
+    for (const { message, path } of result.error.issues) {
+      context.addIssue({ code: 'custom', message, path });
+    }
+    return z.NEVER;
+  });
+}
+
+export const newSaleSchema: z.ZodType<NewSale> = byPayment(
+  'Diga se já recebeu ou se vai receber depois.',
+  receivedSchema,
+  toReceiveSchema,
+);
 
 class SalePaymentRequest {
   @ApiProperty({ enum: ['NOW', 'LATER'], description: 'Já recebida ou a receber' })

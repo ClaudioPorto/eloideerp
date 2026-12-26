@@ -197,6 +197,41 @@ export class Person {
       .post(`${path}/products/${flour.body.id}/stock-movements`)
       .send({ id: randomUUID(), kind: 'ENTRY', quantity: '5' })
       .expect(200);
+    // Um pedido aberto e dois recebidos: um já pago e outro a pagar.
+    const order = async () =>
+      (
+        await this.http
+          .post(`${path}/purchase-orders`)
+          .send({
+            id: randomUUID(),
+            contactId: contact.body.id,
+            items: [{ productId: flour.body.id, quantity: '2' }],
+          })
+          .expect(201)
+      ).body.id as string;
+    const orderId = await order();
+    const expenseCategory = await this.http
+      .post(`${path}/financial-categories`)
+      .send({ name: 'Ingredientes fictícios', kind: 'EXPENSE' })
+      .expect(201);
+    for (const payment of [
+      { when: 'NOW', accountId: account.body.id },
+      { when: 'LATER', dueDate: '2025-02-10', installments: 1 },
+    ]) {
+      await this.http
+        .post(`${path}/purchase-orders/${await order()}/receipt`)
+        .send({
+          items: [{ productId: flour.body.id, quantity: '2' }],
+          expense: {
+            id: randomUUID(),
+            categoryId: expenseCategory.body.id,
+            amount: '20',
+            purchaseDate: '2025-01-12',
+            payment,
+          },
+        })
+        .expect(200);
+    }
     const productionId = randomUUID();
     await this.http
       .post(`${path}/products/${product.body.id}/productions`)
@@ -259,6 +294,7 @@ export class Person {
       quoteId,
       productId: product.body.id as string,
       productionId,
+      orderId,
       ingredientId: flour.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,

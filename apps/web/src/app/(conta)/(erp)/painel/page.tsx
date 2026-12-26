@@ -46,6 +46,7 @@ import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoic
 import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
+import { suggestOrders } from '../../../../lib/purchases';
 import { stockAlert } from '../../../../lib/stock';
 import { requireWorkspace } from '../../../../lib/workspace';
 
@@ -102,13 +103,15 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
   const items = resultItems(result);
-  const lowStock = products.filter((product) => stockAlert(product));
+  const toBuy = suggestOrders(products).flatMap((order) => order.items);
+  const toMake = products.filter((product) => product.recipe && stockAlert(product));
+  const lowStock = [...toBuy.map(({ product }) => product), ...toMake];
   const stockNotice = lowStock.length > 0 && (
     <Notice
       id="aviso-estoque"
       title={`Estoque baixo em ${lowStock.length} ${lowStock.length === 1 ? 'item' : 'itens'}`}
-      href="/vendas/produtos"
-      action="Ver o que falta"
+      href={toBuy.length > 0 ? '/vendas/compras' : '/vendas/produtos'}
+      action={toBuy.length > 0 ? 'Ver o que comprar' : 'Ver o que fazer'}
     >
       {summarize(lowStock.map(({ name }) => name))}
     </Notice>

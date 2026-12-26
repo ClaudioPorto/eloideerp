@@ -12,9 +12,10 @@ import type { ActionResult } from '../../../../../lib/api-client';
 import { parseReais } from '../../../../../lib/money';
 import { formatQuantity, parseQuantity, typedAmount } from '../../../../../lib/quote';
 import { changeProduct, createProduct, type ProductData } from '../../../../../lib/sales-client';
-import type { Product } from '../../../../../lib/session';
+import type { Contact, Product } from '../../../../../lib/session';
 import { UNITS } from '../../../../../lib/stock';
 import { useRequestId } from '../../../../../lib/use-request-id';
+import { ContactPicker } from '../../financeiro/picker';
 
 type Kind = Product['kind'];
 
@@ -56,10 +57,17 @@ export async function sendProduct(
     price,
     unit: (text(data, 'unit') || 'UNIT') as Product['unit'],
     minStock,
+    ...(data.has('contactId') && { supplierId: text(data, 'contactId') || null }),
   });
 }
 
-export function AddProduct({ companyId }: { companyId: string }) {
+interface SupplierOptions {
+  companyId: string;
+  /** Fornecedores para escolher: só os ativos. */
+  contacts: Contact[];
+}
+
+export function AddProduct({ companyId, contacts }: SupplierOptions) {
   const withRequestId = useRequestId();
   return (
     <AddForm
@@ -70,12 +78,15 @@ export function AddProduct({ companyId }: { companyId: string }) {
         )
       }
     >
-      <ProductFields kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']} />
+      <ProductFields
+        kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']}
+        suppliers={{ companyId, contacts }}
+      />
     </AddForm>
   );
 }
 
-interface NewProductDialogProps extends ProductFieldsProps {
+interface NewProductDialogProps extends Omit<ProductFieldsProps, 'suppliers'> {
   companyId: string;
   title: string;
   onCreate: (product: Product) => void;
@@ -102,7 +113,16 @@ export function NewProductDialog({
               const result = await createProduct(companyId, { id, ...data });
               if (result.ok) {
                 const name = data.name.trim();
-                onCreate({ ...data, id, name, recipe: null, stock: null, archived: false });
+                onCreate({
+                  ...data,
+                  id,
+                  name,
+                  recipe: null,
+                  stock: null,
+                  onOrder: '0',
+                  supplier: null,
+                  archived: false,
+                });
               }
               return result;
             }),
@@ -119,7 +139,11 @@ export function NewProductDialog({
   );
 }
 
-export function ProductActions({ companyId, product }: { companyId: string; product: Product }) {
+export function ProductActions({
+  companyId,
+  contacts,
+  product,
+}: SupplierOptions & { product: Product }) {
   const { price, minStock } = product;
   return (
     <RegistryActions
@@ -132,6 +156,7 @@ export function ProductActions({ companyId, product }: { companyId: string; prod
     >
       <ProductFields
         kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']}
+        suppliers={{ companyId, contacts }}
         initial={{
           ...product,
           price: price === null ? '' : typedAmount(price),
@@ -145,11 +170,15 @@ export function ProductActions({ companyId, product }: { companyId: string; prod
 interface ProductFieldsProps {
   /** O que pode ser escolhido. Com um só, a pergunta não aparece. */
   kinds: [Kind, ...Kind[]];
+  /** Sem eles, o fornecedor não é perguntado. */
+  suppliers?: SupplierOptions;
   /** Números como a pessoa digita. */
-  initial?: Partial<Pick<Product, 'kind' | 'unit'> & Record<'name' | 'price' | 'minStock', string>>;
+  initial?: Partial<
+    Pick<Product, 'kind' | 'unit' | 'supplier'> & Record<'name' | 'price' | 'minStock', string>
+  >;
 }
 
-export function ProductFields({ kinds, initial = {} }: ProductFieldsProps) {
+export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsProps) {
   const [kind, setKind] = useState(initial.kind ?? kinds[0]);
   const [unit, setUnit] = useState(initial.unit ?? 'UNIT');
   return (
@@ -210,6 +239,9 @@ export function ProductFields({ kinds, initial = {} }: ProductFieldsProps) {
           maxLength={10}
           defaultValue={initial.minStock}
         />
+      )}
+      {kind !== 'SERVICE' && suppliers && (
+        <ContactPicker {...suppliers} kind="EXPENSE" current={initial.supplier ?? null} />
       )}
     </>
   );

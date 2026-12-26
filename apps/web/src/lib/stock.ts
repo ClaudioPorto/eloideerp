@@ -39,13 +39,14 @@ export const UNITS: Record<Unit, { name: string; measures: [Measure, ...Measure[
 /** Os cálculos usam seis casas, como os movimentos gravados pela API. */
 const ONE = 1_000_000n;
 
-function toParts(value: string): bigint {
+/** Inteiro com seis casas. */
+export function toParts(value: string): bigint {
   const [whole = '', fraction = ''] = value.replace('-', '').split('.');
   const parts = BigInt(whole + fraction.padEnd(6, '0'));
   return value.startsWith('-') ? -parts : parts;
 }
 
-function fromParts(parts: bigint): string {
+export function fromParts(parts: bigint): string {
   const digits = (parts < 0n ? -parts : parts).toString().padStart(7, '0');
   const text = `${digits.slice(0, -6)}.${digits.slice(-6)}`.replace(/\.?0+$/, '');
   return parts < 0n ? `-${text}` : text;

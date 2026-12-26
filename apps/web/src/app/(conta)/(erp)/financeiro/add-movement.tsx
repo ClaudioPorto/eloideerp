@@ -28,7 +28,7 @@ const KINDS: Choice<CategoryKind>[] = [
   { value: 'INCOME', label: 'Entrada', icon: TrendingUp },
 ];
 
-const ORIGINS: Record<CategoryKind, { question: string; choices: Choice<Origin>[] }> = {
+export const ORIGINS: Record<CategoryKind, { question: string; choices: Choice<Origin>[] }> = {
   EXPENSE: {
     question: 'De onde sai o dinheiro?',
     choices: [
@@ -222,7 +222,7 @@ interface CheckboxProps {
   children: ReactNode;
 }
 
-function Checkbox({ name, checked, onChange, children }: CheckboxProps) {
+export function Checkbox({ name, checked, onChange, children }: CheckboxProps) {
   return (
     <label className="flex min-h-11 items-center gap-3">
       <input
@@ -269,9 +269,11 @@ interface CardFieldsProps {
   companyId: string;
   cards: Card[];
   today: string;
+  /** Se a compra pode se repetir todo mês. */
+  canRepeat?: boolean;
 }
 
-function CardFields({ companyId, cards, today }: CardFieldsProps) {
+export function CardFields({ companyId, cards, today, canRepeat = true }: CardFieldsProps) {
   const [cardId, setCardId] = useState(cards[0]?.id);
   // O cartão que acabou de ser cadastrado: os dias dele já calculam a fatura.
   const [created, setCreated] = useState<Card>();
@@ -282,9 +284,11 @@ function CardFields({ companyId, cards, today }: CardFieldsProps) {
   return (
     <>
       <CardPicker companyId={companyId} cards={cards} onChange={setCardId} onCreate={setCreated} />
-      <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
-        Repete todo mês
-      </Checkbox>
+      {canRepeat && (
+        <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
+          Repete todo mês
+        </Checkbox>
+      )}
       <Field
         label={repeats ? 'Data da primeira compra' : 'Data da compra'}
         name="competenceDate"
@@ -310,13 +314,19 @@ function CardFields({ companyId, cards, today }: CardFieldsProps) {
   );
 }
 
-function LaterFields({ event, today }: DateProps) {
+export function LaterFields({
+  event,
+  today,
+  canRepeat = true,
+}: DateProps & { canRepeat?: boolean }) {
   const [repeats, setRepeats] = useState(false);
   return (
     <>
-      <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
-        Repete todo mês
-      </Checkbox>
+      {canRepeat && (
+        <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
+          Repete todo mês
+        </Checkbox>
+      )}
       {!repeats && <Installments label="Número de parcelas" />}
       <Field
         label={repeats ? 'Primeiro vencimento' : 'Vencimento'}

@@ -17,9 +17,10 @@ import {
 } from '../../../../../lib/session';
 import { shortages } from '../../../../../lib/stock';
 import { findQuote } from '../find-quote';
+import { ShareDocument } from '../share-document';
 import { ShortageList } from '../shortage-list';
 import { QuoteStatus } from '../status';
-import { AnswerButton, ApproveQuote, ShareQuote } from './quote-actions';
+import { AnswerButton, ApproveQuote } from './quote-actions';
 
 // Título fixo: um que dependesse do orçamento sumiria por um instante a cada atualização da tela.
 export const metadata: Metadata = { title: 'Orçamento' };
@@ -45,7 +46,8 @@ export default async function QuotePage({ params }: PageProps<'/vendas/[id]'>) {
       <Answer company={company} quote={quote} today={today} />
       <Paper company={company} quote={quote} />
       <div className="flex flex-wrap items-start gap-3 print:hidden">
-        <ShareQuote
+        <ShareDocument
+          to="cliente"
           title={`Orçamento ${quote.number}`}
           text={quoteText(quote, companyName(company))}
         />
@@ -115,7 +117,7 @@ async function Answer({ company, quote, today }: AnswerProps) {
       {missing.length > 0 && (
         <div className="w-full max-w-md rounded-xl bg-alerta-claro p-4">
           <p className="font-medium">Para atender este pedido, falta no estoque:</p>
-          <ShortageList items={missing} />
+          <ShortageList items={missing} search={{ orcamento: id }} />
           <p className="text-sm">Você pode registrar a venda mesmo assim.</p>
         </div>
       )}

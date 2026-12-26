@@ -25,6 +25,8 @@ const product = (
   unit: 'KILOGRAM',
   minStock: null,
   stock,
+  onOrder: '0',
+  supplier: null,
   archived: false,
   recipe: makes
     ? {

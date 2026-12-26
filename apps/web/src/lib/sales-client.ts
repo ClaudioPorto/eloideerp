@@ -37,7 +37,10 @@ export const declineQuote = (companyId: string, id: string) =>
 export const reopenQuote = (companyId: string, id: string) =>
   callApi(`${quotes(companyId)}/${id}/reopening`, jsonPost({}), apiErrorMessage);
 
-export type ProductData = Pick<Product, 'kind' | 'name' | 'price' | 'unit' | 'minStock'>;
+export type ProductData = Pick<Product, 'kind' | 'name' | 'price' | 'unit' | 'minStock'> & {
+  /** Sem ele, o fornecedor continua como está. */
+  supplierId?: string | null;
+};
 
 export const createProduct = (companyId: string, data: ProductData & { id: string }) =>
   callApi(`companies/${companyId}/products`, jsonPost(data), apiErrorMessage);
@@ -75,3 +78,36 @@ export const undoProduction = (companyId: string, productId: string, productionI
     jsonPost({}),
     apiErrorMessage,
   );
+
+const orders = (companyId: string) => `companies/${companyId}/purchase-orders`;
+
+interface OrderItem {
+  productId: string;
+  quantity: string;
+}
+
+export const createPurchaseOrder = (
+  companyId: string,
+  data: { id: string; contactId: string | null; notes: string; items: OrderItem[] },
+) => callApi(orders(companyId), jsonPost(data), apiErrorMessage);
+
+/** Despesa de uma compra que chegou. `id` é o do lançamento ou do valor a pagar. */
+export interface PurchaseExpense {
+  id: string;
+  categoryId: string;
+  amount: string;
+  purchaseDate: string;
+  payment:
+    | { when: 'NOW'; accountId: string }
+    | { when: 'LATER'; dueDate: string; installments: number; cardId: string | null };
+}
+
+/** Soma no estoque o que chegou e, com `expense`, registra a despesa no Financeiro. */
+export const receivePurchaseOrder = (
+  companyId: string,
+  id: string,
+  receipt: { items: OrderItem[]; expense: PurchaseExpense | null },
+) => callApi(`${orders(companyId)}/${id}/receipt`, jsonPost(receipt), apiErrorMessage);
+
+export const cancelPurchaseOrder = (companyId: string, id: string) =>
+  callApi(`${orders(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);

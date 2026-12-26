@@ -651,7 +651,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/painel');
   await expect(page.getByRole('heading', { name: 'Estoque baixo em 1 item' })).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('link', { name: 'Ver o que falta' }).click();
+  await page.goto('/vendas/produtos');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
     'FarinhaFalta: 980 g',
   );
@@ -757,6 +757,60 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('link', { name: 'Farinha', exact: true }).click();
   await page.getByRole('link', { name: 'Venda do orçamento 1' }).click();
   await expect(paper).toBeVisible();
+
+  // Compras: o sistema monta o pedido, a pessoa confere, e o que chega entra no estoque.
+  await page.goto('/painel');
+  await page.getByRole('link', { name: 'Ver o que comprar' }).click();
+  await expect(page.getByRole('region', { name: 'Para comprar agora' })).toContainText(
+    'Farinha200 g',
+  );
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Conferir o pedido' }).click();
+  await expect(page.getByLabel('Quantidade')).toHaveValue('200');
+  await page.getByRole('button', { name: 'Novo fornecedor' }).click();
+  const supplier = page.getByRole('dialog', { name: 'Novo fornecedor' });
+  await supplier.getByLabel('Nome').fill('Atacado Fictício');
+  await supplier.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(supplier).toBeHidden();
+  await page.getByLabel('Quantidade').fill('5');
+  await page.getByLabel('Medida').selectOption('kg');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar pedido' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido de compra 1');
+  const order = page.getByRole('article', { name: 'Pedido para o fornecedor' });
+  await expect(order).toContainText('Atacado Fictício');
+  await expect(order).toContainText('Farinha5 kg');
+  await expect(page.getByRole('button', { name: 'Enviar ao fornecedor' })).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/vendas/compras');
+  await expect(page.getByText('Nada faltando.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Pedido 1' }).click();
+  await page.getByRole('button', { name: 'A compra chegou' }).click();
+  await page.getByLabel('Farinha').fill('4,5');
+  await page.getByLabel('Valor da compra (R$)').fill('31,40');
+  await page.getByText('Ainda não paguei').click();
+  await expectAccessible(page);
+  await page.getByLabel('Vencimento').fill('2090-01-10');
+  await page.getByRole('button', { name: 'Colocar no estoque' }).click();
+  await expect(page.getByText('já está no estoque')).toBeVisible();
+  await expect(order).toContainText('(chegou 4,5 kg)');
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Ver no Financeiro' }).click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Pedido de compra 1' })).toContainText(
+    '31,40',
+  );
+  await page.goto('/vendas/produtos');
+  const flour = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Farinha' });
+  await expect(flour).toContainText('Estoque: 4,3 kg');
+  await expect(flour).toContainText('Fornecedor: Atacado Fictício');
+  await page.goto('/vendas/compras/nova');
+  await page.getByLabel('Produto ou ingrediente').selectOption('Farinha');
+  await page.getByLabel('Quantidade').fill('1');
+  await page.getByRole('button', { name: 'Salvar pedido' }).click();
+  await page.getByRole('button', { name: 'Cancelar o pedido 2' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('Este pedido foi cancelado.')).toBeVisible();
   await page.goto('/vendas/00000000-0000-4000-8000-000000000000');
   await expect(page.getByRole('heading', { name: 'Não encontramos esta página' })).toBeVisible();
   await expectAccessible(page);
@@ -843,6 +897,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas',
     '/vendas/novo',
     '/vendas/produtos',
+    '/vendas/compras',
+    '/vendas/compras/nova',
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',

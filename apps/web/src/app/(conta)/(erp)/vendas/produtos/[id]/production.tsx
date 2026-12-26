@@ -60,7 +60,10 @@ export function Produce({ companyId, product, products }: ProduceProps) {
         {missing.length > 0 && (
           <div className="rounded-xl bg-alerta-claro p-4">
             <p className="font-medium">Falta para essa quantidade:</p>
-            <ShortageList items={missing} />
+            <ShortageList
+              items={missing}
+              search={{ produzir: product.id, quantidade: quantity ?? '' }}
+            />
           </div>
         )}
       </div>

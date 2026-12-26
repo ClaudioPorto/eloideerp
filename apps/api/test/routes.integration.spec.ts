@@ -245,6 +245,30 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   }) => ({
     path: `/v1/companies/${companyId}/products/${productId}/productions/${productionId}/reversal`,
   }),
+  'GET /v1/companies/:companyId/purchase-orders': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/purchase-orders`,
+  }),
+  'POST /v1/companies/:companyId/purchase-orders': ({ companyId, productId }) => ({
+    path: `/v1/companies/${companyId}/purchase-orders`,
+    body: { id: randomUUID(), items: [{ productId, quantity: '1' }] },
+  }),
+  'GET /v1/companies/:companyId/purchase-orders/:orderId': ({ companyId, orderId }) => ({
+    path: `/v1/companies/${companyId}/purchase-orders/${orderId}`,
+  }),
+  'POST /v1/companies/:companyId/purchase-orders/:orderId/receipt': ({
+    companyId,
+    orderId,
+    ingredientId,
+  }) => ({
+    path: `/v1/companies/${companyId}/purchase-orders/${orderId}/receipt`,
+    body: { items: [{ productId: ingredientId, quantity: '1' }] },
+  }),
+  'POST /v1/companies/:companyId/purchase-orders/:orderId/cancellation': ({
+    companyId,
+    orderId,
+  }) => ({
+    path: `/v1/companies/${companyId}/purchase-orders/${orderId}/cancellation`,
+  }),
   'GET /v1/companies/:companyId/quotes': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/quotes`,
   }),
@@ -386,6 +410,7 @@ interface Target {
   productId: string;
   ingredientId: string;
   productionId: string;
+  orderId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -461,6 +486,7 @@ it.each(Object.entries(REQUESTS))(
       productId: randomUUID(),
       ingredientId: randomUUID(),
       productionId: randomUUID(),
+      orderId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),
