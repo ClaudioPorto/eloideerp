@@ -212,8 +212,8 @@ class _ProductScreenState extends State<ProductScreen> {
           TextFormField(
             controller: _minStock,
             decoration: InputDecoration(
-              labelText: 'Quantidade do aviso, se quiser',
-              helperText: 'Avisa quando o estoque chegar a ela.',
+              labelText: 'Avisar para repor em, se quiser',
+              helperText: 'Em branco, o sistema calcula pelo que você vende e usa.',
               suffixText: _measure,
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),

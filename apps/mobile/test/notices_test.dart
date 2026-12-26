@@ -14,6 +14,7 @@ Product _sold(
   String? stock, {
   String? minStock,
   String onOrder = '0',
+  Recipe? recipe,
   bool forSale = true,
   bool hasSupplier = true,
   ProductKind type = ProductKind.product,
@@ -26,6 +27,7 @@ Product _sold(
   stock: stock,
   minStock: minStock,
   onOrder: onOrder,
+  recipe: recipe,
   supplier: hasSupplier ? _market : null,
   suppliers: hasSupplier ? const [_offer] : const [],
 );
@@ -81,6 +83,13 @@ void main() {
   test('diz o que já está a caminho', () {
     expect(_summary([_sold('farinha', '1', minStock: '2', onOrder: '5')]), [
       'low: farinha: Está acabando: 1 kg, 5 kg a caminho.',
+    ]);
+  });
+
+  test('o que tem ficha técnica se produz, não se compra', () {
+    const Recipe recipe = (makes: '1', items: [(productId: 'farinha', quantity: '1')]);
+    expect(_summary([_sold('bolo', '0', minStock: '1', recipe: recipe), _sold('farinha', '10')]), [
+      'production: bolo: Acabou. Sugestão: fazer 2 kg.',
     ]);
   });
 

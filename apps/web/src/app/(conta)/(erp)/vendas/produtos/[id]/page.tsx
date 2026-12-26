@@ -25,6 +25,7 @@ import {
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
+import { Forecast } from './forecast';
 import { Suppliers } from './suppliers';
 import { UpdateStock } from './update-stock';
 
@@ -51,6 +52,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {isProduct && <Stock company={company} product={product} />}
+        {isProduct && <Forecast product={product} />}
         <Recipe company={company} product={product} products={products} />
         {isProduct && !product.recipe && (
           <Suppliers companyId={company.id} product={product} contacts={contacts} />
@@ -88,7 +90,7 @@ interface SectionProps {
 }
 
 function Stock({ company, product }: SectionProps) {
-  const { stock, unit, minStock, onOrder } = product;
+  const { stock, unit, onOrder } = product;
   const alert = stockAlert(product);
   return (
     <section
@@ -109,9 +111,6 @@ function Stock({ company, product }: SectionProps) {
         <p className="rounded-xl bg-alerta-claro px-4 py-2 font-medium">
           {alertText(alert, product)}
         </p>
-      )}
-      {minStock !== null && (
-        <p className="text-sm">Aviso quando chegar a {formatStock(minStock, unit)}.</p>
       )}
       {!isZero(onOrder) && (
         <p>

@@ -2,16 +2,19 @@ import { formatDate, todayInBrazil } from './dates';
 import { toAmount, toCents } from './money';
 import type { Product, PurchaseOrder } from './session';
 import {
-  consume,
   divideToEven,
   formatStock,
   fromParts,
+  isZero,
+  levelsOf,
   measuresOf,
   type Need,
+  needs,
   type Package,
   packageMeasure,
   toMeasured,
   toParts,
+  wholeUnits,
 } from './stock';
 import { isWhole } from './units';
 
@@ -25,7 +28,7 @@ export interface SuggestedItem {
   product: Product;
   /** Como o fornecedor principal vende. */
   offer: Offer | undefined;
-  /** `null` quando acabou e a pessoa não disse quanto costuma ter: ela decide. */
+  /** `null` quando acabou e não há quanto costuma ter: a pessoa decide. */
   quantity: string | null;
 }
 
@@ -34,38 +37,100 @@ export interface SuggestedOrder {
   items: SuggestedItem[];
 }
 
+export interface SuggestedProduction {
+  product: Product;
+  /** `null` quando acabou e não há quanto costuma ter: a pessoa decide. */
+  quantity: string | null;
+}
+
+export interface Replenishment {
+  /** Um pedido por fornecedor principal. */
+  orders: SuggestedOrder[];
+  /** O que se faz, com quem usa outro item antes dele. */
+  productions: SuggestedProduction[];
+}
+
 /**
- * O que precisa ser comprado, um pedido por fornecedor principal. Entra o que falta, acabou ou
- * chegou ao aviso, já contando o que está a caminho e o que `demands` vai gastar. A quantidade cobre
- * a falta, deixa o dobro do aviso no estoque e sobe até fechar as embalagens. O que tem receita se faz, não se compra.
+ * O que precisa ser comprado e feito: o que falta, acabou ou chegou à hora de repor, já contando o
+ * que está a caminho e o que `demands` vai gastar. A quantidade volta ao estoque ideal. O que tem
+ * receita se faz, e o que essa produção gasta também entra na conta do que comprar. A compra sobe
+ * até fechar as embalagens.
  */
-export function suggestOrders(products: Product[], demands: Need[] = []): SuggestedOrder[] {
-  const used = new Map(
-    consume(products, demands).map(({ productId, quantity }) => [productId, quantity]),
-  );
+export function replenish(products: Product[], demands: Need[] = []): Replenishment {
+  const spent = new Map<string, bigint>();
+  const spend = (id: string, parts: bigint) => spent.set(id, (spent.get(id) ?? 0n) + parts);
+  for (const { productId, quantity } of demands) spend(productId, toParts(quantity));
+
   const orders = new Map<string, SuggestedOrder>();
-  for (const product of products) {
-    const { id, stock, onOrder, minStock, recipe, archived, supplier } = product;
-    if (stock === null || recipe || archived) continue;
-    const left = toParts(stock) + toParts(onOrder) - toParts(used.get(id) ?? '0');
-    const min = toParts(minStock ?? '0');
-    if (left > min || (left === min && min === 0n && toParts(onOrder) > 0n)) continue;
-    const offer = offerOf(product, supplier?.id);
-    const missing = 2n * min - left;
+  const productions: SuggestedProduction[] = [];
+  for (const product of usersFirst(products)) {
+    const { id, kind, unit, stock, onOrder, recipe, archived, supplier } = product;
+    const asked = spent.get(id) ?? 0n;
+    const used = isWhole(unit) && kind !== 'SERVICE' ? wholeUnits(asked) : asked;
+    const left = toParts(stock ?? '0') + toParts(onOrder) - used;
+    const refill = refillOf(product, left);
+    if (refill === null) continue;
+    const offer = recipe ? undefined : offerOf(product, supplier?.id);
+    const quantity = refill > 0n ? toBuy(fromParts(refill), unit, offer) : null;
+    const isStocked = stock !== null && !archived;
+    if (recipe && quantity) {
+      const made = isStocked ? toParts(quantity) : refill;
+      for (const need of needs(recipe, made)) spend(need.productId, need.parts);
+    }
+    if (!isStocked) continue;
+    if (recipe) {
+      productions.push({ product, quantity });
+      continue;
+    }
     const order = orders.get(supplier?.id ?? '') ?? { supplier, items: [] };
-    order.items.push({
-      product,
-      offer,
-      quantity: missing > 0n ? toBuy(fromParts(missing), product.unit, offer) : null,
-    });
+    order.items.push({ product, offer, quantity });
     orders.set(supplier?.id ?? '', order);
   }
-  // Quem não tem fornecedor fica por último.
-  return [...orders.values()].sort((a, b) =>
-    a.supplier && b.supplier
-      ? a.supplier.name.localeCompare(b.supplier.name, 'pt-BR')
-      : Number(!a.supplier) - Number(!b.supplier),
-  );
+  const position = new Map(products.map(({ id }, index) => [id, index]));
+  const byList = (a: { product: Product }, b: { product: Product }) =>
+    position.get(a.product.id)! - position.get(b.product.id)!;
+  orders.forEach(({ items }) => items.sort(byList));
+  return {
+    productions: productions.sort(byList),
+    // Quem não tem fornecedor fica por último.
+    orders: [...orders.values()].sort((a, b) =>
+      a.supplier && b.supplier
+        ? a.supplier.name.localeCompare(b.supplier.name, 'pt-BR')
+        : Number(!a.supplier) - Number(!b.supplier),
+    ),
+  };
+}
+
+/**
+ * Quanto falta para o ideal, se `left`, o que vai sobrar, pede para repor; senão, `null`. Do que não
+ * tem estoque controlado, só o que foi pedido: ele é feito na hora.
+ */
+function refillOf(product: Product, left: bigint): bigint | null {
+  const { stock, archived, recipe, onOrder } = product;
+  if (stock === null || archived) return left < 0n ? -left : null;
+  const levels = levelsOf(product);
+  const { reorderAt, ideal } = levels ?? { reorderAt: 0n, ideal: 0n };
+  if (left > reorderAt) return null;
+  // Zerado não pede nada se já há um pedido a caminho, ou se é feito na hora de vender.
+  const canWait = !isZero(onOrder) || (recipe && !levels);
+  if (left === 0n && reorderAt === 0n && canWait) return null;
+  return ideal - left;
+}
+
+/** Quem usa um item vem antes dele, para o gasto já estar somado na vez dele. */
+function usersFirst(products: Product[]): Product[] {
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const seen = new Set<string>();
+  const ordered: Product[] = [];
+  const visit = (id: string) => {
+    const product = byId.get(id);
+    if (!product || seen.has(id)) return;
+    seen.add(id);
+    product.recipe?.items.forEach(({ productId }) => visit(productId));
+    ordered.unshift(product);
+  };
+  byId.forEach((_, id) => visit(id));
+  return ordered;
 }
 
 export const offerOf = ({ suppliers }: Product, supplierId: string | undefined) =>

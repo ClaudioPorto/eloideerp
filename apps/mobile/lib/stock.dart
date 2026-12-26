@@ -220,17 +220,17 @@ String formatRecipe(String quantity, Product product) {
   return (fromParts(divideToEven(inside, ten) * ten), content.unit);
 }
 
-typedef _Part = ({String productId, BigInt parts});
+typedef Part = ({String productId, BigInt parts});
 
 /// O que a receita pede para fazer `quantity`. Na sexta casa, o meio vai para o par, como na API.
 List<Need> recipeNeeds(Recipe recipe, String quantity) => [
-  for (final (:productId, :parts) in _needs(recipe, toParts(quantity)))
+  for (final (:productId, :parts) in needsOf(recipe, toParts(quantity)))
     (productId: productId, quantity: fromParts(parts)),
 ];
 
-List<_Part> _needs(Recipe recipe, BigInt quantity) {
+List<Part> needsOf(Recipe recipe, BigInt quantity) {
   final makes = toParts(recipe.makes);
-  final needs = <_Part>[];
+  final needs = <Part>[];
   for (final item in recipe.items) {
     final parts = divideToEven(toParts(item.quantity) * quantity, makes);
     if (parts > BigInt.zero) needs.add((productId: item.productId, parts: parts));
@@ -239,7 +239,7 @@ List<_Part> _needs(Recipe recipe, BigInt quantity) {
 }
 
 /// Unidades inteiras. A sobra da quarta casa em diante vem de arredondar a receita e não abre outra.
-BigInt _wholeUnits(BigInt parts) {
+BigInt wholeUnits(BigInt parts) {
   final thousandths = (parts + BigInt.from(500)) ~/ _thousandth;
   return (thousandths + BigInt.from(999)) ~/ _thousandth * _one;
 }
@@ -247,23 +247,23 @@ BigInt _wholeUnits(BigInt parts) {
 /// O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. O que conta em
 /// unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata. Um serviço
 /// não: meia hora é meia hora.
-Map<String, BigInt> _plan(Map<String, Product> products, Iterable<_Part> demands) {
+Map<String, BigInt> _plan(Map<String, Product> products, Iterable<Part> demands) {
   final used = <String, BigInt>{};
   final asked = <String, BigInt>{};
-  void take(_Part demand) {
+  void take(Part demand) {
     final product = products[demand.productId];
     if (product == null) return;
     final before = asked[product.id] ?? BigInt.zero;
     final total = asked[product.id] = before + demand.parts;
     final parts = product.unit.isWhole && !product.isService
-        ? _wholeUnits(total) - _wholeUnits(before)
+        ? wholeUnits(total) - wholeUnits(before)
         : demand.parts;
     final already = used[product.id] ?? BigInt.zero;
     final left = toParts(product.stock ?? '0') - already;
     final ready = left > BigInt.zero ? left : BigInt.zero;
     final taken = product.recipe != null && ready < parts ? ready : parts;
     if (product.stock != null && taken > BigInt.zero) used[product.id] = already + taken;
-    if (product.recipe case final recipe?) _needs(recipe, parts - taken).forEach(take);
+    if (product.recipe case final recipe?) needsOf(recipe, parts - taken).forEach(take);
   }
 
   demands.forEach(take);
@@ -274,7 +274,7 @@ Map<String, Product> _byId(Iterable<Product> products) => {
   for (final product in products) product.id: product,
 };
 
-Iterable<_Part> _parts(Iterable<Need> needs) =>
+Iterable<Part> _parts(Iterable<Need> needs) =>
     needs.map((need) => (productId: need.productId, parts: toParts(need.quantity)));
 
 /// Quanto sai do estoque de cada produto. Quem não é controlado fica de fora.
@@ -299,7 +299,7 @@ String? canMake(Iterable<Product> products, Recipe recipe) {
   final all = _byId(products);
   bool fits(int thousandths) => _plan(
     all,
-    _needs(recipe, BigInt.from(thousandths) * _thousandth),
+    needsOf(recipe, BigInt.from(thousandths) * _thousandth),
   ).entries.every((used) => used.value <= toParts(all[used.key]!.stock!));
   var low = 0;
   var high = 999999999;
@@ -311,15 +311,32 @@ String? canMake(Iterable<Product> products, Recipe recipe) {
   return fromParts(BigInt.from(low) * _thousandth);
 }
 
+/// Quando repor e até quanto, em partes.
+typedef Levels = ({BigInt reorderAt, BigInt ideal});
+
+/// Vale o que a pessoa escolheu e, se ela não escolheu, o calculado. Sem previsão, repõe até o dobro
+/// do escolhido. `null` sem nenhum dos dois.
+Levels? levelsOf(Product product) {
+  final Product(:minStock, :forecast) = product;
+  final chosen = minStock ?? forecast?.reorderAt;
+  if (chosen == null) return null;
+  final reorderAt = toParts(chosen);
+  final refill = forecast == null
+      ? reorderAt
+      : toParts(forecast.ideal) - toParts(forecast.reorderAt);
+  return (reorderAt: reorderAt, ideal: reorderAt + refill);
+}
+
 /// Aviso do estoque de um produto, como "Acabou", ou `null`. O que tem receita pode ser feito na
-/// hora de vender, então zerado só avisa se a pessoa pediu aviso.
+/// hora de vender, então zerado só avisa se há quando repor.
 String? stockAlert(Product product) {
-  final Product(:stock, :minStock, :recipe, :unit) = product;
+  final Product(:stock, :recipe, :unit) = product;
   if (stock == null || product.archived) return null;
   final parts = toParts(stock);
+  final levels = levelsOf(product);
   if (parts.isNegative) return 'Falta: ${formatStock(fromParts(-parts), unit)}';
-  if (parts == BigInt.zero && (recipe == null || minStock != null)) return 'Acabou';
-  return minStock != null && parts <= toParts(minStock)
+  if (parts == BigInt.zero && (recipe == null || levels != null)) return 'Acabou';
+  return levels != null && parts <= levels.reorderAt
       ? 'Está acabando: ${formatStock(stock, unit)}'
       : null;
 }

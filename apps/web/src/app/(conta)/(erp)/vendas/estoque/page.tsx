@@ -9,8 +9,18 @@ import { PageHeader } from '../../../../../components/page-header';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
+import { replenish } from '../../../../../lib/purchases';
 import { type Company, getProducts, type Product } from '../../../../../lib/session';
-import { alertText, formatStock, isZero, onWay, stockAlert } from '../../../../../lib/stock';
+import {
+  alertText,
+  formatStock,
+  fromParts,
+  isZero,
+  levelsOf,
+  onWay,
+  type StockAlert,
+  stockAlert,
+} from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Estoque' };
@@ -31,7 +41,8 @@ export default async function StockPage() {
   return (
     <>
       <PageHeader icon={PackageSearch} title="Estoque">
-        Quanto você tem de cada produto. O estoque baixa sozinho quando você produz ou vende.
+        Quanto você tem de cada produto. O estoque baixa sozinho quando você produz ou vende, e o
+        sistema calcula quando repor.
       </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <Stock key={company.id} company={company} />}
@@ -83,7 +94,8 @@ async function Stock({ company }: { company: Company }) {
         columns={[
           { key: 'name', label: 'Produto', sorts: true },
           { key: 'stock', label: 'Quanto tem', sorts: true, numeric: true },
-          { key: 'minStock', label: 'Avisar em', numeric: true },
+          { key: 'reorderAt', label: 'Avisar em', numeric: true },
+          { key: 'ideal', label: 'Ideal', numeric: true, wide: true },
           { key: 'onOrder', label: 'A caminho', numeric: true },
           { key: 'supplier', label: 'Fornecedor', sorts: true, wide: true },
           { key: 'situation', label: 'Situação', sorts: true },
@@ -107,7 +119,8 @@ async function Stock({ company }: { company: Company }) {
           </p>
         }
         rows={products.map((product) => {
-          const { id, name, unit, stock, minStock, onOrder, supplier } = product;
+          const { id, name, unit, stock, onOrder, supplier } = product;
+          const levels = levelsOf(product);
           const situation = situationOf(product);
           return {
             id,
@@ -122,7 +135,8 @@ async function Stock({ company }: { company: Company }) {
             cells: {
               name,
               stock: stock === null ? null : formatStock(stock, unit),
-              minStock: minStock && formatStock(minStock, unit),
+              reorderAt: levels && formatStock(fromParts(levels.reorderAt), unit),
+              ideal: levels && formatStock(fromParts(levels.ideal), unit),
               onOrder: isZero(onOrder) ? null : formatStock(onOrder, unit),
               supplier: supplier?.name ?? null,
               situation: (
@@ -156,11 +170,27 @@ async function Stock({ company }: { company: Company }) {
     </>
   );
 }
-/** O que acabou, está acabando ou falta, separado pelo que a pessoa precisa fazer. */
+
+interface Alert {
+  product: Product;
+  alert: StockAlert | null;
+  /** Quanto comprar ou fazer. */
+  suggestion: string | null;
+}
+
+/** O que precisa ser reposto, separado pelo que a pessoa precisa fazer. */
 function Alerts({ products }: { products: Product[] }) {
-  const alerts = products.flatMap((product) => {
+  const { orders, productions } = replenish(products);
+  const suggestions = new Map(
+    [...orders.flatMap(({ items }) => items), ...productions].map(({ product, quantity }) => [
+      product.id,
+      quantity,
+    ]),
+  );
+  const alerts = products.flatMap((product): Alert[] => {
     const alert = stockAlert(product);
-    return alert ? [{ product, text: alertText(alert, product) }] : [];
+    if (!alert && !suggestions.has(product.id)) return [];
+    return [{ product, alert, suggestion: suggestions.get(product.id) ?? null }];
   });
   if (alerts.length === 0) return null;
   const groups = [
@@ -176,7 +206,7 @@ function Alerts({ products }: { products: Product[] }) {
         <div key={title} className="flex min-w-0 flex-col gap-1">
           <h2 className="text-lg font-semibold">{title}</h2>
           <ul>
-            {items.map(({ product, text }) => (
+            {items.map(({ product, alert, suggestion }) => (
               <li
                 key={product.id}
                 className="flex flex-wrap items-center justify-between gap-x-4 wrap-anywhere"
@@ -187,21 +217,32 @@ function Alerts({ products }: { products: Product[] }) {
                 >
                   {product.name}
                 </Link>
-                <span className="font-medium">
-                  {text}
-                  {onWay(product)}
+                <span className="flex flex-wrap gap-x-3">
+                  {alert && (
+                    <span className="font-medium">
+                      {alertText(alert, product)}
+                      {onWay(product)}
+                    </span>
+                  )}
+                  {suggestion && (
+                    <span>
+                      {product.recipe ? 'Fazer' : 'Comprar'} {formatStock(suggestion, product.unit)}
+                    </span>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
         </div>
       ))}
-      <Link
-        href="/vendas/compras"
-        className={`${secondaryButtonClass} justify-self-start md:col-span-2`}
-      >
-        Ver pedidos de compra
-      </Link>
+      <div className="flex flex-wrap gap-3 md:col-span-2">
+        <Link href="/vendas/compras" className={secondaryButtonClass}>
+          Ver pedidos de compra
+        </Link>
+        <Link href="/vendas/estoque/previsao" className={secondaryButtonClass}>
+          Ver a previsão
+        </Link>
+      </div>
     </section>
   );
 }

@@ -208,7 +208,7 @@ export interface Need {
   quantity: string;
 }
 
-interface Part {
+export interface Part {
   productId: string;
   parts: bigint;
 }
@@ -222,7 +222,7 @@ export const recipeNeeds = (recipe: Recipe, quantity: string): Need[] =>
     quantity: fromParts(parts),
   }));
 
-function needs(recipe: Recipe, quantity: bigint): Part[] {
+export function needs(recipe: Recipe, quantity: bigint): Part[] {
   const makes = toParts(recipe.yield);
   return recipe.items
     .map((item) => ({
@@ -318,16 +318,37 @@ export function canMake(products: Product[], recipe: Recipe): string | null {
 
 export type StockAlert = 'MISSING' | 'EMPTY' | 'LOW';
 
+export interface Levels {
+  /** Repor ao chegar aqui. */
+  reorderAt: bigint;
+  /** Até quanto repor. */
+  ideal: bigint;
+}
+
+/**
+ * Quando repor e até quanto. Vale o que a pessoa escolheu e, se ela não escolheu, o calculado. Sem
+ * previsão, repõe até o dobro do escolhido. `null` sem nenhum dos dois.
+ */
+export function levelsOf({ minStock, forecast }: Product): Levels | null {
+  const chosen = minStock ?? forecast?.reorderAt;
+  if (chosen === undefined) return null;
+  const reorderAt = toParts(chosen);
+  const refill = forecast ? toParts(forecast.ideal) - toParts(forecast.reorderAt) : reorderAt;
+  return { reorderAt, ideal: reorderAt + refill };
+}
+
 /**
  * Aviso do estoque de um produto. O que tem receita pode ser feito na hora de vender, então zerado
- * só avisa se a pessoa pediu aviso.
+ * só avisa se há quando repor.
  */
-export function stockAlert({ stock, minStock, recipe, archived }: Product): StockAlert | null {
+export function stockAlert(product: Product): StockAlert | null {
+  const { stock, recipe, archived } = product;
   if (stock === null || archived) return null;
   const parts = toParts(stock);
+  const levels = levelsOf(product);
   if (parts < 0n) return 'MISSING';
-  if (parts === 0n && (!recipe || minStock !== null)) return 'EMPTY';
-  return minStock !== null && parts <= toParts(minStock) ? 'LOW' : null;
+  if (parts === 0n && (!recipe || levels)) return 'EMPTY';
+  return levels && parts <= levels.reorderAt ? 'LOW' : null;
 }
 
 /** "Faltam 2 kg", "Acabou" ou "Está acabando: 500 g". */

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
+import '../forecast.dart';
 import '../format.dart';
 import '../offline/sync_service.dart';
 import '../purchases.dart';
@@ -47,6 +48,7 @@ class ProductDetailsScreen extends StatelessWidget {
                       _recipe(context, product, catalog)
                     else ...[
                       _stock(context, product),
+                      _forecast(product),
                       // O que só se usa mais se compra do que se faz.
                       ...product.forSale
                           ? [_recipe(context, product, catalog), _suppliers(context, product)]
@@ -73,7 +75,7 @@ class ProductDetailsScreen extends StatelessWidget {
   );
 
   Widget _stock(BuildContext context, Product product) {
-    final Product(:stock, :unit, :minStock) = product;
+    final Product(:stock, :unit) = product;
     return Section(
       title: 'Estoque',
       children: [
@@ -93,7 +95,6 @@ class ProductDetailsScreen extends StatelessWidget {
             style: const TextStyle(color: Brand.alerta, fontWeight: FontWeight.w600),
           ),
         if ([
-              if (minStock != null) 'Aviso quando chegar a ${formatStock(minStock, unit)}.',
               if (onTheWay(product) case final coming?) '$coming.',
               if (product.unsent) '$unsentNote.',
             ]
@@ -107,6 +108,37 @@ class ProductDetailsScreen extends StatelessWidget {
           ),
           child: const Text('Atualizar estoque'),
         ),
+      ],
+    );
+  }
+
+  /// O estoque ideal, por que é esse e o que deve sair nos próximos dias.
+  static Widget _forecast(Product product) {
+    final unit = product.unit;
+    final levels = levelsOf(product);
+    if (product.forecast == null || levels == null) {
+      return const Section(
+        title: 'Previsão',
+        children: [
+          Text(
+            'Ainda é cedo para calcular. Quando este item sair em pelo menos três dias diferentes, '
+            'por venda ou por uso, o sistema sugere o estoque ideal.',
+          ),
+        ],
+      );
+    }
+    return Section(
+      title: 'Previsão',
+      note: reasonsOf(product).join('\n'),
+      children: [
+        ItemLine('Estoque ideal', formatStock(fromParts(levels.ideal), unit)),
+        if (formatDaysLeft(product) case final left?) ItemLine('O que você tem dá para', left),
+        for (final (:days, :use, :missing) in outlookOf(product))
+          ItemLine(
+            'Próximos $days dias',
+            'Deve sair ${formatStock(use, unit)}\n'
+                '${isZero(missing) ? 'Não falta nada' : 'Faltam ${formatStock(missing, unit)}'}',
+          ),
       ],
     );
   }

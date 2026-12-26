@@ -99,12 +99,29 @@ export interface Product {
   literWeight: string | null;
   /** Ficha técnica: quanto a receita faz e o que ela leva, na unidade de cada um. */
   recipe: { yield: string; items: { productId: string; quantity: string }[] } | null;
-  /** Avisa quando o estoque chega a esta quantidade. */
+  /** Escolhido pela pessoa: repor quando chegar a esta quantidade. Nulo usa o da previsão. */
   minStock: string | null;
   /** Nulo se nunca teve movimento: o estoque não é controlado. */
   stock: string | null;
   /** Pedido a fornecedores e que ainda não chegou. */
   onOrder: string;
+  /** Pelo que foi vendido e usado. Nula com saídas em menos de 3 dos últimos 90 dias. */
+  forecast: {
+    /** Quanto sai por dia, em média. */
+    daily: string;
+    /** Dias desde a primeira saída, até 90. */
+    historyDays: number;
+    /** Se ainda há pouco histórico. */
+    isInitial: boolean;
+    /** Prazo para repor usado na conta. */
+    deliveryDays: number;
+    /** Quantos dias o estoque ideal cobre. */
+    coverDays: number;
+    /** Repor ao chegar a esta quantidade. */
+    reorderAt: string;
+    /** Até quanto repor. */
+    ideal: string;
+  } | null;
   /** Fornecedor principal. */
   supplier: { id: string; name: string } | null;
   /** Todos, com o principal, por nome. */

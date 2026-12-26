@@ -602,7 +602,7 @@ void main() {
         saleDate: today,
         accountId: bank.id,
       );
-      final [order] = suggestOrders(sync.workspace!.catalog);
+      final [order] = replenish(sync.workspace!.catalog).orders;
       expect(order.supplier!.name, 'Atacado Fictício');
       await sync.workspace!.createPurchaseOrder(
         id: id(),
@@ -618,7 +618,7 @@ void main() {
     expect((found('Ovo').stock, found('Luva').stock), ('2.497916', '2'));
     expect((found('Entrega').stock, found('Fita').stock), (null, '7.75'));
     expect(found('Leite').supplier!.name, 'Atacado Fictício');
-    expect(suggestOrders(sync.workspace!.catalog), isEmpty);
+    expect(replenish(sync.workspace!.catalog).orders, isEmpty);
 
     await stockOffline((workspace) async {
       final order = workspace.purchaseOrders.single;
@@ -745,7 +745,7 @@ void main() {
       'Mercado 2',
     ]);
     await stockOffline((workspace) async {
-      final order = suggestOrders(workspace.catalog)
+      final order = replenish(workspace.catalog).orders
           .firstWhere((order) => order.supplier?.name == 'Mercado 1');
       final (:product, :offer, :quantity) = order.items.single;
       // O mínimo são duas caixas.

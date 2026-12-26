@@ -110,6 +110,49 @@ enum ProductKind {
       values.firstWhere((kind) => kind.code == code, orElse: () => product);
 }
 
+/// Quando repor um produto e até quanto. As quantidades estão na unidade do cadastro.
+class Forecast {
+  const Forecast({
+    required this.daily,
+    required this.historyDays,
+    required this.isInitial,
+    required this.deliveryDays,
+    required this.coverDays,
+    required this.reorderAt,
+    required this.ideal,
+  });
+
+  Forecast.fromJson(Json json)
+    : daily = json['daily'],
+      historyDays = json['historyDays'],
+      isInitial = json['isInitial'],
+      deliveryDays = json['deliveryDays'],
+      coverDays = json['coverDays'],
+      reorderAt = json['reorderAt'],
+      ideal = json['ideal'];
+
+  /// Quanto sai por dia, em média.
+  final String daily;
+
+  /// Dias desde a primeira saída, até 90.
+  final int historyDays;
+
+  /// Se ainda há pouco histórico.
+  final bool isInitial;
+
+  /// Prazo para repor usado na conta.
+  final int deliveryDays;
+
+  /// Quantos dias o estoque ideal cobre.
+  final int coverDays;
+
+  /// Repor ao chegar a esta quantidade.
+  final String reorderAt;
+
+  /// Até quanto repor.
+  final String ideal;
+}
+
 /// Produto ou serviço, vendido ou não. As quantidades estão na unidade do cadastro.
 class Product extends Option {
   const Product({
@@ -125,6 +168,7 @@ class Product extends Option {
     this.minStock,
     this.stock,
     this.onOrder = '0',
+    this.forecast,
     this.supplier,
     this.suppliers = const [],
     this.archived = false,
@@ -148,6 +192,10 @@ class Product extends Option {
       minStock = json['minStock'],
       stock = json['stock'],
       onOrder = json['onOrder'] ?? '0',
+      forecast = switch (json['forecast']) {
+        final Json forecast => Forecast.fromJson(forecast),
+        _ => null,
+      },
       supplier = Option.maybe(json['supplier']),
       suppliers = _list(json['suppliers'] ?? const [], Offer.fromJson)..sort(_byName),
       archived = json['archived'] == true,
@@ -177,7 +225,7 @@ class Product extends Option {
   /// `null` se não é feito pela empresa ou se ela não informou a ficha técnica.
   final Recipe? recipe;
 
-  /// Avisa quando o estoque chega a esta quantidade.
+  /// Escolhido pela pessoa: repor quando chegar a esta quantidade. `null` usa o da previsão.
   final String? minStock;
 
   /// `null` se a pessoa nunca informou quanto tem.
@@ -185,6 +233,10 @@ class Product extends Option {
 
   /// Pedido a fornecedores e que ainda não chegou.
   final String onOrder;
+
+  /// Pelo que foi vendido e usado, calculada pela API. `null` com saídas em menos de 3 dos últimos
+  /// 90 dias.
+  final Forecast? forecast;
 
   /// Fornecedor principal.
   final Option? supplier;

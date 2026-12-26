@@ -1,4 +1,12 @@
-import { Bell, CircleCheck, ClipboardPen, Clock, PackageX, ShoppingCart } from 'lucide-react';
+import {
+  Bell,
+  CircleCheck,
+  ClipboardPen,
+  Clock,
+  Hammer,
+  PackageX,
+  ShoppingCart,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
@@ -15,6 +23,7 @@ export const metadata: Metadata = { title: 'Avisos' };
 const LOOKS = {
   missing: { icon: PackageX, tone: 'action' },
   low: { icon: PackageX, tone: 'warning' },
+  production: { icon: Hammer, tone: 'warning' },
   purchase: { icon: ShoppingCart, tone: 'neutral' },
   late: { icon: Clock, tone: 'action' },
   registry: { icon: ClipboardPen, tone: 'warning' },

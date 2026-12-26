@@ -7,7 +7,7 @@ import {
   itemsTotal,
   type Offer,
   orderText,
-  suggestOrders,
+  replenish,
   toBuy,
   toOrdered,
   unitPrice,
@@ -28,6 +28,7 @@ const product = (id: string, change: Partial<Product> = {}): Product => ({
   minStock: null,
   stock: '1',
   onOrder: '0',
+  forecast: null,
   createdAt: '2026-12-26T12:00:00.000Z',
   supplier: null,
   suppliers: [],
@@ -35,8 +36,8 @@ const product = (id: string, change: Partial<Product> = {}): Product => ({
   ...change,
 });
 
-const suggested = (...args: Parameters<typeof suggestOrders>) =>
-  suggestOrders(...args).map(({ supplier, items }) => [
+const suggested = (...args: Parameters<typeof replenish>) =>
+  replenish(...args).orders.map(({ supplier, items }) => [
     supplier?.name ?? null,
     items.map(({ product, quantity }) => [product.id, quantity]),
   ]);
@@ -108,6 +109,78 @@ describe('pedidos sugeridos', () => {
   });
 });
 
+const forecast = (reorderAt: string, ideal: string): Product['forecast'] => ({
+  ...{ daily: '1', historyDays: 60, isInitial: false, deliveryDays: 3, coverDays: 10 },
+  ...{ reorderAt, ideal },
+});
+
+describe('reposição pela previsão', () => {
+  const made = (...args: Parameters<typeof replenish>) =>
+    replenish(...args).productions.map(({ product, quantity }) => [product.id, quantity]);
+  const recipe = (...items: [string, string][]) => ({
+    yield: '1',
+    items: items.map(([productId, quantity]) => ({ productId, quantity })),
+  });
+
+  it('repõe até o ideal; o valor escolhido muda quando, não quanto a mais', () => {
+    const of = (change: Partial<Product>) =>
+      suggested([product('farinha', { forecast: forecast('6', '20'), ...change })]);
+    expect(of({ stock: '7' })).toEqual([]);
+    expect(of({ stock: '6' })).toEqual([[null, [['farinha', '14']]]]);
+    expect(of({ stock: '6', minStock: '2' })).toEqual([]);
+    expect(of({ stock: '2', minStock: '2' })).toEqual([[null, [['farinha', '14']]]]);
+    expect(of({ stock: '0', minStock: '0' })).toEqual([[null, [['farinha', '14']]]]);
+  });
+
+  it('sugere produzir, e a produção entra no que comprar', () => {
+    const products = [
+      product('farinha', { stock: '5', forecast: forecast('2', '8') }),
+      product('bolo', {
+        ...{ stock: '1', unit: 'UNIT', forecast: forecast('2', '10') },
+        recipe: recipe(['farinha', '0.5'], ['recheio', '0.2']),
+      }),
+      product('recheio', { stock: '1', recipe: recipe(['leite', '2']) }),
+      product('leite', { stock: '1' }),
+    ];
+    // Bolo: 9. Recheio: usa 1,8 e tem 1, então 0,8. Leite: usa 1,6 e tem 1.
+    expect(made(products)).toEqual([
+      ['bolo', '9'],
+      ['recheio', '0.8'],
+    ]);
+    // Sobra 0,5 kg de farinha, que volta a 8.
+    expect(suggested(products)).toEqual([
+      [
+        null,
+        [
+          ['farinha', '7.5'],
+          ['leite', '0.6'],
+        ],
+      ],
+    ]);
+  });
+
+  it('o que é feito na hora só gasta os insumos', () => {
+    const products = [
+      product('festa', {
+        ...{ kind: 'SERVICE', unit: 'UNIT', stock: null },
+        recipe: recipe(['bolo', '1']),
+      }),
+      product('bolo', { stock: '0', recipe: recipe(['farinha', '1']) }),
+      product('farinha', { stock: '1' }),
+    ];
+    expect(made(products)).toEqual([]);
+    expect(made(products, [{ productId: 'festa', quantity: '1.5' }])).toEqual([['bolo', '1.5']]);
+    expect(suggested(products, [{ productId: 'festa', quantity: '1.5' }])).toEqual([
+      [null, [['farinha', '0.5']]],
+    ]);
+  });
+
+  it('sem saber quanto costuma ter, a pessoa decide', () => {
+    const cake = { stock: '0', minStock: '0', recipe: recipe(['farinha', '1']) };
+    expect(made([product('bolo', cake)])).toEqual([['bolo', null]]);
+  });
+});
+
 const box: Offer = {
   id: 'm',
   name: 'Mercado 1',
@@ -128,12 +201,12 @@ describe('embalagem do fornecedor', () => {
   });
 
   it('sugere na embalagem do fornecedor principal', () => {
-    const [order] = suggestOrders([
+    const [order] = replenish([
       product('lata', {
         ...{ unit: 'UNIT', stock: '1', minStock: '15' },
         ...{ supplier: { id: 'm', name: 'Mercado 1' }, suppliers: [box, loose] },
       }),
-    ]);
+    ]).orders;
     expect(order!.items).toMatchObject([{ quantity: '36', offer: { id: 'm' } }]);
   });
 

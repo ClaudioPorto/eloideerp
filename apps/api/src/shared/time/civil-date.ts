@@ -21,6 +21,15 @@ export function fromDbDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+export const addDays = (date: string, days: number): string =>
+  fromDbDate(new Date(toDbDate(date).getTime() + days * DAY));
+
+/** Quantos dias há de uma data até a outra. */
+export const daysBetween = (from: string, to: string): number =>
+  (toDbDate(to).getTime() - toDbDate(from).getTime()) / DAY;
+
 /** Do primeiro dia do mês (AAAA-MM) até antes do primeiro dia do seguinte, para filtrar datas. */
 export function monthRange(month: string): { gte: Date; lt: Date } {
   const [year, number] = month.split('-').map(Number) as [number, number];
