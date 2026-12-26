@@ -66,6 +66,7 @@ type Row = Record<string, unknown>;
 const UNIQUE_VALUES: Record<string, Row> = {
   establishment: { cnpj: '11222333000181' },
   quote: { number: 999 },
+  quote_item: { position: 999 },
 };
 
 /** Executa como a aplicação, no escopo do tenant, e sempre desfaz. */

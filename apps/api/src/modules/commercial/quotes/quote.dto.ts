@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '../../../generated/prisma/client.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { moneySchema } from '../../../shared/money/money.ts';
+import { QUANTITY_API, quantitySchema } from '../quantity.ts';
 import { quoteTotal } from './quote-total.ts';
 import type { NewQuote, QuoteChange, QuoteStatus } from './quotes.service.ts';
 
@@ -28,12 +29,8 @@ const itemSchema = z.object(
       MAX_TEXT,
       `Descreva o produto ou serviço, com até ${MAX_TEXT} caracteres.`,
     ),
-    // Número JSON é recusado: passaria por ponto flutuante.
-    quantity: z
-      .string(QUANTITY_MESSAGE)
-      .regex(/^\d{1,6}(\.\d{1,3})?$/, QUANTITY_MESSAGE)
-      .transform((value) => new Prisma.Decimal(value))
-      .refine((quantity) => quantity.gt(0), QUANTITY_MESSAGE),
+    productId: z.uuid('Produto inválido.').nullable().default(null),
+    quantity: quantitySchema(QUANTITY_MESSAGE),
     unitPrice: positive(PRICE_MESSAGE),
   },
   'Informe a descrição, a quantidade e o preço de cada item.',
@@ -90,7 +87,16 @@ class QuoteItemData {
   @ApiProperty({ maxLength: MAX_TEXT })
   description!: string;
 
-  @ApiProperty({ example: '1.5', description: 'Texto, com ponto e até três casas decimais' })
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    required: false,
+    description: 'Produto escolhido da lista. A venda baixa o estoque dele',
+  })
+  productId?: string | null;
+
+  @ApiProperty(QUANTITY_API)
   quantity!: string;
 
   @ApiProperty({ example: '45.90', description: 'Texto, com ponto e até duas casas decimais' })

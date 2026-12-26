@@ -83,8 +83,20 @@ describe('orçamento', () => {
       notes: 'Entrega no sábado.\nPagamento por Pix.',
       items: [
         // 1,5 × 45,90 = 68,85
-        { description: 'Bolo de chocolate', quantity: '1.5', unitPrice: '45.90', total: '68.85' },
-        { description: 'Docinhos', quantity: '100', unitPrice: '1.20', total: '120.00' },
+        {
+          description: 'Bolo de chocolate',
+          productId: null,
+          quantity: '1.5',
+          unitPrice: '45.90',
+          total: '68.85',
+        },
+        {
+          description: 'Docinhos',
+          productId: null,
+          quantity: '100',
+          unitPrice: '1.20',
+          total: '120.00',
+        },
       ],
       total: '183.85',
       sale: null,

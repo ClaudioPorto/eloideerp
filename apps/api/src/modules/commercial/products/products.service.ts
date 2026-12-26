@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
-import type { ProductKind } from '../../../generated/prisma/enums.ts';
-import type { ProductModel } from '../../../generated/prisma/models.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import type { ProductKind, ProductUnit } from '../../../generated/prisma/enums.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
@@ -14,6 +16,8 @@ export interface NewProduct {
   kind: ProductKind;
   name: string;
   price: Prisma.Decimal | null;
+  unit: ProductUnit;
+  minStock: Prisma.Decimal | null;
 }
 
 /** Sem `id`, quem o cria é a API. */
@@ -23,7 +27,13 @@ export type ProductChange = { [Field in keyof NewProduct]?: NewProduct[Field] | 
   archived?: boolean | undefined;
 };
 
-/** Produtos e serviços que a empresa vende. */
+const WITH_RECIPE = {
+  recipe: { orderBy: { position: 'asc' } },
+} satisfies Prisma.ProductInclude;
+
+type ProductWithRecipe = Prisma.ProductGetPayload<{ include: typeof WITH_RECIPE }>;
+
+/** Produtos e serviços que a empresa vende e ingredientes que ela usa. */
 @Injectable()
 export class ProductsService {
   constructor(
@@ -38,10 +48,15 @@ export class ProductsService {
       await this.companies.requireCompany(tx, tenantId, companyId);
       const products = await tx.product.findMany({
         where: { tenantId, companyId },
+        include: WITH_RECIPE,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      return products.map(toView);
+      return toViews(tx, tenantId, products);
     });
+  }
+
+  get(tenantId: string, companyId: string, id: string) {
+    return this.database.withTenant(tenantId, (tx) => readProduct(tx, tenantId, companyId, id));
   }
 
   /**
@@ -59,16 +74,16 @@ export class ProductsService {
           const existing = await tx.product.findUnique({
             where: { tenantId_id: { tenantId, id } },
           });
-          if (existing?.companyId === companyId) return toView(existing);
+          if (existing?.companyId === companyId) return readProduct(tx, tenantId, companyId, id);
           if (existing) throw new ConflictException('Este identificador já foi usado.');
-          const product = await tx.product.create({ data: { ...data, tenantId, id, companyId } });
+          await tx.product.create({ data: { ...data, tenantId, id, companyId } });
           await this.audit.record(tx, {
             tenantId,
             userId,
             action: 'PRODUCT_CREATED',
             subjectId: id,
           });
-          return toView(product);
+          return readProduct(tx, tenantId, companyId, id);
         }),
       ),
     );
@@ -78,15 +93,22 @@ export class ProductsService {
   change({ tenantId, companyId, userId }: CompanyTarget, id: string, change: ProductChange) {
     return refusingRepeated(
       this.database.withTenant(tenantId, async (tx) => {
-        const current = await tx.product.findFirst({ where: { tenantId, companyId, id } });
-        if (!current) throw new NotFoundException('Produto ou serviço não encontrado.');
-        const samePrice = change.price && current.price?.equals(change.price);
+        const current = await lockProduct(tx, tenantId, companyId, id);
         const { data, events } = registryUpdate(current, {
           ...change,
-          price: samePrice ? undefined : change.price,
+          price: ifChanged(current.price, change.price),
+          minStock: ifChanged(current.minStock, change.minStock),
         });
-        if (events.length === 0) return toView(current);
-        const product = await tx.product.update({
+        if (events.length === 0) return readProduct(tx, tenantId, companyId, id);
+        const isNowService = change.kind === 'SERVICE' && current.kind !== 'SERVICE';
+        if (('unit' in data || isNowService) && (await isInUse(tx, current))) {
+          throw new ConflictException(
+            isNowService
+              ? 'Um serviço não tem estoque nem receita, e este cadastro já tem. Cadastre o serviço à parte.'
+              : 'A unidade não muda depois que o produto tem estoque ou entra em uma receita. Cadastre outro com a unidade certa.',
+          );
+        }
+        await tx.product.update({
           where: { tenantId_id: { tenantId, id } },
           data,
         });
@@ -98,10 +120,74 @@ export class ProductsService {
             subjectId: id,
           });
         }
-        return toView(product);
+        return readProduct(tx, tenantId, companyId, id);
       }),
     );
   }
+}
+
+/** `undefined` se o número é o mesmo, para não contar como mudança. */
+const ifChanged = (
+  current: Prisma.Decimal | null,
+  next: Prisma.Decimal | null | undefined,
+): Prisma.Decimal | null | undefined => (next && current?.equals(next) ? undefined : next);
+
+/** Lê o cadastro com a receita e o estoque. */
+export async function readProduct(
+  tx: TenantTransaction,
+  tenantId: string,
+  companyId: string,
+  id: string,
+) {
+  const [view] = await toViews(tx, tenantId, [
+    await requireProduct(tx, { tenantId, companyId, id }),
+  ]);
+  return view!;
+}
+
+async function requireProduct(
+  tx: TenantTransaction,
+  where: { tenantId: string; companyId: string; id: string },
+): Promise<ProductWithRecipe> {
+  const product = await tx.product.findFirst({ where, include: WITH_RECIPE });
+  if (!product) throw new NotFoundException('Produto ou serviço não encontrado.');
+  return product;
+}
+
+/**
+ * Receitas e movimentos da empresa vão um de cada vez: um movimento mexe em vários produtos, e duas
+ * receitas gravadas juntas poderiam formar um ciclo que nenhuma das duas vê.
+ */
+export const lockStock = (tx: TenantTransaction, tenantId: string, companyId: string) =>
+  tx.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${`stock:${tenantId}:${companyId.toLowerCase()}`}, 0))`;
+
+/** Duas mudanças do mesmo produto, ou do estoque dele, esperam uma pela outra. */
+export async function lockProduct(
+  tx: TenantTransaction,
+  tenantId: string,
+  companyId: string,
+  id: string,
+) {
+  await tx.$queryRaw`
+    SELECT id FROM product
+    WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+  return requireProduct(tx, { tenantId, companyId, id });
+}
+
+/** Se as quantidades já gravadas dependem da unidade do produto. */
+async function isInUse(tx: TenantTransaction, { tenantId, id, recipeYield }: ProductWithRecipe) {
+  if (recipeYield) return true;
+  const moved = await tx.stockMovement.findFirst({
+    where: { tenantId, productId: id },
+    select: { id: true },
+  });
+  if (moved) return true;
+  const used = await tx.recipeItem.findFirst({
+    where: { tenantId, componentId: id },
+    select: { productId: true },
+  });
+  return used !== null;
 }
 
 async function refusingRepeated<T>(work: Promise<T>): Promise<T> {
@@ -109,14 +195,41 @@ async function refusingRepeated<T>(work: Promise<T>): Promise<T> {
     return await work;
   } catch (error) {
     if (!isUniqueViolation(error, 'Product')) throw error;
-    throw new ConflictException('Já existe um produto ou serviço ativo com este nome.');
+    throw new ConflictException('Já existe um cadastro ativo com este nome.');
   }
 }
 
-const toView = ({ id, kind, name, price, archivedAt }: ProductModel) => ({
-  id,
-  kind,
-  name,
-  price: price && moneyToJson(price),
-  archived: archivedAt !== null,
-});
+/** Saldo de cada produto. Fica de fora quem nunca teve movimento. */
+export async function stockOf(tx: TenantTransaction, tenantId: string, ids: string[]) {
+  const sums = await tx.stockMovement.groupBy({
+    by: ['productId'],
+    where: { tenantId, productId: { in: ids } },
+    _sum: { quantity: true },
+  });
+  return new Map(sums.map(({ productId, _sum }) => [productId, _sum.quantity!]));
+}
+
+async function toViews(tx: TenantTransaction, tenantId: string, products: ProductWithRecipe[]) {
+  const stock = await stockOf(
+    tx,
+    tenantId,
+    products.map(({ id }) => id),
+  );
+  return products.map((product) => ({
+    id: product.id,
+    kind: product.kind,
+    name: product.name,
+    price: product.price && moneyToJson(product.price),
+    unit: product.unit,
+    recipe: product.recipeYield && {
+      yield: product.recipeYield.toFixed(),
+      items: product.recipe.map(({ componentId, quantity }) => ({
+        productId: componentId,
+        quantity: quantity.toFixed(),
+      })),
+    },
+    minStock: product.minStock?.toFixed() ?? null,
+    stock: stock.get(product.id)?.toFixed() ?? null,
+    archived: product.archivedAt !== null,
+  }));
+}

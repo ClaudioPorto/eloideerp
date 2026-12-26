@@ -16,6 +16,7 @@ import {
   SalesService,
 } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { StockService } from '../products/stock.service.ts';
 import { lineTotal, type QuoteLine, quoteTotal } from './quote-total.ts';
 
 export type QuoteStatus = 'OPEN' | 'APPROVED' | 'DECLINED';
@@ -26,7 +27,8 @@ export interface QuoteChange {
   validUntil: string | null;
   discount: Prisma.Decimal;
   notes: string | null;
-  items: (QuoteLine & { description: string })[];
+  /** Com `productId`, a venda baixa o estoque do produto. */
+  items: (QuoteLine & { description: string; productId: string | null })[];
 }
 
 export interface NewQuote extends QuoteChange {
@@ -59,6 +61,7 @@ export class QuotesService {
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(SalesService) private readonly sales: SalesService,
+    @Inject(StockService) private readonly stock: StockService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -100,6 +103,7 @@ export class QuotesService {
           );
         }
         await this.contacts.requireActive(tx, tenantId, companyId, data.contactId);
+        await requireProducts(tx, target, items);
         await tx.quote.create({
           data: {
             ...toRow(data),
@@ -126,6 +130,7 @@ export class QuotesService {
       if (quote.contactId !== data.contactId) {
         await this.contacts.requireActive(tx, tenantId, companyId, data.contactId);
       }
+      await requireProducts(tx, target, items);
       await tx.quote.update({ where: { tenantId_id: { tenantId, id } }, data: toRow(data) });
       await tx.quoteItem.deleteMany({ where: { tenantId, quoteId: id } });
       await createItems(tx, tenantId, id, items);
@@ -160,6 +165,14 @@ export class QuotesService {
             : { saleTitleId: recorded.titleId }),
         },
       });
+      await this.stock.sell(
+        tx,
+        target,
+        id,
+        quote.items.flatMap(({ productId, quantity }) =>
+          productId ? [{ productId, quantity }] : [],
+        ),
+      );
       return this.#finish(tx, target, id, 'QUOTE_APPROVED');
     });
   }
@@ -245,6 +258,17 @@ async function nextNumber(tx: TenantTransaction, tenantId: string, companyId: st
   return (_max.number ?? 0) + 1;
 }
 
+/** Um produto arquivado continua valendo: o orçamento pode ter sido copiado de outro. */
+async function requireProducts(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Target,
+  items: QuoteChange['items'],
+) {
+  const ids = [...new Set(items.flatMap(({ productId }) => productId?.toLowerCase() ?? []))];
+  const found = await tx.product.count({ where: { tenantId, companyId, id: { in: ids } } });
+  if (found < ids.length) throw new NotFoundException('Produto ou serviço não encontrado.');
+}
+
 const createItems = (
   tx: TenantTransaction,
   tenantId: string,
@@ -271,9 +295,10 @@ const isSame = (quote: QuoteWithItems, data: QuoteChange): boolean =>
   quote.notes === data.notes &&
   quote.items.length === data.items.length &&
   quote.items.every((item, index) => {
-    const { description, quantity, unitPrice } = data.items[index]!;
+    const { description, productId, quantity, unitPrice } = data.items[index]!;
     return (
       item.description === description &&
+      item.productId === (productId?.toLowerCase() ?? null) &&
       item.quantity.equals(quantity) &&
       item.unitPrice.equals(unitPrice)
     );
@@ -296,6 +321,7 @@ function toView(quote: QuoteWithItems, contact: ContactSummary) {
     notes: quote.notes,
     items: quote.items.map((item) => ({
       description: item.description,
+      productId: item.productId,
       quantity: item.quantity.toFixed(),
       unitPrice: moneyToJson(item.unitPrice),
       total: moneyToJson(lineTotal(item)),

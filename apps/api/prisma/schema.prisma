@@ -159,6 +159,11 @@ enum AuditAction {
   PRODUCT_CHANGED
   PRODUCT_ARCHIVED
   PRODUCT_RESTORED
+  PRODUCT_RECIPE_CHANGED
+  PRODUCT_RECIPE_REMOVED
+  STOCK_MOVED
+  PRODUCTION_RECORDED
+  PRODUCTION_REVERSED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
@@ -609,35 +614,36 @@ model FinancialTitle {
 
 /// Orçamento. Aberto até o cliente aprovar ou recusar; aprovado, vira uma venda no Financeiro.
 model Quote {
-  tenantId    String          @map("tenant_id") @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o orçamento.
-  id          String          @db.Uuid
-  companyId   String          @map("company_id") @db.Uuid
+  id             String          @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
   /// Sequencial em cada empresa. É como o cliente se refere ao orçamento.
-  number      Int
-  contactId   String          @map("contact_id") @db.Uuid
-  issueDate   DateTime        @map("issue_date") @db.Date
+  number         Int
+  contactId      String          @map("contact_id") @db.Uuid
+  issueDate      DateTime        @map("issue_date") @db.Date
   /// Último dia em que o preço vale. Nulo se não tem prazo.
-  validUntil  DateTime?       @map("valid_until") @db.Date
+  validUntil     DateTime?       @map("valid_until") @db.Date
   /// Abatido da soma dos itens.
-  discount    Decimal         @default(0) @db.Decimal(15, 2)
-  notes       String?
-  approvedAt  DateTime?       @map("approved_at") @db.Timestamptz(3)
-  declinedAt  DateTime?       @map("declined_at") @db.Timestamptz(3)
+  discount       Decimal         @default(0) @db.Decimal(15, 2)
+  notes          String?
+  approvedAt     DateTime?       @map("approved_at") @db.Timestamptz(3)
+  declinedAt     DateTime?       @map("declined_at") @db.Timestamptz(3)
   /// Dia da venda, que não muda depois de registrada.
-  saleDate    DateTime?       @map("sale_date") @db.Date
+  saleDate       DateTime?       @map("sale_date") @db.Date
   /// A venda, se já foi recebida.
-  saleEntryId String?         @map("sale_entry_id") @db.Uuid
+  saleEntryId    String?         @map("sale_entry_id") @db.Uuid
   /// A venda, se é a receber. Parcelada, é a primeira parcela.
-  saleTitleId String?         @map("sale_title_id") @db.Uuid
-  createdBy   String          @map("created_by") @db.Uuid
-  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  company     Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact     Contact         @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
-  saleEntry   FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
-  saleTitle   FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
-  author      User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  items       QuoteItem[]
+  saleTitleId    String?         @map("sale_title_id") @db.Uuid
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact        Contact         @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
+  saleEntry      FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
+  saleTitle      FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
+  author         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  items          QuoteItem[]
+  stockMovements StockMovement[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, number])
@@ -651,28 +657,137 @@ model Quote {
 /// Produto ou serviço que a empresa vende. O orçamento copia o nome e o preço: mudar aqui não muda
 /// os que já existem.
 model Product {
-  tenantId   String      @map("tenant_id") @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
   /// Pode ser gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id         String      @db.Uuid
-  companyId  String      @map("company_id") @db.Uuid
-  kind       ProductKind
-  name       String
+  id          String          @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  kind        ProductKind
+  name        String
   /// Nulo se o preço muda a cada venda.
-  price      Decimal?    @db.Decimal(15, 2)
+  price       Decimal?        @db.Decimal(15, 2)
+  /// Em que o preço, a receita e o estoque são contados.
+  unit        ProductUnit     @default(UNIT)
+  /// Quanto uma receita faz, na unidade do produto. Nulo se não tem ficha técnica.
+  recipeYield Decimal?        @map("recipe_yield") @db.Decimal(9, 3)
+  /// Avisa quando o estoque chega a esta quantidade.
+  minStock    Decimal?        @map("min_stock") @db.Decimal(9, 3)
   /// Arquivado não aparece para escolher.
-  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  company    Company     @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  archivedAt  DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  recipe      RecipeItem[]    @relation("product")
+  usedIn      RecipeItem[]    @relation("component")
+  movements   StockMovement[]
+  productions Production[]
+  quoteItems  QuoteItem[]
 
   @@id([tenantId, id])
-  @@index([tenantId, companyId])
+  @@unique([tenantId, companyId, id])
   @@map("product")
+  @@schema("public")
+}
+
+/// Item da ficha técnica: quanto de outro produto uma receita usa. O outro pode ter a própria
+/// receita, mas nenhum produto entra na receita dele mesmo, nem por dentro de outro.
+model RecipeItem {
+  tenantId    String  @map("tenant_id") @db.Uuid
+  productId   String  @map("product_id") @db.Uuid
+  componentId String  @map("component_id") @db.Uuid
+  companyId   String  @map("company_id") @db.Uuid
+  /// Ordem na receita, a partir de 1.
+  position    Int
+  /// Na unidade do outro produto.
+  quantity    Decimal @db.Decimal(9, 3)
+  product     Product @relation("product", fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recipe_item_product_fkey")
+  component   Product @relation("component", fields: [tenantId, companyId, componentId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recipe_item_component_fkey")
+
+  @@id([tenantId, productId, componentId])
+  @@index([tenantId, componentId])
+  @@map("recipe_item")
+  @@schema("public")
+}
+
+/// O que entrou ou saiu do estoque. Não é alterado nem apagado: o saldo é a soma, e um engano se
+/// corrige com uma contagem.
+model StockMovement {
+  tenantId     String            @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não conte duas vezes.
+  id           String            @db.Uuid
+  companyId    String            @map("company_id") @db.Uuid
+  productId    String            @map("product_id") @db.Uuid
+  kind         StockMovementKind
+  /// Na unidade do produto. Negativo quando sai.
+  quantity     Decimal           @db.Decimal(15, 6)
+  /// O que a pessoa contou. Só nas contagens, em que `quantity` é a diferença.
+  counted      Decimal?          @db.Decimal(9, 3)
+  note         String?
+  /// Produção que gastou ou fez o produto.
+  productionId String?           @map("production_id") @db.Uuid
+  /// Orçamento que virou venda.
+  quoteId      String?           @map("quote_id") @db.Uuid
+  createdBy    String            @map("created_by") @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  product      Product           @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "stock_movement_product_fkey")
+  production   Production?       @relation(fields: [tenantId, productionId], references: [tenantId, id], onDelete: Restrict)
+  quote        Quote?            @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+  author       User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, productId, createdAt])
+  @@index([tenantId, productionId])
+  @@index([tenantId, quoteId])
+  @@map("stock_movement")
+  @@schema("public")
+}
+
+/// Uma produção: gastou o que a receita pede e somou o produto pronto.
+model Production {
+  tenantId   String          @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não produza duas vezes.
+  id         String          @db.Uuid
+  companyId  String          @map("company_id") @db.Uuid
+  productId  String          @map("product_id") @db.Uuid
+  quantity   Decimal         @db.Decimal(9, 3)
+  /// Desfeita: os movimentos dela foram gravados de novo, ao contrário.
+  reversedAt DateTime?       @map("reversed_at") @db.Timestamptz(3)
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  product    Product         @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "production_product_fkey")
+  author     User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  movements  StockMovement[]
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId, productId])
+  @@map("production")
+  @@schema("public")
+}
+
+enum StockMovementKind {
+  ENTRY
+  LOSS
+  COUNT
+  PRODUCTION
+  SALE
+
+  @@map("stock_movement_kind")
+  @@schema("public")
+}
+
+enum ProductUnit {
+  UNIT
+  KILOGRAM
+  LITER
+  METER
+
+  @@map("product_unit")
   @@schema("public")
 }
 
 enum ProductKind {
   PRODUCT
   SERVICE
+  /// Entra em receitas e não é vendido.
+  INGREDIENT
 
   @@map("product_kind")
   @@schema("public")
@@ -680,16 +795,20 @@ enum ProductKind {
 
 /// Linha do orçamento. Editar o orçamento troca todas.
 model QuoteItem {
-  tenantId    String  @map("tenant_id") @db.Uuid
-  quoteId     String  @map("quote_id") @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  quoteId     String   @map("quote_id") @db.Uuid
   /// Ordem no orçamento, a partir de 1.
   position    Int
   description String
-  quantity    Decimal @db.Decimal(9, 3)
-  unitPrice   Decimal @map("unit_price") @db.Decimal(15, 2)
-  quote       Quote   @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+  /// Produto escolhido da lista. Nulo se foi só digitado: aí a venda não mexe no estoque.
+  productId   String?  @map("product_id") @db.Uuid
+  quantity    Decimal  @db.Decimal(9, 3)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(15, 2)
+  quote       Quote    @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+  product     Product? @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
 
   @@id([tenantId, quoteId, position])
+  @@index([tenantId, productId])
   @@map("quote_item")
   @@schema("public")
 }
@@ -848,6 +967,8 @@ model User {
   recurringTitles        RecurringTitle[]
   financialEdits         FinancialEdit[]
   quotes                 Quote[]
+  stockMovements         StockMovement[]
+  productions            Production[]
 
   @@map("user")
   @@schema("identity")

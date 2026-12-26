@@ -207,6 +207,44 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/products/${productId}`,
     body: { archived: true },
   }),
+  'GET /v1/companies/:companyId/products/:productId': ({ companyId, productId }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}`,
+  }),
+  'PUT /v1/companies/:companyId/products/:productId/recipe': ({
+    companyId,
+    productId,
+    ingredientId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/recipe`,
+    body: { yield: '1', items: [{ productId: ingredientId, quantity: '1' }] },
+  }),
+  'DELETE /v1/companies/:companyId/products/:productId/recipe': ({ companyId, productId }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/recipe`,
+  }),
+  'GET /v1/companies/:companyId/products/:productId/stock-movements': ({
+    companyId,
+    productId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/stock-movements`,
+  }),
+  'POST /v1/companies/:companyId/products/:productId/stock-movements': ({
+    companyId,
+    productId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/stock-movements`,
+    body: { id: randomUUID(), kind: 'ENTRY', quantity: '1' },
+  }),
+  'POST /v1/companies/:companyId/products/:productId/productions': ({ companyId, productId }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/productions`,
+    body: { id: randomUUID(), quantity: '1' },
+  }),
+  'POST /v1/companies/:companyId/products/:productId/productions/:productionId/reversal': ({
+    companyId,
+    productId,
+    productionId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/productions/${productionId}/reversal`,
+  }),
   'GET /v1/companies/:companyId/quotes': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/quotes`,
   }),
@@ -346,6 +384,8 @@ interface Target {
   recurringTitleId: string;
   quoteId: string;
   productId: string;
+  ingredientId: string;
+  productionId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -419,6 +459,8 @@ it.each(Object.entries(REQUESTS))(
       recurringTitleId: randomUUID(),
       quoteId: randomUUID(),
       productId: randomUUID(),
+      ingredientId: randomUUID(),
+      productionId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),
