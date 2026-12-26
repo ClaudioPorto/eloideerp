@@ -167,6 +167,14 @@ export function ShareQuote({ title, text: body }: { title: string; text: string 
     }
   }
 
+  /** O título da página é o nome sugerido para o PDF. */
+  function print() {
+    const before = document.title;
+    document.title = title;
+    window.addEventListener('afterprint', () => (document.title = before), { once: true });
+    window.print();
+  }
+
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-3">
@@ -174,7 +182,7 @@ export function ShareQuote({ title, text: body }: { title: string; text: string 
           <Send aria-hidden="true" className="size-5" strokeWidth={1.75} />
           Enviar ao cliente
         </button>
-        <button type="button" onClick={() => window.print()} className={secondaryButtonClass}>
+        <button type="button" onClick={print} className={secondaryButtonClass}>
           <Printer aria-hidden="true" className="size-5" strokeWidth={1.75} />
           Imprimir ou salvar em PDF
         </button>

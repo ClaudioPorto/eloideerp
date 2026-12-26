@@ -13,11 +13,8 @@ import { findQuote } from '../find-quote';
 import { QuoteStatus } from '../status';
 import { AnswerButton, ApproveQuote, ShareQuote } from './quote-actions';
 
-export async function generateMetadata({ params }: PageProps<'/vendas/[id]'>): Promise<Metadata> {
-  const found = await findQuote((await params).id);
-  // É também o nome sugerido para o PDF.
-  return { title: found ? `Orçamento ${found.quote.number}` : 'Orçamento' };
-}
+// Título fixo: um que dependesse do orçamento sumiria por um instante a cada atualização da tela.
+export const metadata: Metadata = { title: 'Orçamento' };
 
 const companyName = ({ legalName, establishments }: Company) =>
   establishments[0]?.tradeName ?? legalName;
