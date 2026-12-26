@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { todayInBrazil } from '../src/shared/time/civil-date.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
@@ -162,6 +163,37 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/${titleId}/settlements`,
     body: { id: randomUUID(), accountId, amount: '10', paymentDate: '2025-01-20' },
   }),
+  'POST /v1/companies/:companyId/financial-titles/:titleId/amount-change': ({
+    companyId,
+    titleId,
+  }) => ({
+    path: `/v1/companies/${companyId}/financial-titles/${titleId}/amount-change`,
+    body: { id: randomUUID(), amount: '90' },
+  }),
+  'GET /v1/companies/:companyId/recurring-titles': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/recurring-titles`,
+  }),
+  'POST /v1/companies/:companyId/recurring-titles': ({ companyId, categoryId }) => ({
+    path: `/v1/companies/${companyId}/recurring-titles`,
+    body: {
+      id: randomUUID(),
+      categoryId,
+      amount: '10',
+      description: 'Mensalidade',
+      startDate: todayInBrazil(),
+    },
+  }),
+  'PATCH /v1/companies/:companyId/recurring-titles/:recurringTitleId': ({
+    companyId,
+    recurringTitleId,
+  }) => ({
+    path: `/v1/companies/${companyId}/recurring-titles/${recurringTitleId}`,
+    body: { amount: '20' },
+  }),
+  'POST /v1/companies/:companyId/recurring-titles/:recurringTitleId/end': ({
+    companyId,
+    recurringTitleId,
+  }) => ({ path: `/v1/companies/${companyId}/recurring-titles/${recurringTitleId}/end` }),
   'POST /v1/companies/:companyId/financial-titles/:titleId/cancellation': ({
     companyId,
     titleId,
@@ -234,6 +266,7 @@ interface Target {
   categoryId: string;
   entryId: string;
   titleId: string;
+  recurringTitleId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -304,6 +337,7 @@ it.each(Object.entries(REQUESTS))(
       categoryId: randomUUID(),
       entryId: randomUUID(),
       titleId: randomUUID(),
+      recurringTitleId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),

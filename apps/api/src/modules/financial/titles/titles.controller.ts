@@ -27,6 +27,8 @@ import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import { monthSchema, ReasonRequest, reasonSchema } from '../entries/entry.dto.ts';
 import {
+  AmountChangeRequest,
+  amountChangeSchema,
   NewInstallmentsRequest,
   newInstallmentsSchema,
   NewSettlementRequest,
@@ -37,6 +39,7 @@ import {
   TitlesResponse,
 } from './title.dto.ts';
 import {
+  type AmountChange,
   type NewInstallments,
   type NewSettlement,
   type NewTitle,
@@ -138,6 +141,22 @@ export class TitlesController {
     @Body(new ZodBodyPipe(newSettlementSchema)) data: NewSettlement,
   ): Promise<TitleResponse> {
     return this.titles.settle({ tenantId, companyId, userId }, titleId, data);
+  }
+
+  /** Troca o valor de um título sem pagamento: cancela este e cria outro no lugar. */
+  @Post(':titleId/amount-change')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: AmountChangeRequest })
+  @ApiCreatedResponse({ type: TitleResponse })
+  @ApiConflictResponse({ description: 'Título com pagamento, cancelado ou `id` já usado' })
+  changeAmount(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('titleId', ParseUUIDPipe) titleId: string,
+    @Body(new ZodBodyPipe(amountChangeSchema)) data: AmountChange,
+  ): Promise<TitleResponse> {
+    return this.titles.changeAmount({ tenantId, companyId, userId }, titleId, data);
   }
 
   /** Encerra um título lançado por engano. */

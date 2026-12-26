@@ -251,6 +251,32 @@ class Workspace {
     amount: amount,
   );
 
+  /// Conta fixa: um valor que se repete todo mês, no mesmo dia. `startDate` é o primeiro vencimento
+  /// ou, no cartão, a data da primeira compra.
+  Future<bool> createRecurring({
+    required String id,
+    required String categoryId,
+    required String amount,
+    required String description,
+    required DateTime startDate,
+    String? contactId,
+    String? cardId,
+  }) => _submit(
+    OperationType.recurring,
+    'recurring-titles',
+    {
+      'id': id,
+      'categoryId': categoryId,
+      'amount': amount,
+      'description': description,
+      'startDate': toApiDate(startDate),
+      'contactId': contactId,
+      'cardId': cardId,
+    },
+    title: '$description, todo mês',
+    amount: amount,
+  );
+
   /// Registra o pagamento ou o recebimento, total ou parcial.
   /// `amount` é o dinheiro que se moveu: inclui `lateFee` (juros e multa) e não inclui `discount`.
   Future<bool> settle(

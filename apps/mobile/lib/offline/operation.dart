@@ -1,6 +1,15 @@
 import '../api/models.dart';
 
-enum OperationType { entry, title, settlement, invoicePayment, transfer, obligation, contact }
+enum OperationType {
+  entry,
+  title,
+  recurring,
+  settlement,
+  invoicePayment,
+  transfer,
+  obligation,
+  contact,
+}
 
 enum OperationState {
   waiting,
@@ -74,7 +83,10 @@ class Operation {
     Operation(type: OperationType.obligation, state: OperationState.waiting) =>
       path == earlier.path,
     // A fatura é paga com o total que a pessoa viu, já com a compra.
-    Operation(type: OperationType.title, state: OperationState.waiting) =>
+    Operation(
+      type: OperationType.title || OperationType.recurring,
+      state: OperationState.waiting,
+    ) =>
       type == OperationType.invoicePayment &&
           earlier.body['cardId'] != null &&
           path.contains('/${earlier.body['cardId']}/'),

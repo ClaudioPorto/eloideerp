@@ -14,6 +14,8 @@ import { ContactsController } from './contacts/contacts.controller.ts';
 import { ContactsService } from './contacts/contacts.service.ts';
 import { EntriesController } from './entries/entries.controller.ts';
 import { EntriesService } from './entries/entries.service.ts';
+import { RecurringTitlesController } from './recurring/recurring-titles.controller.ts';
+import { RecurringTitlesService } from './recurring/recurring-titles.service.ts';
 import { ResultController } from './result/result.controller.ts';
 import { ResultService } from './result/result.service.ts';
 import { TransfersController } from './transfers/transfers.controller.ts';
@@ -29,6 +31,7 @@ import { TitlesService } from './titles/titles.service.ts';
     CategoriesController,
     ContactsController,
     EntriesController,
+    RecurringTitlesController,
     TitlesController,
     TransfersController,
     CashFlowController,
@@ -41,6 +44,7 @@ import { TitlesService } from './titles/titles.service.ts';
     InvoicesService,
     ContactsService,
     EntriesService,
+    RecurringTitlesService,
     TitlesService,
     TransfersService,
     CashFlowService,

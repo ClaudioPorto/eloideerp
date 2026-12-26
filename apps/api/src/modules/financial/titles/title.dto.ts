@@ -12,6 +12,7 @@ import {
 } from '../entries/entry.dto.ts';
 import { dueDateAfter, MAX_INSTALLMENTS } from './installments.ts';
 import {
+  type AmountChange,
   type NewInstallments,
   type NewSettlement,
   type NewTitle,
@@ -53,6 +54,11 @@ export const newInstallmentsSchema: z.ZodType<NewInstallments> = z
     message: 'A última parcela precisa vencer até 2099.',
     when,
   });
+
+export const amountChangeSchema: z.ZodType<AmountChange> = z.object(
+  { id: fields.id, amount: fields.amount },
+  'Dados inválidos.',
+);
 
 /** Ajuste do pagamento, zero quando não vem. */
 const adjustmentSchema = (message: string) =>
@@ -138,6 +144,14 @@ export class NewInstallmentsRequest extends NewTitleRequest {
   installments!: number;
 }
 
+export class AmountChangeRequest {
+  @ApiProperty({ format: 'uuid', description: 'Identificador do título que fica no lugar' })
+  id!: string;
+
+  @ApiProperty({ example: '1234.56', description: 'Valor certo' })
+  amount!: string;
+}
+
 const LATE_FEE_DESCRIPTION = 'Parte de `amount` que é juros e multa; não abate o valor em aberto';
 const DISCOUNT_DESCRIPTION = 'Abate o valor em aberto sem fazer parte de `amount`';
 
@@ -203,6 +217,14 @@ export class TitleResponse extends TitleData {
     description: 'Igual em todas as parcelas do mesmo parcelamento',
   })
   installmentPlanId!: string | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Conta fixa que criou este título',
+  })
+  recurringTitleId!: string | null;
 
   @ApiProperty({ type: NamedReference, nullable: true, description: 'Cliente ou fornecedor' })
   contact!: NamedReference | null;

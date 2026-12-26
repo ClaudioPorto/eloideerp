@@ -23,7 +23,8 @@
 | 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos         | COM-01, FIN-08             | Concluído                                      |
 | 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão              | FIN-10                     | Concluído                                      |
 | 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app | F0-04, MOB-02              | Concluído                                      |
-| 20    | MOB-04 | App sem internet, com envio automático                   | MOB-02, FIN-11             | Em revisão no pull request                     |
+| 20    | MOB-04 | App sem internet, com envio automático                   | MOB-02, FIN-11             | Concluído                                      |
+| 21    | FIN-12 | Contas que se repetem todo mês                           | FIN-11, MOB-04             | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -45,6 +46,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **COM-01:** uma lista só, porque a mesma pessoa pode comprar e vender; só o nome é obrigatório, e CPF e CNPJ são conferidos; nome e documento não se repetem entre os ativos; nada é apagado, só arquivado; escolher o cadastro em um valor a pagar ou a receber é opcional, e a lista mostra quanto está em aberto com cada um.
 - **FIN-10:** pedido de Claudio em 25/12/2026; o lançamento aceita cliente ou fornecedor, e a baixa de um título mostra o do título. O formulário foi substituído pelo da FIN-11.
 - **FIN-11:** pedido de Claudio em 25/12/2026, para simplificar; um formulário só, no site e no app, pergunta de onde sai ou onde entra o dinheiro: caixa, banco, cartão de crédito ou ainda não pago; a compra no cartão conta no resultado na data dela e só muda o saldo quando a fatura é paga; a fatura junta as compras do cartão com o mesmo vencimento e é paga inteira, uma única vez, como uma saída só; o estorno reabre a fatura toda; do cartão, guardam-se só o nome e os dias. Ficam de fora: pagamento parcial e juros do rotativo (registre como despesa).
+- **FIN-12:** escolha de Claudio em 26/12/2026; no formulário único, “Repete todo mês” vale para o que ainda não foi pago ou recebido e para o cartão; cada mês aparece sozinho 30 dias antes, uma única vez, mesmo com o app sem internet; o valor muda num mês só ou dali em diante; parar de repetir cancela só os meses que ainda não chegaram e não têm pagamento; nada é pago sozinho. Mudar e parar são feitos no site. Ficam de fora: repetições que não são mensais e aviso por e-mail.
 - **SEG-02:** pedido de Claudio em 25/12/2026; no site, a pessoa escolhe se quer ser lembrada e pode entrar com a digital, o rosto ou o PIN do aparelho, sem a senha; no app, a senha só é lembrada se ela marcar, e a mesma confirmação abre o app; nenhuma biometria chega ao servidor; trocar a senha remove os aparelhos do site; sem bloqueio de tela, nada é lembrado no app. Detalhes na [ADR-0005](adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.

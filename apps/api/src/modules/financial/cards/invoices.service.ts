@@ -12,7 +12,7 @@ import { AuditService } from '../../platform/index.ts';
 import { AccountsService } from '../accounts/accounts.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 import { CardsService } from './cards.service.ts';
-import { lockTitles } from '../titles/titles.service.ts';
+import { lockTitles } from '../titles/title-lock.ts';
 
 /** `amount` é o total que a pessoa viu: se a fatura mudou, o pagamento é recusado. */
 export interface NewInvoicePayment {

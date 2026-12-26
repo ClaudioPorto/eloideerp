@@ -225,11 +225,35 @@ void main() {
     expect(open.receivable, '300.00');
     expect(open.payable, '250.30');
 
+    // O app calcula sozinho os meses que já aparecem de uma conta fixa, também no cartão.
+    final fixed = await offline((workspace) async {
+      for (final (description, startDate, cardId) in [
+        ('Aluguel', later(-40), null),
+        ('Internet', later(0), card.id),
+        ('Seguro', later(31), null),
+      ]) {
+        await workspace.createRecurring(
+          id: id(),
+          categoryId: expense,
+          amount: '80',
+          description: description,
+          startDate: startDate,
+          cardId: cardId,
+        );
+      }
+    });
+    expect(
+      fixed.open.where((item) => item.description == 'Aluguel').length,
+      inInclusiveRange(2, 3),
+    );
+    expect(fixed.open.where((item) => item.description == 'Seguro'), isEmpty);
+    expect(await api.get('$company/recurring-titles'), hasLength(3));
+
     OpenTitle order(Summary from) =>
         from.open.whereType<OpenTitle>().firstWhere((item) => item.description == 'Encomenda');
     final paid = await offline((workspace) async {
       await workspace.settle(
-        order(open),
+        order(fixed),
         id: id(),
         accountId: bank.id,
         amount: '102',
@@ -238,7 +262,7 @@ void main() {
         paymentDate: today,
       );
       await workspace.payInvoice(
-        open.open.whereType<Invoice>().first,
+        fixed.open.whereType<Invoice>().first,
         id: id(),
         accountId: bank.id,
         paymentDate: today,

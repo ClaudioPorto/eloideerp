@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { todayInBrazil } from '../src/lib/dates';
 import { expectAccessible } from './accessible';
 import { mailLink } from './mail';
 
@@ -476,6 +477,44 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/cartoes');
   await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
 
+  // A conta fixa aparece sozinha; o valor muda num mês só ou dali em diante, e dá para parar.
+  await page.goto('/financeiro/fixas');
+  await expect(page.getByText('Nenhuma conta fixa ainda')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/financeiro');
+  await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
+  await page.getByLabel('Descrição').fill('Aluguel');
+  await page.getByLabel('Valor (R$)').fill('800');
+  await pick('Ainda não paguei');
+  await page.getByLabel('Repete todo mês').check();
+  await expect(page.getByLabel('Número de parcelas')).toBeHidden();
+  await page.getByLabel('Primeiro vencimento').fill(todayInBrazil());
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page).toHaveURL('/financeiro/fixas');
+  await expect(page.getByText(/^Vence todo dia/)).toBeVisible();
+  await page.getByRole('button', { name: 'Mudar valor de Aluguel' }).click();
+  await page.getByLabel('Novo valor (R$)').fill('850');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar valor' }).click();
+  await expect(page.getByText('R$ 850,00')).toBeVisible();
+  await page.goto('/financeiro/titulos');
+  const rent = page.getByRole('listitem').filter({ hasText: 'Aluguel' }).first();
+  await expect(rent).toContainText('todo mês');
+  await expect(rent).toContainText('800,00');
+  await rent.getByRole('button', { name: 'Mudar valor de Aluguel' }).click();
+  await page.getByLabel('Valor certo (R$)').fill('790');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar valor' }).click();
+  await expect(rent).toContainText('790,00');
+  await page.goto('/financeiro/fixas');
+  await page.getByRole('button', { name: 'Parar de repetir Aluguel' }).click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('Nenhuma conta fixa ainda')).toBeVisible();
+  await page.goto('/financeiro/titulos');
+  await expect(rent).toContainText('790,00');
+
   await nav.getByRole('link', { name: 'Conta', exact: true }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
@@ -551,6 +590,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/cadastros',
     '/financeiro/titulos',
     '/financeiro/cartoes',
+    '/financeiro/fixas',
     '/financeiro/clientes',
     '/financeiro/fluxo',
     '/financeiro/resultado',

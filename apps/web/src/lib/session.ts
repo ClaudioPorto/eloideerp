@@ -129,6 +129,8 @@ export interface Title {
   dueDate: string;
   /** Igual em todas as parcelas da mesma venda ou compra. */
   installmentPlanId: string | null;
+  /** Conta fixa que criou este título. */
+  recurringTitleId: string | null;
   /** Cliente ou fornecedor, se informado. */
   contact: { id: string; name: string } | null;
   /** Compra no cartão: é paga com a fatura. */
@@ -136,6 +138,21 @@ export interface Title {
   category: { id: string; name: string };
   settlements: Settlement[];
   cancellation: { reason: string; createdAt: string } | null;
+}
+
+/** Conta fixa: um valor que se repete todo mês. */
+export interface RecurringTitle {
+  id: string;
+  kind: CategoryKind;
+  amount: string;
+  description: string;
+  /** Primeiro vencimento ou, no cartão, primeira compra. O dia se repete. */
+  startDate: string;
+  /** Próximo mês que ainda não apareceu. O valor novo vale a partir dele. */
+  nextDate: string;
+  category: { id: string; name: string };
+  contact: { id: string; name: string } | null;
+  card: { id: string; name: string } | null;
 }
 
 export interface Titles {
@@ -282,6 +299,10 @@ export const getCategories = async (companyId: string) =>
 /** Cartões de crédito, com os arquivados. Só para componentes de servidor. */
 export const getCards = async (companyId: string) =>
   (await read<Card[]>(`companies/${companyId}/credit-cards`)) ?? [];
+
+/** Contas fixas que ainda se repetem. Só para componentes de servidor. */
+export const getRecurringTitles = async (companyId: string) =>
+  (await read<RecurringTitle[]>(`companies/${companyId}/recurring-titles`)) ?? [];
 
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
 export const getContacts = async (companyId: string) =>

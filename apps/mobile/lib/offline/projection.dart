@@ -9,7 +9,7 @@ import 'operation.dart';
 /// bruta e o limite do MEI não são refeitos aqui: dependem de regras que ficam só na API.
 Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   final json = jsonDecode(jsonEncode(snapshot)) as Json;
-  final projection = _Projection(json);
+  final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
   // Só reordena o que mudou: a ordem da API também desempata pela criação.
@@ -32,9 +32,10 @@ Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
 }
 
 class _Projection {
-  _Projection(this.json) : month = (json['today'] as String).substring(0, 7);
+  _Projection(this.json, this.today) : month = (json['today'] as String).substring(0, 7);
 
   final Json json;
+  final DateTime today;
   final String month;
 
   List<Json> list(String name) => (json[name] as List).cast<Json>();
@@ -53,6 +54,8 @@ class _Projection {
         _addEntry(kind, amount, body['description'], body['paymentDate']);
       case OperationType.title:
         _addTitles(body);
+      case OperationType.recurring:
+        _addRecurring(body);
       case OperationType.settlement:
         final id = operation.path.split('/').reversed.elementAt(1);
         final title = titles.where((item) => item['id'] == id).firstOrNull;
@@ -157,6 +160,26 @@ class _Projection {
             ? body['dueDate']
             : toApiDate(dayInMonth(first, card?['dueDay'] ?? first.day, index)),
         'unsent': true,
+      });
+    }
+  }
+
+  /// Os meses de uma conta fixa aparecem até 30 dias antes, como na API.
+  void _addRecurring(Json body) {
+    final card = switch (_find('cards', body['cardId'])) {
+      final found? => CreditCard.list([found]).single,
+      null => null,
+    };
+    final start = DateTime.parse(body['startDate']);
+    final limit = DateTime(today.year, today.month, today.day + 30);
+    for (var index = 0; ; index++) {
+      final date = dayInMonth(start, start.day, index);
+      if (date.isAfter(limit)) return;
+      _addTitles({
+        ...body,
+        'id': '${body['id']}-$index',
+        'competenceDate': toApiDate(date),
+        'dueDate': card?.invoiceFor(date) ?? toApiDate(date),
       });
     }
   }

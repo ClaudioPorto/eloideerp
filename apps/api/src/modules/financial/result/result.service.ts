@@ -7,6 +7,7 @@ import {
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange, yearRange } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
+import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -26,6 +27,7 @@ export class ResultService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
+    @Inject(RecurringTitlesService) private readonly recurring: RecurringTitlesService,
   ) {}
 
   /**
@@ -36,6 +38,7 @@ export class ResultService {
   month(tenantId: string, companyId: string, month: string) {
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
+      await this.recurring.createDue(tx, tenantId, companyId);
       const where = { tenantId, companyId, competenceDate: monthRange(month) };
       const entries = await tx.financialEntry.groupBy({
         by: ['categoryId'],
@@ -89,6 +92,7 @@ export class ResultService {
     companyId: string,
     year: number,
   ): Promise<MonthIncome[]> {
+    await this.recurring.createDue(tx, tenantId, companyId);
     const where = {
       tenantId,
       companyId,

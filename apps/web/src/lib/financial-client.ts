@@ -62,6 +62,30 @@ export const createTitle = (companyId: string, data: NewTitle) =>
 export const createInstallments = (companyId: string, data: NewTitle & { installments: number }) =>
   callApi(`${titles(companyId)}/installments`, jsonPost(data), apiErrorMessage);
 
+/** Um valor que se repete todo mês. `startDate` é o primeiro vencimento ou a primeira compra. */
+export const createRecurring = (
+  companyId: string,
+  { dueDate, competenceDate, ...data }: NewTitle,
+) =>
+  callApi(
+    `companies/${companyId}/recurring-titles`,
+    jsonPost({ ...data, startDate: data.cardId ? competenceDate : dueDate }),
+    apiErrorMessage,
+  );
+
+export const changeRecurringAmount = (companyId: string, id: string, amount: string) =>
+  callApi(`companies/${companyId}/recurring-titles/${id}`, jsonPatch({ amount }), apiErrorMessage);
+
+export const endRecurring = (companyId: string, id: string) =>
+  callApi(`companies/${companyId}/recurring-titles/${id}/end`, jsonPost({}), apiErrorMessage);
+
+/** `id` é o do registro que fica no lugar, com o valor certo. */
+export const changeTitleAmount = (
+  companyId: string,
+  titleId: string,
+  data: { id: string; amount: string },
+) => callApi(`${titles(companyId)}/${titleId}/amount-change`, jsonPost(data), apiErrorMessage);
+
 export const settleTitle = (
   companyId: string,
   titleId: string,

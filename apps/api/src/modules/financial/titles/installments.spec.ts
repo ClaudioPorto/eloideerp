@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { dueDateAfter, splitAmount } from './installments.ts';
+import { dueDateAfter, invoiceDueDate, monthsBetween, splitAmount } from './installments.ts';
 
 const split = (amount: string, count: number) =>
   splitAmount(new Prisma.Decimal(amount), count).map((part) => part.toFixed(2));
@@ -33,4 +33,24 @@ describe('vencimento das parcelas', () => {
   ])('%s mais %i meses é %s', (first, months, expected) => {
     expect(dueDateAfter(first, months)).toBe(expected);
   });
+});
+
+describe('fatura da compra', () => {
+  // As mesmas datas são testadas na web e no app.
+  it.each([
+    ['2026-12-24', 25, 5, '2027-01-05'],
+    ['2026-12-25', 25, 5, '2027-02-05'],
+    ['2026-12-02', 3, 10, '2026-12-10'],
+    ['2026-12-03', 3, 10, '2027-01-10'],
+    ['2027-02-27', 31, 10, '2027-03-10'],
+    ['2027-02-28', 31, 10, '2027-04-10'],
+    ['2027-01-20', 20, 31, '2027-02-28'],
+  ])('compra em %s, fecha dia %i e vence dia %i', (date, closingDay, dueDay, expected) => {
+    expect(invoiceDueDate(date, { closingDay, dueDay })).toBe(expected);
+  });
+});
+
+it('conta os meses entre duas datas, mesmo com a virada do ano', () => {
+  expect(monthsBetween('2026-11-30', '2027-02-28')).toBe(3);
+  expect(monthsBetween('2026-11-01', '2026-11-30')).toBe(0);
 });

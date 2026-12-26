@@ -30,3 +30,22 @@ export function dayInMonth(month: string, day: number, later = 0): string {
     ? fromDbDate(new Date(Date.UTC(year, number - 1 + later, day)))
     : fromDbDate(lastDay);
 }
+
+/**
+ * Vencimento da fatura em que a compra costuma entrar: a compra feita no dia do fechamento já fica
+ * para a seguinte. A web e o app usam a mesma regra para sugerir a fatura.
+ */
+export function invoiceDueDate(
+  purchaseDate: string,
+  { closingDay, dueDay }: { closingDay: number; dueDay: number },
+): string {
+  const month = purchaseDate.slice(0, 7);
+  const closed = purchaseDate >= dayInMonth(month, closingDay);
+  return dayInMonth(month, dueDay, (closed ? 1 : 0) + (dueDay > closingDay ? 0 : 1));
+}
+
+/** Quantos meses há entre os meses de duas datas. */
+export function monthsBetween(from: string, to: string): number {
+  const months = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  return months(to) - months(from);
+}

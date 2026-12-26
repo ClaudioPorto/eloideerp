@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { parseArgs, parseEnv } from 'node:util';
 import { type Client, escapeIdentifier, escapeLiteral } from 'pg';
 import { databaseConnection, isLocalDatabase } from '../src/shared/database/connection.ts';
@@ -52,6 +53,33 @@ async function refuseForeignDatabase(client: Client): Promise<void> {
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') LIMIT 1`,
   );
   if (rowCount) stop('Este banco já tem tabelas de outro sistema. Crie um projeto novo e vazio.');
+}
+
+const isWrongPassword = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === '28P01';
+
+/** Se a API já entra com a senha guardada, não há o que trocar. */
+async function canConnect(url: URL): Promise<boolean> {
+  try {
+    await (await connect(url)).end();
+    return true;
+  } catch (error) {
+    if (isWrongPassword(error)) return false;
+    throw error;
+  }
+}
+
+/** O pooler do Supabase ainda recusa a senha nova por alguns segundos depois da troca. */
+async function connectAfterChange(url: URL): Promise<Client> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await connect(url);
+    } catch (error) {
+      if (!isWrongPassword(error) || attempt === 10) throw error;
+      if (attempt === 1) console.log('Esperando o banco aceitar a senha da API...');
+      await setTimeout(5_000);
+    }
+  }
 }
 
 async function createRoles(client: Client, passwords: Record<string, string>): Promise<void> {
@@ -134,7 +162,7 @@ async function verify(admin: Client, app: URL): Promise<void> {
   problems.push(...open.map(({ name }) => `${name} está sem isolamento entre clientes`));
 
   // Usa o mesmo caminho da API. Sem cliente definido, nada pode aparecer.
-  const client = await connect(app);
+  const client = await connectAfterChange(app);
   try {
     const { rows } = await client.query<{ who: string; total: number }>(
       'SELECT current_user AS who, (SELECT count(*)::int FROM tenant) AS total',
@@ -174,7 +202,9 @@ const admin = await connect(input.admin).catch((error: Error) =>
 );
 try {
   await refuseForeignDatabase(admin);
-  await createRoles(admin, passwords);
+  // Trocar a senha, mesmo por outra igual, derruba a entrada pelo pooler por alguns segundos.
+  const keepsApp = passwords[APP] === previousApp?.password && (await canConnect(app));
+  await createRoles(admin, keepsApp ? { [OWNER]: passwords[OWNER] } : passwords);
   const owner = urlFor(input.admin, OWNER, passwords[OWNER]);
   if (backup) {
     const started = Date.now();
