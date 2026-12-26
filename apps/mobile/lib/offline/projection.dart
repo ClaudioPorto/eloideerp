@@ -1,0 +1,181 @@
+import 'dart:convert';
+
+import '../api/models.dart';
+import '../format.dart';
+import 'operation.dart';
+
+/// A cópia dos dados da API com o que foi registrado no aparelho e ainda não está nela. Segue as
+/// mesmas contas da API; quando a cópia nova chega, os números dela substituem estes. A receita
+/// bruta e o limite do MEI não são refeitos aqui: dependem de regras que ficam só na API.
+Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
+  final json = jsonDecode(jsonEncode(snapshot)) as Json;
+  final projection = _Projection(json);
+  operations.forEach(projection.apply);
+  final titles = projection.titles;
+  // Só reordena o que mudou: a ordem da API também desempata pela criação.
+  if (titles.any((title) => title['unsent'] == true)) {
+    final order = {for (final (index, title) in titles.indexed) title: index};
+    titles.sort((a, b) {
+      final byDate = (a['dueDate'] as String).compareTo(b['dueDate']);
+      return byDate != 0 ? byDate : order[a]! - order[b]!;
+    });
+  }
+  // O prazo pode ter passado desde a última cópia.
+  for (final item in (json['obligations'] as List? ?? const []).cast<Json>()) {
+    item['status'] = item['doneOn'] != null
+        ? ObligationStatus.done.code
+        : (item['dueDate'] as String).compareTo(toApiDate(today)) < 0
+        ? ObligationStatus.pastDue.code
+        : ObligationStatus.pending.code;
+  }
+  return json;
+}
+
+class _Projection {
+  _Projection(this.json) : month = (json['today'] as String).substring(0, 7);
+
+  final Json json;
+  final String month;
+
+  List<Json> list(String name) => (json[name] as List).cast<Json>();
+  late final List<Json> titles = (json['titles']['titles'] as List).cast<Json>();
+
+  void apply(Operation operation) {
+    final body = operation.body;
+    switch (operation.type) {
+      case OperationType.entry:
+        final category = _find('categories', body['categoryId']);
+        if (category == null) return;
+        final kind = Kind.parse(category['kind']);
+        final amount = toCents(body['amount']);
+        _move(kind, amount);
+        _count(kind, amount, body['competenceDate']);
+        _addEntry(kind, amount, body['description'], body['paymentDate']);
+      case OperationType.title:
+        _addTitles(body);
+      case OperationType.settlement:
+        final id = operation.path.split('/').reversed.elementAt(1);
+        final title = titles.where((item) => item['id'] == id).firstOrNull;
+        if (title == null) return;
+        _settle(title, body);
+      case OperationType.invoicePayment:
+        final cardId = operation.path.split('/').reversed.elementAt(1);
+        bool paid(Json title) =>
+            title['card']?['id'] == cardId && title['dueDate'] == body['dueDate'];
+        final purchases = titles.where(paid).toList();
+        if (purchases.isEmpty) return;
+        for (final purchase in purchases) {
+          final amount = toCents(purchase['openAmount']);
+          _move(Kind.expense, amount);
+          _open(Kind.expense, -amount);
+          _addEntry(Kind.expense, amount, purchase['description'], body['paymentDate'], {
+            'id': operation.id,
+            'card': purchase['card'],
+          });
+        }
+        titles.removeWhere(paid);
+      case OperationType.obligation:
+        for (final item in list('obligations')) {
+          if (operation.path.endsWith('/${item['obligation']}/${item['period']}')) {
+            item['doneOn'] = body['doneOn'];
+          }
+        }
+      case OperationType.contact:
+        if (_find('contacts', operation.id) == null) {
+          list('contacts').add({'id': operation.id, 'name': body['name'], 'archived': false});
+        }
+      case OperationType.transfer:
+      // O dinheiro só troca de conta, e o app mostra o saldo de todas juntas.
+    }
+  }
+
+  Json? _find(String name, Object? id) => list(name).where((item) => item['id'] == id).firstOrNull;
+
+  static String _plus(Object? value, BigInt cents) => fromCents(toCents(value! as String) + cents);
+
+  /// Dinheiro que entrou ou saiu.
+  void _move(Kind kind, BigInt cents) {
+    final total = json['cashFlow']['total'] as Json;
+    total['closing'] = _plus(total['closing'], kind == Kind.income ? cents : -cents);
+  }
+
+  /// Receita ou despesa, se for do mês dos números.
+  void _count(Kind kind, BigInt cents, String date) {
+    if (!date.startsWith(month)) return;
+    final result = json['result'] as Json;
+    final field = kind == Kind.income ? 'income' : 'expense';
+    result[field] = _plus(result[field], cents);
+    result['result'] = _plus(result['result'], kind == Kind.income ? cents : -cents);
+  }
+
+  /// Muda o total que falta receber ou pagar.
+  void _open(Kind kind, BigInt cents) {
+    final field = kind == Kind.income ? 'receivable' : 'payable';
+    json['titles'][field] = _plus(json['titles'][field], cents);
+  }
+
+  void _addEntry(Kind kind, BigInt cents, Object? description, String date, [Json? payment]) {
+    if (!date.startsWith(month)) return;
+    (json['entries']['entries'] as List).insert(0, {
+      'kind': kind.code,
+      'amount': fromCents(cents),
+      'description': description,
+      'paymentDate': date,
+      'reversal': null,
+      'invoicePayment': payment,
+      'unsent': true,
+    });
+  }
+
+  /// O valor inteiro conta na data da venda ou da compra; cada parcela vence em um mês.
+  void _addTitles(Json body) {
+    final category = _find('categories', body['categoryId']);
+    if (category == null) return;
+    final kind = Kind.parse(category['kind']);
+    final amount = toCents(body['amount']);
+    final card = _find('cards', body['cardId']);
+    final count = body['installments'] as int? ?? 1;
+    final first = DateTime.parse(body['dueDate']);
+    final share = amount ~/ BigInt.from(count);
+    // Os centavos que sobram vão um a um para as primeiras parcelas.
+    final left = (amount % BigInt.from(count)).toInt();
+    _count(kind, amount, body['competenceDate']);
+    _open(kind, amount);
+    for (var index = 0; index < count; index++) {
+      final part = fromCents(share + (index < left ? BigInt.one : BigInt.zero));
+      titles.add({
+        'id': '${body['id']}-$index',
+        'kind': kind.code,
+        'category': category,
+        'contact': _find('contacts', body['contactId']),
+        'card': card,
+        'amount': part,
+        'openAmount': part,
+        'description': '${body['description']}${count > 1 ? ' (${index + 1}/$count)' : ''}',
+        'competenceDate': body['competenceDate'],
+        'dueDate': index == 0
+            ? body['dueDate']
+            : toApiDate(dayInMonth(first, card?['dueDay'] ?? first.day, index)),
+        'unsent': true,
+      });
+    }
+  }
+
+  /// Os juros não abatem o que falta, e o desconto abate sem ser pago. Os dois contam no mês do
+  /// pagamento, e o desconto tem o efeito contrário ao do título.
+  void _settle(Json title, Json body) {
+    final kind = Kind.parse(title['kind']);
+    final amount = toCents(body['amount']);
+    final lateFee = toCents(body['lateFee']);
+    final discount = toCents(body['discount']);
+    final settled = amount - lateFee + discount;
+    final date = body['paymentDate'] as String;
+    _move(kind, amount);
+    _open(kind, -settled);
+    _count(kind, lateFee, date);
+    _count(kind == Kind.income ? Kind.expense : Kind.income, discount, date);
+    _addEntry(kind, amount, title['description'], date);
+    title['openAmount'] = _plus(title['openAmount'], -settled);
+    if (toCents(title['openAmount']) <= BigInt.zero) titles.remove(title);
+  }
+}

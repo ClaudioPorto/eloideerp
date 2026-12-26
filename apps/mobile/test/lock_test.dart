@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:eloide_mobile/app.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +27,7 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     // Na mesma ordem de `main.dart`.
-    await tester.pumpWidget(EloideApp(api: api.client, lock: api.lock));
+    await tester.pumpWidget(EloideApp(api: api.client, sync: api.sync, lock: api.lock));
     await api.lock.restore();
     await api.client.restore();
     await tester.pumpAndSettle();
@@ -201,6 +203,49 @@ void main() {
     expect(api.deviceAuth.asked, asked);
     // Desmarcada, a senha sai do aparelho.
     expect(api.access.value, isNull);
+  });
+
+  testWidgets('entrar por cima de outra sessão não desliga a sincronização', (tester) async {
+    final api = FakeApi({_path: _signedIn});
+    api.access.value = _saved('senha-de-teste');
+    await open(tester, api);
+    api.deviceAuth.recognizes = false;
+    await leave(tester, api, const Duration(hours: 1));
+    await tap(tester, find.text('Entrar com a senha'));
+    await typePassword(tester, 'senha-de-teste');
+    await tap(tester, find.widgetWithText(FilledButton, 'Entrar'));
+    expect(_home, findsOneWidget);
+    api.offline = true;
+    unawaited(api.sync.sync());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem internet'), findsOneWidget);
+    api.offline = false;
+    api.connected.add(null);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sem internet'), findsNothing);
+  });
+
+  testWidgets('um envio que termina com a trava ativa não a retira', (tester) async {
+    final answer = Completer<http.Response>();
+    final api = FakeApi({'PUT companies/c1/mei-obligations/DAS/2026-11-01': answer.future});
+    api.access.value = _saved('senha-de-teste');
+    await open(tester, api);
+    await tap(tester, find.text('Obrigações'));
+    await tap(tester, find.text('DAS de novembro de 2026'));
+    await tap(tester, find.text('Salvar'));
+    api.deviceAuth.recognizes = false;
+    await leave(tester, api, const Duration(hours: 1));
+    expect(_unlock, findsOneWidget);
+    answer.complete(json(null));
+    await tester.pumpAndSettle();
+    expect(_unlock, findsOneWidget);
+    expect(find.text('Vencidas e sem registro'), findsNothing);
+    api.deviceAuth.recognizes = true;
+    await tap(tester, _unlock);
+    // O formulário fechou por baixo, já com o registro gravado.
+    expect(find.text('Registrar pagamento'), findsNothing);
+    expect(find.text('Vencidas e sem registro'), findsOneWidget);
+    expect(api.sync.unsent, isEmpty);
   });
 
   testWidgets('liga e desliga em Conta', (tester) async {

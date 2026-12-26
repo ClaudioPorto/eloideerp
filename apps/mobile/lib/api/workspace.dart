@@ -1,4 +1,9 @@
+import 'package:uuid/uuid.dart';
+
 import '../format.dart';
+import '../offline/operation.dart';
+import '../offline/projection.dart';
+import '../offline/sync_service.dart';
 import 'api_client.dart';
 import 'models.dart';
 
@@ -23,33 +28,73 @@ enum Blocker {
   final String text;
 }
 
-/// Quem entrou e a empresa em uso. Só decide o que mostrar: quem autoriza é a API.
+/// Quem entrou e a empresa em uso, como estão no aparelho. Só decide o que mostrar: quem autoriza
+/// é a API. Os registros devolvem `true` se a API já recebeu, ou `false` se ainda serão enviados.
 class Workspace {
   const Workspace._({
-    required this.api,
+    required this.sync,
     required this.name,
     required this.email,
     this.companyId = '',
     this.companyName = '',
-    this.fiscal = false,
+    this.summary,
+    this.accounts = const [],
+    this.cards = const [],
+    this.categories = const [],
+    this.contacts = const [],
     this.blocker,
   });
 
-  final ApiClient api;
+  final SyncService sync;
   final String name;
   final String email;
   final String companyId;
   final String companyName;
 
-  /// Se o cliente tem o recurso fiscal.
-  final bool fiscal;
+  /// `null` só quando há um `blocker`.
+  final Summary? summary;
+  final List<Account> accounts;
+  final List<CreditCard> cards;
+  final List<Option> categories;
+  final List<Option> contacts;
   final Blocker? blocker;
 
-  static Future<Workspace> load(ApiClient api) async {
-    final Json me = await api.get('me');
-    final [String name, String email] = [me['name'], me['email']];
-    Workspace blocked(Blocker blocker) =>
-        Workspace._(api: api, name: name, email: email, blocker: blocker);
+  /// Monta a empresa a partir de `snapshot`, com o que ainda não foi enviado.
+  factory Workspace.fromSnapshot(
+    Json snapshot, {
+    required SyncService sync,
+    required Iterable<Operation> operations,
+  }) {
+    final Json me = snapshot['me'];
+    final blocker = snapshot['blocker'];
+    if (blocker != null) {
+      return Workspace._(
+        sync: sync,
+        name: me['name'],
+        email: me['email'],
+        blocker: Blocker.values.byName(blocker),
+      );
+    }
+    final Json company = snapshot['company'];
+    final establishments = (company['establishments'] as List).cast<Json>();
+    final data = project(snapshot, operations, todayInBrazil());
+    return Workspace._(
+      sync: sync,
+      name: me['name'],
+      email: me['email'],
+      companyId: company['id'],
+      companyName: establishments.firstOrNull?['tradeName'] ?? company['legalName'],
+      summary: Summary.fromJson(data),
+      accounts: Account.list(data['accounts']),
+      cards: CreditCard.list(data['cards']),
+      categories: Option.categories(data['categories']),
+      contacts: Option.contacts(data['contacts']),
+    );
+  }
+
+  /// Lê da API tudo o que o app usa, para funcionar depois sem internet. `me` já foi lido.
+  static Future<Json> fetch(ApiClient api, Json me, DateTime today) async {
+    Json blocked(Blocker blocker) => {'me': me, 'blocker': blocker.name};
 
     final memberships = (me['memberships'] as List).cast<Json>();
     if (memberships.isEmpty) return blocked(Blocker.noCompany);
@@ -64,60 +109,74 @@ class Workspace {
     final companies = (await api.get('companies') as List).cast<Json>();
     if (companies.isEmpty) return blocked(Blocker.noCompany);
     final company = companies.first;
-    final establishments = (company['establishments'] as List).cast<Json>();
-    return Workspace._(
-      api: api,
-      name: name,
-      email: email,
-      companyId: company['id'],
-      companyName: establishments.firstOrNull?['tradeName'] ?? company['legalName'],
-      fiscal: capabilities.contains('FISCAL'),
-    );
+    final path = 'companies/${company['id']}';
+    final date = toApiDate(today);
+    final month = date.substring(0, 7);
+    final fiscal = capabilities.contains('FISCAL');
+    final requests = {
+      'result': api.get('$path/financial-result?month=$month'),
+      'cashFlow': api.get('$path/financial-cash-flow?month=$month'),
+      'titles': api.get('$path/financial-titles'),
+      'entries': api.get('$path/financial-entries?month=$month'),
+      'accounts': api.get('$path/financial-accounts'),
+      'cards': api.get('$path/credit-cards'),
+      'categories': api.get('$path/financial-categories'),
+      'contacts': api.get('$path/contacts').then(_withoutDetails),
+      if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
+      if (fiscal) 'obligations': _obligations(api, path, today),
+    };
+    final answers = await Future.wait(requests.values);
+    return {
+      'me': me,
+      'company': company,
+      'today': date,
+      ...Map.fromIterables(requests.keys, answers),
+    };
+  }
+
+  /// O app só usa o nome: documento, e-mail e telefone não ficam no aparelho.
+  static List<Json> _withoutDetails(dynamic contacts) => [
+    for (final contact in (contacts as List).cast<Json>())
+      {'id': contact['id'], 'name': contact['name'], 'archived': contact['archived']},
+  ];
+
+  static Future<List<Json>> _obligations(ApiClient api, String path, DateTime today) async {
+    final years = await Future.wait([
+      for (final year in Obligation.yearsToLoad(today)) api.get('$path/mei-obligations?year=$year'),
+    ]);
+    return years
+        .expand((items) => (items as List).cast<Json>())
+        .where(
+          (item) =>
+              (item['dueDate'] as String).startsWith('${today.year}-') ||
+              Obligation.fromJson(item).isNear(today),
+        )
+        .toList();
   }
 
   String get _company => 'companies/$companyId';
 
-  Future<Summary> summary(DateTime today) async {
-    final month = toApiDate(today).substring(0, 7);
-    final [result, cashFlow, titles, entries, revenue, obligations] = await Future.wait([
-      api.get('$_company/financial-result?month=$month'),
-      api.get('$_company/financial-cash-flow?month=$month'),
-      api.get('$_company/financial-titles'),
-      api.get('$_company/financial-entries?month=$month'),
-      fiscal ? api.get('$_company/gross-revenue?year=${today.year}') : Future.value(),
-      fiscal ? _obligations(today) : Future.value(),
-    ]);
-    return Summary.fromJson(
-      result: result,
-      cashFlow: cashFlow,
-      titles: titles,
-      entries: entries,
-      revenue: revenue,
-      obligations: obligations,
-    );
-  }
-
-  Future<List<Obligation>> _obligations(DateTime today) async {
-    final years = await Future.wait([
-      for (final year in Obligation.yearsToLoad(today))
-        api.get('$_company/mei-obligations?year=$year'),
-    ]);
-    return years
-        .expand(Obligation.list)
-        .where((item) => item.dueDate.startsWith('${today.year}-') || item.isNear(today))
-        .toList();
-  }
-
-  Future<List<Account>> accounts() async =>
-      Account.list(await api.get('$_company/financial-accounts'));
-
-  Future<List<CreditCard>> cards() async =>
-      CreditCard.list(await api.get('$_company/credit-cards'));
-
-  Future<List<Option>> categories() async =>
-      Option.categories(await api.get('$_company/financial-categories'));
-
-  Future<List<Option>> contacts() async => Option.contacts(await api.get('$_company/contacts'));
+  /// Guarda o registro e tenta enviar. Devolve se a API já o recebeu.
+  Future<bool> _submit(
+    OperationType type,
+    String path,
+    Json body, {
+    required String title,
+    String? amount,
+    String? id,
+  }) => sync.submit(
+    Operation(
+      id: id ?? body['id'],
+      user: email,
+      type: type,
+      method: type == OperationType.obligation ? 'PUT' : 'POST',
+      path: '$_company/$path',
+      body: body,
+      title: title,
+      amount: amount,
+      createdAt: DateTime.now(),
+    ),
+  );
 
   /// Cliente ou fornecedor. Só o nome é obrigatório; o resto pode ir vazio.
   Future<Option> createContact({
@@ -126,17 +185,18 @@ class Workspace {
     required String phone,
     required String email,
   }) async {
-    final Json contact = await api.post('$_company/contacts', {
+    final id = const Uuid().v4();
+    await _submit(OperationType.contact, 'contacts', {
+      'id': id,
       'name': name,
       'document': document,
       'phone': phone,
       'email': email,
-    });
-    return Option(id: contact['id'], name: contact['name']);
+    }, title: name);
+    return Option(id: id, name: name);
   }
 
-  /// `id` identifica o pedido: repetir o mesmo depois de uma falha não duplica o registro.
-  Future<void> createEntry({
+  Future<bool> createEntry({
     required String id,
     required String accountId,
     required String categoryId,
@@ -145,20 +205,25 @@ class Workspace {
     required DateTime paymentDate,
     required DateTime competenceDate,
     String? contactId,
-  }) => api.post('$_company/financial-entries', {
-    'id': id,
-    'accountId': accountId,
-    'categoryId': categoryId,
-    'amount': amount,
-    'description': description,
-    'paymentDate': toApiDate(paymentDate),
-    'competenceDate': toApiDate(competenceDate),
-    'contactId': contactId,
-  });
+  }) => _submit(
+    OperationType.entry,
+    'financial-entries',
+    {
+      'id': id,
+      'accountId': accountId,
+      'categoryId': categoryId,
+      'amount': amount,
+      'description': description,
+      'paymentDate': toApiDate(paymentDate),
+      'competenceDate': toApiDate(competenceDate),
+      'contactId': contactId,
+    },
+    title: description,
+    amount: amount,
+  );
 
-  /// Valor em aberto ou compra no cartão, com `dueDate` no vencimento da fatura. `id` como em
-  /// `createEntry`.
-  Future<void> createTitle({
+  /// Valor em aberto ou compra no cartão, com `dueDate` no vencimento da fatura.
+  Future<bool> createTitle({
     required String id,
     required String categoryId,
     required String amount,
@@ -168,21 +233,27 @@ class Workspace {
     String? contactId,
     String? cardId,
     int installments = 1,
-  }) => api.post('$_company/financial-titles${installments > 1 ? '/installments' : ''}', {
-    'id': id,
-    'categoryId': categoryId,
-    'amount': amount,
-    'description': description,
-    'dueDate': dueDate,
-    'competenceDate': toApiDate(competenceDate),
-    'contactId': contactId,
-    'cardId': cardId,
-    if (installments > 1) 'installments': installments,
-  });
+  }) => _submit(
+    OperationType.title,
+    'financial-titles${installments > 1 ? '/installments' : ''}',
+    {
+      'id': id,
+      'categoryId': categoryId,
+      'amount': amount,
+      'description': description,
+      'dueDate': dueDate,
+      'competenceDate': toApiDate(competenceDate),
+      'contactId': contactId,
+      'cardId': cardId,
+      if (installments > 1) 'installments': installments,
+    },
+    title: description,
+    amount: amount,
+  );
 
-  /// Registra o pagamento ou o recebimento, total ou parcial. `id` como em `createEntry`.
+  /// Registra o pagamento ou o recebimento, total ou parcial.
   /// `amount` é o dinheiro que se moveu: inclui `lateFee` (juros e multa) e não inclui `discount`.
-  Future<void> settle(
+  Future<bool> settle(
     OpenTitle title, {
     required String id,
     required String accountId,
@@ -190,47 +261,68 @@ class Workspace {
     required DateTime paymentDate,
     String lateFee = '0',
     String discount = '0',
-  }) => api.post('$_company/financial-titles/${title.id}/settlements', {
-    'id': id,
-    'accountId': accountId,
-    'amount': amount,
-    'lateFee': lateFee,
-    'discount': discount,
-    'paymentDate': toApiDate(paymentDate),
-  });
+  }) => _submit(
+    OperationType.settlement,
+    'financial-titles/${title.id}/settlements',
+    {
+      'id': id,
+      'accountId': accountId,
+      'amount': amount,
+      'lateFee': lateFee,
+      'discount': discount,
+      'paymentDate': toApiDate(paymentDate),
+    },
+    title: '${title.kind == Kind.expense ? 'Pagamento' : 'Recebimento'}: ${title.description}',
+    amount: amount,
+  );
 
   /// Paga a fatura inteira. A API recusa se o total mudou depois que a tela abriu.
-  Future<void> payInvoice(
+  Future<bool> payInvoice(
     Invoice invoice, {
     required String id,
     required String accountId,
     required DateTime paymentDate,
-  }) => api.post('$_company/credit-cards/${invoice.card.id}/invoice-payments', {
-    'id': id,
-    'dueDate': invoice.dueDate,
-    'accountId': accountId,
-    'amount': invoice.openAmount,
-    'paymentDate': toApiDate(paymentDate),
-  });
-
-  /// Guarda o dia em que a pessoa pagou ou entregou; `null` desfaz.
-  Future<void> mark(Obligation obligation, DateTime? doneOn) => api.put(
-    '$_company/mei-obligations/${obligation.code}/${obligation.period}',
-    {'doneOn': doneOn == null ? null : toApiDate(doneOn)},
+  }) => _submit(
+    OperationType.invoicePayment,
+    'credit-cards/${invoice.card.id}/invoice-payments',
+    {
+      'id': id,
+      'dueDate': invoice.dueDate,
+      'accountId': accountId,
+      'amount': invoice.openAmount,
+      'paymentDate': toApiDate(paymentDate),
+    },
+    title: 'Pagamento: ${invoice.description}',
+    amount: invoice.openAmount,
   );
 
-  /// Passa dinheiro de uma conta para outra. `id` como em `createEntry`.
-  Future<void> transfer({
+  /// Guarda o dia em que a pessoa pagou ou entregou; `null` desfaz.
+  Future<bool> mark(Obligation obligation, DateTime? doneOn) => _submit(
+    OperationType.obligation,
+    'mei-obligations/${obligation.code}/${obligation.period}',
+    {'doneOn': doneOn == null ? null : toApiDate(doneOn)},
+    id: const Uuid().v4(),
+    title: '${doneOn == null ? 'Desfazer: ' : ''}${obligation.name}',
+  );
+
+  /// Passa dinheiro de uma conta para outra.
+  Future<bool> transfer({
     required String id,
     required String fromAccountId,
     required String toAccountId,
     required String amount,
     required DateTime date,
-  }) => api.post('$_company/financial-transfers', {
-    'id': id,
-    'fromAccountId': fromAccountId,
-    'toAccountId': toAccountId,
-    'amount': amount,
-    'transferDate': toApiDate(date),
-  });
+  }) => _submit(
+    OperationType.transfer,
+    'financial-transfers',
+    {
+      'id': id,
+      'fromAccountId': fromAccountId,
+      'toAccountId': toAccountId,
+      'amount': amount,
+      'transferDate': toApiDate(date),
+    },
+    title: 'Transferência entre contas',
+    amount: amount,
+  );
 }

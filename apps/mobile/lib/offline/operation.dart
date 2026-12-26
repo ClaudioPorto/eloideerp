@@ -1,0 +1,98 @@
+import '../api/models.dart';
+
+enum OperationType { entry, title, settlement, invoicePayment, transfer, obligation, contact }
+
+enum OperationState {
+  waiting,
+
+  /// Já está na API, mas ainda não na cópia do aparelho.
+  sent,
+
+  /// A API recusou. Espera a pessoa decidir.
+  refused,
+}
+
+/// Um registro feito no app, guardado no aparelho antes de ser enviado. É o próprio pedido à API:
+/// repetir o envio não duplica, porque o `id` vai junto.
+class Operation {
+  Operation({
+    required this.id,
+    required this.user,
+    required this.type,
+    required this.method,
+    required this.path,
+    required this.body,
+    required this.title,
+    required this.createdAt,
+    this.amount,
+  });
+
+  Operation.fromJson(Json json)
+    : id = json['id'],
+      user = json['user'],
+      type = OperationType.values.byName(json['type']),
+      method = json['method'],
+      path = json['path'],
+      body = json['body'],
+      title = json['title'],
+      amount = json['amount'],
+      createdAt = DateTime.parse(json['createdAt']),
+      state = OperationState.values.byName(json['state']),
+      attempted = json['attempted'],
+      refusal = json['refusal'];
+
+  final String id;
+
+  /// E-mail de quem registrou. Só vai para a API na sessão da mesma pessoa.
+  final String user;
+  final OperationType type;
+  final String method;
+  final String path;
+  final Json body;
+
+  /// Como a pessoa reconhece o registro.
+  final String title;
+  final String? amount;
+  final DateTime createdAt;
+  OperationState state = OperationState.waiting;
+
+  /// Se o envio já começou alguma vez. A resposta pode ter se perdido; por isso, desde então não
+  /// dá para saber se a API gravou.
+  bool attempted = false;
+
+  /// Por que a API recusou.
+  String? refusal;
+
+  bool get canDiscard =>
+      state == OperationState.refused || (state == OperationState.waiting && !attempted);
+
+  /// Se precisa ir depois de `earlier`, que ainda não chegou à API.
+  bool waitsFor(Operation earlier) => switch (earlier) {
+    // O cliente cadastrado no aparelho vem antes do que o cita.
+    Operation(type: OperationType.contact) => body['contactId'] == earlier.id,
+    // Marcar e desmarcar a mesma obrigação: vale a última.
+    Operation(type: OperationType.obligation, state: OperationState.waiting) =>
+      path == earlier.path,
+    // A fatura é paga com o total que a pessoa viu, já com a compra.
+    Operation(type: OperationType.title, state: OperationState.waiting) =>
+      type == OperationType.invoicePayment &&
+          earlier.body['cardId'] != null &&
+          path.contains('/${earlier.body['cardId']}/'),
+    _ => false,
+  };
+
+  Json toJson() => {
+    'id': id,
+    'user': user,
+    'type': type.name,
+    'method': method,
+    'path': path,
+    'body': body,
+    'title': title,
+    'amount': amount,
+    'createdAt': createdAt.toIso8601String(),
+    'state': state.name,
+    'attempted': attempted,
+    'refusal': refusal,
+  };
+}

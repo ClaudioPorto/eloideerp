@@ -69,7 +69,7 @@ docs        Backlog, operação e inventário de dados pessoais
 
 ## App
 
-O app usa a mesma API da web, pelo endereço do site, e só funciona com internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
+O app usa a mesma API da web, pelo endereço do site. Depois da primeira entrada, também funciona sem internet: mostra os últimos dados, guarda os registros no aparelho e envia quando a conexão volta ([ADR-0008](docs/adr/0008-app-sem-internet.md)). Entrar e sair exigem internet. A conta, a empresa, as contas financeiras e as categorias são cadastradas no site. Clientes e fornecedores podem ser cadastrados no app e são editados no site. Estornos e cancelamentos também são feitos no site.
 
 Quem marca "Lembrar minha senha" abre o app com a digital, o rosto ou o PIN do celular. No site, a mesma entrada é ativada no convite do painel ou em Conta. Como funciona: [ADR-0005](docs/adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
 

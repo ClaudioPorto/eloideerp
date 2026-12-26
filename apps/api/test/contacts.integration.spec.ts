@@ -108,8 +108,23 @@ describe('cadastro', () => {
     await change(target, id, { archived: false }).expect(409);
   });
 
+  it('com o identificador de quem envia, repetir o pedido não duplica nem desfaz edição', async () => {
+    const target = await owner();
+    const id = randomUUID();
+    // O app pode repetir o envio antes de a primeira resposta chegar.
+    const answers = await Promise.all([create(target, { id }), create(target, { id })]);
+    expect(answers.map(({ status }) => status)).toEqual([201, 201]);
+    await change(target, id, { name: 'Maria Editada' }).expect(200);
+    expect(await created(target, { id })).toMatchObject({ id, name: 'Maria Editada' });
+    expect(await list(target)).toHaveLength(1);
+    expect(await actions(target.tenantId)).toEqual(['CONTACT_CREATED', 'CONTACT_CHANGED']);
+    // O identificador só vale dentro do tenant.
+    expect(await created(await owner(), { id })).toMatchObject({ name: 'Maria Fictícia' });
+  });
+
   it.each([
     [{ name: ' ' }],
+    [{ id: 'abc' }],
     [{ name: 'a'.repeat(121) }],
     [{ document: '529.982.247-24' }],
     [{ document: 52998224725 }],

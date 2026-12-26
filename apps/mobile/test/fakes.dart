@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:eloide_mobile/access_lock.dart';
@@ -5,6 +6,8 @@ import 'package:eloide_mobile/api/api_client.dart';
 import 'package:eloide_mobile/api/session_store.dart';
 import 'package:eloide_mobile/device_auth.dart';
 import 'package:eloide_mobile/format.dart';
+import 'package:eloide_mobile/offline/offline_store.dart';
+import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -37,6 +40,17 @@ class FakeDeviceAuth implements DeviceAuth {
   }
 }
 
+/// Guarda na memória o que ficaria no arquivo do aparelho.
+class MemoryOfflineStore implements OfflineStore {
+  String? content;
+
+  @override
+  Future<String?> read() async => content;
+
+  @override
+  Future<void> write(String content) async => this.content = content;
+}
+
 /// API de mentira: responde pelo caminho e guarda o que recebeu.
 class FakeApi {
   FakeApi([Map<String, Object?> overrides = const {}]) : routes = {..._routes(), ...overrides};
@@ -47,12 +61,24 @@ class FakeApi {
   final List<http.Request> requests = [];
   bool offline = false;
 
+  /// Pedidos, como "MÉTODO caminho", que a API grava, mas cuja resposta se perde.
+  final Set<String> lost = {};
+
   late final ApiClient client = ApiClient(
     site: Uri.parse('https://site.exemplo'),
     store: store,
     client: MockClient(_answer),
   );
   final MemoryStore store = MemoryStore(cookie);
+  final MemoryOfflineStore device = MemoryOfflineStore();
+  late final StreamController<void> connected = StreamController.broadcast();
+  late SyncService sync = SyncService(api: client, store: device, connected: connected.stream);
+
+  /// Como fechar e abrir o app: só resta o que foi gravado no aparelho.
+  void restart() {
+    sync.stop();
+    sync = SyncService(api: client, store: device, connected: connected.stream);
+  }
 
   /// O que o aparelho lembra para entrar sem digitar a senha.
   final MemoryStore access = MemoryStore();
@@ -69,7 +95,9 @@ class FakeApi {
     requests.add(request);
     if (offline) throw http.ClientException('sem rede');
     final path = request.url.path.replaceFirst('/api/v1/', '');
+    if (lost.contains('${request.method} $path')) throw http.ClientException('sem resposta');
     final answer = routes['${request.method} $path'];
+    if (answer is Future<http.Response>) return answer;
     if (answer is http.Response) return answer;
     if (answer is Function) return json(answer(request.url.queryParameters));
     if (answer == null) return json({'message': 'Não encontrado'}, 404);

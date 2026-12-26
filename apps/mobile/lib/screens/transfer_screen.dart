@@ -33,31 +33,29 @@ class _TransferScreenState extends State<TransferScreen> {
   }
 
   Future<String> _save() async {
-    await widget.workspace.transfer(
+    final sent = await widget.workspace.transfer(
       id: _id,
       fromAccountId: _fromId!,
       toAccountId: _toId!,
       amount: parseReais(_amount.text)!,
       date: _date,
     );
-    return 'Transferência salva.';
+    return savedMessage('Transferência salva.', sent: sent);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Transferir entre contas')),
-    body: LoadView(
-      load: widget.workspace.accounts,
-      builder: (accounts, reload) => accounts.length < 2
-          ? FullMessage(
-              title: 'Faltam contas',
-              text:
-                  'Para transferir, tenha pelo menos duas contas ativas. Cadastre no site, em '
-                  'Financeiro, Contas e categorias.',
-              onAction: reload,
-            )
-          : _fields(accounts),
-    ),
+    body: widget.workspace.accounts.length < 2
+        ? FullMessage(
+            title: 'Faltam contas',
+            text:
+                'Para transferir, tenha pelo menos duas contas ativas. Cadastre no site, em '
+                'Financeiro, Contas e categorias, e abra esta tela de novo.',
+            actionLabel: 'Voltar',
+            onAction: () => Navigator.of(context).pop(),
+          )
+        : _fields(widget.workspace.accounts),
   );
 
   Widget _fields(List<Option> accounts) => FormBody(

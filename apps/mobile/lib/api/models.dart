@@ -48,6 +48,12 @@ class Account extends Option {
   final bool isCash;
 }
 
+/// O dia `day` do mês, `later` meses depois, ou o último dia, se o mês for mais curto.
+DateTime dayInMonth(DateTime month, int day, [int later = 0]) {
+  final lastDay = DateTime(month.year, month.month + later + 1, 0).day;
+  return DateTime(month.year, month.month + later, day < lastDay ? day : lastDay);
+}
+
 /// Cartão de crédito. As datas seguem a mesma regra da web, em `invoices.ts`.
 class CreditCard extends Option {
   CreditCard.fromJson(super.json)
@@ -61,14 +67,9 @@ class CreditCard extends Option {
   final int closingDay;
   final int dueDay;
 
-  static DateTime _dayInMonth(DateTime month, int day, [int later = 0]) {
-    final lastDay = DateTime(month.year, month.month + later + 1, 0).day;
-    return DateTime(month.year, month.month + later, day < lastDay ? day : lastDay);
-  }
-
   DateTime _invoiceFor(DateTime purchase) {
-    final closed = !purchase.isBefore(_dayInMonth(purchase, closingDay));
-    return _dayInMonth(purchase, dueDay, (closed ? 1 : 0) + (dueDay > closingDay ? 0 : 1));
+    final closed = !purchase.isBefore(dayInMonth(purchase, closingDay));
+    return dayInMonth(purchase, dueDay, (closed ? 1 : 0) + (dueDay > closingDay ? 0 : 1));
   }
 
   /// Vencimento da fatura em que a compra costuma entrar: a compra feita no dia do fechamento já
@@ -77,7 +78,7 @@ class CreditCard extends Option {
 
   /// A fatura provável, a anterior e a seguinte.
   List<String> invoicesAround(DateTime purchase) => [
-    for (final later in [-1, 0, 1]) toApiDate(_dayInMonth(_invoiceFor(purchase), dueDay, later)),
+    for (final later in [-1, 0, 1]) toApiDate(dayInMonth(_invoiceFor(purchase), dueDay, later)),
   ];
 }
 
@@ -88,13 +89,15 @@ class Entry {
     required this.amount,
     required this.description,
     required this.paymentDate,
+    this.unsent = false,
   });
 
   Entry._fromJson(Json json)
     : kind = Kind.parse(json['kind']),
       amount = json['amount'],
       description = json['description'],
-      paymentDate = json['paymentDate'];
+      paymentDate = json['paymentDate'],
+      unsent = json['unsent'] == true;
 
   /// As que valem, sem os estornos. As compras pagas em uma fatura viram uma saída só.
   static List<Entry> list(Object? json) {
@@ -113,6 +116,7 @@ class Entry {
         amount: sumAmounts([entry.amount, ?entries[id]?.amount]),
         description: 'Fatura ${payment['card']['name']}',
         paymentDate: entry.paymentDate,
+        unsent: entry.unsent,
       );
     }
     return entries.values.toList();
@@ -122,6 +126,9 @@ class Entry {
   final String amount;
   final String description;
   final String paymentDate;
+
+  /// Se ainda está só no aparelho.
+  final bool unsent;
 }
 
 /// Quantos dias à frente o resumo avisa de um vencimento, e por quantos dias lembra uma obrigação
@@ -161,6 +168,9 @@ sealed class OpenItem {
   String get openAmount;
   String get dueDate;
 
+  /// Se ainda está só no aparelho, no todo ou em parte. Só pode ser pago depois do envio.
+  bool get unsent;
+
   /// Se já venceu ou vence em breve.
   bool isDue(DateTime today) => dueDate.compareTo(_shift(today, dueSoonDays)) <= 0;
 }
@@ -177,7 +187,8 @@ class OpenTitle extends OpenItem {
       openAmount = json['openAmount'],
       description = json['description'],
       competenceDate = json['competenceDate'],
-      dueDate = json['dueDate'];
+      dueDate = json['dueDate'],
+      unsent = json['unsent'] == true;
 
   final String id;
   @override
@@ -201,6 +212,8 @@ class OpenTitle extends OpenItem {
   final String competenceDate;
   @override
   final String dueDate;
+  @override
+  final bool unsent;
 }
 
 /// As compras de um cartão que vencem no mesmo dia.
@@ -214,6 +227,8 @@ class Invoice extends OpenItem {
 
   @override
   Kind get kind => Kind.expense;
+  @override
+  bool get unsent => purchases.any((purchase) => purchase.unsent);
   @override
   String get description => 'Fatura ${card.name}';
   @override
@@ -291,26 +306,26 @@ class MeiLimit {
 
 /// Os números do mês, como no painel da web.
 class Summary {
-  Summary.fromJson({
-    required Json result,
-    required Json cashFlow,
-    required Json titles,
-    required Json entries,
-    Json? revenue,
-    this.obligations,
-  }) : income = result['income'],
-       expense = result['expense'],
-       result = result['result'],
-       balance = cashFlow['total']['closing'],
-       receivable = titles['receivable'],
-       payable = titles['payable'],
-       open = OpenItem.list(titles['titles']),
-       entries = Entry.list(entries['entries']),
-       revenue = revenue?['total'],
-       meiLimit = switch (revenue?['meiLimit']) {
-         final Json limit => MeiLimit.fromJson(limit),
-         _ => null,
-       };
+  /// Lê a cópia guardada no aparelho, que junta as respostas da API.
+  Summary.fromJson(Json json)
+    : month = DateTime.parse(json['today']),
+      income = json['result']['income'],
+      expense = json['result']['expense'],
+      result = json['result']['result'],
+      balance = json['cashFlow']['total']['closing'],
+      receivable = json['titles']['receivable'],
+      payable = json['titles']['payable'],
+      open = OpenItem.list(json['titles']['titles']),
+      entries = Entry.list(json['entries']['entries']),
+      revenue = json['revenue']?['total'],
+      meiLimit = switch (json['revenue']?['meiLimit']) {
+        final Json limit => MeiLimit.fromJson(limit),
+        _ => null,
+      },
+      obligations = json['obligations'] == null ? null : Obligation.list(json['obligations']);
+
+  /// Dia no mês dos números. Sem internet, pode ser um mês que já passou.
+  final DateTime month;
 
   final String income;
   final String expense;

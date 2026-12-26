@@ -113,9 +113,7 @@ export default async function AppPage() {
               O app para Android está em fase de testes: use só dados fictícios.
             </p>
             <Availability release={release} />
-            <p className="text-sm">
-              Para Android 7 ou mais novo, com internet. Ainda não há versão para iPhone.
-            </p>
+            <p className="text-sm">Para Android 7 ou mais novo. Ainda não há versão para iPhone.</p>
             <div className={`${cardClass} flex items-center gap-5 max-lg:hidden`}>
               <AppQrCode />
               <p className="max-w-52">
@@ -164,7 +162,7 @@ export default async function AppPage() {
           <p>
             Baixe de novo por aqui e instale por cima, sem apagar o app. Só quem instalou o app
             antes de existir esta página precisa desinstalar a versão antiga, uma única vez. Seus
-            dados ficam na conta, e não no aparelho.
+            dados ficam na conta. Só o que ainda não foi enviado se perde ao desinstalar.
           </p>
         </div>
       </section>

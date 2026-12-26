@@ -16,6 +16,23 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+/// O pedido pode dar certo mais tarde, sem mudar nada nele.
+class TemporaryFailure extends ApiException {
+  const TemporaryFailure([
+    super.message = 'Não foi possível concluir. Tente de novo em instantes.',
+  ]);
+}
+
+/// A API não respondeu: sem internet, servidor fora do ar ou Wi-Fi que ainda pede login.
+class Unreachable extends TemporaryFailure {
+  const Unreachable() : super('Sem conexão com o servidor. Verifique a internet.');
+}
+
+/// A API negou o acesso, por exemplo porque o contrato terminou. Volta a valer se ele for renovado.
+class AccessDenied extends ApiException {
+  const AccessDenied(super.message);
+}
+
 /// A sessão terminou ou foi encerrada em outro aparelho. O app volta para a entrada.
 class SessionEnded extends ApiException {
   const SessionEnded() : super('Sua sessão terminou. Entre de novo para continuar.');
@@ -45,7 +62,6 @@ class ApiClient {
   int _signIns = 0;
 
   static const _timeout = Duration(seconds: 20);
-  static const _failed = 'Não foi possível concluir. Tente de novo em instantes.';
   static final _sessionCookie = RegExp(r'(?:__Secure-)?eloide\.session_token=[^;,\s]+');
 
   Future<void> restore() async {
@@ -64,7 +80,7 @@ class ApiClient {
       throw ApiException(_signInMessage(response.statusCode, code));
     }
     final cookie = _sessionCookie.stringMatch(response.headers['set-cookie'] ?? '');
-    if (cookie == null) throw const ApiException(_failed);
+    if (cookie == null) throw const TemporaryFailure();
     await _store.write(cookie);
     _cookie = cookie;
     _signIns++;
@@ -78,18 +94,25 @@ class ApiClient {
   Future<void> signOut() async {
     final response = await _send('POST', 'auth/sign-out', const {});
     if (response.statusCode != 200 && response.statusCode != 401) {
-      throw const ApiException(_failed);
+      throw const TemporaryFailure();
     }
     await _forget();
   }
 
-  Future<dynamic> get(String path) async => _read(await _send('GET', path));
+  Future<dynamic> get(String path) => request('GET', path);
 
-  Future<dynamic> post(String path, Map<String, Object?> body) async =>
-      _read(await _send('POST', path, body));
+  Future<dynamic> post(String path, Map<String, Object?> body) => request('POST', path, body);
 
-  Future<dynamic> put(String path, Map<String, Object?> body) async =>
-      _read(await _send('PUT', path, body));
+  Future<dynamic> request(String method, String path, [Map<String, Object?>? body]) async {
+    final cookie = _cookie;
+    final response = await _send(method, path, body);
+    if (response.statusCode == 401) {
+      // A recusa de uma sessão antiga não derruba a de quem acabou de entrar.
+      if (cookie == _cookie) await _forget();
+      throw const SessionEnded();
+    }
+    return _read(response);
+  }
 
   Future<http.Response> _send(String method, String path, [Map<String, Object?>? body]) async {
     final request = http.Request(method, site.resolve('/api/v1/$path'))
@@ -105,24 +128,29 @@ class ApiClient {
     try {
       return await _http.send(request).then(http.Response.fromStream).timeout(_timeout);
     } on Exception {
-      throw const ApiException('Sem conexão com o servidor. Verifique a internet.');
+      throw const Unreachable();
     }
   }
 
-  Future<dynamic> _read(http.Response response) async {
+  static dynamic _read(http.Response response) {
     final status = response.statusCode;
-    if (status == 401) {
-      await _forget();
-      throw const SessionEnded();
-    }
+    // Um Wi-Fi que pede login responde no lugar da API, com uma página ou um redirecionamento.
+    if (status >= 300 && status < 400) throw const Unreachable();
     if (status >= 200 && status < 300) {
-      return response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.body.isEmpty) return null;
+      try {
+        return jsonDecode(utf8.decode(response.bodyBytes));
+      } on FormatException {
+        throw const Unreachable();
+      }
     }
-    // Nestes casos a mensagem da API já vem em português, pronta para a pessoa ler.
+    // Nestes casos a mensagem da API já vem em português, pronta para a pessoa ler. Sem ela, quem
+    // respondeu não foi a API.
     final message = _error(response)['message'];
-    throw ApiException(
-      const {400, 403, 404, 409}.contains(status) && message is String ? message : _failed,
-    );
+    if (!const {400, 403, 404, 409}.contains(status) || message is! String) {
+      throw const TemporaryFailure();
+    }
+    throw status == 403 ? AccessDenied(message) : ApiException(message);
   }
 
   Future<void> _forget() async {
@@ -146,6 +174,6 @@ class ApiClient {
     'INVALID_EMAIL' => 'Informe um e-mail válido.',
     'EMAIL_NOT_VERIFIED' => 'Confirme seu e-mail antes de entrar. Enviamos um novo link para você.',
     _ when status == 429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
-    _ => _failed,
+    _ => const TemporaryFailure().message,
   };
 }

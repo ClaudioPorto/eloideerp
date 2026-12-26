@@ -7,11 +7,13 @@ import 'package:eloide_mobile/api/api_client.dart';
 import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/api/workspace.dart';
 import 'package:eloide_mobile/format.dart';
+import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:uuid/uuid.dart';
 
-import '../test/fakes.dart' show MemoryStore;
+import '../test/fakes.dart' show MemoryOfflineStore, MemoryStore;
 
 const _site = 'http://localhost:3000';
 const _mail = 'http://localhost:8025/api/v1';
@@ -29,15 +31,55 @@ Future<String> _confirmationToken(String email) async {
   fail('O e-mail de confirmação não chegou.');
 }
 
+/// Rede de verdade, que o teste pode desligar.
+class _Network extends http.BaseClient {
+  final _inner = http.Client();
+  bool offline = false;
+
+  /// O pedido chega à API, mas a resposta se perde.
+  bool losesAnswers = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (offline) throw http.ClientException('sem rede');
+    final response = await _inner.send(request);
+    if (losesAnswers && request.method != 'GET') throw http.ClientException('sem resposta');
+    return response;
+  }
+}
+
+/// Os números e as listas que a pessoa vê, para comparar.
+Map<String, Object?> _visible(Summary summary) => {
+  'entradas': summary.income,
+  'saídas': summary.expense,
+  'resultado': summary.result,
+  'saldo': summary.balance,
+  'a receber': summary.receivable,
+  'a pagar': summary.payable,
+  'em aberto': [
+    for (final item in summary.open) [item.description, item.openAmount, item.dueDate],
+  ],
+  // Do mesmo dia, a API devolve na ordem em que gravou.
+  'pagos': [for (final entry in summary.entries) '${entry.description} ${entry.amount}']..sort(),
+  'obrigações': [
+    for (final item in summary.obligations!) [item.name, item.doneOn, item.status],
+  ],
+};
+
 void main() {
   // O Flutter bloqueia a rede nos testes; aqui ela é o que se quer testar.
-  setUpAll(() => HttpOverrides.global = null);
+  setUpAll(() async {
+    HttpOverrides.global = null;
+    await initializeDateFormatting('pt_BR');
+  });
 
-  test('entra, lança sem duplicar, vê o resumo e sai', () async {
+  test('entra, registra sem internet, sincroniza sem duplicar e sai', () async {
     final email = 'app-${const Uuid().v4()}@example.com';
     const password = 'senha-do-app-1';
     final store = MemoryStore();
-    final api = ApiClient(site: Uri.parse(_site), store: store);
+    final device = MemoryOfflineStore();
+    final network = _Network();
+    final api = ApiClient(site: Uri.parse(_site), store: store, client: network);
     await api.post('auth/sign-up/email', {
       'name': 'Pessoa do App',
       'email': email,
@@ -53,7 +95,15 @@ void main() {
       throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('incorretos'))),
     );
     await api.signIn(email, password);
-    expect((await Workspace.load(api)).blocker, Blocker.noCompany);
+    var sync = SyncService(api: api, store: device);
+    Future<Workspace> refresh() async {
+      await sync.sync();
+      expect(sync.error, isNull);
+      expect(sync.unsent, isEmpty);
+      return sync.workspace!;
+    }
+
+    expect((await refresh()).blocker, Blocker.noCompany);
 
     // O cadastro inicial é feito no site.
     await api.post('companies', {
@@ -62,133 +112,183 @@ void main() {
       'tradeName': 'Loja do App',
       'meiSince': '2024-03-15',
     });
-    final workspace = await Workspace.load(api);
-    expect(workspace.blocker, isNull);
-    expect(workspace.companyName, 'Loja do App');
-    expect(workspace.fiscal, isTrue);
-    final company = 'companies/${workspace.companyId}';
+    final company = 'companies/${(await refresh()).companyId}';
+    expect(sync.workspace!.companyName, 'Loja do App');
     final today = todayInBrazil();
-    await api.post('$company/financial-accounts', {
-      'name': 'Banco',
-      'kind': 'CHECKING',
-      'openingBalance': '100.00',
-      'openingDate': toApiDate(DateTime(today.year, today.month, today.day - 1)),
-    });
+    DateTime later(int days) => DateTime(today.year, today.month, today.day + days);
+    for (final (name, kind, balance) in [('Banco', 'CHECKING', '100.00'), ('Caixa', 'CASH', '0')]) {
+      await api.post('$company/financial-accounts', {
+        'name': name,
+        'kind': kind,
+        'openingBalance': balance,
+        'openingDate': toApiDate(later(-1)),
+      });
+    }
     await api.post('$company/financial-categories', {'name': 'Vendas', 'kind': 'INCOME'});
+    await api.post('$company/financial-categories', {'name': 'Combustível', 'kind': 'EXPENSE'});
+    await api.post('$company/credit-cards', {'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
 
-    final accounts = await workspace.accounts();
-    final categories = await workspace.categories();
-    expect(categories.single.kind, Kind.income);
-    final id = const Uuid().v4();
-    Future<void> create() => workspace.createEntry(
-      id: id,
-      accountId: accounts.single.id,
-      categoryId: categories.single.id,
-      amount: parseReais('1.234,56')!,
-      description: 'Venda pelo app',
-      paymentDate: today,
-      competenceDate: today,
-    );
-    await create();
-    await create();
+    /// Registra sem internet, com o app fechado e aberto no meio, e depois sincroniza. Os números
+    /// que o app calculou sozinho têm de ser os que a API devolve.
+    Future<Summary> offline(Future<void> Function(Workspace workspace) register) async {
+      await refresh();
+      network.offline = true;
+      await register(sync.workspace!);
+      sync = SyncService(api: api, store: device);
+      await sync.sync();
+      final expected = _visible(sync.workspace!.summary!);
+      // A API grava, a resposta se perde e o pedido vai de novo.
+      network
+        ..offline = false
+        ..losesAnswers = true;
+      await sync.sync();
+      expect(sync.error, isA<Unreachable>());
+      expect(sync.unsent, isNotEmpty);
+      network.losesAnswers = false;
+      final summary = (await refresh()).summary!;
+      expect(_visible(summary), expected);
+      return summary;
+    }
 
-    final summary = await workspace.summary(today);
-    expect(summary.entries.single.description, 'Venda pelo app');
-    expect(summary.balance, '1334.56');
-    expect(summary.result, '1234.56');
-    expect(summary.receivable, '0.00');
-    expect(summary.meiLimit!.exceeded, isFalse);
+    String id() => const Uuid().v4();
+    final start = (await refresh());
+    final [bank, cash] = start.accounts;
+    final income = start.categories.firstWhere((item) => item.kind == Kind.income).id;
+    final expense = start.categories.firstWhere((item) => item.kind == Kind.expense).id;
+    final card = start.cards.single;
 
-    final titleId = const Uuid().v4();
-    await workspace.createTitle(
-      id: titleId,
-      categoryId: categories.single.id,
-      amount: '300.00',
-      description: 'Encomenda',
-      dueDate: toApiDate(DateTime(today.year, today.month, today.day + 10)),
-      competenceDate: today,
-    );
-    final title = (await workspace.summary(today)).open.single as OpenTitle;
-    final settlementId = const Uuid().v4();
-    Future<void> settle() => workspace.settle(
-      title,
-      id: settlementId,
-      accountId: accounts.single.id,
-      amount: '100',
-      paymentDate: today,
-    );
-    await settle();
-    await settle();
-    final obligation = summary.obligations!.firstWhere((item) => item.isPayment);
-    expect(obligation.doneOn, isNull);
-    await workspace.mark(obligation, today);
-
-    final after = await workspace.summary(today);
-    expect(after.open.single.openAmount, '200.00');
-    expect(after.receivable, '200.00');
-    expect(after.balance, '1434.56');
-    Obligation marked(Summary from) => from.obligations!.firstWhere(
-      (item) => item.code == obligation.code && item.period == obligation.period,
-    );
-    expect(marked(after).status, ObligationStatus.done);
-    expect(marked(after).doneOn, toApiDate(today));
-    await workspace.mark(obligation, null);
-    expect(marked(await workspace.summary(today)).doneOn, isNull);
-
-    final balance = (await workspace.summary(today)).balance;
-    await api.post('$company/financial-accounts', {
-      'name': 'Caixa',
-      'kind': 'CASH',
-      'openingBalance': '0',
-      'openingDate': toApiDate(today),
+    final sold = await offline((workspace) async {
+      final client = await workspace.createContact(
+        name: 'Ana Fictícia',
+        document: '529.982.247-25',
+        phone: '',
+        email: '',
+      );
+      await workspace.createEntry(
+        id: id(),
+        accountId: bank.id,
+        categoryId: income,
+        amount: parseReais('1.234,56')!,
+        description: 'Venda pelo app',
+        paymentDate: today,
+        competenceDate: today,
+        contactId: client.id,
+      );
+      // Do mês passado: muda o saldo, e não o resultado deste mês.
+      await workspace.createEntry(
+        id: id(),
+        accountId: bank.id,
+        categoryId: expense,
+        amount: '4.5',
+        description: 'Gasolina antiga',
+        paymentDate: today,
+        competenceDate: DateTime(today.year, today.month - 1, 15),
+      );
     });
-    final [bank, cash] = await workspace.accounts();
-    final transferId = const Uuid().v4();
-    Future<void> transfer() => workspace.transfer(
-      id: transferId,
-      fromAccountId: bank.id,
-      toAccountId: cash.id,
-      amount: '34.56',
-      date: today,
-    );
-    await transfer();
-    await transfer();
-    expect((await workspace.summary(today)).balance, balance);
+    expect(sold.balance, '1330.06');
+    expect(sold.result, '1234.56');
+    expect(sold.meiLimit!.exceeded, isFalse);
+    expect(sync.workspace!.contacts.single.name, 'Ana Fictícia');
+
+    final open = await offline((workspace) async {
+      await workspace.createTitle(
+        id: id(),
+        categoryId: income,
+        amount: '300',
+        description: 'Encomenda',
+        dueDate: toApiDate(later(10)),
+        competenceDate: today,
+      );
+      // Os centavos que sobram e os meses mais curtos seguem a conta da API.
+      await workspace.createTitle(
+        id: id(),
+        categoryId: expense,
+        amount: '100',
+        description: 'Batedeira',
+        dueDate: '2027-01-31',
+        competenceDate: today,
+        installments: 3,
+      );
+      for (final (amount, installments) in [('100.10', 1), ('0.20', 1), ('50', 7)]) {
+        await workspace.createTitle(
+          id: id(),
+          categoryId: expense,
+          amount: amount,
+          description: 'Compra de $amount',
+          dueDate: card.invoiceFor(today),
+          competenceDate: today,
+          cardId: card.id,
+          installments: installments,
+        );
+      }
+    });
+    expect(open.receivable, '300.00');
+    expect(open.payable, '250.30');
+
+    OpenTitle order(Summary from) =>
+        from.open.whereType<OpenTitle>().firstWhere((item) => item.description == 'Encomenda');
+    final paid = await offline((workspace) async {
+      await workspace.settle(
+        order(open),
+        id: id(),
+        accountId: bank.id,
+        amount: '102',
+        lateFee: '2',
+        discount: '10',
+        paymentDate: today,
+      );
+      await workspace.payInvoice(
+        open.open.whereType<Invoice>().first,
+        id: id(),
+        accountId: bank.id,
+        paymentDate: today,
+      );
+      await workspace.transfer(
+        id: id(),
+        fromAccountId: bank.id,
+        toAccountId: cash.id,
+        amount: '34.56',
+        date: today,
+      );
+      await workspace.mark(open.obligations!.firstWhere((item) => item.isPayment), today);
+    });
+    expect(order(paid).openAmount, '190.00');
+    expect(paid.obligations!.firstWhere((item) => item.isPayment).status, ObligationStatus.done);
     final month = toApiDate(today).substring(0, 7);
     expect(await api.get('$company/financial-transfers?month=$month'), hasLength(1));
 
-    await api.post('$company/financial-categories', {'name': 'Combustível', 'kind': 'EXPENSE'});
-    await api.post('$company/credit-cards', {'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
-    final card = (await workspace.cards()).single;
-    final fuel = (await workspace.categories()).firstWhere((item) => item.kind == Kind.expense);
-    for (final amount in ['100.10', '0.20']) {
-      await workspace.createTitle(
-        id: const Uuid().v4(),
-        categoryId: fuel.id,
-        amount: amount,
-        description: 'Gasolina',
-        dueDate: card.invoiceFor(today),
-        competenceDate: today,
-        cardId: card.id,
+    final settled = await offline((workspace) async {
+      await workspace.settle(
+        order(paid),
+        id: id(),
+        accountId: bank.id,
+        amount: '190',
+        paymentDate: today,
       );
-    }
-    // A compra só muda o saldo quando a fatura é paga, e as duas saem juntas.
-    final unpaid = await workspace.summary(today);
-    expect(unpaid.balance, balance);
-    final invoice = unpaid.open.whereType<Invoice>().single;
-    final paymentId = const Uuid().v4();
-    Future<void> pay() =>
-        workspace.payInvoice(invoice, id: paymentId, accountId: bank.id, paymentDate: today);
-    await pay();
-    await pay();
-    final paid = await workspace.summary(today);
-    expect(paid.open.whereType<Invoice>(), isEmpty);
-    expect(paid.balance, '1334.26');
-    expect(paid.entries.firstWhere((item) => item.kind == Kind.expense).amount, '100.30');
+      await workspace.mark(paid.obligations!.firstWhere((item) => item.isPayment), null);
+    });
+    expect(settled.receivable, '0.00');
+
+    // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
+    network.offline = true;
+    await sync.sync();
+    await sync.workspace!.settle(
+      order(paid),
+      id: id(),
+      accountId: bank.id,
+      amount: '1',
+      paymentDate: today,
+    );
+    network.offline = false;
+    await sync.sync();
+    expect(sync.unsent.single.refusal, 'Não há mais valor em aberto.');
+    await sync.discard(sync.unsent.single);
+    expect(_visible((await refresh()).summary!), _visible(settled));
 
     final cookie = store.value;
-    await api.signOut();
+    await sync.signOut();
     expect(store.value, isNull);
+    expect(device.content, isNot(contains('Pessoa do App')));
     // O cookie antigo não vale mais no servidor.
     final old = ApiClient(site: Uri.parse(_site), store: MemoryStore(cookie));
     await old.restore();

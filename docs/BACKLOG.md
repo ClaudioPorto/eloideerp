@@ -22,7 +22,8 @@
 | 16    | COM-01 | Clientes e fornecedores, no site e no app                | FIN-08, MOB-02             | Concluído                                      |
 | 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos         | COM-01, FIN-08             | Concluído                                      |
 | 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão              | FIN-10                     | Concluído                                      |
-| 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app | F0-04, MOB-02              | Em revisão no pull request                     |
+| 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app | F0-04, MOB-02              | Concluído                                      |
+| 20    | MOB-04 | App sem internet, com envio automático                   | MOB-02, FIN-11             | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -34,9 +35,10 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **SAA-01:** o contrato define os recursos e o prazo de cada cliente; sem direito, a API nega; nenhum preço ou plano é publicado antes de Claudio definir.
 - **SEG-01:** muitas tentativas na mesma conta são freadas mesmo vindas de IPs diferentes, sem revelar se o e-mail existe.
 - **WEB-01:** site, entrada e sistema seguem as imagens de referência em terracota e ardósia, nas três larguras, com contraste AA; o que as imagens mostram e o sistema ainda não tem (planos, preços, teste grátis, outros módulos, busca e avisos) fica de fora.
-- **MOB-01:** o app usa a mesma API e as mesmas permissões; funciona só com internet, e o uso offline fica para depois de especificar os conflitos.
+- **MOB-01:** o app usa a mesma API e as mesmas permissões; funciona só com internet. O uso sem internet veio na MOB-04.
 - **MOB-02:** o app registra valores a pagar e a receber, pagamentos totais ou parciais e obrigações cumpridas, com as mesmas regras da web; repetir o envio após uma falha não duplica nada; fica claro que o app não emite guia, não paga e não declara.
 - **MOB-03:** o app é baixado pelo site, sem login; cada versão nova instala por cima da anterior; a página diz com clareza se há arquivo para baixar, mostra a versão e a data e só fala do que o app já faz.
+- **MOB-04:** pedido de Claudio em 25/12/2026; sem internet, o app abre com os últimos dados, diz de quando eles são e aceita todos os registros; quando a internet volta, envia sozinho, sem duplicar; o que a API não aceita aparece com o motivo, e nada some sem aviso. Conflitos e limites na [ADR-0008](adr/0008-app-sem-internet.md). Fica de fora: enviar com o app fechado.
 - **FIN-07:** a transferência muda o saldo das duas contas e não o total; não entra em receita, despesa, resultado nem receita bruta; correção é por estorno; repetir o pedido não duplica.
 - **FIN-08:** a soma das parcelas é sempre o valor inteiro; a venda conta inteira no mês em que aconteceu; cada parcela é paga, estornada ou cancelada sozinha, e todas podem ser canceladas juntas se nenhuma tiver pagamento; repetir o pedido não duplica.
 - **FIN-09:** o caixa registra o que foi pago de fato; os juros e a multa não abatem o valor em aberto, e o desconto abate; os três contam no resultado do mês do pagamento; o estorno desfaz tudo junto; na receita bruta do MEI, o desconto não reduz e os juros recebidos entram só a partir de 2027.

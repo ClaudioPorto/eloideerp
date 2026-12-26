@@ -44,7 +44,7 @@ class SummaryView extends StatelessWidget {
         _Balance(summary.balance, onTransfer: onTransfer),
         const SizedBox(height: 16),
         Section(
-          title: formatMonth(today),
+          title: formatMonth(summary.month),
           note: 'Pela data da venda ou da compra, mesmo que ainda não paga.',
           children: [
             Amount('Receitas', summary.income, icon: Icons.arrow_outward, color: Brand.sucesso),
@@ -72,7 +72,7 @@ class SummaryView extends StatelessWidget {
         ],
         if (summary.meiLimit case final limit?) ...[
           const SizedBox(height: 16),
-          _Limit(limit: limit, revenue: summary.revenue!, year: today.year),
+          _Limit(limit: limit, revenue: summary.revenue!, year: summary.month.year),
         ],
         const SizedBox(height: 16),
         Section(
@@ -82,7 +82,7 @@ class SummaryView extends StatelessWidget {
             for (final entry in summary.entries.take(_maxItems))
               Item(
                 title: entry.description,
-                detail: formatDate(entry.paymentDate),
+                detail: '${formatDate(entry.paymentDate)}${entry.unsent ? '\n$unsentNote' : ''}',
                 value: formatReais('${entry.kind == Kind.expense ? '-' : ''}${entry.amount}'),
               ),
           ],
@@ -167,7 +167,10 @@ class _Limit extends StatelessWidget {
           backgroundColor: Brand.primariaClaro,
         ),
       ),
-      Text('${formatReais(revenue)} de ${formatReais(limit.amount)}. Veja os detalhes no site.'),
+      Text(
+        '${formatReais(revenue)} de ${formatReais(limit.amount)}. Só conta o que já foi enviado. '
+        'Veja os detalhes no site.',
+      ),
     ],
   );
 }

@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../access_lock.dart';
-import '../api/api_client.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../offline/sync_service.dart';
 import '../widgets/message.dart';
+import '../widgets/sync_banner.dart';
 import 'account_screen.dart';
 import 'invoice_screen.dart';
 import 'movement_screen.dart';
@@ -15,6 +16,7 @@ import 'settle_screen.dart';
 import 'summary_view.dart';
 import 'titles_view.dart';
 import 'transfer_screen.dart';
+import 'unsent_screen.dart';
 
 enum _Tab {
   summary('Resumo', Icons.home_outlined),
@@ -29,9 +31,9 @@ enum _Tab {
 
 /// Resumo do mês, valores em aberto e obrigações do MEI.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.api, required this.lock});
+  const HomeScreen({super.key, required this.sync, required this.lock});
 
-  final ApiClient api;
+  final SyncService sync;
   final AccessLock lock;
 
   @override
@@ -39,58 +41,47 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  Workspace? _workspace;
-  Summary? _summary;
-  Object? _error;
   _Tab _tab = _Tab.summary;
+  late final AppLifecycleListener _lifecycle;
+
+  SyncService get _sync => widget.sync;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    // Na volta, algo pode ter mudado no site, e a internet pode ter voltado.
+    _lifecycle = AppLifecycleListener(onShow: _sync.resume, onHide: _sync.pause);
+    _sync.start();
   }
 
-  /// Lê tudo de novo, porque o contrato e a empresa podem ter mudado no site.
-  Future<void> _load() async {
-    if (_error != null) setState(() => _error = null);
-    try {
-      final workspace = await Workspace.load(widget.api);
-      final summary = workspace.blocker == null ? await workspace.summary(todayInBrazil()) : null;
-      if (!mounted) return;
-      setState(() {
-        _workspace = workspace;
-        _summary = summary;
-      });
-    } on SessionEnded {
-      // O app já voltou para a entrada.
-    } on Object catch (error) {
-      if (!mounted) return;
-      if (_summary == null) {
-        setState(() => _error = error);
-      } else {
-        // Os números anteriores continuam na tela.
-        _notify(errorText(error));
-      }
-    }
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _sync.stop();
+    super.dispose();
   }
 
   void _notify(String message) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(message)));
 
-  /// Abre um formulário. Se ele gravou algo, avisa e lê os números de novo.
+  /// Abre um formulário e, se ele gravou algo, avisa.
   Future<void> _open(Widget Function(Workspace workspace) screen) async {
     final saved = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => screen(_workspace!)));
-    if (saved == null || !mounted) return;
-    _notify(saved);
-    await _load();
+        .push<String>(MaterialPageRoute(builder: (_) => screen(_sync.workspace!)));
+    if (saved != null && mounted) _notify(saved);
   }
 
+  void _openUnsent() =>
+      Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => UnsentScreen(sync: _sync)));
+
   @override
-  Widget build(BuildContext context) {
-    final workspace = _workspace;
-    final summary = _workspace?.blocker == null ? _summary : null;
+  Widget build(BuildContext context) => ListenableBuilder(listenable: _sync, builder: _content);
+
+  Widget _content(BuildContext context, Widget? _) {
+    final workspace = _sync.workspace;
+    final summary = workspace?.summary;
     final tabs = [
       for (final tab in _Tab.values)
         if (tab != _Tab.obligations || summary?.obligations != null) tab,
@@ -109,8 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) =>
-                    AccountScreen(api: widget.api, lock: widget.lock, workspace: workspace),
+                builder: (_) => AccountScreen(sync: _sync, lock: widget.lock, workspace: workspace),
               ),
             ),
           ),
@@ -141,41 +131,55 @@ class _HomeScreenState extends State<HomeScreen> {
                   NavigationDestination(icon: Icon(tab.icon), label: tab.label),
               ],
             ),
-      body: switch ((workspace?.blocker, summary)) {
-        _ when _error != null => FullMessage(title: errorText(_error), onAction: _load),
-        (final blocker?, _) => FullMessage(
-          title: blocker.title,
-          text: '${blocker.text}\n\n${widget.api.site.host}',
-          onAction: _load,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SyncBanner(sync: _sync, onOpen: _openUnsent),
+          Expanded(child: _body(workspace, summary, tab)),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(Workspace? workspace, Summary? summary, _Tab tab) {
+    if (workspace == null) {
+      return _sync.isLoading
+          ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando'))
+          : FullMessage(title: errorText(_sync.error), onAction: _sync.sync);
+    }
+    if (workspace.blocker case final blocker?) {
+      return FullMessage(
+        title: blocker.title,
+        text: '${blocker.text}\n\n${_sync.api.site.host}',
+        onAction: _sync.sync,
+      );
+    }
+    final today = todayInBrazil();
+    return RefreshIndicator(
+      onRefresh: _sync.sync,
+      child: switch (tab) {
+        _Tab.summary => SummaryView(
+          summary: summary!,
+          name: workspace.name,
+          today: today,
+          onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
         ),
-        (_, final summary?) => RefreshIndicator(
-          onRefresh: _load,
-          child: switch (tab) {
-            _Tab.summary => SummaryView(
-              summary: summary,
-              name: workspace!.name,
-              today: todayInBrazil(),
-              onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
-            ),
-            _Tab.titles => TitlesView(
-              summary: summary,
-              today: todayInBrazil(),
-              onOpen: (item) => _open(
-                (workspace) => switch (item) {
-                  OpenTitle() => SettleScreen(workspace: workspace, title: item),
-                  Invoice() => InvoiceScreen(workspace: workspace, invoice: item),
-                },
-              ),
-            ),
-            _Tab.obligations => ObligationsView(
-              obligations: summary.obligations!,
-              today: todayInBrazil(),
-              onOpen: (item) =>
-                  _open((workspace) => ObligationScreen(workspace: workspace, obligation: item)),
-            ),
-          },
+        _Tab.titles => TitlesView(
+          summary: summary!,
+          today: today,
+          onOpen: (item) => _open(
+            (workspace) => switch (item) {
+              OpenTitle() => SettleScreen(workspace: workspace, title: item),
+              Invoice() => InvoiceScreen(workspace: workspace, invoice: item),
+            },
+          ),
         ),
-        _ => const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando')),
+        _Tab.obligations => ObligationsView(
+          obligations: summary!.obligations!,
+          today: today,
+          onOpen: (item) =>
+              _open((workspace) => ObligationScreen(workspace: workspace, obligation: item)),
+        ),
       },
     );
   }

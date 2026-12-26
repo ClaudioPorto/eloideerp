@@ -1,50 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../api/api_client.dart';
 import '../api/models.dart';
 import '../format.dart';
 import 'message.dart';
 
-/// Carrega o que a tela precisa antes de mostrá-la.
-class LoadView<T extends Object> extends StatefulWidget {
-  const LoadView({super.key, required this.load, required this.builder});
-
-  final Future<T> Function() load;
-  final Widget Function(T data, VoidCallback reload) builder;
-
-  @override
-  State<LoadView<T>> createState() => _LoadViewState<T>();
-}
-
-class _LoadViewState<T extends Object> extends State<LoadView<T>> {
-  T? _data;
-  Object? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    if (_error != null) setState(() => _error = null);
-    try {
-      final data = await widget.load();
-      if (mounted) setState(() => _data = data);
-    } on SessionEnded {
-      // O app já voltou para a entrada.
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = error);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => switch (_data) {
-    _ when _error != null => FullMessage(title: errorText(_error), onAction: _load),
-    null => const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando')),
-    final data => widget.builder(data, _load),
-  };
-}
+/// Mensagem de sucesso, que diz se o registro ainda está só no aparelho.
+String savedMessage(String message, {required bool sent}) =>
+    sent ? message : '$message Guardado neste aparelho até a internet voltar.';
 
 /// Campos e botão de um formulário. Depois de gravar, fecha a tela com a mensagem de sucesso.
 class FormBody extends StatefulWidget {
@@ -72,6 +34,13 @@ class _FormBodyState extends State<FormBody> {
   bool _sending = false;
   String? _error;
 
+  void _close(String message) {
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of<String>(context)!;
+    // A trava pode ter coberto o formulário durante o envio: fechar a tela de cima a retiraria.
+    route.isCurrent ? navigator.pop(message) : navigator.removeRoute(route, message);
+  }
+
   Future<void> _submit() async {
     if (_sending || !_form.currentState!.validate()) return;
     setState(() {
@@ -80,7 +49,7 @@ class _FormBodyState extends State<FormBody> {
     });
     try {
       final message = await widget.onSubmit();
-      if (mounted) Navigator.of(context).pop(message);
+      if (mounted) _close(message);
     } on Object catch (error) {
       if (mounted) {
         setState(() {

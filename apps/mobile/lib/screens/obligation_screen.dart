@@ -21,8 +21,8 @@ class _ObligationScreenState extends State<ObligationScreen> {
   late DateTime _doneOn = _today;
 
   Future<String> _save(DateTime? doneOn) async {
-    await widget.workspace.mark(widget.obligation, doneOn);
-    return doneOn == null ? 'Registro desfeito.' : 'Registro salvo.';
+    final sent = await widget.workspace.mark(widget.obligation, doneOn);
+    return savedMessage(doneOn == null ? 'Registro desfeito.' : 'Registro salvo.', sent: sent);
   }
 
   @override
