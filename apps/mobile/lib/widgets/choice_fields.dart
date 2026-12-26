@@ -143,31 +143,42 @@ class CategoryField extends StatelessWidget {
   );
 }
 
-/// Cliente ou fornecedor. No orçamento, só `customer`, e é obrigatório.
+/// Quem o contato é no formulário. Só o cliente é obrigatório.
+enum ContactRole {
+  any('Cliente ou fornecedor, se quiser', 'Novo cliente ou fornecedor'),
+  customer('Cliente', 'Novo cliente'),
+  supplier('Fornecedor, se quiser', 'Novo fornecedor');
+
+  const ContactRole(this.label, this.addLabel);
+
+  final String label;
+  final String addLabel;
+}
+
 class ContactField extends StatelessWidget {
   const ContactField({
     super.key,
     required this.choices,
     required this.value,
     required this.onChanged,
-    this.customer = false,
+    this.role = ContactRole.any,
   });
 
   final Choices choices;
   final String? value;
   final ValueChanged<String?> onChanged;
-  final bool customer;
+  final ContactRole role;
 
   @override
   Widget build(BuildContext context) => _ChoiceField(
-    label: customer ? 'Cliente' : 'Cliente ou fornecedor, se quiser',
+    label: role.label,
     options: choices.contacts,
     value: value,
     onChanged: onChanged,
-    addLabel: customer ? 'Novo cliente' : 'Novo cliente ou fornecedor',
+    addLabel: role.addLabel,
     form: (onCreated) => ContactScreen(workspace: choices.workspace, onCreated: onCreated),
     onCreated: choices.contacts.add,
-    optional: !customer,
+    optional: role != ContactRole.customer,
   );
 }
 

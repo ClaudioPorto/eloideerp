@@ -1,0 +1,150 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api/models.dart';
+import '../offline/sync_service.dart';
+import '../stock.dart';
+import '../theme.dart';
+import '../widgets/cards.dart';
+import '../widgets/open_form.dart';
+import 'product_screen.dart';
+import 'production_screen.dart';
+import 'products_screen.dart';
+import 'recipe_screen.dart';
+import 'stock_screen.dart';
+
+/// Estoque e ficha técnica de um produto ou ingrediente.
+class ProductDetailsScreen extends StatelessWidget {
+  const ProductDetailsScreen({super.key, required this.sync, required this.productId});
+
+  final SyncService sync;
+  final String productId;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: sync,
+    builder: (context, _) {
+      final catalog = sync.workspace?.catalog ?? const <Product>[];
+      final product = catalog.where((product) => product.id == productId).firstOrNull;
+      return Scaffold(
+        appBar: AppBar(title: Text(product?.name ?? 'Produto')),
+        body: product == null || product.archived
+            // Arquivado agora, aqui ou no site.
+            ? const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Este cadastro não está mais na sua lista.'),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _stock(context, product),
+                  const SizedBox(height: 16),
+                  _recipe(context, product, catalog),
+                  const SizedBox(height: 16),
+                  OutlinedButton(
+                    onPressed: () => openForm(
+                      context,
+                      sync,
+                      (workspace) => ProductScreen(workspace: workspace, product: product),
+                    ),
+                    child: const Text('Editar cadastro'),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'O que entrou e saiu, e como desfazer uma produção, ficam no site.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ],
+              ),
+      );
+    },
+  );
+
+  Widget _stock(BuildContext context, Product product) {
+    final Product(:stock, :unit, :minStock, :supplier) = product;
+    return Section(
+      title: 'Estoque',
+      children: [
+        if (stock == null)
+          const Text(
+            'Você ainda não informou quanto tem. Sem isso, este item não entra nos avisos de '
+            'falta.',
+          )
+        else
+          Text(
+            formatStock(stock, unit),
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700),
+          ),
+        if (stockAlert(product) case final alert?)
+          Text(
+            alert,
+            style: const TextStyle(color: Brand.alerta, fontWeight: FontWeight.w600),
+          ),
+        if ([
+              if (minStock != null) 'Aviso quando chegar a ${formatStock(minStock, unit)}.',
+              if (onTheWay(product) case final coming?) '$coming.',
+              if (supplier != null) 'Fornecedor principal: ${supplier.name}.',
+              if (product.unsent) '$unsentNote.',
+            ]
+            case final notes when notes.isNotEmpty)
+          Text(notes.join('\n')),
+        FilledButton(
+          onPressed: () => openForm(
+            context,
+            sync,
+            (workspace) => StockScreen(workspace: workspace, product: product),
+          ),
+          child: const Text('Atualizar estoque'),
+        ),
+      ],
+    );
+  }
+
+  Widget _recipe(BuildContext context, Product product, List<Product> catalog) {
+    final recipe = product.recipe;
+    return Section(
+      title: 'Ficha técnica',
+      children: [
+        if (recipe == null)
+          const Text(
+            'Se você faz este item, diga o que ele leva e quanto. Assim o sistema baixa os '
+            'ingredientes e avisa o que falta comprar.',
+          )
+        else ...[
+          Text('Para fazer ${formatStock(recipe.makes, product.unit)}, você usa:'),
+          ..._ingredients(recipeNeeds(recipe, recipe.makes), catalog, 0),
+          FilledButton(
+            onPressed: () => openForm(
+              context,
+              sync,
+              (workspace) => ProductionScreen(workspace: workspace, product: product),
+            ),
+            child: const Text('Registrar produção'),
+          ),
+        ],
+        OutlinedButton(
+          onPressed: () => openForm(
+            context,
+            sync,
+            (workspace) => RecipeScreen(workspace: workspace, product: product),
+          ),
+          child: Text(recipe == null ? 'Montar ficha técnica' : 'Mudar ficha técnica'),
+        ),
+      ],
+    );
+  }
+
+  /// O que a receita leva e, dentro de cada item que também é feito, o que ele leva.
+  static Iterable<Widget> _ingredients(List<Need> needs, List<Product> catalog, int depth) sync* {
+    for (final need in needs) {
+      final product = catalog.where((product) => product.id == need.productId).firstOrNull;
+      if (product == null) continue;
+      yield Padding(
+        padding: EdgeInsets.only(left: 16.0 * depth.clamp(0, 4)),
+        child: ItemLine(product.name, formatStock(need.quantity, product.unit)),
+      );
+      if (product.recipe case final recipe?) {
+        yield* _ingredients(recipeNeeds(recipe, need.quantity), catalog, depth + 1);
+      }
+    }
+  }
+}

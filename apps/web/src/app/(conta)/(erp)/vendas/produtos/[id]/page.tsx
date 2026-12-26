@@ -12,7 +12,13 @@ import {
   type Product,
   type StockMovement,
 } from '../../../../../../lib/session';
-import { alertText, formatStock, recipeNeeds, stockAlert } from '../../../../../../lib/stock';
+import {
+  alertText,
+  formatStock,
+  isZero,
+  recipeNeeds,
+  stockAlert,
+} from '../../../../../../lib/stock';
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
@@ -49,7 +55,7 @@ interface SectionProps {
 }
 
 function Stock({ company, product }: SectionProps) {
-  const { stock, unit, minStock } = product;
+  const { stock, unit, minStock, onOrder, supplier } = product;
   const alert = stockAlert(product);
   return (
     <section
@@ -74,6 +80,14 @@ function Stock({ company, product }: SectionProps) {
       {minStock !== null && (
         <p className="text-sm">Aviso quando chegar a {formatStock(minStock, unit)}.</p>
       )}
+      {!isZero(onOrder) && (
+        <p>
+          <Link href="/vendas/compras" className={linkClass}>
+            {formatStock(onOrder, unit)} a caminho
+          </Link>
+        </p>
+      )}
+      {supplier && <p className="text-sm">Fornecedor principal: {supplier.name}</p>}
       <UpdateStock companyId={company.id} product={product} />
     </section>
   );
@@ -159,7 +173,8 @@ function History({ companyId, product, movements }: HistoryProps) {
       </h2>
       <ul className={`${cardClass} flex flex-col divide-y divide-areia`}>
         {movements.map((movement) => {
-          const { id, quantity, note, production, quote, createdAt } = movement;
+          const { id, quantity, note, production, createdAt } = movement;
+          const origin = originOf(movement);
           const made = production?.productId === product.id && !quantity.startsWith('-');
           return (
             <li
@@ -168,9 +183,9 @@ function History({ companyId, product, movements }: HistoryProps) {
             >
               <div>
                 <p>
-                  {quote ? (
-                    <Link href={`/vendas/${quote.id}`} className={linkClass}>
-                      Venda do orçamento {quote.number}
+                  {origin ? (
+                    <Link href={origin.href} className={linkClass}>
+                      {origin.label}
                     </Link>
                   ) : (
                     describe(movement, product)
@@ -198,6 +213,17 @@ function History({ companyId, product, movements }: HistoryProps) {
         })}
       </ul>
     </section>
+  );
+}
+
+/** Venda ou compra que mexeu no estoque. */
+function originOf({ quote, purchaseOrder }: StockMovement) {
+  if (quote) return { href: `/vendas/${quote.id}`, label: `Venda do orçamento ${quote.number}` };
+  return (
+    purchaseOrder && {
+      href: `/vendas/compras/${purchaseOrder.id}`,
+      label: `Chegou do pedido de compra ${purchaseOrder.number}`,
+    }
   );
 }
 

@@ -19,13 +19,35 @@ export interface NewSale {
     | { when: 'LATER'; dueDate: string; installments: number };
 }
 
+/** `id` é o do lançamento ou do primeiro título que a compra cria. */
+export interface NewPurchase {
+  id: string;
+  categoryId: string;
+  amount: Prisma.Decimal;
+  /** Dia da compra. Já paga, é também o dia em que o dinheiro saiu. */
+  purchaseDate: string;
+  payment:
+    | { when: 'NOW'; accountId: string }
+    /** `dueDate` é o primeiro vencimento. No cartão, o da fatura. */
+    | { when: 'LATER'; dueDate: string; installments: number; cardId: string | null };
+}
+
+interface Movement {
+  id: string;
+  categoryId: string;
+  competenceDate: string;
+  contactId: string | null;
+  amount: Prisma.Decimal;
+  description: string;
+}
+
 export interface SaleOrigin {
   contactId: string;
   amount: Prisma.Decimal;
   description: string;
 }
 
-/** Vendas que vêm de outro módulo. No Financeiro, são lançamentos e títulos como os outros. */
+/** Vendas e compras que vêm de outro módulo. No Financeiro, são lançamentos e títulos como os outros. */
 @Injectable()
 export class SalesService {
   constructor(
@@ -39,21 +61,61 @@ export class SalesService {
     target: CompanyTarget,
     { id, categoryId, saleDate, payment }: NewSale,
     origin: SaleOrigin,
-  ): Promise<{ entryId: string } | { titleId: string }> {
-    const { tenantId, companyId } = target;
+  ) {
+    await this.#requireKind(tx, target, categoryId, 'INCOME');
+    return this.#record(
+      tx,
+      target,
+      { ...origin, id, categoryId, competenceDate: saleDate },
+      payment.when === 'NOW' ? payment : { ...payment, cardId: null },
+    );
+  }
+
+  async recordPurchase(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    { id, categoryId, amount, purchaseDate, payment }: NewPurchase,
+    origin: { contactId: string | null; description: string },
+  ) {
+    await this.#requireKind(tx, target, categoryId, 'EXPENSE');
+    const purchase = { ...origin, id, categoryId, amount, competenceDate: purchaseDate };
+    return this.#record(tx, target, purchase, payment);
+  }
+
+  async #requireKind(
+    tx: TenantTransaction,
+    { tenantId, companyId }: CompanyTarget,
+    categoryId: string,
+    expected: 'INCOME' | 'EXPENSE',
+  ) {
     const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-    if (kind !== 'INCOME') throw new BadRequestException('Escolha uma categoria de receita.');
-    const sale = { ...origin, id, categoryId, competenceDate: saleDate };
+    if (kind === expected) return;
+    throw new BadRequestException(
+      `Escolha uma categoria de ${expected === 'INCOME' ? 'receita' : 'despesa'}.`,
+    );
+  }
+
+  async #record(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    movement: Movement,
+    payment: NewPurchase['payment'],
+  ): Promise<{ entryId: string } | { titleId: string }> {
+    const { id, competenceDate, amount } = movement;
     if (payment.when === 'NOW') {
       const { accountId } = payment;
-      await this.entries.createIn(tx, target, { ...sale, accountId, paymentDate: saleDate });
+      await this.entries.createIn(tx, target, {
+        ...movement,
+        accountId,
+        paymentDate: competenceDate,
+      });
       return { entryId: id };
     }
-    const { dueDate, installments } = payment;
-    if (!fitsInstallments(origin.amount, installments)) {
+    const { dueDate, installments, cardId } = payment;
+    if (!fitsInstallments(amount, installments)) {
       throw new BadRequestException(TOO_MANY_INSTALLMENTS);
     }
-    const title = { ...sale, dueDate, cardId: null };
+    const title = { ...movement, dueDate, cardId };
     if (installments > 1) {
       await this.titles.createInstallmentsIn(tx, target, { ...title, installments });
     } else {

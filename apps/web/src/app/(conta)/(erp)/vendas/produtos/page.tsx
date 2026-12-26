@@ -4,10 +4,16 @@ import Link from 'next/link';
 import { Area } from '../../../../../components/area';
 import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
-import { cardClass, linkClass } from '../../../../../components/ui';
+import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatReais } from '../../../../../lib/money';
-import { type Company, getProducts, type Product } from '../../../../../lib/session';
-import { alertText, formatStock, stockAlert, UNITS } from '../../../../../lib/stock';
+import {
+  type Company,
+  type Contact,
+  getContacts,
+  getProducts,
+  type Product,
+} from '../../../../../lib/session';
+import { alertText, formatStock, isZero, stockAlert, UNITS } from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddProduct, ProductActions } from './product-forms';
 
@@ -33,21 +39,37 @@ export default async function ProductsPage() {
 }
 
 async function Products({ company }: { company: Company }) {
-  const products = await getProducts(company.id);
+  const [products, allContacts] = await Promise.all([
+    getProducts(company.id),
+    getContacts(company.id),
+  ]);
+  const contacts = allContacts.filter(({ archived }) => !archived);
   const sold = products.filter(({ kind }) => kind !== 'INGREDIENT');
   const used = products.filter(({ kind }) => kind === 'INGREDIENT');
   return (
     <>
-      <AddProduct companyId={company.id} />
+      <AddProduct companyId={company.id} contacts={contacts} />
       <Alerts products={products} />
       {products.length === 0 && <p>Nada cadastrado ainda. O preço é opcional.</p>}
       {sold.length > 0 && (
-        <Group id="vende" title="O que você vende" companyId={company.id} products={sold}>
+        <Group
+          id="vende"
+          title="O que você vende"
+          companyId={company.id}
+          contacts={contacts}
+          products={sold}
+        >
           Mudar o preço aqui vale para os próximos orçamentos. Os já feitos não mudam.
         </Group>
       )}
       {used.length > 0 && (
-        <Group id="usa" title="Ingredientes e materiais" companyId={company.id} products={used}>
+        <Group
+          id="usa"
+          title="Ingredientes e materiais"
+          companyId={company.id}
+          contacts={contacts}
+          products={used}
+        >
           O que você usa para fazer. Não aparece nos orçamentos.
         </Group>
       )}
@@ -86,25 +108,39 @@ function Alerts({ products }: { products: Product[] }) {
                 >
                   {product.name}
                 </Link>
-                <span className="font-medium">{text}</span>
+                <span className="font-medium">
+                  {text}
+                  {onWay(product)}
+                </span>
               </li>
             ))}
           </ul>
         </div>
       ))}
+      <Link
+        href="/vendas/compras"
+        className={`${secondaryButtonClass} justify-self-start md:col-span-2`}
+      >
+        Ver pedidos de compra
+      </Link>
     </section>
   );
 }
+
+/** ", 5 kg a caminho" se há pedido ao fornecedor. */
+const onWay = ({ onOrder, unit }: Product) =>
+  isZero(onOrder) ? '' : `, ${formatStock(onOrder, unit)} a caminho`;
 
 interface GroupProps {
   id: string;
   title: string;
   companyId: string;
+  contacts: Contact[];
   products: Product[];
   children: string;
 }
 
-function Group({ id, title, companyId, products, children }: GroupProps) {
+function Group({ id, title, companyId, contacts, products, children }: GroupProps) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-xl font-semibold">
@@ -113,15 +149,26 @@ function Group({ id, title, companyId, products, children }: GroupProps) {
       <p>{children}</p>
       <ul className="grid gap-4 md:grid-cols-2">
         {products.map((product) => (
-          <ProductItem key={product.id} companyId={companyId} product={product} />
+          <ProductItem
+            key={product.id}
+            companyId={companyId}
+            contacts={contacts}
+            product={product}
+          />
         ))}
       </ul>
     </section>
   );
 }
 
-function ProductItem({ companyId, product }: { companyId: string; product: Product }) {
-  const { id, kind, name, price, unit, stock, archived } = product;
+interface ProductItemProps {
+  companyId: string;
+  contacts: Contact[];
+  product: Product;
+}
+
+function ProductItem({ companyId, contacts, product }: ProductItemProps) {
+  const { id, kind, name, price, unit, stock, supplier, archived } = product;
   const alert = stockAlert(product);
   return (
     <li
@@ -150,7 +197,11 @@ function ProductItem({ companyId, product }: { companyId: string; product: Produ
       )}
       {kind !== 'SERVICE' && (
         <>
-          <p>{stock === null ? 'Estoque não informado' : `Estoque: ${formatStock(stock, unit)}`}</p>
+          <p>
+            {stock === null ? 'Estoque não informado' : `Estoque: ${formatStock(stock, unit)}`}
+            {onWay(product)}
+          </p>
+          {supplier && <p className="text-sm">Fornecedor: {supplier.name}</p>}
           <Link
             href={`/vendas/produtos/${id}`}
             aria-label={`Estoque e receita de ${name}`}
@@ -160,7 +211,7 @@ function ProductItem({ companyId, product }: { companyId: string; product: Produ
           </Link>
         </>
       )}
-      <ProductActions companyId={companyId} product={product} />
+      <ProductActions companyId={companyId} contacts={contacts} product={product} />
     </li>
   );
 }

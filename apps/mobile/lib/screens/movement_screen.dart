@@ -8,27 +8,6 @@ import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
 import '../widgets/movement_fields.dart';
 
-/// De onde o dinheiro saiu ou para onde foi, com as mesmas opções da web.
-enum Origin {
-  cash('Caixa', 'Dinheiro', 'Dinheiro'),
-  bank('Banco', 'Pix, débito ou transferência', 'Pix, transferência ou depósito'),
-  card('Cartão de crédito', 'Paga na fatura', ''),
-  later('Ainda não paguei', 'Boleto, conta fixa ou fiado', 'Fiado, a prazo ou todo mês');
-
-  const Origin(this._label, this._expenseHint, this._incomeHint);
-
-  final String _label;
-  final String _expenseHint;
-  final String _incomeHint;
-
-  static List<Origin> of(Kind kind) =>
-      kind == Kind.expense ? values : values.where((origin) => origin != card).toList();
-
-  String label(Kind kind) => this == later && kind == Kind.income ? 'Ainda não recebi' : _label;
-
-  String hint(Kind kind) => kind == Kind.expense ? _expenseHint : _incomeHint;
-}
-
 /// O único formulário de entradas e saídas. A origem diz o que falta perguntar.
 /// Depois de salvar, fecha com a mensagem de sucesso.
 class MovementScreen extends StatefulWidget {
@@ -175,7 +154,14 @@ class _MovementScreenState extends State<MovementScreen> {
           value: _categoryId,
           onChanged: (id) => setState(() => _categoryId = id),
         ),
-        _origins(),
+        OriginField(
+          kind: _kind,
+          value: _origin,
+          onChanged: (origin) => setState(() {
+            _origin = origin;
+            _chooseOnly();
+          }),
+        ),
         ...switch (_origin) {
           Origin.cash || Origin.bank => _paidFields(),
           Origin.card => _cardFields(),
@@ -188,34 +174,6 @@ class _MovementScreenState extends State<MovementScreen> {
         ),
       ],
     ),
-  );
-
-  Widget _origins() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        _kind == Kind.expense ? 'De onde sai o dinheiro?' : 'Onde entra o dinheiro?',
-        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      ),
-      RadioGroup(
-        groupValue: _origin,
-        onChanged: (origin) => setState(() {
-          _origin = origin!;
-          _chooseOnly();
-        }),
-        child: Column(
-          children: [
-            for (final origin in Origin.of(_kind))
-              RadioListTile(
-                contentPadding: EdgeInsets.zero,
-                value: origin,
-                title: Text(origin.label(_kind)),
-                subtitle: Text(origin.hint(_kind)),
-              ),
-          ],
-        ),
-      ),
-    ],
   );
 
   List<Widget> _paidFields() => [

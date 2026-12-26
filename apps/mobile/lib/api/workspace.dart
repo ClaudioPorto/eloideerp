@@ -4,6 +4,7 @@ import '../format.dart';
 import '../offline/operation.dart';
 import '../offline/projection.dart';
 import '../offline/sync_service.dart';
+import '../stock.dart';
 import 'api_client.dart';
 import 'models.dart';
 
@@ -28,6 +29,41 @@ enum Blocker {
   final String text;
 }
 
+/// O que se informa em um cadastro. `price` nulo: muda a cada venda. `minStock` nulo: sem aviso.
+typedef ProductData = ({
+  String name,
+  ProductKind type,
+  String? price,
+  Unit unit,
+  String? minStock,
+  String? supplierId,
+});
+
+/// O que aconteceu com o estoque. `code` é o valor usado pela API.
+enum StockChange {
+  entry('ENTRY', 'Chegou', 'Comprei ou recebi', 'Quanto chegou?'),
+  count('COUNT', 'Contei', 'O total que tenho', 'Quanto tem agora?'),
+  loss('LOSS', 'Saiu ou perdi', 'Estragou, usei ou dei', 'Quanto saiu?');
+
+  const StockChange(this.code, this.label, this.hint, this.question);
+
+  final String code;
+  final String label;
+  final String hint;
+  final String question;
+}
+
+/// O valor de uma compra que chegou: já pago em `accountId` ou a pagar a partir de `dueDate`.
+typedef PurchaseExpense = ({
+  String categoryId,
+  String amount,
+  DateTime purchaseDate,
+  String? accountId,
+  String? dueDate,
+  int installments,
+  String? cardId,
+});
+
 /// Quem entrou e a empresa em uso, como estão no aparelho. Só decide o que mostrar: quem autoriza
 /// é a API. Os registros devolvem `true` se a API já recebeu, ou `false` se ainda serão enviados.
 class Workspace {
@@ -42,7 +78,8 @@ class Workspace {
     this.cards = const [],
     this.categories = const [],
     this.contacts = const [],
-    this.products = const [],
+    this.catalog = const [],
+    this.purchaseOrders = const [],
     this.blocker,
   });
 
@@ -58,8 +95,25 @@ class Workspace {
   final List<CreditCard> cards;
   final List<Option> categories;
   final List<Option> contacts;
-  final List<Product> products;
+
+  /// Tudo o que está cadastrado, também os ingredientes e os arquivados, que uma receita pode usar.
+  final List<Product> catalog;
+
+  /// Os que ainda não chegaram, do mais novo para o mais antigo.
+  final List<PurchaseOrder> purchaseOrders;
   final Blocker? blocker;
+
+  /// O que se vende.
+  List<Product> get products => [
+    for (final product in catalog)
+      if (!product.archived && !product.isIngredient) product,
+  ];
+
+  /// O que se compra ou se usa em uma receita.
+  List<Product> get supplies => [
+    for (final product in catalog)
+      if (!product.archived && !product.isService) product,
+  ];
 
   /// Monta a empresa a partir de `snapshot`, com o que ainda não foi enviado.
   factory Workspace.fromSnapshot(
@@ -91,7 +145,8 @@ class Workspace {
       cards: CreditCard.list(data['cards']),
       categories: Option.categories(data['categories']),
       contacts: Option.contacts(data['contacts']),
-      products: Product.list(data['products']),
+      catalog: Product.list(data['products']),
+      purchaseOrders: PurchaseOrder.list(data['purchaseOrders']),
     );
   }
 
@@ -127,6 +182,7 @@ class Workspace {
       'contacts': api.get('$path/contacts').then(_withoutDetails),
       'products': api.get('$path/products'),
       'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
+      'purchaseOrders': api.get('$path/purchase-orders').then(_openOrders),
       if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
       if (fiscal) 'obligations': _obligations(api, path, today),
     };
@@ -151,6 +207,11 @@ class Workspace {
         ...quote,
         'contact': {'id': quote['contact']['id'], 'name': quote['contact']['name']},
       },
+  ];
+
+  static List<Json> _openOrders(dynamic orders) => [
+    for (final order in (orders as List).cast<Json>())
+      if (order['status'] == 'OPEN') order,
   ];
 
   static Future<List<Json>> _obligations(ApiClient api, String path, DateTime today) async {
@@ -209,40 +270,137 @@ class Workspace {
     return Option(id: id, name: name);
   }
 
-  /// Produto ou serviço. `price` nulo: muda a cada venda.
-  Future<(Product, bool)> createProduct({
-    required String name,
-    required bool isService,
-    required String? price,
-  }) async {
-    final product = Product(id: const Uuid().v4(), name: name, isService: isService, price: price);
+  /// Produto, serviço ou ingrediente.
+  Future<(Product, bool)> createProduct(ProductData data) async {
+    final id = const Uuid().v4();
     final sent = await _submit(OperationType.product, 'products', {
-      'id': product.id,
-      ..._productData(name, isService, price),
-    }, title: name);
+      'id': id,
+      ..._productData(data),
+    }, title: data.name);
+    final product = Product(
+      id: id,
+      name: data.name,
+      type: data.type,
+      price: data.price,
+      unit: data.unit,
+      minStock: data.minStock,
+    );
     return (product, sent);
   }
 
   /// Muda o cadastro. Os orçamentos que já existem ficam como estão.
-  Future<bool> editProduct(
-    Product product, {
-    required String name,
-    required bool isService,
-    required String? price,
-    required bool archived,
-  }) => _submit(
+  Future<bool> editProduct(Product product, ProductData data, {required bool archived}) => _submit(
     OperationType.productEdit,
     'products/${product.id}',
-    {..._productData(name, isService, price), 'archived': archived},
+    {..._productData(data), 'archived': archived},
     id: const Uuid().v4(),
     title: 'Edição: ${product.name}',
   );
 
-  static Json _productData(String name, bool isService, String? price) => {
-    'kind': isService ? 'SERVICE' : 'PRODUCT',
-    'name': name,
-    'price': price,
+  static Json _productData(ProductData data) => {
+    'kind': data.type.code,
+    'name': data.name,
+    'price': data.price,
+    'unit': data.unit.code,
+    'minStock': data.minStock,
+    'supplierId': data.supplierId,
   };
+
+  /// Troca a ficha técnica inteira.
+  Future<bool> saveRecipe(Product product, Recipe recipe) => _submit(
+    OperationType.recipe,
+    'products/${product.id}/recipe',
+    {'yield': recipe.makes, 'items': _items(recipe.items)},
+    id: const Uuid().v4(),
+    title: 'Ficha técnica: ${product.name}',
+  );
+
+  Future<bool> removeRecipe(Product product) => _submit(
+    OperationType.recipeRemoval,
+    'products/${product.id}/recipe',
+    {},
+    id: const Uuid().v4(),
+    title: 'Apagar ficha técnica: ${product.name}',
+  );
+
+  Future<bool> moveStock(
+    Product product,
+    StockChange change, {
+    required String id,
+    required String quantity,
+    required String note,
+  }) => _submit(OperationType.stockMovement, 'products/${product.id}/stock-movements', {
+    'id': id,
+    'kind': change.code,
+    'quantity': quantity,
+    'note': note.isEmpty ? null : note,
+  }, title: 'Estoque: ${product.name}, ${formatStock(quantity, product.unit)}');
+
+  /// Gasta o que a ficha técnica pede e soma o que foi feito.
+  Future<bool> produce(Product product, {required String id, required String quantity}) => _submit(
+    OperationType.production,
+    'products/${product.id}/productions',
+    {'id': id, 'quantity': quantity},
+    title: 'Produção: ${product.name}, ${formatStock(quantity, product.unit)}',
+  );
+
+  /// Guarda um pedido de compra. Nada é enviado ao fornecedor.
+  Future<bool> createPurchaseOrder({
+    required String id,
+    required String? supplierId,
+    required String notes,
+    required List<Need> items,
+  }) => _submit(OperationType.purchaseOrder, 'purchase-orders', {
+    'id': id,
+    'contactId': supplierId,
+    'notes': notes,
+    'items': _items(items),
+  }, title: 'Pedido de compra novo');
+
+  /// Soma no estoque o que chegou e, com `expense`, registra a despesa.
+  Future<bool> receivePurchaseOrder(
+    PurchaseOrder order, {
+    required String id,
+    required List<Need> items,
+    required PurchaseExpense? expense,
+  }) => _submit(
+    OperationType.purchaseReceipt,
+    'purchase-orders/${order.id}/receipt',
+    {
+      'items': _items(items),
+      'expense': expense == null
+          ? null
+          : {
+              'id': id,
+              'categoryId': expense.categoryId,
+              'amount': expense.amount,
+              'purchaseDate': toApiDate(expense.purchaseDate),
+              'payment': expense.accountId != null
+                  ? {'when': 'NOW', 'accountId': expense.accountId}
+                  : {
+                      'when': 'LATER',
+                      'dueDate': expense.dueDate,
+                      'installments': expense.installments,
+                      'cardId': expense.cardId,
+                    },
+            },
+    },
+    id: id,
+    title: 'Chegada: ${order.name}',
+    amount: expense?.amount,
+  );
+
+  Future<bool> cancelPurchaseOrder(PurchaseOrder order) => _submit(
+    OperationType.purchaseCancellation,
+    'purchase-orders/${order.id}/cancellation',
+    {},
+    id: const Uuid().v4(),
+    title: 'Cancelamento: ${order.name}',
+  );
+
+  static List<Json> _items(List<Need> items) => [
+    for (final (:productId, :quantity) in items) {'productId': productId, 'quantity': quantity},
+  ];
 
   Future<Option> createCategory({required String name, required Kind kind}) async {
     final id = const Uuid().v4();

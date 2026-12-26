@@ -191,6 +191,7 @@ Map<String, Object?> _routes() => {
     {'id': 'd2', 'kind': 'SERVICE', 'name': 'Decoração', 'price': null, 'archived': false},
     {'id': 'd3', 'kind': 'PRODUCT', 'name': 'Antigo', 'price': '1.00', 'archived': true},
   ],
+  'GET companies/c1/purchase-orders': <Object>[],
   'GET companies/c1/quotes': [
     {
       'id': 'q1',
@@ -292,4 +293,80 @@ Map<String, Object?> _entry(String description, String kind, String amount, {Str
   'paymentDate': day(0),
   'reversal': null,
   'invoicePayment': null,
+};
+
+/// Uma confeitaria: o bolo leva farinha e recheio, e o recheio leva leite. A farinha está no aviso.
+final bakery = <String, Object?>{
+  'GET companies/c1/contacts': [
+    {'id': 'p1', 'name': 'Ana Fictícia', 'archived': false},
+    {'id': 'p3', 'name': 'Atacado Fictício', 'archived': false},
+  ],
+  'GET companies/c1/products': [
+    _product(
+      'bolo',
+      'Bolo',
+      '1',
+      kind: 'PRODUCT',
+      recipe: ('2', {'farinha': '1', 'recheio': '0.4'}),
+    ),
+    _product('recheio', 'Recheio', null, recipe: ('1', {'leite': '0.5'})),
+    {
+      ..._product('farinha', 'Farinha', '2'),
+      'minStock': '2',
+      'supplier': {'id': 'p3', 'name': 'Atacado Fictício'},
+    },
+    _product('leite', 'Leite', '1', unit: 'LITER'),
+  ],
+  'GET companies/c1/quotes': [
+    {
+      'id': 'q1',
+      'number': 7,
+      'status': 'OPEN',
+      'contact': {'id': 'p1', 'name': 'Ana Fictícia'},
+      'issueDate': '2026-01-10',
+      'validUntil': null,
+      'discount': '0.00',
+      'notes': null,
+      'items': [
+        {
+          'productId': 'bolo',
+          'description': 'Bolo',
+          'quantity': '7',
+          'unitPrice': '40.00',
+          'total': '280.00',
+        },
+      ],
+      'total': '280.00',
+      'sale': null,
+    },
+  ],
+};
+
+Map<String, Object?> _product(
+  String id,
+  String name,
+  String? stock, {
+  String kind = 'INGREDIENT',
+  String unit = 'KILOGRAM',
+  (String, Map<String, String>)? recipe,
+}) => {
+  'id': id,
+  'kind': kind,
+  'name': name,
+  'price': null,
+  'unit': unit,
+  'recipe': recipe == null
+      ? null
+      : {
+          'yield': recipe.$1,
+          'items': [
+            for (final MapEntry(:key, :value) in recipe.$2.entries)
+              {'productId': key, 'quantity': value},
+          ],
+        },
+  'minStock': null,
+  'stock': stock,
+  'onOrder': '0',
+  'supplier': null,
+  'archived': false,
 };

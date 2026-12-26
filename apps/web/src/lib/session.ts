@@ -88,6 +88,10 @@ export interface Product {
   minStock: string | null;
   /** Nulo se nunca teve movimento: o estoque não é controlado. */
   stock: string | null;
+  /** Pedido a fornecedores e que ainda não chegou. */
+  onOrder: string;
+  /** Fornecedor principal. */
+  supplier: { id: string; name: string } | null;
   archived: boolean;
 }
 
@@ -108,7 +112,30 @@ export interface StockMovement {
     reversed: boolean;
   } | null;
   quote: { id: string; number: number } | null;
+  purchaseOrder: { id: string; number: number } | null;
   createdAt: string;
+}
+
+/** Pedido de compra. O estoque só sobe quando a compra chega. */
+export interface PurchaseOrder {
+  id: string;
+  /** Sequencial em cada empresa. */
+  number: number;
+  status: 'OPEN' | 'RECEIVED' | 'CANCELLED';
+  supplier: { id: string; name: string } | null;
+  notes: string | null;
+  items: {
+    productId: string;
+    name: string;
+    unit: Product['unit'];
+    quantity: string;
+    /** Nulo enquanto não chega. */
+    receivedQuantity: string | null;
+  }[];
+  /** Lançamento, se já paga, ou valor a pagar. Nulo se a pessoa não registrou. */
+  expense: { entryId: string | null; titleId: string | null } | null;
+  createdAt: string;
+  receivedAt: string | null;
 }
 
 /** Cartão de crédito. Não guarda o número. */
@@ -375,6 +402,14 @@ export const getProducts = async (companyId: string) =>
   ((await read<Product[]>(`companies/${companyId}/products`)) ?? []).sort((a, b) =>
     a.name.localeCompare(b.name, 'pt-BR'),
   );
+
+/** Pedidos de compra, do mais novo para o mais antigo. Só para componentes de servidor. */
+export const getPurchaseOrders = async (companyId: string) =>
+  (await read<PurchaseOrder[]>(`companies/${companyId}/purchase-orders`)) ?? [];
+
+/** `null` se o pedido não é desta empresa. Só para componentes de servidor. */
+export const getPurchaseOrder = (companyId: string, id: string) =>
+  read<PurchaseOrder>(`companies/${companyId}/purchase-orders/${encodeURIComponent(id)}`, 404);
 
 /** O que entrou e saiu do estoque, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getStockMovements = async (companyId: string, productId: string) =>

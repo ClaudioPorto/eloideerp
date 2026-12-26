@@ -4,5 +4,6 @@ export { ContactsService, type ContactSummary } from './contacts/contacts.servic
 export { FinancialModule } from './financial.module.ts';
 export { type CompanyTarget, registryUpdate } from './registry.ts';
 export { ResultService } from './result/result.service.ts';
+export { newPurchaseSchema, PurchaseRequest } from './sales/purchase.dto.ts';
 export { newSaleSchema, SaleRequest } from './sales/sale.dto.ts';
-export { type NewSale, SalesService } from './sales/sales.service.ts';
+export { type NewPurchase, type NewSale, SalesService } from './sales/sales.service.ts';

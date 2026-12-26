@@ -6,6 +6,8 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../offline/sync_service.dart';
 import '../widgets/message.dart';
+import '../widgets/movement_fields.dart';
+import '../widgets/open_form.dart';
 import '../widgets/sync_banner.dart';
 import 'account_screen.dart';
 import 'edit_screen.dart';
@@ -15,8 +17,8 @@ import 'movement_screen.dart';
 import 'obligation_screen.dart';
 import 'obligations_view.dart';
 import 'quote_screen.dart';
-import 'product_screen.dart';
 import 'products_screen.dart';
+import 'purchases_screen.dart';
 import 'quote_details_screen.dart';
 import 'quotes_view.dart';
 import 'settle_screen.dart';
@@ -69,41 +71,18 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _notify(String message) => ScaffoldMessenger.of(context)
-    ..clearSnackBars()
-    ..showSnackBar(SnackBar(content: Text(message)));
-
-  /// Abre um formulário e, se ele gravou algo, avisa.
-  Future<void> _open(Widget Function(Workspace workspace) screen) async {
-    // O aviso anterior cobriria o botão do formulário.
-    ScaffoldMessenger.of(context).clearSnackBars();
-    final saved = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => screen(_sync.workspace!)));
-    if (saved != null && mounted) _notify(saved);
-  }
+  Future<void> _open(Widget Function(Workspace workspace) form) => openForm(context, _sync, form);
 
   void _editEntry(Entry entry) =>
       _open((workspace) => EditEntryScreen(workspace: workspace, entry: entry));
 
-  void _openEntries() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => EntriesScreen(sync: _sync, onOpen: _editEntry),
-    ),
-  );
+  void _openEntries() => openScreen(context, EntriesScreen(sync: _sync, onOpen: _editEntry));
 
-  void _openProducts() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => ProductsScreen(
-        sync: _sync,
-        onOpen: (product) =>
-            _open((workspace) => ProductScreen(workspace: workspace, product: product)),
-      ),
-    ),
-  );
+  void _openProducts() => openScreen(context, ProductsScreen(sync: _sync));
 
-  void _openUnsent() =>
-      Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: (_) => UnsentScreen(sync: _sync)));
+  void _openPurchases() => openScreen(context, PurchasesScreen(sync: _sync));
+
+  void _openUnsent() => openScreen(context, UnsentScreen(sync: _sync));
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: _sync, builder: _content);
@@ -127,10 +106,9 @@ class _HomeScreenState extends State<HomeScreen> {
           IconButton(
             tooltip: 'Conta',
             icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => AccountScreen(sync: _sync, lock: widget.lock, workspace: workspace),
-              ),
+            onPressed: () => openScreen(
+              context,
+              AccountScreen(sync: _sync, lock: widget.lock, workspace: workspace),
             ),
           ),
         ],
@@ -196,6 +174,9 @@ class _HomeScreenState extends State<HomeScreen> {
           summary: summary!,
           name: workspace.name,
           today: today,
+          catalog: workspace.catalog,
+          onProducts: _openProducts,
+          onPurchases: _openPurchases,
           onEntry: _editEntry,
           onAllEntries: _openEntries,
           onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
@@ -204,6 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
           quotes: summary!.quotes,
           today: today,
           onProducts: _openProducts,
+          onPurchases: _openPurchases,
           onOpen: (quote) =>
               _open((workspace) => QuoteDetailsScreen(workspace: workspace, quote: quote)),
         ),

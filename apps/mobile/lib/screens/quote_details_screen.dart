@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/cards.dart';
-import '../widgets/form.dart';
 import '../widgets/message.dart';
+import '../widgets/record_actions.dart';
+import '../widgets/shortage_notice.dart';
 import 'approve_quote_screen.dart';
 import 'quote_screen.dart';
 
@@ -22,62 +22,14 @@ class QuoteDetailsScreen extends StatefulWidget {
   State<QuoteDetailsScreen> createState() => _QuoteDetailsScreenState();
 }
 
-class _QuoteDetailsScreenState extends State<QuoteDetailsScreen> {
-  bool _sending = false;
-  String? _error;
-
-  Future<void> _open(Widget screen) async {
-    final saved = await Navigator.of(context)
-        .push<String>(MaterialPageRoute(builder: (_) => screen));
-    if (saved != null && mounted) Navigator.of(context).pop(saved);
-  }
-
-  Future<void> _share(BuildContext button) async {
-    // O iPad mostra a lista de aplicativos ao lado do botão.
-    final box = button.findRenderObject()! as RenderBox;
-    setState(() => _error = null);
-    try {
-      await SharePlus.instance.share(
-        ShareParams(
-          text: widget.quote.text(widget.workspace.companyName),
-          subject: widget.quote.name,
-          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
-        ),
-      );
-    } on Object catch (error) {
-      if (mounted) setState(() => _error = errorText(error));
-    }
-  }
-
-  Future<void> _refuse() async {
-    final confirmed = await confirm(
-      context,
-      title: 'O cliente recusou?',
-      text: 'O orçamento sai desta lista. Se ele mudar de ideia, reabra no site.',
-      action: 'Recusou',
-    );
-    if (!confirmed || !mounted) return;
-    final route = ModalRoute.of<String>(context)!;
-    final navigator = Navigator.of(context);
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
-    try {
-      final sent = await widget.workspace.refuseQuote(widget.quote);
-      if (!mounted) return;
-      final message = savedMessage('Orçamento marcado como recusado.', sent: sent);
-      // A trava pode ter coberto a tela durante o envio.
-      route.isCurrent ? navigator.pop(message) : navigator.removeRoute(route, message);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() {
-          _sending = false;
-          _error = errorText(error);
-        });
-      }
-    }
-  }
+class _QuoteDetailsScreenState extends State<QuoteDetailsScreen> with RecordActions {
+  void _refuse() => confirmAndRecord(
+    title: 'O cliente recusou?',
+    text: 'O orçamento sai desta lista. Se ele mudar de ideia, reabra no site.',
+    action: 'Recusou',
+    record: () => widget.workspace.refuseQuote(widget.quote),
+    done: 'Orçamento marcado como recusado.',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -117,30 +69,45 @@ class _QuoteDetailsScreenState extends State<QuoteDetailsScreen> {
                     Amount('Total', total, strong: true),
                   ],
                 ),
-                if (_error case final error?) FormError(error),
+                ShortageNotice(
+                  sync: widget.workspace.sync,
+                  title: 'Para atender, falta no estoque',
+                  demands: widget.quote.needs,
+                  reason: 'o ${name.toLowerCase()}',
+                  note: 'Você pode registrar a venda mesmo assim.',
+                ),
+                if (error case final error?) FormError(error),
                 Builder(
                   builder: (button) => FilledButton.icon(
-                    onPressed: _sending ? null : () => _share(button),
+                    onPressed: sending
+                        ? null
+                        : () => share(
+                            button,
+                            subject: name,
+                            text: widget.quote.text(widget.workspace.companyName),
+                          ),
                     icon: const Icon(Icons.send_outlined),
                     label: const Text('Enviar ao cliente'),
                   ),
                 ),
                 OutlinedButton(
-                  onPressed: _sending
+                  onPressed: sending
                       ? null
-                      : () => _open(
+                      : () => openAndClose(
                           ApproveQuoteScreen(workspace: widget.workspace, quote: widget.quote),
                         ),
                   child: const Text('Cliente aprovou'),
                 ),
                 OutlinedButton(
-                  onPressed: _sending ? null : _refuse,
-                  child: Text(_sending ? 'Salvando…' : 'Cliente recusou'),
+                  onPressed: sending ? null : _refuse,
+                  child: Text(sending ? 'Salvando…' : 'Cliente recusou'),
                 ),
                 TextButton(
-                  onPressed: _sending
+                  onPressed: sending
                       ? null
-                      : () => _open(QuoteScreen(workspace: widget.workspace, quote: widget.quote)),
+                      : () => openAndClose(
+                          QuoteScreen(workspace: widget.workspace, quote: widget.quote),
+                        ),
                   child: const Text('Editar orçamento'),
                 ),
               ],

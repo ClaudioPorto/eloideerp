@@ -1,4 +1,5 @@
 import '../format.dart';
+import '../stock.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -40,33 +41,132 @@ class Option {
 List<T> _active<T>(Object? json, T Function(Json) read) =>
     _list(json, (item) => item).where((item) => item['archived'] != true).map(read).toList();
 
-/// Produto ou serviço que a empresa vende.
-class Product extends Option {
-  const Product({required super.id, required super.name, required this.isService, this.price})
-    : unsent = false;
+/// O que um cadastro é. Só o ingrediente ou material não se vende. `code` é o valor usado pela API.
+enum ProductKind {
+  product('PRODUCT', 'Produto'),
+  service('SERVICE', 'Serviço'),
+  ingredient('INGREDIENT', 'Ingrediente');
 
+  const ProductKind(this.code, this.label);
+
+  final String code;
+  final String label;
+
+  static ProductKind parse(Object? code) => values.firstWhere((kind) => kind.code == code);
+}
+
+/// Produto, serviço ou ingrediente. As quantidades estão na unidade do cadastro.
+class Product extends Option {
+  const Product({
+    required super.id,
+    required super.name,
+    this.type = ProductKind.product,
+    this.price,
+    this.unit = Unit.unit,
+    this.recipe,
+    this.minStock,
+    this.stock,
+    this.onOrder = '0',
+    this.supplier,
+    this.archived = false,
+  }) : unsent = false;
+
+  /// A cópia feita por uma versão anterior do app não tem os campos do estoque.
   Product.fromJson(super.json)
-    : isService = json['kind'] == 'SERVICE',
+    : type = ProductKind.parse(json['kind']),
       price = json['price'],
+      unit = Unit.parse(json['unit']),
+      recipe = switch (json['recipe']) {
+        final Json recipe => (makes: recipe['yield'], items: _list(recipe['items'], _need)),
+        _ => null,
+      },
+      minStock = json['minStock'],
+      stock = json['stock'],
+      onOrder = json['onOrder'] ?? '0',
+      supplier = Option.maybe(json['supplier']),
+      archived = json['archived'] == true,
       unsent = json['unsent'] == true,
       super.fromJson();
 
-  /// Em ordem alfabética, também com os que ainda não foram enviados. Ingredientes e materiais
-  /// ficam de fora: não se vendem.
+  /// Em ordem alfabética, também com os que ainda não foram enviados e os arquivados.
   static List<Product> list(Object? json) =>
-      _active(
-          json,
-          (item) => item,
-        ).where((item) => item['kind'] != 'INGREDIENT').map(Product.fromJson).toList()
+      _list(json, Product.fromJson)
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
-  final bool isService;
+  final ProductKind type;
 
   /// `null` se muda a cada venda.
   final String? price;
+  final Unit unit;
+
+  /// `null` se não é feito pela empresa ou se ela não informou a ficha técnica.
+  final Recipe? recipe;
+
+  /// Avisa quando o estoque chega a esta quantidade.
+  final String? minStock;
+
+  /// `null` se a pessoa nunca informou quanto tem.
+  final String? stock;
+
+  /// Pedido a fornecedores e que ainda não chegou.
+  final String onOrder;
+
+  /// Fornecedor principal.
+  final Option? supplier;
+  final bool archived;
 
   /// Se o cadastro ou a última mudança dele ainda está só no aparelho.
   final bool unsent;
+
+  bool get isService => type == ProductKind.service;
+  bool get isIngredient => type == ProductKind.ingredient;
+}
+
+Need _need(Json json) => (productId: json['productId'], quantity: json['quantity']);
+
+/// Pedido de compra que ainda não chegou. Os recebidos e os cancelados ficam só no site.
+class PurchaseOrder {
+  PurchaseOrder.fromJson(Json json)
+    : id = json['id'],
+      number = json['number'],
+      supplier = Option.maybe(json['supplier']),
+      notes = json['notes'],
+      items = _list(
+        json['items'],
+        (item) => (
+          productId: item['productId'],
+          name: item['name'],
+          unit: Unit.parse(item['unit']),
+          quantity: item['quantity'],
+        ),
+      ),
+      createdAt = DateTime.parse(json['createdAt']),
+      unsent = json['unsent'] == true;
+
+  static List<PurchaseOrder> list(Object? json) => _list(json, PurchaseOrder.fromJson);
+
+  final String id;
+
+  /// Sequencial em cada empresa. Quem dá é a API: `null` até o envio.
+  final int? number;
+  final Option? supplier;
+  final String? notes;
+  final List<({String productId, String name, Unit unit, String quantity})> items;
+  final DateTime createdAt;
+  final bool unsent;
+
+  String get name => number == null ? 'Pedido novo' : 'Pedido $number';
+
+  String get date => toApiDate(todayInBrazil(createdAt));
+
+  /// O pedido em texto, para mandar por mensagem. O mesmo da web.
+  String text(String company) => [
+    'Pedido de compra ${number == null ? '' : '$number '}de $company',
+    'Data: ${formatDate(date)}',
+    '',
+    for (final item in items) '- ${item.name}: ${formatStock(item.quantity, item.unit)}',
+    if (notes case final notes? when notes.isNotEmpty) ...['', notes],
+  ].join('\n').replaceAll('\u00A0', ' ');
 }
 
 /// Caixa ou banco.
@@ -323,20 +423,33 @@ class Invoice extends OpenItem {
 
 /// Item de um orçamento. Quantidade e valores no formato da API.
 class QuoteItem {
-  const QuoteItem({required this.description, required this.quantity, required this.unitPrice});
+  const QuoteItem({
+    required this.description,
+    required this.quantity,
+    required this.unitPrice,
+    this.productId,
+  });
 
   QuoteItem.fromJson(Json json)
-    : description = json['description'],
+    : productId = json['productId'],
+      description = json['description'],
       quantity = json['quantity'],
       unitPrice = json['unitPrice'];
 
+  /// O que baixa do estoque na venda. `null` se foi só digitado.
+  final String? productId;
   final String description;
   final String quantity;
   final String unitPrice;
 
   String get total => fromCents(lineCents(quantity, unitPrice));
 
-  Json toJson() => {'description': description, 'quantity': quantity, 'unitPrice': unitPrice};
+  Json toJson() => {
+    'productId': productId,
+    'description': description,
+    'quantity': quantity,
+    'unitPrice': unitPrice,
+  };
 }
 
 /// Orçamento que espera a resposta do cliente. Os aprovados e os recusados ficam só no site.
@@ -371,6 +484,12 @@ class Quote {
   final bool unsent;
 
   String get name => number == null ? 'Orçamento novo' : 'Orçamento $number';
+
+  /// O que a venda baixa do estoque.
+  List<Need> get needs => [
+    for (final QuoteItem(:productId, :quantity) in items)
+      if (productId != null) (productId: productId, quantity: quantity),
+  ];
 
   bool isExpired(DateTime today) =>
       validUntil != null && validUntil!.compareTo(toApiDate(today)) < 0;

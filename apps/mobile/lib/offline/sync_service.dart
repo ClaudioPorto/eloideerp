@@ -329,8 +329,18 @@ class SyncService extends ChangeNotifier {
     _queue.remove(operation);
     if (operation.type == OperationType.contact) {
       // O que citava o cadastro segue sem ele.
-      for (final item in _queue.where((item) => item.body['contactId'] == operation.id)) {
-        item.body['contactId'] = null;
+      for (final Operation(:body) in _queue) {
+        for (final field in ['contactId', 'supplierId']) {
+          if (body[field] == operation.id) body[field] = null;
+        }
+      }
+    }
+    if (operation.type == OperationType.product) {
+      // O orçamento tem o nome e o preço, e segue sem baixar o estoque.
+      for (final item in _queue.where((item) => item.quoteId != null)) {
+        for (final line in (item.body['items'] as List? ?? const []).cast<Json>()) {
+          if (line['productId'] == operation.id) line['productId'] = null;
+        }
       }
     }
     await _changed();

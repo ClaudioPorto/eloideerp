@@ -1,12 +1,12 @@
 'use client';
 
-import { CircleCheck, Clock, Printer, Send } from 'lucide-react';
+import { CircleCheck, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AddForm } from '../../../../../components/add-form';
 import { type Choice, ChoiceField } from '../../../../../components/choice-field';
 import { Field, text } from '../../../../../components/form';
-import { primaryButtonClass, secondaryButtonClass } from '../../../../../components/ui';
+import { secondaryButtonClass } from '../../../../../components/ui';
 import { approveQuote, declineQuote, reopenQuote } from '../../../../../lib/sales-client';
 import type { Account, Category } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
@@ -139,56 +139,6 @@ export function AnswerButton({ companyId, quoteId, answer }: AnswerButtonProps) 
       </button>
       <p role="alert" className="font-medium text-acao empty:hidden">
         {error}
-      </p>
-    </div>
-  );
-}
-
-/** Envia o texto pelo aplicativo que a pessoa escolher ou, sem essa opção, copia. */
-export function ShareQuote({ title, text: body }: { title: string; text: string }) {
-  const [message, setMessage] = useState('');
-
-  async function share() {
-    setMessage('');
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title, text: body });
-        return;
-      } catch (error) {
-        // A pessoa fechou a lista de aplicativos.
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(body);
-      setMessage('Texto copiado. Cole na conversa com o cliente.');
-    } catch {
-      setMessage('Não foi possível copiar. Use “Imprimir ou salvar em PDF”.');
-    }
-  }
-
-  /** O título da página é o nome sugerido para o PDF. */
-  function print() {
-    const before = document.title;
-    document.title = title;
-    window.addEventListener('afterprint', () => (document.title = before), { once: true });
-    window.print();
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={share} className={primaryButtonClass}>
-          <Send aria-hidden="true" className="size-5" strokeWidth={1.75} />
-          Enviar ao cliente
-        </button>
-        <button type="button" onClick={print} className={secondaryButtonClass}>
-          <Printer aria-hidden="true" className="size-5" strokeWidth={1.75} />
-          Imprimir ou salvar em PDF
-        </button>
-      </div>
-      <p role="status" className="empty:hidden">
-        {message}
       </p>
     </div>
   );
