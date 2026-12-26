@@ -101,7 +101,7 @@ export function MakeMain({ companyId, productId, offer }: OfferProps) {
       <button
         type="button"
         disabled={pending}
-        aria-label={`Deixar ${offer.name} como principal`}
+        aria-label={`Deixar como principal: ${offer.name}`}
         onClick={async () => {
           setPending(true);
           const result = await changeProduct(companyId, productId, { supplierId: offer.id });
@@ -218,7 +218,6 @@ function TermsFields({ product, offer, draft, onChange }: TermsFieldsProps) {
           {
             value: 'PACKAGE',
             label: 'Em embalagem',
-            hint: 'Caixa, fardo, pacote ou saco',
             icon: Boxes,
           },
           { value: 'LOOSE', label: `Por ${each}`, icon: Package },
@@ -235,7 +234,7 @@ function TermsFields({ product, offer, draft, onChange }: TermsFieldsProps) {
             maxLength={30 + (offer?.package?.name.length ?? 0)}
             value={draft.name}
             onChange={({ target }) => onChange({ ...draft, name: target.value })}
-            hint="Por exemplo, caixa."
+            hint="Caixa, fardo, pacote ou saco."
           />
           <Field
             label="Quantas unidades vêm dentro?"

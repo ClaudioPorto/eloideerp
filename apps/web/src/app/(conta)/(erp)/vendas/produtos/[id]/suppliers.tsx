@@ -26,7 +26,7 @@ export function Suppliers({ companyId, product, contacts }: SuppliersProps) {
       </h2>
       <p>
         Diga como cada um vende. Você compra na embalagem dele, e o estoque recebe em{' '}
-        {UNITS[product.unit].measures[0].label}.
+        {product.unit === 'UNIT' ? 'unidades' : 'quilos'}.
       </p>
       {suppliers.length > 0 && (
         <ul className="grid w-full gap-4 md:grid-cols-2">
@@ -94,7 +94,7 @@ function Terms({ offer, unit, contact }: TermsProps) {
         <p className="text-sm">
           Mínimo:{' '}
           {pack
-            ? `${formatStock(minQuantity, 'UNIT').replace(' un', '')} de ${pack.name}`
+            ? `${formatStock(minQuantity, 'UNIT').replace(' un', '')} × ${pack.name}`
             : formatStock(minQuantity, unit)}
         </p>
       )}

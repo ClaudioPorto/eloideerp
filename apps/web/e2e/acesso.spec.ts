@@ -588,7 +588,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(cake).not.toContainText('(arquivado)');
 
   // Estoque e receita: o bolo leva farinha e recheio, e o recheio tem a receita dele.
-  await cake.getByRole('link', { name: 'Estoque e receita' }).click();
+  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bolo de chocolate');
   await page.getByRole('button', { name: 'Montar a receita' }).click();
   await page.getByLabel('Quanto a receita faz?').fill('2');
@@ -638,7 +638,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Produzir avisa o que falta, sem impedir, e pode ser desfeito.
   await page.goto('/vendas/produtos');
-  await cake.getByRole('link', { name: 'Estoque e receita' }).click();
+  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
   await page.getByRole('button', { name: 'Registrar produção' }).click();
   await expect(page.getByText('dá para fazer 2,115 kg')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar', exact: true })).toBeVisible();
@@ -656,7 +656,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     'FarinhaFalta: 980 g',
   );
   await expectAccessible(page);
-  await cake.getByRole('link', { name: 'Estoque e receita' }).click();
+  await cake.getByRole('link', { name: 'Estoque, receita e fornecedores' }).click();
   await page.getByRole('button', { name: 'Desfazer a produção de 4 kg' }).click();
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByText('Produção desfeita')).toBeVisible();
@@ -841,7 +841,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(offers).toContainText('Vende em caixa (12 un)');
   await expect(offers).toContainText('R$ 72,00, ou R$ 6,00 por un');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
-  await page.getByLabel('Fornecedor').selectOption('Atacado Fictício');
+  await page.getByLabel('Fornecedor', { exact: true }).selectOption('Atacado Fictício');
   await page.getByText('Por unidade').click();
   await page.getByLabel('Preço de cada unidade em reais, se souber').fill('5,90');
   await page.getByRole('button', { name: 'Salvar' }).click();

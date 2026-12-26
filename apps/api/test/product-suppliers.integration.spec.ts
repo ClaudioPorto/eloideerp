@@ -16,7 +16,10 @@ async function shop() {
   const { companyId, tenantId } = await person.registerCompany();
   const base = `/v1/companies/${companyId}`;
   const send = async (method: 'post' | 'put' | 'patch', path: string, data: object, status = 200) =>
-    (await person.http[method](`${base}/${path}`).send(data).expect(status)).body;
+    (await person.http[method](`${base}/${path}`).send(data).expect(status)).body as {
+      id: string;
+      [field: string]: unknown;
+    };
   const market = await send('post', 'contacts', { name: 'Mercado 1', minOrder: '100' }, 201);
   const shopTwo = await send('post', 'contacts', { name: 'Mercado 2' }, 201);
   const milk = await send(
@@ -149,7 +152,7 @@ it('a receita que usa parte de uma lata gasta a lata inteira', async () => {
     yield: '1',
     items: [{ productId: milk.id, quantity: '0.5' }],
   });
-  expect(saved.recipe.items).toEqual([{ productId: milk.id, quantity: '0.5' }]);
+  expect(saved.recipe).toMatchObject({ items: [{ productId: milk.id, quantity: '0.5' }] });
   await send('post', `products/${milk.id}/stock-movements`, {
     ...{ id: randomUUID(), kind: 'ENTRY', quantity: '12' },
   });
