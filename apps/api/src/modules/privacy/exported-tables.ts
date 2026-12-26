@@ -26,6 +26,7 @@ export const EXPORTED_TABLES = {
   financial_transfer: 'Transferências entre as suas contas.',
   financial_transfer_reversal: 'Transferências estornadas, com o motivo.',
   product: 'Produtos, serviços e ingredientes, com preço e fornecedor principal.',
+  product_supplier: 'Como cada fornecedor vende: embalagem, preço, mínimo e prazo.',
   recipe_item: 'Ficha técnica: o que cada receita usa, com as quantidades.',
   production: 'O que você produziu, com a quantidade.',
   stock_movement: 'O que entrou e saiu do estoque, com as contagens.',

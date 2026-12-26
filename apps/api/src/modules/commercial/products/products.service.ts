@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { ProductKind, ProductUnit } from '../../../generated/prisma/enums.ts';
 import {
@@ -12,11 +18,20 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 
+export interface Content {
+  quantity: Prisma.Decimal;
+  unit: ProductUnit;
+}
+
 export interface NewProduct {
   kind: ProductKind;
   name: string;
   price: Prisma.Decimal | null;
   unit: ProductUnit;
+  /** Quanto há em cada unidade, como 0,3 litro. */
+  content: Content | null;
+  /** Quantos quilos tem um litro. `null` vale 1. */
+  literWeight: Prisma.Decimal | null;
   minStock: Prisma.Decimal | null;
   /** Fornecedor principal. */
   supplierId: string | null;
@@ -32,6 +47,10 @@ export type ProductChange = { [Field in keyof NewProduct]?: NewProduct[Field] | 
 const RELATED = {
   recipe: { orderBy: { position: 'asc' } },
   supplier: { select: { id: true, name: true } },
+  suppliers: {
+    orderBy: [{ contact: { name: 'asc' } }, { contactId: 'asc' }],
+    include: { contact: { select: { name: true } } },
+  },
 } satisfies Prisma.ProductInclude;
 
 type ProductWithRelated = Prisma.ProductGetPayload<{ include: typeof RELATED }>;
@@ -69,7 +88,7 @@ export class ProductsService {
    */
   create(
     { tenantId, companyId, userId }: CompanyTarget,
-    { id = randomUUID(), ...data }: ProductCreation,
+    { id = randomUUID(), content, ...data }: ProductCreation,
   ) {
     return refusingRepeated(
       retryOnDuplicate('Product', () =>
@@ -83,7 +102,12 @@ export class ProductsService {
           if (data.supplierId) {
             await this.contacts.requireActive(tx, tenantId, companyId, data.supplierId);
           }
-          await tx.product.create({ data: { ...data, tenantId, id, companyId } });
+          await tx.product.create({
+            data: { ...data, ...contentColumns(content), tenantId, id, companyId },
+          });
+          if (data.supplierId) {
+            await addSupplier(tx, { tenantId, companyId }, [id], data.supplierId);
+          }
           await this.audit.record(tx, {
             tenantId,
             userId,
@@ -97,31 +121,43 @@ export class ProductsService {
   }
 
   /** Pedido repetido não muda nada. */
-  change({ tenantId, companyId, userId }: CompanyTarget, id: string, change: ProductChange) {
+  change(
+    { tenantId, companyId, userId }: CompanyTarget,
+    id: string,
+    { content, ...change }: ProductChange,
+  ) {
     return refusingRepeated(
       this.database.withTenant(tenantId, async (tx) => {
         const current = await lockProduct(tx, tenantId, companyId, id);
+        const unit = change.unit ?? current.unit;
         const { data, events } = registryUpdate(current, {
           ...change,
-          price: ifChanged(current.price, change.price),
-          minStock: ifChanged(current.minStock, change.minStock),
+          // Só o que é contado em unidades tem conteúdo, e só em quilos, o peso do litro.
+          ...contentColumns(unit === 'UNIT' ? content : null),
+          literWeight: unit === 'KILOGRAM' ? change.literWeight : null,
         });
         if (events.length === 0) return readProduct(tx, tenantId, companyId, id);
         if ('supplierId' in data && change.supplierId) {
           await this.contacts.requireActive(tx, tenantId, companyId, change.supplierId);
+        }
+        if ('unit' in data && change.unit !== 'UNIT' && change.unit !== 'KILOGRAM') {
+          throw new BadRequestException('Escolha entre unidade e quilo.');
         }
         const isNowService = change.kind === 'SERVICE' && current.kind !== 'SERVICE';
         if (('unit' in data || isNowService) && (await isInUse(tx, current))) {
           throw new ConflictException(
             isNowService
               ? 'Um serviço não tem estoque nem receita, e este cadastro já tem. Cadastre o serviço à parte.'
-              : 'A unidade não muda depois que o produto tem estoque ou entra em uma receita. Cadastre outro com a unidade certa.',
+              : 'A unidade não muda depois que o produto tem estoque, receita ou embalagem de fornecedor. Cadastre outro com a unidade certa.',
           );
         }
         await tx.product.update({
           where: { tenantId_id: { tenantId, id } },
           data,
         });
+        if ('supplierId' in data && change.supplierId) {
+          await addSupplier(tx, { tenantId, companyId }, [id], change.supplierId);
+        }
         for (const event of events) {
           await this.audit.record(tx, {
             tenantId,
@@ -136,11 +172,22 @@ export class ProductsService {
   }
 }
 
-/** `undefined` se o número é o mesmo, para não contar como mudança. */
-const ifChanged = (
-  current: Prisma.Decimal | null,
-  next: Prisma.Decimal | null | undefined,
-): Prisma.Decimal | null | undefined => (next && current?.equals(next) ? undefined : next);
+const contentColumns = (content: Content | null | undefined) =>
+  content === undefined
+    ? {}
+    : { contentQuantity: content?.quantity ?? null, contentUnit: content?.unit ?? null };
+
+/** Põe o fornecedor na lista de cada produto, sem mexer em quem já estava. */
+export const addSupplier = (
+  tx: TenantTransaction,
+  scope: { tenantId: string; companyId: string },
+  productIds: string[],
+  contactId: string,
+) =>
+  tx.productSupplier.createMany({
+    data: productIds.map((productId) => ({ ...scope, productId, contactId })),
+    skipDuplicates: true,
+  });
 
 /** Lê o cadastro com a receita e o estoque. */
 export async function readProduct(
@@ -186,8 +233,9 @@ export async function lockProduct(
 }
 
 /** Se as quantidades já gravadas dependem da unidade do produto. */
-async function isInUse(tx: TenantTransaction, { tenantId, id, recipeYield }: ProductWithRelated) {
-  if (recipeYield) return true;
+async function isInUse(tx: TenantTransaction, product: ProductWithRelated) {
+  const { tenantId, id, recipeYield, suppliers } = product;
+  if (recipeYield || suppliers.some(({ packageQuantity }) => packageQuantity)) return true;
   const moved = await tx.stockMovement.findFirst({
     where: { tenantId, productId: id },
     select: { id: true },
@@ -229,6 +277,19 @@ async function onOrderOf(tx: TenantTransaction, tenantId: string, ids: string[])
   return new Map(sums.map(({ productId, _sum }) => [productId, _sum.quantity!]));
 }
 
+/** A embalagem e o preço dela, no cadastro e no pedido de compra. */
+export const termsToJson = (terms: {
+  packageName: string | null;
+  packageQuantity: Prisma.Decimal | null;
+  price: Prisma.Decimal | null;
+}) => ({
+  package:
+    terms.packageName && terms.packageQuantity
+      ? { name: terms.packageName, quantity: terms.packageQuantity.toFixed() }
+      : null,
+  price: terms.price && moneyToJson(terms.price),
+});
+
 async function toViews(tx: TenantTransaction, tenantId: string, products: ProductWithRelated[]) {
   const ids = products.map(({ id }) => id);
   const stock = await stockOf(tx, tenantId, ids);
@@ -239,6 +300,11 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
     name: product.name,
     price: product.price && moneyToJson(product.price),
     unit: product.unit,
+    content: product.contentQuantity &&
+      product.contentUnit && {
+        quantity: product.contentQuantity.toFixed(),
+        unit: product.contentUnit,
+      },
     recipe: product.recipeYield && {
       yield: product.recipeYield.toFixed(),
       items: product.recipe.map(({ componentId, quantity }) => ({
@@ -246,10 +312,18 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
         quantity: quantity.toFixed(),
       })),
     },
+    literWeight: product.literWeight?.toFixed() ?? null,
     minStock: product.minStock?.toFixed() ?? null,
     stock: stock.get(product.id)?.toFixed() ?? null,
     onOrder: onOrder.get(product.id)?.toFixed() ?? '0',
     supplier: product.supplier,
+    suppliers: product.suppliers.map((supplier) => ({
+      id: supplier.contactId,
+      name: supplier.contact.name,
+      ...termsToJson(supplier),
+      minQuantity: supplier.minQuantity?.toFixed() ?? null,
+      deliveryDays: supplier.deliveryDays,
+    })),
     archived: product.archivedAt !== null,
   }));
 }

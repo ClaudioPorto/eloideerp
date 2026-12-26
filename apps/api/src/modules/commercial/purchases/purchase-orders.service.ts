@@ -12,6 +12,7 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
+import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import {
   type CompanyTarget,
@@ -20,6 +21,7 @@ import {
   SalesService,
 } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { addSupplier, termsToJson } from '../products/products.service.ts';
 import type { Demand } from '../products/stock-plan.ts';
 import { StockService } from '../products/stock.service.ts';
 
@@ -30,7 +32,16 @@ export interface NewPurchaseOrder {
   /** Fornecedor. `null` se a compra não é com alguém cadastrado. */
   contactId: string | null;
   notes: string | null;
-  items: Demand[];
+  /** Quanto o fornecedor cobra para entregar. */
+  freight: Prisma.Decimal | null;
+  items: OrderItem[];
+}
+
+export interface OrderItem extends Demand {
+  /** Como o fornecedor vende: caixa com 12. `quantity` continua na unidade do estoque. */
+  package: { name: string; quantity: Prisma.Decimal } | null;
+  /** De cada embalagem ou, sem ela, de cada unidade do estoque. */
+  price: Prisma.Decimal | null;
 }
 
 export interface Receipt {
@@ -88,7 +99,7 @@ export class PurchaseOrdersService {
    * Repetir o pedido com o mesmo `id` e os mesmos dados devolve o já gravado. O fornecedor vira o
    * principal dos produtos que ainda não têm um.
    */
-  create(target: CompanyTarget, { id, contactId, notes, items }: NewPurchaseOrder) {
+  create(target: CompanyTarget, { id, contactId, notes, freight, items }: NewPurchaseOrder) {
     const { tenantId, companyId, userId } = target;
     return retryOnDuplicate('PurchaseOrder', () =>
       this.database.withTenant(tenantId, async (tx) => {
@@ -102,10 +113,17 @@ export class PurchaseOrdersService {
             existing.companyId === companyId &&
             existing.contactId === contactId &&
             existing.notes === notes &&
+            isSame(existing.freight, freight) &&
             existing.items.length === items.length &&
             existing.items.every((item, index) => {
-              const { productId, quantity } = items[index]!;
-              return item.productId === productId && item.quantity.equals(quantity);
+              const { productId, quantity, package: pack, price } = items[index]!;
+              return (
+                item.productId === productId &&
+                item.quantity.equals(quantity) &&
+                item.packageName === (pack?.name ?? null) &&
+                isSame(item.packageQuantity, pack?.quantity ?? null) &&
+                isSame(item.price, price)
+              );
             });
           if (same) return toView(existing);
           throw new ConflictException(
@@ -121,13 +139,16 @@ export class PurchaseOrdersService {
             companyId,
             contactId,
             notes,
+            freight,
             number: await nextNumber(tx, target),
             createdBy: userId,
           },
         });
         await tx.purchaseOrderItem.createMany({
-          data: items.map((item, index) => ({
+          data: items.map(({ package: pack, ...item }, index) => ({
             ...item,
+            packageName: pack?.name ?? null,
+            packageQuantity: pack?.quantity ?? null,
             tenantId,
             companyId,
             orderId: id,
@@ -135,13 +156,10 @@ export class PurchaseOrdersService {
           })),
         });
         if (contactId) {
+          const productIds = items.map(({ productId }) => productId);
+          await addSupplier(tx, { tenantId, companyId }, productIds, contactId);
           await tx.product.updateMany({
-            where: {
-              tenantId,
-              companyId,
-              id: { in: items.map(({ productId }) => productId) },
-              supplierId: null,
-            },
+            where: { tenantId, companyId, id: { in: productIds }, supplierId: null },
             data: { supplierId: contactId },
           });
         }
@@ -222,6 +240,9 @@ export class PurchaseOrdersService {
   }
 }
 
+const isSame = (a: Prisma.Decimal | null, b: Prisma.Decimal | null) =>
+  a && b ? a.equals(b) : a === b;
+
 async function requireOrder(
   tx: TenantTransaction,
   { tenantId, companyId }: Omit<CompanyTarget, 'userId'>,
@@ -286,10 +307,12 @@ function toView(order: OrderWithRelated) {
     status,
     supplier: order.contact,
     notes: order.notes,
-    items: order.items.map(({ productId, product, quantity, receivedQuantity }) => ({
+    freight: order.freight && moneyToJson(order.freight),
+    items: order.items.map(({ productId, product, quantity, receivedQuantity, ...terms }) => ({
       productId,
       ...product,
       quantity: quantity.toFixed(),
+      ...termsToJson(terms),
       receivedQuantity: receivedQuantity?.toFixed() ?? null,
     })),
     expense:

@@ -67,6 +67,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/products/{productId}/productions/{productionId}/reversal',
       '/v1/companies/{companyId}/products/{productId}/recipe',
       '/v1/companies/{companyId}/products/{productId}/stock-movements',
+      '/v1/companies/{companyId}/products/{productId}/suppliers/{contactId}',
       '/v1/companies/{companyId}/profiles',
       '/v1/companies/{companyId}/purchase-orders',
       '/v1/companies/{companyId}/purchase-orders/{orderId}',

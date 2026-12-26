@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
+import { Prisma } from '../../generated/prisma/client.ts';
 import { lineSchema } from '../../shared/http/line-schema.ts';
 
 /** O que contas e categorias têm em comum: nome, arquivamento e pertencer a uma empresa. */
@@ -81,7 +82,7 @@ export function registryUpdate<Fields extends object>(
 ) {
   const changed = Object.fromEntries(
     Object.entries(fields).filter(
-      ([field, value]) => value !== undefined && value !== current[field as keyof Fields],
+      ([field, value]) => value !== undefined && !isSame(value, current[field as keyof Fields]),
     ),
   );
   const toggled = archived !== undefined && archived !== (current.archivedAt !== null);
@@ -93,5 +94,10 @@ export function registryUpdate<Fields extends object>(
     ],
   };
 }
+
+const isSame = (next: unknown, current: unknown) =>
+  next instanceof Prisma.Decimal && current instanceof Prisma.Decimal
+    ? next.equals(current)
+    : next === current;
 
 type RegistryEvent = 'RENAMED' | 'ARCHIVED' | 'RESTORED';

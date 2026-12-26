@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { EnterpriseModule } from '../enterprise/index.ts';
 import { FinancialModule } from '../financial/index.ts';
 import { PlatformModule } from '../platform/index.ts';
+import { ProductSuppliersService } from './products/product-suppliers.service.ts';
 import { ProductsController } from './products/products.controller.ts';
 import { ProductsService } from './products/products.service.ts';
 import { RecipesService } from './products/recipes.service.ts';
@@ -14,6 +15,13 @@ import { QuotesService } from './quotes/quotes.service.ts';
 @Module({
   imports: [EnterpriseModule, FinancialModule, PlatformModule],
   controllers: [ProductsController, PurchaseOrdersController, QuotesController],
-  providers: [ProductsService, PurchaseOrdersService, QuotesService, RecipesService, StockService],
+  providers: [
+    ProductSuppliersService,
+    ProductsService,
+    PurchaseOrdersService,
+    QuotesService,
+    RecipesService,
+    StockService,
+  ],
 })
 export class CommercialModule {}
