@@ -8,6 +8,7 @@ import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/api/workspace.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
+import 'package:eloide_mobile/purchases.dart';
 import 'package:eloide_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -448,14 +449,24 @@ void main() {
           product.minStock,
           product.onOrder,
           product.supplier?.name,
+          '${product.content}',
+          product.literWeight,
+          for (final Offer(:name, :package, :price, :minQuantity, :deliveryDays)
+              in product.suppliers)
+            '$name, $package, $price, $minQuantity, $deliveryDays',
           product.archived,
           product.recipe?.makes,
           '${product.recipe?.items}',
         ],
       'pedidos': [
         for (final order in sync.workspace!.purchaseOrders)
-          [order.supplier?.name, order.notes, '${order.items}'],
+          [order.supplier?.name, order.notes, order.freight, '${order.items}'],
       ],
+      // O que foi cadastrado agora fica no fim da lista até a cópia nova chegar.
+      'fornecedores': [
+        for (final contact in sync.workspace!.contacts)
+          [contact.name, contact.minOrder, contact.freight].join(', '),
+      ]..sort(),
     };
     Future<void> stockOffline(Future<void> Function(Workspace workspace) register) async {
       late Map<String, Object?> expected;
@@ -472,17 +483,21 @@ void main() {
       Unit unit = Unit.kilogram,
       String? price,
       String? minStock,
-      String? supplierId,
+      Content? content,
+      String? literWeight,
     }) => (
       name: name,
       type: type,
       price: price,
       unit: unit,
+      content: content,
+      literWeight: literWeight,
       minStock: minStock,
-      supplierId: supplierId,
     );
     Product found(String name) =>
         sync.workspace!.catalog.firstWhere((product) => product.name == name);
+    OrderLine line(String name, String quantity) =>
+        (productId: found(name).id, quantity: quantity, package: null, price: null);
     Future<bool> move(String name, StockChange change, String quantity) => sync.workspace!
         .moveStock(found(name), change, id: id(), quantity: quantity, note: 'Pelo app');
 
@@ -493,8 +508,8 @@ void main() {
         phone: '',
         email: '',
       );
-      await workspace.createProduct(data('Farinha', minStock: '2', supplierId: supplier.id));
-      await workspace.createProduct(data('Leite', unit: Unit.liter));
+      await workspace.createProduct(data('Farinha', minStock: '2'), supplierId: supplier.id);
+      await workspace.createProduct(data('Leite', literWeight: '1.03'));
       await workspace.createProduct(data('Recheio'));
       await workspace.createProduct(data('Bolo', type: ProductKind.product, price: '45.9'));
       await workspace.createProduct(data('Entrega', type: ProductKind.service, unit: Unit.unit));
@@ -557,8 +572,8 @@ void main() {
         supplierId: order.supplier!.id,
         notes: 'Entregar cedo.',
         items: [
-          for (final item in order.items) (productId: item.product.id, quantity: item.quantity!),
-          (productId: found('Leite').id, quantity: '2'),
+          for (final item in order.items) line(item.product.name, item.quantity!),
+          line('Leite', '2'),
         ],
       );
     });
@@ -589,7 +604,7 @@ void main() {
         id: another,
         supplierId: null,
         notes: '',
-        items: [(productId: found('Leite').id, quantity: '1')],
+        items: [line('Leite', '1')],
       );
       await sync.workspace!.cancelPurchaseOrder(
         sync.workspace!.purchaseOrders.firstWhere((order) => order.id == another),
@@ -608,7 +623,7 @@ void main() {
       id: id(),
       supplierId: null,
       notes: '',
-      items: [(productId: found('Leite').id, quantity: '1')],
+      items: [line('Leite', '1')],
     );
     await sync.workspace!.receivePurchaseOrder(
       sync.workspace!.purchaseOrders.single,
@@ -636,6 +651,89 @@ void main() {
     );
     await refresh();
     expect(sync.workspace!.products.single.name, 'Bolo grande');
+
+    // Cada fornecedor com a sua embalagem, e a lata que sai inteira.
+    Option seller(String name) =>
+        sync.workspace!.contacts.firstWhere((contact) => contact.name == name);
+    await stockOffline((workspace) async {
+      for (final (name, minOrder, freight) in [
+        ('Mercado 1', '150', '20'),
+        ('Mercado 2', null, null),
+      ]) {
+        await workspace.createContact(
+          name: name,
+          document: '',
+          phone: '',
+          email: '',
+          minOrder: minOrder,
+          freight: freight,
+        );
+      }
+      await workspace.createProduct(
+        data(
+          'Leite condensado',
+          unit: Unit.unit,
+          minStock: '3',
+          content: (quantity: '0.3', unit: Unit.liter),
+        ),
+      );
+      await workspace.createProduct(data('Pudim', type: ProductKind.product, unit: Unit.unit));
+      await sync.workspace!.saveSupplier(found('Leite condensado'), seller('Mercado 2'), (
+        package: null,
+        price: '6.5',
+        minQuantity: null,
+        deliveryDays: 0,
+      ));
+      await sync.workspace!.saveSupplier(found('Leite condensado'), seller('Mercado 1'), (
+        package: (name: 'caixa', quantity: '12'),
+        price: '72',
+        minQuantity: '2',
+        deliveryDays: 3,
+      ));
+      await sync.workspace!.makeMainSupplier(found('Leite condensado'), seller('Mercado 1'));
+      await sync.workspace!.saveRecipe(found('Pudim'), (
+        makes: '1',
+        items: [(productId: found('Leite condensado').id, quantity: '0.333333')],
+      ));
+      await move('Leite condensado', StockChange.count, '5');
+      // Quatro terços de lata abrem duas.
+      await sync.workspace!.produce(found('Pudim'), id: id(), quantity: '4');
+    });
+    expect(found('Leite condensado').stock, '3');
+    expect(found('Leite condensado').suppliers.map((offer) => offer.name), [
+      'Mercado 1',
+      'Mercado 2',
+    ]);
+    await stockOffline((workspace) async {
+      final order = suggestOrders(workspace.catalog)
+          .firstWhere((order) => order.supplier?.name == 'Mercado 1');
+      final (:product, :offer, :quantity) = order.items.single;
+      // O mínimo são duas caixas.
+      expect(quantity, '24');
+      expect(suggestedTotal(order.items), '144.00');
+      await workspace.createPurchaseOrder(
+        id: id(),
+        supplierId: order.supplier!.id,
+        notes: '',
+        freight: '20',
+        items: [
+          (productId: product.id, quantity: quantity!, package: offer!.package, price: offer.price),
+        ],
+      );
+      await sync.workspace!.removeSupplier(product, seller('Mercado 1'));
+    });
+    expect(found('Leite condensado').supplier!.name, 'Mercado 2');
+    await stockOffline((workspace) async {
+      final order = workspace.purchaseOrders.single;
+      expect(orderedTotal(order.items), '144.00');
+      await workspace.receivePurchaseOrder(
+        order,
+        id: id(),
+        items: [(productId: order.items.single.productId, quantity: '24')],
+        expense: null,
+      );
+    });
+    expect(found('Leite condensado').stock, '27');
 
     // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
     network.offline = true;

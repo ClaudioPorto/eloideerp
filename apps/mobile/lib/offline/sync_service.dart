@@ -328,7 +328,14 @@ class SyncService extends ChangeNotifier {
     if (!canDiscard(operation)) return;
     _queue.remove(operation);
     if (operation.type == OperationType.contact) {
-      // O que citava o cadastro segue sem ele.
+      // O que só dizia respeito a ele sai junto; o resto que o citava segue sem ele.
+      _queue.removeWhere(
+        (item) =>
+            item.path.endsWith('/suppliers/${operation.id}') ||
+            (item.type == OperationType.productEdit &&
+                item.body.length == 1 &&
+                item.body['supplierId'] == operation.id),
+      );
       for (final Operation(:body) in _queue) {
         for (final field in ['contactId', 'supplierId']) {
           if (body[field] == operation.id) body[field] = null;

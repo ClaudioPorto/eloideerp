@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../screens/product_screen.dart';
-import '../stock.dart';
 import 'measure_field.dart';
 
 /// O mesmo limite da API.
@@ -11,13 +10,10 @@ const _maxRows = 50;
 
 /// Linha de uma ficha técnica ou de um pedido de compra: o que é e quanto.
 class SupplyRow {
-  SupplyRow([this.product, String? quantity])
-    : input = product == null ? null : MeasureInput(product.unit, quantity);
+  SupplyRow([this.product, this.input]) : assert((product == null) == (input == null));
 
   Product? product;
   MeasureInput? input;
-
-  Need get need => (productId: product!.id, quantity: input!.quantity!);
 
   void dispose() => input?.dispose();
 }
@@ -31,6 +27,11 @@ class SupplyRows extends StatefulWidget {
     required this.rows,
     required this.itemLabel,
     required this.productLabel,
+    required this.start,
+    this.onChanged,
+    this.hint,
+    this.check,
+    this.notes,
   });
 
   final Workspace workspace;
@@ -40,6 +41,19 @@ class SupplyRows extends StatefulWidget {
   /// "Ingrediente" ou "Item".
   final String itemLabel;
   final String productLabel;
+
+  /// O campo de quantidade, vazio, de um produto que acabou de ser escolhido.
+  final MeasureInput Function(Product product) start;
+  final VoidCallback? onChanged;
+
+  /// Dica da quantidade.
+  final String? Function(Product product)? hint;
+
+  /// O que há de errado com a quantidade de uma linha.
+  final String? Function(SupplyRow row, String quantity)? check;
+
+  /// O que a quantidade digitada quer dizer, abaixo dela.
+  final List<Widget> Function(SupplyRow row)? notes;
 
   @override
   State<SupplyRows> createState() => _SupplyRowsState();
@@ -62,14 +76,18 @@ class _SupplyRowsState extends State<SupplyRows> {
     setState(() {
       row
         ..product = product
-        ..input = MeasureInput(product.unit);
+        ..input = widget.start(product);
     });
+    widget.onChanged?.call();
     _disposeLater(old);
   }
 
-  /// Os campos ainda estão na tela até ela ser refeita.
-  void _disposeLater(MeasureInput? input) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) => input?.dispose());
+  void _disposeLater(MeasureInput? input) => disposeLater([?input]);
+
+  void _changed(VoidCallback change) {
+    setState(change);
+    widget.onChanged?.call();
+  }
 
   void _create(SupplyRow row) => Navigator.of(context).push<String>(
     MaterialPageRoute(
@@ -94,7 +112,7 @@ class _SupplyRowsState extends State<SupplyRows> {
         for (final (index, row) in widget.rows.indexed) _row(index, row),
         if (widget.rows.length < _maxRows)
           OutlinedButton.icon(
-            onPressed: () => setState(() => widget.rows.add(SupplyRow())),
+            onPressed: () => _changed(() => widget.rows.add(SupplyRow())),
             icon: const Icon(Icons.add),
             label: Text('Mais um ${label.toLowerCase()}'),
           ),
@@ -134,7 +152,7 @@ class _SupplyRowsState extends State<SupplyRows> {
                     tooltip: 'Tirar ${name.toLowerCase()}',
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () {
-                      setState(() => widget.rows.removeAt(index));
+                      _changed(() => widget.rows.removeAt(index));
                       _disposeLater(row.input);
                     },
                   ),
@@ -160,14 +178,17 @@ class _SupplyRowsState extends State<SupplyRows> {
                         : 'Escolha uma opção.'
                   : null,
             ),
-            if (row.input case final input?)
+            if (row.input case final input?) ...[
               MeasureField(
                 key: ObjectKey(input),
                 label: 'Quantidade',
                 input: input,
-                onChanged: () {},
-              )
-            else
+                hint: widget.hint?.call(row.product!),
+                check: (quantity) => widget.check?.call(row, quantity),
+                onChanged: () => _changed(() {}),
+              ),
+              ...?widget.notes?.call(row),
+            ] else
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

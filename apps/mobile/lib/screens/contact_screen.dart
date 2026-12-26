@@ -2,14 +2,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../api/workspace.dart';
+import '../format.dart';
 import '../widgets/form.dart';
 
 /// Novo cliente ou fornecedor. Quem confere documento, e-mail e telefone é a API.
 class ContactScreen extends StatefulWidget {
-  const ContactScreen({super.key, required this.workspace, required this.onCreated});
+  const ContactScreen({
+    super.key,
+    required this.workspace,
+    required this.onCreated,
+    this.supplier = false,
+  });
 
   final Workspace workspace;
-  final ValueChanged<Option> onCreated;
+  final ValueChanged<Contact> onCreated;
+
+  /// Pergunta também o que só um fornecedor tem.
+  final bool supplier;
 
   @override
   State<ContactScreen> createState() => _ContactScreenState();
@@ -20,10 +29,12 @@ class _ContactScreenState extends State<ContactScreen> {
   final _document = TextEditingController();
   final _phone = TextEditingController();
   final _email = TextEditingController();
+  final _minOrder = TextEditingController();
+  final _freight = TextEditingController();
 
   @override
   void dispose() {
-    for (final controller in [_name, _document, _phone, _email]) {
+    for (final controller in [_name, _document, _phone, _email, _minOrder, _freight]) {
       controller.dispose();
     }
     super.dispose();
@@ -36,6 +47,8 @@ class _ContactScreenState extends State<ContactScreen> {
         document: _document.text,
         phone: _phone.text,
         email: _email.text,
+        minOrder: parsePrice(_minOrder.text),
+        freight: parsePrice(_freight.text),
       ),
     );
     return 'Cadastro salvo.';
@@ -43,7 +56,7 @@ class _ContactScreenState extends State<ContactScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Novo cliente ou fornecedor')),
+    appBar: AppBar(title: Text(widget.supplier ? 'Novo fornecedor' : 'Novo cliente ou fornecedor')),
     body: FormBody(
       onSubmit: _save,
       children: [
@@ -74,6 +87,18 @@ class _ContactScreenState extends State<ContactScreen> {
           maxLength: 254,
           buildCounter: noCounter,
         ),
+        if (widget.supplier) ...[
+          PriceField(
+            controller: _minOrder,
+            label: 'Pedido mínimo em reais, se tiver',
+            hint: 'O menor valor de compra que ele aceita.',
+          ),
+          PriceField(
+            controller: _freight,
+            label: 'Frete em reais, se tiver',
+            hint: 'Quanto ele cobra para entregar cada compra.',
+          ),
+        ],
       ],
     ),
   );

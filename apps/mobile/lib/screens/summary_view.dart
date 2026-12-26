@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../format.dart';
+import '../purchases.dart';
 import '../stock.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';

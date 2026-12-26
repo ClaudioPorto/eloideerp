@@ -4,6 +4,7 @@ import '../format.dart';
 import '../offline/operation.dart';
 import '../offline/projection.dart';
 import '../offline/sync_service.dart';
+import '../purchases.dart';
 import '../stock.dart';
 import 'api_client.dart';
 import 'models.dart';
@@ -35,9 +36,13 @@ typedef ProductData = ({
   ProductKind type,
   String? price,
   Unit unit,
+  Content? content,
+  String? literWeight,
   String? minStock,
-  String? supplierId,
 });
+
+/// Como um fornecedor vende um produto. O que não se sabe fica nulo.
+typedef SupplierTerms = ({Package? package, String? price, String? minQuantity, int? deliveryDays});
 
 /// O que aconteceu com o estoque. `code` é o valor usado pela API.
 enum StockChange {
@@ -94,7 +99,7 @@ class Workspace {
   final List<Account> accounts;
   final List<CreditCard> cards;
   final List<Option> categories;
-  final List<Option> contacts;
+  final List<Contact> contacts;
 
   /// Tudo o que está cadastrado, também os ingredientes e os arquivados, que uma receita pode usar.
   final List<Product> catalog;
@@ -144,7 +149,7 @@ class Workspace {
       accounts: Account.list(data['accounts']),
       cards: CreditCard.list(data['cards']),
       categories: Option.categories(data['categories']),
-      contacts: Option.contacts(data['contacts']),
+      contacts: Contact.list(data['contacts']),
       catalog: Product.list(data['products']),
       purchaseOrders: PurchaseOrder.list(data['purchaseOrders']),
     );
@@ -195,10 +200,16 @@ class Workspace {
     };
   }
 
-  /// O app só usa o nome: documento, e-mail e telefone não ficam no aparelho.
+  /// Documento, e-mail e telefone não ficam no aparelho.
   static List<Json> _withoutDetails(dynamic contacts) => [
     for (final contact in (contacts as List).cast<Json>())
-      {'id': contact['id'], 'name': contact['name'], 'archived': contact['archived']},
+      {
+        'id': contact['id'],
+        'name': contact['name'],
+        'minOrder': contact['minOrder'],
+        'freight': contact['freight'],
+        'archived': contact['archived'],
+      },
   ];
 
   static List<Json> _openQuotes(dynamic quotes) => [
@@ -252,12 +263,15 @@ class Workspace {
     ),
   );
 
-  /// Cliente ou fornecedor. Só o nome é obrigatório; o resto pode ir vazio.
-  Future<Option> createContact({
+  /// Cliente ou fornecedor. Só o nome é obrigatório; o resto pode ir vazio. O pedido mínimo e o frete
+  /// só existem em um fornecedor.
+  Future<Contact> createContact({
     required String name,
     required String document,
     required String phone,
     required String email,
+    String? minOrder,
+    String? freight,
   }) async {
     final id = const Uuid().v4();
     await _submit(OperationType.contact, 'contacts', {
@@ -266,16 +280,19 @@ class Workspace {
       'document': document,
       'phone': phone,
       'email': email,
+      'minOrder': minOrder,
+      'freight': freight,
     }, title: name);
-    return Option(id: id, name: name);
+    return Contact(id: id, name: name, minOrder: minOrder, freight: freight);
   }
 
-  /// Produto, serviço ou ingrediente.
-  Future<(Product, bool)> createProduct(ProductData data) async {
+  /// Produto, serviço ou ingrediente. `supplierId` é o fornecedor principal.
+  Future<(Product, bool)> createProduct(ProductData data, {String? supplierId}) async {
     final id = const Uuid().v4();
     final sent = await _submit(OperationType.product, 'products', {
       'id': id,
       ..._productData(data),
+      'supplierId': supplierId,
     }, title: data.name);
     final product = Product(
       id: id,
@@ -283,6 +300,8 @@ class Workspace {
       type: data.type,
       price: data.price,
       unit: data.unit,
+      content: data.content,
+      literWeight: data.literWeight,
       minStock: data.minStock,
     );
     return (product, sent);
@@ -302,9 +321,48 @@ class Workspace {
     'name': data.name,
     'price': data.price,
     'unit': data.unit.code,
+    'content': switch (data.content) {
+      (:final quantity, :final unit) => {'quantity': quantity, 'unit': unit.code},
+      null => null,
+    },
+    'literWeight': data.literWeight,
     'minStock': data.minStock,
-    'supplierId': data.supplierId,
   };
+
+  /// Põe um fornecedor na lista do produto ou muda como ele vende. O primeiro vira o principal.
+  Future<bool> saveSupplier(Product product, Option supplier, SupplierTerms terms) => _submit(
+    OperationType.supplierTerms,
+    'products/${product.id}/suppliers/${supplier.id}',
+    {
+      'package': _packageJson(terms.package),
+      'price': terms.price,
+      'minQuantity': terms.minQuantity,
+      'deliveryDays': terms.deliveryDays,
+    },
+    id: const Uuid().v4(),
+    title: 'Fornecedor: ${supplier.name}, ${product.name}',
+  );
+
+  /// Tira da lista do produto. O cadastro do fornecedor continua.
+  Future<bool> removeSupplier(Product product, Option supplier) => _submit(
+    OperationType.supplierRemoval,
+    'products/${product.id}/suppliers/${supplier.id}',
+    {},
+    id: const Uuid().v4(),
+    title: 'Tirar fornecedor: ${supplier.name}, ${product.name}',
+  );
+
+  /// Os pedidos sugeridos passam a ser com ele.
+  Future<bool> makeMainSupplier(Product product, Option supplier) => _submit(
+    OperationType.productEdit,
+    'products/${product.id}',
+    {'supplierId': supplier.id},
+    id: const Uuid().v4(),
+    title: 'Fornecedor principal: ${supplier.name}, ${product.name}',
+  );
+
+  static Json? _packageJson(Package? pack) =>
+      pack == null ? null : {'name': pack.name, 'quantity': pack.quantity};
 
   /// Troca a ficha técnica inteira.
   Future<bool> saveRecipe(Product product, Recipe recipe) => _submit(
@@ -349,12 +407,22 @@ class Workspace {
     required String id,
     required String? supplierId,
     required String notes,
-    required List<Need> items,
+    required List<OrderLine> items,
+    String? freight,
   }) => _submit(OperationType.purchaseOrder, 'purchase-orders', {
     'id': id,
     'contactId': supplierId,
     'notes': notes,
-    'items': _items(items),
+    'freight': freight,
+    'items': [
+      for (final (:productId, :quantity, :package, :price) in items)
+        {
+          'productId': productId,
+          'quantity': quantity,
+          'package': _packageJson(package),
+          'price': price,
+        },
+    ],
   }, title: 'Pedido de compra novo');
 
   /// Soma no estoque o que chegou e, com `expense`, registra a despesa.

@@ -88,11 +88,37 @@ class _Projection {
           }
         }
       case OperationType.contact:
-        _register('contacts', {'id': operation.id, 'name': body['name']});
+        _register('contacts', {
+          'id': operation.id,
+          'name': body['name'],
+          'minOrder': body['minOrder'],
+          'freight': body['freight'],
+        });
       case OperationType.product:
-        _register('products', _withSupplier(body));
+        if (_register('products', {...body, 'unsent': true})) {
+          _setSupplier(list('products').last, body['supplierId']);
+        }
       case OperationType.productEdit:
-        _find('products', lastId(operation))?.addAll(_withSupplier(body));
+        final product = _product(operation)?..addAll(body);
+        if (product != null && body.containsKey('supplierId')) {
+          _setSupplier(product, body['supplierId']);
+        }
+      case OperationType.supplierTerms:
+        final product = _product(operation);
+        final supplier = _find('contacts', lastId(operation));
+        if (product == null || supplier == null) return;
+        _addSupplier(product, supplier).addAll(body);
+      case OperationType.supplierRemoval:
+        final product = _product(operation);
+        if (product == null) return;
+        final id = lastId(operation);
+        final suppliers = _suppliers(product)..removeWhere((offer) => offer['id'] == id);
+        if (product['supplier']?['id'] == id) {
+          // O próximo por nome vira o principal.
+          product['supplier'] = suppliers.isEmpty
+              ? null
+              : suppliers.reduce((a, b) => _nameOf(b).compareTo(_nameOf(a)) < 0 ? b : a);
+        }
       case OperationType.recipe:
         _product(operation)?['recipe'] = body;
       case OperationType.recipeRemoval:
@@ -202,11 +228,27 @@ class _Projection {
   Json? _product(Operation operation) =>
       _find('products', operation.path.split('/')[3])?..['unsent'] = true;
 
-  Json _withSupplier(Json product) => {
-    ...product,
-    if (product.containsKey('supplierId')) 'supplier': _find('contacts', product['supplierId']),
-    'unsent': true,
-  };
+  static String _nameOf(Json item) => (item['name'] as String).toLowerCase();
+
+  static List<Json> _suppliers(Json product) =>
+      ((product['suppliers'] ??= <dynamic>[]) as List).cast<Json>();
+
+  /// Troca o fornecedor principal.
+  void _setSupplier(Json product, Object? id) {
+    product['supplier'] = null;
+    if (_find('contacts', id) case final supplier?) _addSupplier(product, supplier);
+  }
+
+  /// Põe na lista, se ainda não está. Quem não tem fornecedor principal passa a ter este.
+  Json _addSupplier(Json product, Json supplier) {
+    final Json named = {'id': supplier['id'], 'name': supplier['name']};
+    product['supplier'] ??= named;
+    final suppliers = _suppliers(product);
+    final current = suppliers.where((offer) => offer['id'] == supplier['id']).firstOrNull;
+    if (current != null) return current;
+    suppliers.add({...named});
+    return suppliers.last;
+  }
 
   static void _receive(Json product, String quantity) =>
       product['stock'] = addQuantities(product['stock'] ?? '0', quantity);
@@ -228,8 +270,7 @@ class _Projection {
       final product = _find('products', item['productId']);
       if (product == null) continue;
       product['onOrder'] = addQuantities(product['onOrder'] ?? '0', item['quantity']);
-      // Quem não tem fornecedor principal passa a ter este.
-      product['supplier'] ??= supplier;
+      if (supplier != null) _addSupplier(product, supplier);
       items.add({...item, 'name': product['name'], 'unit': product['unit']});
     }
     (json['purchaseOrders'] as List).insert(0, {
@@ -237,6 +278,7 @@ class _Projection {
       'number': null,
       'supplier': supplier,
       'notes': body['notes'],
+      'freight': body['freight'],
       'items': items,
       'createdAt': operation.createdAt.toUtc().toIso8601String(),
       'unsent': true,

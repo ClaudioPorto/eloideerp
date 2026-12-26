@@ -1,16 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
+import '../format.dart';
 import '../offline/sync_service.dart';
+import '../purchases.dart';
 import '../stock.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';
+import '../widgets/notice.dart';
 import '../widgets/open_form.dart';
 import 'product_screen.dart';
 import 'production_screen.dart';
 import 'products_screen.dart';
 import 'recipe_screen.dart';
 import 'stock_screen.dart';
+import 'supplier_screen.dart';
 
 /// Estoque e ficha técnica de um produto ou ingrediente.
 class ProductDetailsScreen extends StatelessWidget {
@@ -33,34 +37,38 @@ class ProductDetailsScreen extends StatelessWidget {
                 padding: EdgeInsets.all(24),
                 child: Text('Este cadastro não está mais na sua lista.'),
               )
-            : ListView(
+            : SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
-                children: [
-                  _stock(context, product),
-                  const SizedBox(height: 16),
-                  _recipe(context, product, catalog),
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: () => openForm(
-                      context,
-                      sync,
-                      (workspace) => ProductScreen(workspace: workspace, product: product),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [
+                    _stock(context, product),
+                    // Um ingrediente mais se compra do que se faz.
+                    ...product.isIngredient
+                        ? [_suppliers(context, product), _recipe(context, product, catalog)]
+                        : [_recipe(context, product, catalog), _suppliers(context, product)],
+                    OutlinedButton(
+                      onPressed: () => openForm(
+                        context,
+                        sync,
+                        (workspace) => ProductScreen(workspace: workspace, product: product),
+                      ),
+                      child: const Text('Editar cadastro'),
                     ),
-                    child: const Text('Editar cadastro'),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'O que entrou e saiu, e como desfazer uma produção, ficam no site.',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                ],
+                    const Text(
+                      'O que entrou e saiu, e como desfazer uma produção, ficam no site.',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
       );
     },
   );
 
   Widget _stock(BuildContext context, Product product) {
-    final Product(:stock, :unit, :minStock, :supplier) = product;
+    final Product(:stock, :unit, :minStock) = product;
     return Section(
       title: 'Estoque',
       children: [
@@ -82,11 +90,17 @@ class ProductDetailsScreen extends StatelessWidget {
         if ([
               if (minStock != null) 'Aviso quando chegar a ${formatStock(minStock, unit)}.',
               if (onTheWay(product) case final coming?) '$coming.',
-              if (supplier != null) 'Fornecedor principal: ${supplier.name}.',
               if (product.unsent) '$unsentNote.',
             ]
             case final notes when notes.isNotEmpty)
           Text(notes.join('\n')),
+        // Nada é convertido sozinho: a pessoa confere.
+        if (!unit.isStock)
+          Notice(
+            'Confira a unidade. Este item está em ${unit.name.toLowerCase()}, e o estoque agora '
+            'conta em unidade ou em quilo. Em Editar cadastro, troque a unidade. Se ele já tiver '
+            'estoque ou receita, cadastre outro com a unidade certa e pare de usar este.',
+          ),
         FilledButton(
           onPressed: () => openForm(
             context,
@@ -97,6 +111,61 @@ class ProductDetailsScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Widget _suppliers(BuildContext context, Product product) {
+    final Product(:suppliers, :unit) = product;
+    final best = cheapest(suppliers);
+    void open([Offer? offer]) => openForm(
+      context,
+      sync,
+      (workspace) => SupplierScreen(workspace: workspace, product: product, offer: offer),
+    );
+    return Section(
+      title: 'Fornecedores',
+      note: suppliers.isEmpty ? null : 'Toque em um para mudar a embalagem ou o preço.',
+      children: [
+        Text(
+          'Diga como cada um vende. Você compra na embalagem dele, e o estoque recebe em '
+          '${unit.plural}.',
+        ),
+        for (final offer in suppliers)
+          Item(
+            title: [
+              offer.name,
+              if (offer.id == product.supplier?.id) 'principal',
+              if (offer == best) 'menor preço',
+            ].join(', '),
+            detail: _terms(offer, unit).join('\n'),
+            onTap: () => open(offer),
+          ),
+        if (unit.isStock)
+          OutlinedButton.icon(
+            onPressed: open,
+            icon: const Icon(Icons.add),
+            label: const Text('Adicionar fornecedor'),
+          ),
+      ],
+    );
+  }
+
+  List<String> _terms(Offer offer, Unit unit) {
+    final Offer(:package, :price, :deliveryDays) = offer;
+    final contact = sync.workspace?.contacts.where((contact) => contact.id == offer.id).firstOrNull;
+    final measure = unit.measures.first.label;
+    return [
+      package == null
+          ? 'Vende por $measure'
+          : 'Vende em ${package.name} (${formatStock(package.quantity, unit)})',
+      if (price != null)
+        package == null
+            ? '${formatReais(price)} por $measure'
+            : '${formatReais(price)}, ou ${formatReais(unitPrice(offer)!)} por $measure',
+      if (formatMinimum(offer, unit) case final minimum?) 'Mínimo: $minimum',
+      if (deliveryDays != null) 'Entrega ${formatDelivery(deliveryDays)}',
+      if (contact?.minOrder case final minOrder?) 'Pedido mínimo: ${formatReais(minOrder)}',
+      if (contact?.freight case final freight?) 'Frete: ${formatReais(freight)}',
+    ];
   }
 
   Widget _recipe(BuildContext context, Product product, List<Product> catalog) {
@@ -140,7 +209,7 @@ class ProductDetailsScreen extends StatelessWidget {
       if (product == null) continue;
       yield Padding(
         padding: EdgeInsets.only(left: 16.0 * depth.clamp(0, 4)),
-        child: ItemLine(product.name, formatStock(need.quantity, product.unit)),
+        child: ItemLine(product.name, formatRecipe(need.quantity, product)),
       );
       if (product.recipe case final recipe?) {
         yield* _ingredients(recipeNeeds(recipe, need.quantity), catalog, depth + 1);

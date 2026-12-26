@@ -1,4 +1,5 @@
 import '../format.dart';
+import '../purchases.dart';
 import '../stock.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -32,10 +33,63 @@ class Option {
   static List<Option> categories(Object? json) =>
       _active(json, (item) => Option.fromJson(item, kind: Kind.parse(item['kind'])));
 
-  static List<Option> contacts(Object? json) => _active(json, Option.fromJson);
-
   static Option? maybe(Json? json) => json == null ? null : Option.fromJson(json);
 }
+
+/// Com duas casas, também no que foi digitado sem elas e ainda não foi enviado.
+String? _money(Object? amount) => amount == null ? null : sumAmounts([amount as String]);
+
+/// Cliente ou fornecedor.
+class Contact extends Option {
+  const Contact({required super.id, required super.name, this.minOrder, this.freight});
+
+  Contact.fromJson(super.json)
+    : minOrder = _money(json['minOrder']),
+      freight = _money(json['freight']),
+      super.fromJson();
+
+  static List<Contact> list(Object? json) => _active(json, Contact.fromJson);
+
+  /// O menor valor de compra que o fornecedor aceita.
+  final String? minOrder;
+
+  /// Quanto o fornecedor cobra para entregar cada compra.
+  final String? freight;
+}
+
+/// Como um fornecedor vende um produto.
+class Offer extends Option {
+  const Offer({
+    required super.id,
+    required super.name,
+    this.package,
+    this.price,
+    this.minQuantity,
+    this.deliveryDays,
+  });
+
+  Offer.fromJson(super.json)
+    : package = _package(json['package']),
+      price = _money(json['price']),
+      minQuantity = json['minQuantity'],
+      deliveryDays = json['deliveryDays'],
+      super.fromJson();
+
+  /// `null` se vende na unidade do estoque.
+  final Package? package;
+
+  /// De cada embalagem ou, sem ela, de cada unidade do estoque.
+  final String? price;
+
+  /// O mínimo que vende, em embalagens ou, sem elas, na unidade do estoque.
+  final String? minQuantity;
+  final int? deliveryDays;
+}
+
+Package? _package(Object? json) => switch (json) {
+  final Json json => (name: json['name'], quantity: json['quantity']),
+  _ => null,
+};
 
 /// Lê a lista da API, sem os itens arquivados.
 List<T> _active<T>(Object? json, T Function(Json) read) =>
@@ -63,11 +117,14 @@ class Product extends Option {
     this.type = ProductKind.product,
     this.price,
     this.unit = Unit.unit,
+    this.content,
+    this.literWeight,
     this.recipe,
     this.minStock,
     this.stock,
     this.onOrder = '0',
     this.supplier,
+    this.suppliers = const [],
     this.archived = false,
   }) : unsent = false;
 
@@ -76,6 +133,11 @@ class Product extends Option {
     : type = ProductKind.parse(json['kind']),
       price = json['price'],
       unit = Unit.parse(json['unit']),
+      content = switch (json['content']) {
+        final Json content => (quantity: content['quantity'], unit: Unit.parse(content['unit'])),
+        _ => null,
+      },
+      literWeight = json['literWeight'],
       recipe = switch (json['recipe']) {
         final Json recipe => (makes: recipe['yield'], items: _list(recipe['items'], _need)),
         _ => null,
@@ -84,20 +146,27 @@ class Product extends Option {
       stock = json['stock'],
       onOrder = json['onOrder'] ?? '0',
       supplier = Option.maybe(json['supplier']),
+      suppliers = _list(json['suppliers'] ?? const [], Offer.fromJson)..sort(_byName),
       archived = json['archived'] == true,
       unsent = json['unsent'] == true,
       super.fromJson();
 
   /// Em ordem alfabética, também com os que ainda não foram enviados e os arquivados.
-  static List<Product> list(Object? json) =>
-      _list(json, Product.fromJson)
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  static List<Product> list(Object? json) => _list(json, Product.fromJson)..sort(_byName);
+
+  static int _byName(Option a, Option b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
   final ProductKind type;
 
   /// `null` se muda a cada venda.
   final String? price;
   final Unit unit;
+
+  /// Quanto vem em cada uma. Só no que é contado em unidades.
+  final Content? content;
+
+  /// Quantos quilos tem um litro. Só no que é contado em quilos; `null` vale 1.
+  final String? literWeight;
 
   /// `null` se não é feito pela empresa ou se ela não informou a ficha técnica.
   final Recipe? recipe;
@@ -113,6 +182,9 @@ class Product extends Option {
 
   /// Fornecedor principal.
   final Option? supplier;
+
+  /// Todos os que vendem, com o principal.
+  final List<Offer> suppliers;
   final bool archived;
 
   /// Se o cadastro ou a última mudança dele ainda está só no aparelho.
@@ -124,13 +196,24 @@ class Product extends Option {
 
 Need _need(Json json) => (productId: json['productId'], quantity: json['quantity']);
 
+/// Item de um pedido de compra. O preço e a embalagem são os do dia do pedido, e a quantidade fica na
+/// unidade do estoque.
+typedef OrderedItem = ({
+  String productId,
+  String name,
+  Unit unit,
+  String quantity,
+  Package? package,
+  String? price,
+});
+
 /// Pedido de compra que ainda não chegou. Os recebidos e os cancelados ficam só no site.
 class PurchaseOrder {
   PurchaseOrder.fromJson(Json json)
     : id = json['id'],
       number = json['number'],
       supplier = Option.maybe(json['supplier']),
-      notes = json['notes'],
+      notes = json['notes'] == '' ? null : json['notes'],
       items = _list(
         json['items'],
         (item) => (
@@ -138,8 +221,11 @@ class PurchaseOrder {
           name: item['name'],
           unit: Unit.parse(item['unit']),
           quantity: item['quantity'],
+          package: _package(item['package']),
+          price: _money(item['price']),
         ),
       ),
+      freight = _money(json['freight']),
       createdAt = DateTime.parse(json['createdAt']),
       unsent = json['unsent'] == true;
 
@@ -151,7 +237,10 @@ class PurchaseOrder {
   final int? number;
   final Option? supplier;
   final String? notes;
-  final List<({String productId, String name, Unit unit, String quantity})> items;
+  final List<OrderedItem> items;
+
+  /// Quanto o fornecedor cobra para entregar.
+  final String? freight;
   final DateTime createdAt;
   final bool unsent;
 
@@ -164,8 +253,9 @@ class PurchaseOrder {
     'Pedido de compra ${number == null ? '' : '$number '}de $company',
     'Data: ${formatDate(date)}',
     '',
-    for (final item in items) '- ${item.name}: ${formatStock(item.quantity, item.unit)}',
-    if (notes case final notes? when notes.isNotEmpty) ...['', notes],
+    for (final item in items)
+      '- ${item.name}: ${formatOrdered(item.quantity, item.unit, item.package)}',
+    if (notes case final notes?) ...['', notes],
   ].join('\n').replaceAll('\u00A0', ' ');
 }
 
