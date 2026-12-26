@@ -365,7 +365,9 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByText('(11) 98765-4321')).toBeVisible();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Maria Fictícia' })).toContainText('Nada em aberto');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Maria Fictícia' })).toContainText(
+    'Nada em aberto',
+  );
   // Uma venda parcelada vira um vencimento por mês, e o cancelamento pode valer para todos.
   await page.goto('/financeiro/titulos');
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();

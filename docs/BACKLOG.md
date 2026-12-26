@@ -24,7 +24,8 @@
 | 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão              | FIN-10                     | Concluído                                      |
 | 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app | F0-04, MOB-02              | Concluído                                      |
 | 20    | MOB-04 | App sem internet, com envio automático                   | MOB-02, FIN-11             | Concluído                                      |
-| 21    | FIN-12 | Contas que se repetem todo mês                           | FIN-11, MOB-04             | Em revisão no pull request                     |
+| 21    | FIN-12 | Contas que se repetem todo mês                           | FIN-11, MOB-04             | Concluído                                      |
+| 22    | FIN-13 | Cadastrar no formulário e editar um registro             | FIN-12                     | Em revisão no pull request                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -47,6 +48,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **FIN-10:** pedido de Claudio em 25/12/2026; o lançamento aceita cliente ou fornecedor, e a baixa de um título mostra o do título. O formulário foi substituído pelo da FIN-11.
 - **FIN-11:** pedido de Claudio em 25/12/2026, para simplificar; um formulário só, no site e no app, pergunta de onde sai ou onde entra o dinheiro: caixa, banco, cartão de crédito ou ainda não pago; a compra no cartão conta no resultado na data dela e só muda o saldo quando a fatura é paga; a fatura junta as compras do cartão com o mesmo vencimento e é paga inteira, uma única vez, como uma saída só; o estorno reabre a fatura toda; do cartão, guardam-se só o nome e os dias. Ficam de fora: pagamento parcial e juros do rotativo (registre como despesa).
 - **FIN-12:** escolha de Claudio em 26/12/2026; no formulário único, “Repete todo mês” vale para o que ainda não foi pago ou recebido e para o cartão; cada mês aparece sozinho 30 dias antes, uma única vez, mesmo com o app sem internet; o valor muda num mês só ou dali em diante; parar de repetir cancela só os meses que ainda não chegaram e não têm pagamento; nada é pago sozinho. Mudar e parar são feitos no site. Ficam de fora: repetições que não são mensais e aviso por e-mail.
+- **FIN-13:** pedido de Claudio em 26/12/2026; no site e no app, dá para cadastrar cliente ou fornecedor, caixa, banco, cartão e categoria sem sair do formulário nem perder o que foi digitado, e o que foi cadastrado já fica escolhido; a conta, a categoria e o cliente ou fornecedor de um registro podem ser trocados, também sem internet no app; o banco guarda os valores anteriores, e a edição fica na auditoria; em um valor parcelado, vale para todas as parcelas e pagamentos; na fatura paga, a conta vale para a fatura toda. O valor e as datas continuam só com estorno ou cancelamento. Em uma conta fixa, a edição vale só para aquele mês.
 - **SEG-02:** pedido de Claudio em 25/12/2026; no site, a pessoa escolhe se quer ser lembrada e pode entrar com a digital, o rosto ou o PIN do aparelho, sem a senha; no app, a senha só é lembrada se ela marcar, e a mesma confirmação abre o app; nenhuma biometria chega ao servidor; trocar a senha remove os aparelhos do site; sem bloqueio de tela, nada é lembrado no app. Detalhes na [ADR-0005](adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
@@ -150,7 +152,7 @@ Os campos do resumo anual seguem o [manual da DASN-Simei](https://www8.receita.f
 ### Critérios de aceitação
 
 - **FIN-01:** nome não se repete entre ativos; arquivar não apaga e pode ser desfeito; saldo inicial é exato, tem data e não muda; toda mudança gera auditoria.
-- **FIN-02:** todo lançamento tem conta, categoria e datas de competência e de pagamento separadas; correção é por estorno, sem apagar nem reescrever; repetir o pedido não duplica; conta ou categoria arquivada não recebe lançamento novo.
+- **FIN-02:** todo lançamento tem conta, categoria e datas de competência e de pagamento separadas; correção é por estorno, sem apagar nem reescrever (desde a FIN-13, a conta, a categoria e o cliente podem ser trocados, com histórico); repetir o pedido não duplica; conta ou categoria arquivada não recebe lançamento novo.
 - **FIN-03:** título é separado do lançamento; baixas parciais e totais não passam do valor em aberto nem contam em dobro, mesmo simultâneas; estorno da baixa reabre o título.
 - **FIN-04:** saldo final = saldo inicial + entradas liquidadas − saídas liquidadas, por conta e período; títulos em aberto não entram; a baixa entra uma vez, pelo lançamento que ela cria.
 - **FIN-05:** receitas menos despesas pela data de competência, por categoria; o título conta pelo valor inteiro e as baixas dele não contam de novo; não se confunde com o saldo de caixa nem com a receita bruta fiscal.

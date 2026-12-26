@@ -65,9 +65,7 @@ class _AccountFormScreenState extends State<AccountFormScreen> {
       children: [
         NameField(
           controller: _name,
-          hint: widget.cash == true
-              ? 'Por exemplo, Caixa da loja.'
-              : 'Por exemplo, o nome do banco.',
+          hint: widget.cash == true ? 'Por exemplo, Caixa da loja.' : 'O nome do banco.',
         ),
         if (widget.cash != true)
           OptionField(

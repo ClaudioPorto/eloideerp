@@ -12,7 +12,7 @@ O app só funcionava com internet (MOB-01), à espera de definir o que fazer com
 A API continua sendo a única fonte da verdade. O aparelho guarda duas coisas:
 
 1. **Uma cópia do que o app mostra:** os números do mês, os valores em aberto, as obrigações e as listas dos formulários. É trocada inteira a cada sincronização.
-2. **Uma fila de registros.** Todo registro entra na fila e é gravado antes de ser enviado, mesmo com internet. Cada item é o próprio pedido à API, com um `id` criado no aparelho. Repetir o envio não duplica, porque a API já reconhece o `id` repetido; o cadastro de cliente ou fornecedor passou a aceitar o `id` de quem envia.
+2. **Uma fila de registros.** Todo registro entra na fila e é gravado antes de ser enviado, mesmo com internet. Cada item é o próprio pedido à API, com um `id` criado no aparelho. Repetir o envio não duplica, porque a API já reconhece o `id` repetido; os cadastros (clientes e fornecedores, contas, cartões e categorias) passaram a aceitar o `id` de quem envia.
 
 As telas mostram a cópia mais a fila. O que ainda não foi enviado aparece marcado. A receita bruta e o limite do MEI não são recalculados no aparelho: só contam o que já foi enviado.
 
@@ -26,17 +26,19 @@ Só acontece com o app aberto.
 
 O app só acrescenta registros; não edita nem estorna. Por isso, quase não há o que conciliar:
 
-| Situação                                                           | O que acontece                                                                  |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| A resposta se perde no caminho                                     | O mesmo pedido vai de novo, e a API devolve o que já gravou                     |
-| O valor já foi pago ou cancelado no site, ou a conta foi arquivada | A API recusa; o app mostra o motivo e deixa tentar de novo ou apagar            |
-| A fatura mudou depois que a pessoa viu o total                     | Igual ao anterior                                                               |
-| A mesma obrigação foi marcada nos dois lugares                     | Vale o último envio                                                             |
-| O cadastro de um cliente é recusado                                | Os registros que o citam esperam; se o cadastro for apagado, seguem sem ele     |
-| O contrato terminou                                                | A fila espera o contrato voltar                                                 |
-| A sessão venceu                                                    | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa |
-| Outra pessoa entra no mesmo aparelho                               | Não vê a cópia nem a fila de quem estava antes                                  |
-| A pessoa quer apagar um registro cujo envio já começou             | Não pode: a API pode ter gravado. Corrige depois, no site                       |
+| Situação                                                           | O que acontece                                                                                    |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| A resposta se perde no caminho                                     | O mesmo pedido vai de novo, e a API devolve o que já gravou                                       |
+| O valor já foi pago ou cancelado no site, ou a conta foi arquivada | A API recusa; o app mostra o motivo e deixa tentar de novo ou apagar                              |
+| A fatura mudou depois que a pessoa viu o total                     | Igual ao anterior                                                                                 |
+| A mesma obrigação foi marcada nos dois lugares                     | Vale o último envio                                                                               |
+| O cadastro de um cliente é recusado                                | Os registros que o citam esperam; se o cadastro for apagado, seguem sem ele                       |
+| O cadastro de uma conta, um cartão ou uma categoria é recusado     | Os registros que o citam esperam; se o cadastro for apagado, a API também os recusa, com o motivo |
+| O mesmo registro é editado de novo antes do envio                  | As edições vão em ordem, e vale a última                                                          |
+| O contrato terminou                                                | A fila espera o contrato voltar                                                                   |
+| A sessão venceu                                                    | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                   |
+| Outra pessoa entra no mesmo aparelho                               | Não vê a cópia nem a fila de quem estava antes                                                    |
+| A pessoa quer apagar um registro cujo envio já começou             | Não pode: a API pode ter gravado. Corrige depois, no site                                         |
 
 ## Proteção
 
