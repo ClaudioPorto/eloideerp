@@ -14,6 +14,9 @@ import 'invoice_screen.dart';
 import 'movement_screen.dart';
 import 'obligation_screen.dart';
 import 'obligations_view.dart';
+import 'quote_screen.dart';
+import 'quote_details_screen.dart';
+import 'quotes_view.dart';
 import 'settle_screen.dart';
 import 'summary_view.dart';
 import 'titles_view.dart';
@@ -22,6 +25,7 @@ import 'unsent_screen.dart';
 
 enum _Tab {
   summary('Resumo', Icons.home_outlined),
+  quotes('Vendas', Icons.request_quote_outlined),
   titles('Em aberto', Icons.event_note_outlined),
   obligations('Obrigações', Icons.fact_check_outlined);
 
@@ -31,7 +35,7 @@ enum _Tab {
   final IconData icon;
 }
 
-/// Resumo do mês, valores em aberto e obrigações do MEI.
+/// Resumo do mês, orçamentos, valores em aberto e obrigações do MEI.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.sync, required this.lock});
 
@@ -126,6 +130,11 @@ class _HomeScreenState extends State<HomeScreen> {
           icon: const Icon(Icons.add),
           label: const Text('Registrar'),
         ),
+        _Tab.quotes => FloatingActionButton.extended(
+          onPressed: () => _open((workspace) => QuoteScreen(workspace: workspace)),
+          icon: const Icon(Icons.add),
+          label: const Text('Orçamento'),
+        ),
         _Tab.titles => FloatingActionButton.extended(
           onPressed: () =>
               _open((workspace) => MovementScreen(workspace: workspace, start: Origin.later)),
@@ -178,6 +187,12 @@ class _HomeScreenState extends State<HomeScreen> {
           onEntry: _editEntry,
           onAllEntries: _openEntries,
           onTransfer: () => _open((workspace) => TransferScreen(workspace: workspace)),
+        ),
+        _Tab.quotes => QuotesView(
+          quotes: summary!.quotes,
+          today: today,
+          onOpen: (quote) =>
+              _open((workspace) => QuoteDetailsScreen(workspace: workspace, quote: quote)),
         ),
         _Tab.titles => TitlesView(
           summary: summary!,

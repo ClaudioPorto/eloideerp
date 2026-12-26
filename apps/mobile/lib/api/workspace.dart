@@ -122,6 +122,7 @@ class Workspace {
       'cards': api.get('$path/credit-cards'),
       'categories': api.get('$path/financial-categories'),
       'contacts': api.get('$path/contacts').then(_withoutDetails),
+      'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
       if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
       if (fiscal) 'obligations': _obligations(api, path, today),
     };
@@ -138,6 +139,14 @@ class Workspace {
   static List<Json> _withoutDetails(dynamic contacts) => [
     for (final contact in (contacts as List).cast<Json>())
       {'id': contact['id'], 'name': contact['name'], 'archived': contact['archived']},
+  ];
+
+  static List<Json> _openQuotes(dynamic quotes) => [
+    for (final quote in (quotes as List).cast<Json>())
+      {
+        ...quote,
+        'contact': {'id': quote['contact']['id'], 'name': quote['contact']['name']},
+      },
   ];
 
   static Future<List<Json>> _obligations(ApiClient api, String path, DateTime today) async {
@@ -408,6 +417,78 @@ class Workspace {
     {'doneOn': doneOn == null ? null : toApiDate(doneOn)},
     id: const Uuid().v4(),
     title: '${doneOn == null ? 'Desfazer: ' : ''}${obligation.name}',
+  );
+
+  /// Orçamento novo ou, com `quote`, a mudança dele. Só muda enquanto o cliente não respondeu.
+  Future<bool> saveQuote({
+    required String id,
+    required String contactId,
+    required DateTime issueDate,
+    required DateTime? validUntil,
+    required String discount,
+    required String notes,
+    required List<QuoteItem> items,
+    required String total,
+    Quote? quote,
+  }) {
+    final body = {
+      'contactId': contactId,
+      'issueDate': toApiDate(issueDate),
+      'validUntil': validUntil == null ? null : toApiDate(validUntil),
+      'discount': discount,
+      'notes': notes,
+      'items': [for (final item in items) item.toJson()],
+    };
+    return quote == null
+        ? _submit(
+            OperationType.quote,
+            'quotes',
+            {'id': id, ...body},
+            title: 'Orçamento novo',
+            amount: total,
+          )
+        : _submit(
+            OperationType.quoteEdit,
+            'quotes/${quote.id}',
+            body,
+            id: id,
+            title: 'Edição: ${quote.name}',
+            amount: total,
+          );
+  }
+
+  /// O cliente aprovou: a API registra a venda, já recebida em `accountId` ou a receber a partir de
+  /// `dueDate`.
+  Future<bool> approveQuote(
+    Quote quote, {
+    required String id,
+    required String categoryId,
+    required DateTime saleDate,
+    String? accountId,
+    DateTime? dueDate,
+    int installments = 1,
+  }) => _submit(
+    OperationType.quoteApproval,
+    'quotes/${quote.id}/approval',
+    {
+      'id': id,
+      'categoryId': categoryId,
+      'saleDate': toApiDate(saleDate),
+      'payment': accountId != null
+          ? {'when': 'NOW', 'accountId': accountId}
+          : {'when': 'LATER', 'dueDate': toApiDate(dueDate!), 'installments': installments},
+    },
+    title: 'Aprovação: ${quote.name}',
+    amount: quote.total,
+  );
+
+  /// O cliente não quis. Dá para reabrir no site.
+  Future<bool> refuseQuote(Quote quote) => _submit(
+    OperationType.quoteRefusal,
+    'quotes/${quote.id}/refusal',
+    {},
+    id: const Uuid().v4(),
+    title: 'Recusa: ${quote.name}',
   );
 
   /// Passa dinheiro de uma conta para outra.

@@ -14,7 +14,11 @@ enum OperationType {
   card,
   entryEdit('PATCH'),
   titleEdit('PATCH'),
-  invoicePaymentEdit('PATCH');
+  invoicePaymentEdit('PATCH'),
+  quote,
+  quoteEdit('PUT'),
+  quoteApproval,
+  quoteRefusal;
 
   const OperationType([this.method = 'POST']);
 
@@ -94,7 +98,10 @@ class Operation {
           OperationType.category ||
           OperationType.card,
     ) =>
-      body.values.contains(earlier.id),
+      body.values.contains(earlier.id) || (body['payment'] as Json?)?['accountId'] == earlier.id,
+    // Recusado, também segura: aprovar sem a mudança venderia por outro valor.
+    Operation(type: OperationType.quote || OperationType.quoteEdit) =>
+      quoteId != null && quoteId == earlier.quoteId,
     // Marcar e desmarcar a mesma obrigação, ou editar de novo: vale a última.
     Operation(
       type: OperationType.obligation ||
@@ -113,6 +120,16 @@ class Operation {
           earlier.body['cardId'] != null &&
           path.contains('/${earlier.body['cardId']}/'),
     _ => false,
+  };
+
+  /// Orçamento que o registro cria ou muda.
+  String? get quoteId => switch (type) {
+    OperationType.quote => id,
+    // companies/<empresa>/quotes/<orçamento>
+    OperationType.quoteEdit ||
+    OperationType.quoteApproval ||
+    OperationType.quoteRefusal => path.split('/')[3],
+    _ => null,
   };
 
   Json toJson() => {
