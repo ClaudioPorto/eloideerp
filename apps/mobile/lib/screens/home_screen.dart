@@ -15,6 +15,8 @@ import 'movement_screen.dart';
 import 'obligation_screen.dart';
 import 'obligations_view.dart';
 import 'quote_screen.dart';
+import 'product_screen.dart';
+import 'products_screen.dart';
 import 'quote_details_screen.dart';
 import 'quotes_view.dart';
 import 'settle_screen.dart';
@@ -86,6 +88,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openEntries() => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => EntriesScreen(sync: _sync, onOpen: _editEntry),
+    ),
+  );
+
+  void _openProducts() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => ProductsScreen(
+        sync: _sync,
+        onOpen: (product) =>
+            _open((workspace) => ProductScreen(workspace: workspace, product: product)),
+      ),
     ),
   );
 
@@ -191,6 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _Tab.quotes => QuotesView(
           quotes: summary!.quotes,
           today: today,
+          onProducts: _openProducts,
           onOpen: (quote) =>
               _open((workspace) => QuoteDetailsScreen(workspace: workspace, quote: quote)),
         ),

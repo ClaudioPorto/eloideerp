@@ -9,6 +9,8 @@ enum OperationType {
   transfer,
   obligation('PUT'),
   contact,
+  product,
+  productEdit('PATCH'),
   account,
   category,
   card,
@@ -102,9 +104,12 @@ class Operation {
     // Recusado, também segura: aprovar sem a mudança venderia por outro valor.
     Operation(type: OperationType.quote || OperationType.quoteEdit) =>
       quoteId != null && quoteId == earlier.quoteId,
+    Operation(type: OperationType.product) =>
+      type == OperationType.productEdit && path.endsWith('/${earlier.id}'),
     // Marcar e desmarcar a mesma obrigação, ou editar de novo: vale a última.
     Operation(
       type: OperationType.obligation ||
+          OperationType.productEdit ||
           OperationType.entryEdit ||
           OperationType.titleEdit ||
           OperationType.invoicePaymentEdit,

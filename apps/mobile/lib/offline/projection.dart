@@ -9,8 +9,9 @@ import 'operation.dart';
 /// bruta e o limite do MEI não são refeitos aqui: dependem de regras que ficam só na API.
 Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   final json = jsonDecode(jsonEncode(snapshot)) as Json;
-  // A cópia feita por uma versão anterior do app não tem orçamentos.
+  // A cópia feita por uma versão anterior do app não tem estas listas.
   json['quotes'] ??= <dynamic>[];
+  json['products'] ??= <dynamic>[];
   final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
@@ -86,6 +87,10 @@ class _Projection {
         }
       case OperationType.contact:
         _register('contacts', {'id': operation.id, 'name': body['name']});
+      case OperationType.product:
+        _register('products', {...body, 'unsent': true});
+      case OperationType.productEdit:
+        _find('products', lastId(operation))?.addAll({...body, 'unsent': true});
       case OperationType.category:
         _register('categories', body);
       case OperationType.card:

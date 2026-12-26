@@ -1,4 +1,5 @@
-import { apiErrorMessage, callApi, jsonPost, jsonPut } from './api-client';
+import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
+import type { Product } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -8,7 +9,7 @@ export interface QuoteData {
   validUntil: string | null;
   discount: string;
   notes: string;
-  items: { description: string; quantity: string; unitPrice: string }[];
+  items: { description: string; productId: string | null; quantity: string; unitPrice: string }[];
 }
 
 export const createQuote = (companyId: string, data: QuoteData & { id: string }) =>
@@ -35,3 +36,42 @@ export const declineQuote = (companyId: string, id: string) =>
 
 export const reopenQuote = (companyId: string, id: string) =>
   callApi(`${quotes(companyId)}/${id}/reopening`, jsonPost({}), apiErrorMessage);
+
+export type ProductData = Pick<Product, 'kind' | 'name' | 'price' | 'unit' | 'minStock'>;
+
+export const createProduct = (companyId: string, data: ProductData & { id: string }) =>
+  callApi(`companies/${companyId}/products`, jsonPost(data), apiErrorMessage);
+
+export const changeProduct = (
+  companyId: string,
+  id: string,
+  change: ProductData | Pick<Product, 'archived'>,
+) => callApi(`companies/${companyId}/products/${id}`, jsonPatch(change), apiErrorMessage);
+
+const product = (companyId: string, id: string) => `companies/${companyId}/products/${id}`;
+
+export const saveRecipe = (companyId: string, id: string, recipe: NonNullable<Product['recipe']>) =>
+  callApi(`${product(companyId, id)}/recipe`, jsonPut(recipe), apiErrorMessage);
+
+export const removeRecipe = (companyId: string, id: string) =>
+  callApi(`${product(companyId, id)}/recipe`, { method: 'DELETE' }, apiErrorMessage);
+
+export const moveStock = (
+  companyId: string,
+  productId: string,
+  movement: { id: string; kind: 'ENTRY' | 'LOSS' | 'COUNT'; quantity: string; note: string | null },
+) =>
+  callApi(`${product(companyId, productId)}/stock-movements`, jsonPost(movement), apiErrorMessage);
+
+export const produce = (
+  companyId: string,
+  productId: string,
+  production: { id: string; quantity: string },
+) => callApi(`${product(companyId, productId)}/productions`, jsonPost(production), apiErrorMessage);
+
+export const undoProduction = (companyId: string, productId: string, productionId: string) =>
+  callApi(
+    `${product(companyId, productId)}/productions/${productionId}/reversal`,
+    jsonPost({}),
+    apiErrorMessage,
+  );

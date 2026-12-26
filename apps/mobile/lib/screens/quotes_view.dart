@@ -6,11 +6,18 @@ import '../widgets/cards.dart';
 
 /// Orçamentos que esperam a resposta do cliente.
 class QuotesView extends StatelessWidget {
-  const QuotesView({super.key, required this.quotes, required this.today, required this.onOpen});
+  const QuotesView({
+    super.key,
+    required this.quotes,
+    required this.today,
+    required this.onOpen,
+    required this.onProducts,
+  });
 
   final List<Quote> quotes;
   final DateTime today;
   final ValueChanged<Quote> onOpen;
+  final VoidCallback onProducts;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -18,6 +25,12 @@ class QuotesView extends StatelessWidget {
     // O fim da lista passa do botão de adicionar.
     padding: const EdgeInsets.fromLTRB(16, 20, 16, 96),
     children: [
+      OutlinedButton.icon(
+        onPressed: onProducts,
+        icon: const Icon(Icons.inventory_2_outlined),
+        label: const Text('Produtos e serviços'),
+      ),
+      const SizedBox(height: 16),
       Section(
         title: 'Orçamentos esperando resposta',
         note: quotes.isEmpty

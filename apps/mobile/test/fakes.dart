@@ -186,6 +186,11 @@ Map<String, Object?> _routes() => {
       },
     ],
   },
+  'GET companies/c1/products': [
+    {'id': 'd1', 'kind': 'PRODUCT', 'name': 'Bolo de pote', 'price': '12.50', 'archived': false},
+    {'id': 'd2', 'kind': 'SERVICE', 'name': 'Decoração', 'price': null, 'archived': false},
+    {'id': 'd3', 'kind': 'PRODUCT', 'name': 'Antigo', 'price': '1.00', 'archived': true},
+  ],
   'GET companies/c1/quotes': [
     {
       'id': 'q1',

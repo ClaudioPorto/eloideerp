@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import type { Product } from './session';
+import {
+  alertText,
+  canMake,
+  consume,
+  formatStock,
+  parseMeasured,
+  recipeNeeds,
+  shortages,
+  stockAlert,
+  toMeasured,
+} from './stock';
+
+const product = (
+  id: string,
+  stock: string | null,
+  makes?: string,
+  recipe: Record<string, string> = {},
+): Product => ({
+  id,
+  name: id,
+  kind: 'INGREDIENT',
+  price: null,
+  unit: 'KILOGRAM',
+  minStock: null,
+  stock,
+  archived: false,
+  recipe: makes
+    ? {
+        yield: makes,
+        items: Object.entries(recipe).map(([productId, quantity]) => ({ productId, quantity })),
+      }
+    : null,
+});
+
+/** Dois quilos de bolo levam 1 de farinha, 0,4 de recheio e água, que ninguém controla. */
+const bakery = (cake: string | null, filling: string | null) => [
+  product('bolo', cake, '2', { farinha: '1', recheio: '0.4', água: '0.6' }),
+  product('recheio', filling, '1', { leite: '0.5', farinha: '0.1' }),
+  product('farinha', '1'),
+  product('leite', '3'),
+  product('água', null),
+];
+
+const sell = (...quantities: string[]) =>
+  quantities.map((quantity) => ({ productId: 'bolo', quantity }));
+
+const used = (products: Product[], ...quantities: string[]) =>
+  Object.fromEntries(
+    consume(products, sell(...quantities)).map(({ productId, quantity }) => [productId, quantity]),
+  );
+
+// As mesmas contas são testadas na API.
+describe('o que sai do estoque', () => {
+  it('usa primeiro o que está pronto', () => {
+    expect(used(bakery('5', '1'), '4')).toEqual({ bolo: '4' });
+  });
+
+  it('no que falta, segue a receita e a receita de dentro dela', () => {
+    expect(used(bakery('1', '0.3'), '5')).toEqual({
+      bolo: '1',
+      farinha: '2.05',
+      recheio: '0.3',
+      leite: '0.25',
+    });
+  });
+
+  it('sem controlar o pronto, tudo sai pela receita', () => {
+    expect(used(bakery(null, null), '1')).toEqual({ farinha: '0.52', leite: '0.1' });
+  });
+
+  it('dois itens não usam o mesmo estoque, e um saldo negativo não conta como pronto', () => {
+    expect(used(bakery('3', '-1'), '2', '2')).toEqual({ bolo: '3', farinha: '0.52', leite: '0.1' });
+  });
+
+  it('uma receita que não fecha é arredondada em seis casas', () => {
+    const recipe = { yield: '3', items: [{ productId: 'sal', quantity: '0.005' }] };
+    expect(recipeNeeds(recipe, '1')).toEqual([{ productId: 'sal', quantity: '0.001667' }]);
+  });
+});
+
+it('diz o que falta, somando o que já faltava', () => {
+  const missing = (products: Product[], quantity: string) =>
+    shortages(products, sell(quantity)).map(({ product, missing }) => [product.id, missing]);
+  expect(missing(bakery('1', '0.3'), '5')).toEqual([['farinha', '1.05']]);
+  expect(missing(bakery('5', null), '5')).toEqual([]);
+  expect(missing([product('bolo', '-1')], '2')).toEqual([['bolo', '3']]);
+});
+
+it('diz quanto dá para fazer', () => {
+  const products = bakery(null, null);
+  // Cada quilo de bolo leva 0,52 de farinha, e há 1.
+  expect(canMake(products, products[0]!.recipe!)).toBe('1.923');
+  const free = { yield: '1', items: [{ productId: 'água', quantity: '1' }] };
+  expect(canMake(products, free)).toBeNull();
+});
+
+it('mostra a quantidade na medida mais fácil de ler', () => {
+  expect(formatStock('2.5', 'KILOGRAM')).toBe('2,5 kg');
+  expect(formatStock('0.25', 'KILOGRAM')).toBe('250 g');
+  expect(formatStock('-0.25', 'LITER')).toBe('-250 ml');
+  expect(formatStock('0.001667', 'KILOGRAM')).toBe('1,667 g');
+  expect(formatStock('0', 'KILOGRAM')).toBe('0 kg');
+  expect(formatStock('1200', 'UNIT')).toBe('1.200 un');
+  expect(formatStock('0.5', 'UNIT')).toBe('0,5 un');
+  expect(toMeasured('0.25', 'KILOGRAM')).toEqual({ quantity: '250', measure: 'g' });
+  expect(toMeasured('1200', 'UNIT')).toEqual({ quantity: '1200', measure: 'un' });
+});
+
+it('lê a quantidade na medida escolhida', () => {
+  expect(parseMeasured('250', 'KILOGRAM', 'g')).toBe('0.25');
+  expect(parseMeasured('1,5', 'KILOGRAM', 'kg')).toBe('1.5');
+  expect(parseMeasured('1,5', 'METER', 'cm')).toBe('0.015');
+  expect(parseMeasured('0', 'UNIT', 'un')).toBe('0');
+  // Menos de um grama não cabe nas três casas.
+  expect(parseMeasured('0,5', 'KILOGRAM', 'g')).toBeNull();
+  expect(parseMeasured('1.5', 'KILOGRAM', 'kg')).toBeNull();
+});
+
+it('avisa quando está acabando, acabou ou falta', () => {
+  const alert = (change: Partial<Product>) => {
+    const item = { ...product('farinha', '1'), ...change };
+    const found = stockAlert(item);
+    return found && alertText(found, item);
+  };
+  expect(alert({})).toBeNull();
+  expect(alert({ stock: null, minStock: '2' })).toBeNull();
+  expect(alert({ minStock: '1' })).toBe('Está acabando: 1 kg');
+  expect(alert({ stock: '0' })).toBe('Acabou');
+  expect(alert({ stock: '-0.5' })).toBe('Falta: 500 g');
+  expect(alert({ stock: '-1', archived: true })).toBeNull();
+  // Feito na hora: zerado é o normal.
+  const recipe = { yield: '1', items: [] };
+  expect(alert({ stock: '0', recipe })).toBeNull();
+  expect(alert({ stock: '0', recipe, minStock: '1' })).toBe('Acabou');
+});

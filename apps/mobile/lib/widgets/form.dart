@@ -129,18 +129,25 @@ class AmountField extends StatelessWidget {
 
 /// Nome de um cadastro.
 class NameField extends StatelessWidget {
-  const NameField({super.key, required this.controller, this.hint, this.maxLength = 60});
+  const NameField({
+    super.key,
+    required this.controller,
+    this.hint,
+    this.maxLength = 60,
+    this.capitalization = TextCapitalization.words,
+  });
 
   final TextEditingController controller;
   final String? hint;
   final int maxLength;
+  final TextCapitalization capitalization;
 
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
     autofocus: true,
     decoration: InputDecoration(labelText: 'Nome', helperText: hint),
-    textCapitalization: TextCapitalization.words,
+    textCapitalization: capitalization,
     textInputAction: TextInputAction.next,
     maxLength: maxLength,
     buildCounter: noCounter,

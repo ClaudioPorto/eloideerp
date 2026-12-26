@@ -14,13 +14,15 @@ class Choices {
     : accounts = [...workspace.accounts],
       cards = [...workspace.cards],
       categories = [...workspace.categories],
-      contacts = [...workspace.contacts];
+      contacts = [...workspace.contacts],
+      products = [...workspace.products];
 
   final Workspace workspace;
   final List<Account> accounts;
   final List<CreditCard> cards;
   final List<Option> categories;
   final List<Option> contacts;
+  final List<Product> products;
 
   /// Com uma conta só, não há o que escolher. `cash` separa o caixa dos bancos.
   String? onlyAccount({bool? cash}) => switch (accountsOf(cash)) {

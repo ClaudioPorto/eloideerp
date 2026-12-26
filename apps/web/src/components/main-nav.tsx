@@ -26,7 +26,16 @@ const ITEMS: (Item & {
   sideOnly?: boolean;
 })[] = [
   { href: '/painel', label: 'Início', icon: House },
-  { href: '/vendas', label: 'Vendas', icon: FileText, ownerNeeds: 'FINANCIAL' },
+  {
+    href: '/vendas',
+    label: 'Vendas',
+    icon: FileText,
+    ownerNeeds: 'FINANCIAL',
+    screens: [
+      { href: '/vendas', label: 'Orçamentos' },
+      { href: '/vendas/produtos', label: 'Produtos e estoque' },
+    ],
+  },
   {
     href: '/financeiro',
     label: 'Financeiro',

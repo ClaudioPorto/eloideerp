@@ -73,6 +73,44 @@ export interface Contact {
   archived: boolean;
 }
 
+/** Produto ou serviço que a empresa vende, ou ingrediente que ela usa. As quantidades são texto. */
+export interface Product {
+  id: string;
+  /** Ingrediente ou material não aparece nos orçamentos. */
+  kind: 'PRODUCT' | 'SERVICE' | 'INGREDIENT';
+  name: string;
+  /** Nulo se muda a cada venda. */
+  price: string | null;
+  unit: 'UNIT' | 'KILOGRAM' | 'LITER' | 'METER';
+  /** Ficha técnica: quanto a receita faz e o que ela leva, na unidade de cada um. */
+  recipe: { yield: string; items: { productId: string; quantity: string }[] } | null;
+  /** Avisa quando o estoque chega a esta quantidade. */
+  minStock: string | null;
+  /** Nulo se nunca teve movimento: o estoque não é controlado. */
+  stock: string | null;
+  archived: boolean;
+}
+
+/** Entrada ou saída do estoque de um produto. */
+export interface StockMovement {
+  id: string;
+  kind: 'ENTRY' | 'LOSS' | 'COUNT' | 'PRODUCTION' | 'SALE';
+  /** Quanto o saldo mudou, com sinal. */
+  quantity: string;
+  /** Só nas contagens. */
+  counted: string | null;
+  note: string | null;
+  production: {
+    id: string;
+    productId: string;
+    productName: string;
+    quantity: string;
+    reversed: boolean;
+  } | null;
+  quote: { id: string; number: number } | null;
+  createdAt: string;
+}
+
 /** Cartão de crédito. Não guarda o número. */
 export interface Card {
   id: string;
@@ -172,7 +210,14 @@ export interface Quote {
   validUntil: string | null;
   discount: string;
   notes: string | null;
-  items: { description: string; quantity: string; unitPrice: string; total: string }[];
+  items: {
+    description: string;
+    /** Produto da lista que esta venda baixa do estoque. */
+    productId: string | null;
+    quantity: string;
+    unitPrice: string;
+    total: string;
+  }[];
   total: string;
   /** Lançamento, se já recebida, ou valor a receber. */
   sale: { entryId: string | null; titleId: string | null; date: string } | null;
@@ -324,6 +369,17 @@ export const getRecurringTitles = async (companyId: string) =>
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
 export const getContacts = async (companyId: string) =>
   (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [];
+
+/** Produtos e serviços, com os arquivados. Só para componentes de servidor. */
+export const getProducts = async (companyId: string) =>
+  ((await read<Product[]>(`companies/${companyId}/products`)) ?? []).sort((a, b) =>
+    a.name.localeCompare(b.name, 'pt-BR'),
+  );
+
+/** O que entrou e saiu do estoque, do mais novo para o mais antigo. Só para componentes de servidor. */
+export const getStockMovements = async (companyId: string, productId: string) =>
+  (await read<StockMovement[]>(`companies/${companyId}/products/${productId}/stock-movements`)) ??
+  [];
 
 /** Orçamentos de uma situação, do mais novo ao mais antigo. Só para componentes de servidor. */
 export const getQuotes = async (companyId: string, status: Quote['status']) =>
