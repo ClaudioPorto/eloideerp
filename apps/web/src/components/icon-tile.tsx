@@ -20,11 +20,27 @@ export function IconTile({ icon: Icon, tone = 'neutral' }: { icon: LucideIcon; t
   );
 }
 
-/** Situação de um item, em texto sobre a cor. */
-export function Chip({ tone, children }: { tone: Tone; children: string }) {
+interface ChipProps {
+  tone: Tone;
+  /** Bolinha antes do texto, para situações. */
+  dot?: boolean;
+  children: string;
+}
+
+/** Situação ou tipo de um item, em texto sobre a cor. */
+export function Chip({ tone, dot = false, children }: ChipProps) {
   return (
-    <span className={`rounded-full px-3 py-0.5 text-sm font-medium ${TONES[tone]}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 whitespace-nowrap py-0.5 text-sm font-medium ${TONES[tone]}`}
+    >
+      {dot && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-current" />}
       {children}
     </span>
   );
 }
+
+export const ActiveChip = ({ archived }: { archived: boolean }) => (
+  <Chip dot tone={archived ? 'warning' : 'success'}>
+    {archived ? 'Inativo' : 'Ativo'}
+  </Chip>
+);

@@ -77,7 +77,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
         {categories.length === 0 ? (
           <p>
             Nenhuma categoria de receita.{' '}
-            <Link href="/financeiro/cadastros" className={linkClass}>
+            <Link href="/financeiro/categorias" className={linkClass}>
               Cadastrar categorias
             </Link>
           </p>

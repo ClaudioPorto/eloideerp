@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { ContactModel } from '../../../generated/prisma/models.ts';
 import {
@@ -21,7 +27,16 @@ export interface NewContact {
   minOrder: Prisma.Decimal | null;
   /** Quanto o fornecedor cobra para entregar uma compra. */
   freight: Prisma.Decimal | null;
+  /** Em quais listas aparece: pelo menos uma. */
+  isCustomer: boolean;
+  isSupplier: boolean;
 }
+
+/** De que lado de uma venda ou compra o cadastro está. */
+export type ContactRole = 'customer' | 'supplier';
+
+export const roleOf = (kind: 'INCOME' | 'EXPENSE'): ContactRole =>
+  kind === 'INCOME' ? 'customer' : 'supplier';
 
 /** Sem `id`, quem o cria é a API. */
 export type ContactCreation = NewContact & { id?: string | undefined };
@@ -30,7 +45,7 @@ export type ContactChange = { [Field in keyof NewContact]?: NewContact[Field] | 
   archived?: boolean | undefined;
 };
 
-/** Clientes e fornecedores. A mesma pessoa pode ser os dois; quem diz é cada título. */
+/** Clientes e fornecedores. A mesma pessoa pode ser os dois. */
 export interface ContactSummary {
   id: string;
   name: string;
@@ -57,12 +72,28 @@ export class ContactsService {
     });
   }
 
-  /** Confere se o cadastro pode receber registros novos. */
-  async requireActive(tx: TenantTransaction, tenantId: string, companyId: string, id: string) {
+  /**
+   * Confere se o cadastro pode receber registros novos. Quem passa a ser usado de outro jeito entra
+   * também na outra lista.
+   */
+  async requireActive(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    id: string,
+    role: ContactRole,
+  ) {
     const contact = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
     if (!contact) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
     if (contact.archivedAt) {
       throw new ConflictException('Este cliente ou fornecedor está arquivado. Reative-o antes.');
+    }
+    const field = role === 'customer' ? 'isCustomer' : 'isSupplier';
+    if (!contact[field]) {
+      await tx.contact.update({
+        where: { tenantId_id: { tenantId, id } },
+        data: { [field]: true },
+      });
     }
   }
 
@@ -74,6 +105,7 @@ export class ContactsService {
     { tenantId, companyId, userId }: CompanyTarget,
     { id = randomUUID(), ...data }: ContactCreation,
   ) {
+    requireRole(data);
     return this.#refusingRepeated(
       retryOnDuplicate('Contact', () =>
         this.database.withTenant(tenantId, async (tx) => {
@@ -113,6 +145,7 @@ export class ContactsService {
         if (!current) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
         const { data, events } = registryUpdate(current, change);
         if (events.length === 0) return toView(current);
+        requireRole({ ...current, ...data });
         const contact = await tx.contact.update({
           where: { tenantId_id: { tenantId, id } },
           data,
@@ -142,12 +175,21 @@ export class ContactsService {
   }
 }
 
+function requireRole({ isCustomer, isSupplier }: Pick<NewContact, 'isCustomer' | 'isSupplier'>) {
+  if (!isCustomer && !isSupplier) {
+    throw new BadRequestException('Marque se é cliente, fornecedor ou os dois.');
+  }
+}
+
 function toView(contact: ContactModel) {
   const { id, name, document, email, phone, minOrder, freight, archivedAt } = contact;
+  const { isCustomer, isSupplier, createdAt } = contact;
   return {
     ...{ id, name, document, email, phone },
     minOrder: minOrder && moneyToJson(minOrder),
     freight: freight && moneyToJson(freight),
+    ...{ isCustomer, isSupplier },
+    createdAt: createdAt.toISOString(),
     archived: archivedAt !== null,
   };
 }

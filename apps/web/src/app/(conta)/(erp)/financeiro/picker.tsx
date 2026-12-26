@@ -184,7 +184,14 @@ export function ContactPicker({
       addLabel={`Novo ${label.toLowerCase()}`}
       fields={<ContactFields supplier={kind === 'EXPENSE' && supplierTerms} />}
       create={(id, data) =>
-        sendContact(data, (contact) => createContact(companyId, { id, ...contact }))
+        sendContact(data, (contact) =>
+          createContact(companyId, {
+            id,
+            ...contact,
+            isCustomer: kind === 'INCOME',
+            isSupplier: kind === 'EXPENSE',
+          }),
+        )
       }
       onChange={onChange}
     />

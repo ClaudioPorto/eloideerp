@@ -9,5 +9,9 @@ const STATUS = {
 
 export function OrderStatus({ status }: Pick<PurchaseOrder, 'status'>) {
   const { tone, label } = STATUS[status];
-  return <Chip tone={tone}>{label}</Chip>;
+  return (
+    <Chip dot tone={tone}>
+      {label}
+    </Chip>
+  );
 }

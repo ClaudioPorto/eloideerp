@@ -1,10 +1,10 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { ArchiveRestore, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { ActionResult } from '../lib/api-client';
-import { Form } from './form';
-import { linkClass } from './ui';
+import { FormDialog } from './form-dialog';
+import { RowButton } from './row-button';
 
 interface RegistryActionsProps {
   name: string;
@@ -17,7 +17,7 @@ interface RegistryActionsProps {
   children: ReactNode;
 }
 
-/** Muda, arquiva ou reativa um cadastro da lista. */
+/** Muda, arquiva ou reativa um cadastro da lista. Nada é apagado: o histórico depende dele. */
 export function RegistryActions({
   name,
   archived,
@@ -27,58 +27,43 @@ export function RegistryActions({
   archive,
   children,
 }: RegistryActionsProps) {
-  const router = useRouter();
-  const [editing, setEditing] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string>();
-  const buttonClass = `${linkClass} min-h-11 disabled:opacity-60`;
-
-  async function toggleArchived() {
-    setPending(true);
-    setError(undefined);
-    const result = await archive(!archived);
-    setPending(false);
-    if (result.ok) router.refresh();
-    else setError(result.message);
-  }
-
+  const [open, setOpen] = useState<'edit' | 'archive'>();
+  const close = () => setOpen(undefined);
+  const archiveLabel = archived ? 'Reativar' : 'Arquivar';
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-6">
-        <button
-          type="button"
-          aria-expanded={editing}
-          aria-label={`${editLabel} ${name}`}
-          onClick={() => setEditing(!editing)}
-          className={buttonClass}
-        >
-          {editLabel}
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          aria-label={`${archived ? 'Reativar' : 'Arquivar'} ${name}`}
-          onClick={toggleArchived}
-          className={buttonClass}
-        >
-          {archived ? 'Reativar' : 'Arquivar'}
-        </button>
-      </div>
-      <p role="alert" className="font-medium empty:hidden">
-        {error}
-      </p>
-      {editing && (
-        <Form
+    <>
+      <RowButton icon={Pencil} label={editLabel} item={name} onClick={() => setOpen('edit')} />
+      <RowButton
+        icon={archived ? ArchiveRestore : Trash2}
+        label={archiveLabel}
+        item={name}
+        tone={archived ? 'neutral' : 'danger'}
+        onClick={() => setOpen('archive')}
+      />
+      {open === 'edit' && (
+        <FormDialog
+          title={`${editLabel} ${name}`}
           submitLabel={submitLabel}
           submit={submit}
-          onSuccess={() => {
-            setEditing(false);
-            router.refresh();
-          }}
+          onClose={close}
         >
           {children}
-        </Form>
+        </FormDialog>
       )}
-    </div>
+      {open === 'archive' && (
+        <FormDialog
+          title={`${archiveLabel} ${name}`}
+          submitLabel={archived ? 'Confirmar' : 'Confirmar arquivamento'}
+          submit={() => archive(!archived)}
+          onClose={close}
+        >
+          <p>
+            {archived
+              ? 'Volta a aparecer para escolher nos próximos registros.'
+              : 'Deixa de aparecer para escolher nos próximos registros. O que já foi registrado continua guardado, e você pode reativar quando quiser.'}
+          </p>
+        </FormDialog>
+      )}
+    </>
   );
 }

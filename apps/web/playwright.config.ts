@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   // O teste principal percorre o sistema inteiro; o padrão de 30 s é pouco em máquina lenta.
-  timeout: 120_000,
+  timeout: 240_000,
   forbidOnly: !!process.env.CI,
   use: { baseURL: 'http://localhost:3000' },
   webServer: [

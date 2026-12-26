@@ -52,7 +52,7 @@ const BY_STATUS: Record<QuoteStatus, Prisma.QuoteWhereInput> = {
 };
 
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
-const LIST_LIMIT = 200;
+const LIST_LIMIT = 1000;
 
 @Injectable()
 export class QuotesService {
@@ -102,7 +102,7 @@ export class QuotesService {
             'Este orçamento já foi gravado com outros dados. Atualize a página para conferir.',
           );
         }
-        await this.contacts.requireActive(tx, tenantId, companyId, data.contactId);
+        await this.contacts.requireActive(tx, tenantId, companyId, data.contactId, 'customer');
         await requireProducts(tx, target, items);
         await tx.quote.create({
           data: {
@@ -128,7 +128,7 @@ export class QuotesService {
       if (isSame(quote, { ...data, items })) return this.#toView(tx, quote);
       requireOpen(quote);
       if (quote.contactId !== data.contactId) {
-        await this.contacts.requireActive(tx, tenantId, companyId, data.contactId);
+        await this.contacts.requireActive(tx, tenantId, companyId, data.contactId, 'customer');
       }
       await requireProducts(tx, target, items);
       await tx.quote.update({ where: { tenantId_id: { tenantId, id } }, data: toRow(data) });

@@ -18,7 +18,7 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { CardsService } from '../cards/cards.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
-import { ContactsService } from '../contacts/contacts.service.ts';
+import { ContactsService, roleOf } from '../contacts/contacts.service.ts';
 import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
@@ -287,7 +287,9 @@ export class TitlesService {
     { categoryId, contactId, cardId, dueDate }: Omit<NewTitle, 'id'>,
   ) {
     const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-    if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+    if (contactId) {
+      await this.contacts.requireActive(tx, tenantId, companyId, contactId, roleOf(kind));
+    }
     if (cardId) {
       if (kind !== 'EXPENSE') {
         throw new BadRequestException('O cartão de crédito só vale para saídas.');

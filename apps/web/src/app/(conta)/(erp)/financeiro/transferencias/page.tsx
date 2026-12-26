@@ -2,13 +2,16 @@ import { ArrowRightLeft } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
-import { IconTile } from '../../../../../components/icon-tile';
+import { DataTable, type Row } from '../../../../../components/data-table';
+import { choicesOf } from '../../../../../components/filters';
+import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
-import { cardClass, secondaryButtonClass } from '../../../../../components/ui';
+import { secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { type Company, getAccounts, getTransfers, type Transfer } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
+import { Note } from '../labels';
 import { MonthNav } from '../month-nav';
 import { ReverseMovement } from '../reverse-movement';
 import { AddTransfer } from './add-transfer';
@@ -56,7 +59,7 @@ async function Transfers({ company, month }: { company: Company; month: string }
         <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
           <p>Para transferir, tenha pelo menos duas contas ativas.</p>
           <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
-            Contas e categorias
+            Cadastrar caixa ou banco
           </Link>
         </div>
       )}
@@ -65,45 +68,64 @@ async function Transfers({ company, month }: { company: Company; month: string }
           {formatMonth(month)}
         </h2>
         <MonthNav path={PATH} month={month} />
-        {transfers.length > 0 ? (
-          <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
-            {transfers.map((transfer) => (
-              <TransferItem key={transfer.id} companyId={company.id} transfer={transfer} />
-            ))}
-          </ul>
-        ) : (
-          <p>Nenhuma transferência neste mês.</p>
-        )}
+        <DataTable
+          key={month}
+          label="Transferências"
+          searchLabel="Buscar por conta ou valor"
+          title="accounts"
+          columns={[
+            { key: 'date', label: 'Data', sorts: true },
+            { key: 'accounts', label: 'De onde para onde', sorts: true },
+            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+            { key: 'status', label: 'Situação' },
+          ]}
+          filters={[
+            {
+              key: 'account',
+              label: 'Conta',
+              all: 'Todas',
+              options: choicesOf(transfers.flatMap(({ from, to }) => [from, to])),
+            },
+          ]}
+          empty="Nenhuma transferência neste mês."
+          rows={transfers.map((transfer) => transferRow(company.id, transfer))}
+        />
       </section>
     </>
   );
 }
 
-function TransferItem({ companyId, transfer }: { companyId: string; transfer: Transfer }) {
+function transferRow(companyId: string, transfer: Transfer): Row {
   const { id, from, to, amount, transferDate, reversal } = transfer;
-  return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile icon={ArrowRightLeft} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <h3>
-            De {from.name} para {to.name}
-          </h3>
-          <p className={reversal ? 'line-through' : ''}>{formatReais(amount)}</p>
-        </div>
-        <p>Em {formatDate(transferDate)}</p>
-        {reversal ? (
-          <p className="font-medium">Estornada, fora dos saldos. Motivo: {reversal.reason}</p>
-        ) : (
-          <ReverseMovement
-            companyId={companyId}
-            movement="financial-transfers"
-            id={id}
-            item={`${formatReais(amount)}, de ${from.name} para ${to.name}`}
-            hint="O valor volta para a conta de origem, e a transferência continua na lista."
-          />
-        )}
-      </div>
-    </li>
-  );
+  const accounts = `De ${from.name} para ${to.name}`;
+  return {
+    id,
+    search: `${accounts} ${formatReais(amount)}`,
+    sort: { date: transferDate, accounts, amount: Number(amount) },
+    filters: { account: [from.id, to.id] },
+    cells: {
+      date: formatDate(transferDate),
+      accounts: (
+        <>
+          {accounts}
+          {reversal && <Note>{`Motivo: ${reversal.reason}`}</Note>}
+        </>
+      ),
+      amount: <span className={reversal ? 'line-through' : ''}>{formatReais(amount)}</span>,
+      status: (
+        <Chip dot tone={reversal ? 'neutral' : 'success'}>
+          {reversal ? 'Estornada' : 'Registrada'}
+        </Chip>
+      ),
+    },
+    actions: !reversal && (
+      <ReverseMovement
+        companyId={companyId}
+        movement="financial-transfers"
+        id={id}
+        item={`${formatReais(amount)}, de ${from.name} para ${to.name}`}
+        hint="O valor volta para a conta de origem, e a transferência continua na lista."
+      />
+    ),
+  };
 }

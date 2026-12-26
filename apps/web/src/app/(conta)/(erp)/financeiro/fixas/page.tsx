@@ -1,13 +1,15 @@
-import { ArrowDownRight, ArrowUpRight, Repeat } from 'lucide-react';
+import { Repeat } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
-import { IconTile } from '../../../../../components/icon-tile';
+import { DataTable } from '../../../../../components/data-table';
+import { choicesOf } from '../../../../../components/filters';
 import { PageHeader } from '../../../../../components/page-header';
-import { cardClass, linkClass } from '../../../../../components/ui';
+import { linkClass } from '../../../../../components/ui';
 import { formatReais } from '../../../../../lib/money';
-import { type Company, getRecurringTitles, type RecurringTitle } from '../../../../../lib/session';
+import { type Company, getRecurringTitles } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
+import { KindChip, TITLE_KINDS } from '../labels';
 import { RecurringActions } from './recurring-actions';
 
 export const metadata: Metadata = { title: 'Contas fixas' };
@@ -39,46 +41,55 @@ async function Recurring({ company }: { company: Company }) {
         </Link>
         , 30 dias antes, e você confirma o pagamento lá.
       </p>
-      {items.length > 0 ? (
-        <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
-          {items.map((item) => (
-            <RecurringItem key={item.id} companyId={company.id} recurring={item} />
-          ))}
-        </ul>
-      ) : (
-        <div className="rounded-2xl bg-areia p-6">
-          <p>
-            Nenhuma conta fixa ainda. Para criar, use “Registrar entrada ou saída”, escolha “Ainda
-            não paguei”, “Ainda não recebi” ou o cartão, e marque “Repete todo mês”.
-          </p>
-        </div>
-      )}
-    </>
-  );
-}
-
-function RecurringItem({ companyId, recurring }: { companyId: string; recurring: RecurringTitle }) {
-  const { kind, amount, description, startDate, category, contact, card } = recurring;
-  const isExpense = kind === 'EXPENSE';
-  const day = Number(startDate.slice(8));
-  return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile
-        icon={isExpense ? ArrowDownRight : ArrowUpRight}
-        tone={isExpense ? 'action' : 'success'}
+      <DataTable
+        label="Contas fixas"
+        searchLabel="Buscar por descrição, categoria ou nome"
+        title="description"
+        columns={[
+          { key: 'description', label: 'Descrição', sorts: true },
+          { key: 'kind', label: 'Tipo', sorts: true },
+          { key: 'category', label: 'Categoria', sorts: true },
+          { key: 'contact', label: 'Cliente ou fornecedor', sorts: true, wide: true },
+          { key: 'day', label: 'Quando', sorts: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+        ]}
+        filters={[
+          { key: 'kind', label: 'Tipo', all: 'Todos', options: TITLE_KINDS },
+          {
+            key: 'category',
+            label: 'Categoria',
+            all: 'Todas',
+            options: choicesOf(items.map(({ category }) => category)),
+          },
+        ]}
+        empty="Nenhuma conta fixa ainda. Para criar, use “Registrar entrada ou saída”, escolha “Ainda não paguei”, “Ainda não recebi” ou o cartão, e marque “Repete todo mês”."
+        rows={items.map((recurring) => {
+          const { id, kind, amount, description, startDate, category, contact, card } = recurring;
+          const day = Number(startDate.slice(8));
+          return {
+            id,
+            search: [description, category.name, contact?.name, card?.name].join(' '),
+            sort: {
+              description,
+              kind: TITLE_KINDS[kind],
+              category: category.name,
+              contact: contact?.name ?? null,
+              day,
+              amount: Number(amount),
+            },
+            filters: { kind: [kind], category: [category.id] },
+            cells: {
+              description,
+              kind: <KindChip kind={kind}>{TITLE_KINDS[kind]}</KindChip>,
+              category: category.name,
+              contact: contact?.name ?? null,
+              day: card ? `Todo dia ${day}, pago com ${card.name}` : `Vence todo dia ${day}`,
+              amount: formatReais(amount),
+            },
+            actions: <RecurringActions companyId={company.id} recurring={recurring} />,
+          };
+        })}
       />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <h2>{description}</h2>
-          <p>{formatReais(amount)}</p>
-        </div>
-        <p>
-          {isExpense ? 'A pagar' : 'A receber'}: {category.name}
-          {contact && `, ${contact.name}`}
-        </p>
-        <p>{card ? `Todo dia ${day}, pago com ${card.name}` : `Vence todo dia ${day}`}</p>
-        <RecurringActions companyId={companyId} recurring={recurring} />
-      </div>
-    </li>
+    </>
   );
 }

@@ -62,7 +62,7 @@ const RELATED = {
 type OrderWithRelated = Prisma.PurchaseOrderGetPayload<{ include: typeof RELATED }>;
 
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
-const LIST_LIMIT = 200;
+const LIST_LIMIT = 1000;
 
 /** Pedidos de compra. Nada é enviado ao fornecedor: quem manda é a pessoa. */
 @Injectable()
@@ -130,7 +130,9 @@ export class PurchaseOrdersService {
             'Este pedido já foi gravado com outros dados. Atualize a página para conferir.',
           );
         }
-        if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+        if (contactId) {
+          await this.contacts.requireActive(tx, tenantId, companyId, contactId, 'supplier');
+        }
         await requireBuyable(tx, target, items);
         await tx.purchaseOrder.create({
           data: {

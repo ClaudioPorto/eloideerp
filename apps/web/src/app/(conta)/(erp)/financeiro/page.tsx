@@ -1,10 +1,11 @@
-import { ArrowDownRight, ArrowUpRight, CreditCard, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../components/area';
-import { IconTile } from '../../../../components/icon-tile';
+import { DataTable, type Row } from '../../../../components/data-table';
+import { Details } from '../../../../components/details';
+import { choicesOf } from '../../../../components/filters';
 import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
-import { cardClass } from '../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { foldPayments, type InvoicePayment, isInvoicePayment } from '../../../../lib/invoices';
 import { formatReais } from '../../../../lib/money';
@@ -20,6 +21,7 @@ import {
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddMovement } from './add-movement';
 import { EditEntry, EditInvoicePayment, type Registry } from './edit-record';
+import { ENTRY_KINDS, KindChip, Note } from './labels';
 import { MonthNav } from './month-nav';
 import { ReverseMovement } from './reverse-movement';
 
@@ -81,70 +83,113 @@ async function Month({ company, month }: { company: Company; month: string }) {
             { label: 'Pago', value: expense, look: 'out' },
           ]}
         />
-        {entries.length > 0 ? (
-          <ul className={`${cardClass} flex flex-col divide-y divide-areia py-1`}>
-            {foldPayments(entries).map((item) =>
-              isInvoicePayment(item) ? (
-                <InvoicePaymentItem key={item.id} registry={registry} payment={item} />
-              ) : (
-                <EntryItem key={item.id} registry={registry} entry={item} />
-              ),
-            )}
-          </ul>
-        ) : (
-          <p>Nenhuma entrada ou saída neste mês.</p>
-        )}
+        <DataTable
+          key={month}
+          label="Entradas e saídas"
+          searchLabel="Buscar por descrição, nome, categoria ou valor"
+          title="description"
+          columns={[
+            { key: 'date', label: 'Data', sorts: true },
+            { key: 'description', label: 'Descrição', sorts: true },
+            { key: 'kind', label: 'Tipo', sorts: true },
+            { key: 'category', label: 'Categoria', sorts: true, wide: true },
+            { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
+            { key: 'account', label: 'Caixa ou banco', sorts: true },
+            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+          ]}
+          filters={[
+            { key: 'kind', label: 'Tipo', all: 'Todos', options: ENTRY_KINDS },
+            {
+              key: 'category',
+              label: 'Categoria',
+              all: 'Todas',
+              options: choicesOf(entries.map(({ category }) => category)),
+            },
+            {
+              key: 'account',
+              label: 'Caixa ou banco',
+              all: 'Todos',
+              options: choicesOf(entries.map(({ account }) => account)),
+            },
+          ]}
+          empty="Nenhuma entrada ou saída neste mês."
+          rows={foldPayments(entries).map((item) =>
+            isInvoicePayment(item) ? paymentRow(registry, item) : entryRow(registry, item),
+          )}
+        />
       </section>
     </>
   );
 }
 
+/** O que foi estornado continua na lista, riscado e fora dos totais. */
+const amountText = (amount: string, reversal: Entry['reversal']) => (
+  <span className={reversal ? 'line-through' : 'font-semibold'}>{formatReais(amount)}</span>
+);
+
+const reversedNote = (reversal: Entry['reversal']) =>
+  reversal && <Note>{`Estornado, fora dos totais. Motivo: ${reversal.reason}`}</Note>;
+
 /** A fatura é uma saída só. As compras ficam dentro, porque já contaram no dia de cada uma. */
-function InvoicePaymentItem({
-  registry,
-  payment,
-}: {
-  registry: Registry;
-  payment: InvoicePayment;
-}) {
+function paymentRow(registry: Registry, payment: InvoicePayment): Row {
   const { id, card, amount, description, paymentDate, account, reversal, purchases } = payment;
-  return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile icon={CreditCard} tone={reversal ? 'neutral' : 'action'} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <h3>{description}</h3>
-          <p className={reversal ? 'line-through' : ''}>{formatReais(`-${amount}`)}</p>
-        </div>
-        <p>
-          Paga em {formatDate(paymentDate)}, na conta {account.name}
-        </p>
-        <details>
-          <summary className="min-h-11 cursor-pointer content-center font-medium">
-            Ver as compras ({purchases.length})
-          </summary>
-          <ul className="flex flex-col gap-1 pl-4">
+  return {
+    id,
+    search: [
+      description,
+      account.name,
+      formatReais(amount),
+      ...purchases.flatMap((item) => [item.description, item.category.name, item.contact?.name]),
+    ].join(' '),
+    sort: {
+      date: paymentDate,
+      description,
+      kind: ENTRY_KINDS.EXPENSE,
+      account: account.name,
+      amount: -Number(amount),
+    },
+    filters: {
+      kind: ['EXPENSE'],
+      category: purchases.map(({ category }) => category.id),
+      account: [account.id],
+    },
+    cells: {
+      date: formatDate(paymentDate),
+      description: (
+        <>
+          {description}
+          {reversedNote(reversal)}
+        </>
+      ),
+      kind: <KindChip kind="EXPENSE">{ENTRY_KINDS.EXPENSE}</KindChip>,
+      account: account.name,
+      amount: amountText(`-${amount}`, reversal),
+    },
+    actions: (
+      <>
+        <Details label="Ver as compras" item={`da ${description}`}>
+          <ul className="flex flex-col divide-y divide-areia">
             {purchases.map((purchase) => (
-              <li key={purchase.id}>
-                <div className="flex justify-between gap-4">
-                  <span>
+              <li key={purchase.id} className="flex items-center justify-between gap-4 py-2">
+                <div className="min-w-0 wrap-anywhere">
+                  <p>
                     {purchase.description}, em {formatDate(purchase.competenceDate)}
-                  </span>
-                  <span className="shrink-0">{formatReais(purchase.amount)}</span>
+                  </p>
+                  <p className="text-sm">
+                    {purchase.category.name}
+                    {purchase.contact && `, ${purchase.contact.name}`}
+                  </p>
                 </div>
-                <p className="text-sm">
-                  {purchase.category.name}
-                  {purchase.contact && `, ${purchase.contact.name}`}
-                </p>
-                {!reversal && <EditEntry registry={registry} entry={purchase} />}
+                <div className="flex shrink-0 items-center gap-2">
+                  {formatReais(purchase.amount)}
+                  {!reversal && <EditEntry registry={registry} entry={purchase} />}
+                </div>
               </li>
             ))}
           </ul>
-        </details>
-        {reversal ? (
-          <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
-        ) : (
-          <div>
+        </Details>
+        {!reversal && (
+          <>
             <EditInvoicePayment registry={registry} payment={{ id, card, description, account }} />
             <ReverseMovement
               companyId={registry.companyId}
@@ -153,67 +198,66 @@ function InvoicePaymentItem({
               item={description}
               hint="O pagamento sai dos totais, e a fatura volta a ficar em aberto."
             />
-          </div>
+          </>
         )}
-      </div>
-    </li>
-  );
+      </>
+    ),
+  };
 }
 
-function EntryItem({ registry, entry }: { registry: Registry; entry: Entry }) {
-  const { id, kind, amount, description, contact, competenceDate, paymentDate } = entry;
-  const { titleId, reversal } = entry;
+function entryRow(registry: Registry, entry: Entry): Row {
+  const { id, kind, amount, description, category, contact, account } = entry;
+  const { competenceDate, paymentDate, titleId, reversal } = entry;
   const isExpense = kind === 'EXPENSE';
-  const paid = isExpense ? 'Pago' : 'Recebido';
-  return (
-    <li className="flex gap-4 py-4 wrap-anywhere">
-      <IconTile
-        icon={isExpense ? ArrowDownRight : ArrowUpRight}
-        tone={reversal ? 'neutral' : isExpense ? 'action' : 'success'}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex flex-wrap justify-between gap-x-4 font-semibold">
-          <h3>{description}</h3>
-          <p className={reversal ? 'line-through' : ''}>
-            {formatReais(isExpense ? `-${amount}` : amount)}
-          </p>
-        </div>
-        <p>
-          {isExpense ? 'Despesa' : 'Receita'}: {entry.category.name}
-        </p>
-        {contact && (
-          <p>
-            {isExpense ? 'Para' : 'De'} {contact.name}
-          </p>
-        )}
-        <p>
-          {paid} em {formatDate(paymentDate)}, na conta {entry.account.name}
-        </p>
-        {titleId && <p>Estava em “A {isExpense ? 'pagar' : 'receber'}”</p>}
-        {competenceDate !== paymentDate && (
-          <p>
-            {isExpense ? 'Compra' : 'Venda'} em {formatDate(competenceDate)}
-          </p>
-        )}
-        {reversal ? (
-          <p className="font-medium">Estornado, fora dos totais. Motivo: {reversal.reason}</p>
-        ) : (
-          <div>
-            <EditEntry registry={registry} entry={entry} />
-            <ReverseMovement
-              companyId={registry.companyId}
-              movement="financial-entries"
-              id={id}
-              item={description}
-              hint={
-                titleId
-                  ? 'O registro sai dos totais, e o valor volta a ficar em aberto.'
-                  : 'O registro sai dos totais e continua na lista.'
-              }
-            />
-          </div>
-        )}
-      </div>
-    </li>
-  );
+  const signed = isExpense ? `-${amount}` : amount;
+  return {
+    id,
+    search: [description, category.name, contact?.name, account.name, formatReais(amount)].join(
+      ' ',
+    ),
+    sort: {
+      date: paymentDate,
+      description,
+      kind: ENTRY_KINDS[kind],
+      category: category.name,
+      contact: contact?.name ?? null,
+      account: account.name,
+      amount: Number(signed),
+    },
+    filters: { kind: [kind], category: [category.id], account: [account.id] },
+    cells: {
+      date: formatDate(paymentDate),
+      description: (
+        <>
+          {description}
+          {titleId && <Note>{`Estava em “A ${isExpense ? 'pagar' : 'receber'}”`}</Note>}
+          {competenceDate !== paymentDate && (
+            <Note>{`${isExpense ? 'Compra' : 'Venda'} em ${formatDate(competenceDate)}`}</Note>
+          )}
+          {reversedNote(reversal)}
+        </>
+      ),
+      kind: <KindChip kind={kind}>{ENTRY_KINDS[kind]}</KindChip>,
+      category: category.name,
+      contact: contact?.name ?? null,
+      account: account.name,
+      amount: amountText(signed, reversal),
+    },
+    actions: !reversal && (
+      <>
+        <EditEntry registry={registry} entry={entry} />
+        <ReverseMovement
+          companyId={registry.companyId}
+          movement="financial-entries"
+          id={id}
+          item={description}
+          hint={
+            titleId
+              ? 'O registro sai dos totais, e o valor volta a ficar em aberto.'
+              : 'O registro sai dos totais e continua na lista.'
+          }
+        />
+      </>
+    ),
+  };
 }

@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { House, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { IconTile } from './icon-tile';
@@ -7,8 +7,8 @@ import { linkClass } from './ui';
 interface PageHeaderProps {
   icon: LucideIcon;
   title: string;
-  /** Área que contém esta tela. */
-  parent?: { href: string; label: string };
+  /** Área que contém esta tela. Sem `href`, é só um grupo do menu. */
+  parent?: { href?: string; label: string };
   /** Uma frase sobre a tela. */
   children?: ReactNode;
 }
@@ -20,9 +20,23 @@ export function PageHeader({ icon, title, parent, children }: PageHeaderProps) {
         <nav aria-label="Você está em" className="text-sm">
           <ol className="flex flex-wrap items-center gap-2">
             <li>
-              <Link href={parent.href} className={linkClass}>
-                {parent.label}
+              <Link
+                href="/painel"
+                aria-label="Início"
+                className="-ml-1 flex size-6 items-center justify-center"
+              >
+                <House aria-hidden="true" className="size-4 text-primaria" />
               </Link>
+            </li>
+            <li aria-hidden="true">›</li>
+            <li>
+              {parent.href ? (
+                <Link href={parent.href} className={linkClass}>
+                  {parent.label}
+                </Link>
+              ) : (
+                parent.label
+              )}
             </li>
             <li aria-hidden="true">›</li>
             <li aria-current="page">{title}</li>

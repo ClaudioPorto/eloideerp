@@ -19,6 +19,8 @@ interface Contact {
   document: string | null;
   email: string | null;
   phone: string | null;
+  isCustomer: boolean;
+  isSupplier: boolean;
   archived: boolean;
 }
 
@@ -94,6 +96,28 @@ describe('cadastro', () => {
       'CONTACT_ARCHIVED',
       'CONTACT_RESTORED',
     ]);
+  });
+
+  it('é cliente, fornecedor ou os dois, e o uso acrescenta o que faltava', async () => {
+    const target = await owner();
+    // Sem dizer, como faz o app, vale para os dois.
+    expect(await created(target, { name: 'Sem dizer' })).toMatchObject({
+      isCustomer: true,
+      isSupplier: true,
+    });
+    await create(target, { isCustomer: false, isSupplier: false }).expect(400);
+    const { id } = await created(target, { isSupplier: false });
+    const refused = await change(target, id, { isCustomer: false }).expect(400);
+    expect(refused.body).toMatchObject({ message: 'Marque se é cliente, fornecedor ou os dois.' });
+    // Ao ser escolhido como fornecedor de um produto, passa a ser os dois.
+    await target.person.http
+      .post(`/v1/companies/${target.companyId}/products`)
+      .send({ name: 'Farinha', kind: 'PRODUCT', supplierId: id })
+      .expect(201);
+    expect((await list(target)).find((contact) => contact.id === id)).toMatchObject({
+      isCustomer: true,
+      isSupplier: true,
+    });
   });
 
   it('não repete nome nem documento entre os ativos', async () => {

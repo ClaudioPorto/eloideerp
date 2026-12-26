@@ -1,0 +1,211 @@
+import { CircleCheck, ClipboardList, PackageSearch, TriangleAlert, Truck } from 'lucide-react';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Area } from '../../../../../components/area';
+import { DataTable } from '../../../../../components/data-table';
+import { choicesOf } from '../../../../../components/filters';
+import { Chip } from '../../../../../components/icon-tile';
+import { PageHeader } from '../../../../../components/page-header';
+import { RowLink } from '../../../../../components/row-button';
+import { Stats } from '../../../../../components/stats';
+import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
+import { type Company, getProducts, type Product } from '../../../../../lib/session';
+import { alertText, formatStock, isZero, stockAlert } from '../../../../../lib/stock';
+import { requireWorkspace } from '../../../../../lib/workspace';
+
+export const metadata: Metadata = { title: 'Estoque' };
+
+const SITUATIONS = {
+  EMPTY: 'Acabou',
+  LOW: 'Está acabando',
+  MISSING: 'Falta',
+  OK: 'Em dia',
+  NONE: 'Sem controle',
+};
+
+const situationOf = (product: Product): keyof typeof SITUATIONS =>
+  stockAlert(product) ?? (product.stock === null ? 'NONE' : 'OK');
+
+export default async function StockPage() {
+  await requireWorkspace();
+  return (
+    <>
+      <PageHeader icon={PackageSearch} title="Estoque">
+        Quanto você tem de cada produto. O estoque baixa sozinho quando você produz ou vende.
+      </PageHeader>
+      <Area capability="FINANCIAL">
+        {(company) => <Stock key={company.id} company={company} />}
+      </Area>
+    </>
+  );
+}
+
+async function Stock({ company }: { company: Company }) {
+  const products = (await getProducts(company.id)).filter(
+    ({ kind, archived }) => kind === 'PRODUCT' && !archived,
+  );
+  const count = (test: (product: Product) => boolean) => String(products.filter(test).length);
+  return (
+    <>
+      <Stats
+        items={[
+          {
+            label: 'Produtos com estoque',
+            value: count(({ stock }) => stock !== null),
+            icon: PackageSearch,
+            tone: 'neutral',
+          },
+          {
+            label: 'Em dia',
+            value: count((product) => situationOf(product) === 'OK'),
+            icon: CircleCheck,
+            tone: 'success',
+          },
+          {
+            label: 'Acabando ou em falta',
+            value: count((product) => stockAlert(product) !== null),
+            icon: TriangleAlert,
+            tone: 'warning',
+          },
+          {
+            label: 'A caminho',
+            value: count(({ onOrder }) => !isZero(onOrder)),
+            icon: Truck,
+            tone: 'neutral',
+          },
+        ]}
+      />
+      <Alerts products={products} />
+      <DataTable
+        label="Estoque"
+        searchLabel="Buscar por produto ou fornecedor"
+        title="name"
+        columns={[
+          { key: 'name', label: 'Produto', sorts: true },
+          { key: 'stock', label: 'Quanto tem', sorts: true, numeric: true },
+          { key: 'minStock', label: 'Avisar em', numeric: true },
+          { key: 'onOrder', label: 'A caminho', numeric: true },
+          { key: 'supplier', label: 'Fornecedor', sorts: true, wide: true },
+          { key: 'situation', label: 'Situação', sorts: true },
+        ]}
+        filters={[
+          { key: 'situation', label: 'Situação', all: 'Todas', options: SITUATIONS },
+          {
+            key: 'supplier',
+            label: 'Fornecedor',
+            all: 'Todos',
+            options: choicesOf(products.map(({ supplier }) => supplier)),
+          },
+        ]}
+        empty={
+          <p>
+            Nenhum produto ainda. Comece por{' '}
+            <Link href="/vendas/produtos" className={linkClass}>
+              Produtos e serviços
+            </Link>
+            .
+          </p>
+        }
+        rows={products.map((product) => {
+          const { id, name, unit, stock, minStock, onOrder, supplier } = product;
+          const situation = situationOf(product);
+          return {
+            id,
+            search: `${name} ${supplier?.name ?? ''}`,
+            sort: {
+              name,
+              stock: stock === null ? null : Number(stock),
+              supplier: supplier?.name ?? null,
+              situation: SITUATIONS[situation],
+            },
+            filters: { situation: [situation], supplier: supplier ? [supplier.id] : [] },
+            cells: {
+              name,
+              stock: stock === null ? null : formatStock(stock, unit),
+              minStock: minStock && formatStock(minStock, unit),
+              onOrder: isZero(onOrder) ? null : formatStock(onOrder, unit),
+              supplier: supplier?.name ?? null,
+              situation: (
+                <Chip
+                  dot
+                  tone={
+                    situation === 'OK'
+                      ? 'success'
+                      : situation === 'NONE'
+                        ? 'neutral'
+                        : situation === 'LOW'
+                          ? 'warning'
+                          : 'action'
+                  }
+                >
+                  {SITUATIONS[situation]}
+                </Chip>
+              ),
+            },
+            actions: (
+              <RowLink
+                icon={ClipboardList}
+                label="Atualizar estoque"
+                item={`de ${name}`}
+                href={`/vendas/produtos/${id}`}
+              />
+            ),
+          };
+        })}
+      />
+    </>
+  );
+}
+/** O que acabou, está acabando ou falta, separado pelo que a pessoa precisa fazer. */
+function Alerts({ products }: { products: Product[] }) {
+  const alerts = products.flatMap((product) => {
+    const alert = stockAlert(product);
+    return alert ? [{ product, text: alertText(alert, product) }] : [];
+  });
+  if (alerts.length === 0) return null;
+  const groups = [
+    { title: 'O que comprar', items: alerts.filter(({ product }) => !product.recipe) },
+    { title: 'O que fazer', items: alerts.filter(({ product }) => product.recipe) },
+  ].filter(({ items }) => items.length > 0);
+  return (
+    <section
+      aria-label="Avisos do estoque"
+      className="grid gap-6 rounded-2xl bg-alerta-claro p-5 md:grid-cols-2"
+    >
+      {groups.map(({ title, items }) => (
+        <div key={title} className="flex min-w-0 flex-col gap-1">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <ul>
+            {items.map(({ product, text }) => (
+              <li
+                key={product.id}
+                className="flex flex-wrap items-center justify-between gap-x-4 wrap-anywhere"
+              >
+                <Link
+                  href={`/vendas/produtos/${product.id}`}
+                  className={`${linkClass} inline-flex min-h-11 items-center`}
+                >
+                  {product.name}
+                </Link>
+                <span className="font-medium">
+                  {text}
+                  {onWay(product)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <Link
+        href="/vendas/compras"
+        className={`${secondaryButtonClass} justify-self-start md:col-span-2`}
+      >
+        Ver pedidos de compra
+      </Link>
+    </section>
+  );
+}
+
+/** ", 5 kg a caminho" se há pedido ao fornecedor. */
+const onWay = ({ onOrder, unit }: Product) =>
+  isZero(onOrder) ? '' : `, ${formatStock(onOrder, unit)} a caminho`;

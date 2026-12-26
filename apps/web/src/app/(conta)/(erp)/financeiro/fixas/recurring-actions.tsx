@@ -17,9 +17,10 @@ export function RecurringActions({ companyId, recurring }: RecurringActionsProps
   const { id, amount, description, nextDate, card } = recurring;
   const place = card ? 'Cartões' : 'A pagar e a receber';
   return (
-    <div className="flex flex-col">
+    <>
       <InlineForm
         label="Mudar valor"
+        look="amount"
         item={`de ${description}`}
         submitLabel="Salvar valor"
         submit={async (data) => {
@@ -39,6 +40,7 @@ export function RecurringActions({ companyId, recurring }: RecurringActionsProps
       </InlineForm>
       <InlineForm
         label="Parar de repetir"
+        look="stop"
         item={description}
         submitLabel="Confirmar"
         submit={() => endRecurring(companyId, id)}
@@ -48,6 +50,6 @@ export function RecurringActions({ companyId, recurring }: RecurringActionsProps
           Não pode ser desfeito.
         </p>
       </InlineForm>
-    </div>
+    </>
   );
 }

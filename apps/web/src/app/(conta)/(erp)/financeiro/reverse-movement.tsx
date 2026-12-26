@@ -19,6 +19,7 @@ export function ReverseMovement({ companyId, movement, id, item, hint }: Reverse
   return (
     <InlineForm
       label="Estornar"
+      look="reverse"
       item={item}
       submitLabel="Confirmar estorno"
       submit={(data) => reverseMovement(companyId, movement, id, text(data, 'reason'))}
