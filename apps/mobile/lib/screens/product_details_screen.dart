@@ -10,7 +10,6 @@ import '../widgets/cards.dart';
 import '../widgets/open_form.dart';
 import 'product_screen.dart';
 import 'production_screen.dart';
-import 'products_screen.dart';
 import 'recipe_screen.dart';
 import 'stock_screen.dart';
 import 'supplier_screen.dart';

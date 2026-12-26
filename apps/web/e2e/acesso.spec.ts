@@ -390,7 +390,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   // A busca não depende de acento, e o filtro e a ordem valem para o que ela achou.
   const status = page.getByRole('main').getByRole('status');
   await expect(status).toHaveText('Mostrando 1 a 2 de 2 registros');
-  const search = page.getByRole('searchbox');
+  const search = page.getByRole('main').getByRole('searchbox');
   await search.fill('ficticia 529.982');
   await expect(row('Cliente da Hora')).toBeHidden();
   await expect(status).toHaveText('Mostrando 1 a 1 de 1 registro');
@@ -865,6 +865,36 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Compras: o sistema monta o pedido, a pessoa confere, e o que chega entra no estoque.
   await page.goto('/painel');
+  await page.getByRole('link', { name: /^Avisos \d+$/ }).click();
+  await expect(page.getByRole('region', { name: 'Em falta' })).toContainText(
+    'FarinhaFalta: 0,2 kg.',
+  );
+  await expect(page.getByRole('region', { name: 'Cadastros para conferir' })).toContainText(
+    'Sem fornecedor',
+  );
+  await expectAccessible(page);
+  await page.getByRole('link', { name: /^Conferir o pedido: Comprar sem/ }).click();
+  await expect(page.getByLabel('Quantidade')).toHaveValue('0,2');
+
+  // A busca geral junta cadastros, vendas, dinheiro e telas, e abre a lista já filtrada.
+  if (isPhone) await page.getByRole('link', { name: 'Buscar', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Buscar em todo o sistema' }).fill('orcamento 1');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/busca?q=orcamento+1');
+  await expect(page.getByRole('region', { name: 'Orçamentos' })).toContainText('Orçamento 1');
+  await expectAccessible(page);
+  await page
+    .getByRole('region', { name: 'Entradas e saídas' })
+    .getByRole('link', { name: 'Venda do orçamento 1' })
+    .click();
+  await expect(search).toHaveValue('Venda do orçamento 1');
+  await expect(row('Venda do orçamento 1')).toHaveCount(1);
+  await page.goto('/busca?q=fluxo');
+  await expect(page.getByRole('region', { name: 'Telas' })).toContainText('Fluxo de caixa');
+  await page.goto('/busca?q=nadaparecido');
+  await expect(page.getByText('Nada encontrado para “nadaparecido”.')).toBeVisible();
+
+  await page.goto('/painel');
   await page.getByRole('link', { name: 'Ver o que comprar' }).click();
   await expect(page.getByRole('region', { name: 'Para comprar agora' })).toContainText(
     'Farinha0,2 kg',
@@ -1091,6 +1121,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas/novo',
     '/vendas/produtos',
     '/vendas/estoque',
+    '/avisos',
+    '/busca',
     '/vendas/compras',
     '/vendas/compras/nova',
     '/fiscal',

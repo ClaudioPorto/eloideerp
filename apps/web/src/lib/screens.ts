@@ -1,0 +1,115 @@
+import {
+  ArrowDownUp,
+  ArrowRightLeft,
+  Building2,
+  CalendarCheck,
+  ChartNoAxesColumn,
+  CircleUserRound,
+  Coins,
+  CreditCard,
+  HandCoins,
+  House,
+  Landmark,
+  Layers,
+  type LucideIcon,
+  Package,
+  PackageSearch,
+  Repeat,
+  Scale,
+  Settings,
+  ShoppingCart,
+  Tags,
+  Truck,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import type { Capability } from './session';
+
+export interface Screen {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+export interface Area {
+  label: string;
+  icon: LucideIcon;
+  ownerNeeds?: Capability;
+  /** O item abre a primeira. */
+  screens: [Screen, ...Screen[]];
+  /** Não aparece na barra do celular: lá, abre pelo alto da tela. */
+  sideOnly?: boolean;
+}
+
+/** Só entram aqui telas que existem. */
+const AREAS: Area[] = [
+  { label: 'Início', icon: House, screens: [{ href: '/painel', label: 'Início', icon: House }] },
+  {
+    label: 'Cadastros',
+    icon: Layers,
+    ownerNeeds: 'FINANCIAL',
+    screens: [
+      { href: '/financeiro/clientes', label: 'Clientes', icon: Users },
+      { href: '/financeiro/fornecedores', label: 'Fornecedores', icon: Truck },
+      { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
+      { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
+    ],
+  },
+  {
+    label: 'Vendas',
+    icon: ShoppingCart,
+    ownerNeeds: 'FINANCIAL',
+    screens: [{ href: '/vendas', label: 'Orçamentos', icon: ShoppingCart }],
+  },
+  {
+    label: 'Financeiro',
+    icon: Wallet,
+    ownerNeeds: 'FINANCIAL',
+    screens: [
+      { href: '/financeiro', label: 'Entradas e saídas', icon: ArrowDownUp },
+      { href: '/financeiro/titulos', label: 'A pagar e a receber', icon: HandCoins },
+      { href: '/financeiro/fixas', label: 'Contas fixas', icon: Repeat },
+      { href: '/financeiro/cartoes', label: 'Faturas dos cartões', icon: CreditCard },
+      { href: '/financeiro/transferencias', label: 'Transferências', icon: ArrowRightLeft },
+      { href: '/financeiro/fluxo', label: 'Fluxo de caixa', icon: ChartNoAxesColumn },
+      { href: '/financeiro/resultado', label: 'Resultado', icon: Scale },
+      { href: '/financeiro/cadastros', label: 'Caixa, bancos e cartões', icon: Landmark },
+    ],
+  },
+  {
+    label: 'Estoque',
+    icon: Package,
+    ownerNeeds: 'FINANCIAL',
+    screens: [
+      { href: '/vendas/estoque', label: 'Estoque atual', icon: PackageSearch },
+      { href: '/vendas/compras', label: 'Compras', icon: Truck },
+    ],
+  },
+  {
+    label: 'Fiscal',
+    icon: Landmark,
+    ownerNeeds: 'FISCAL',
+    screens: [
+      { href: '/fiscal', label: 'Receita bruta', icon: Coins },
+      { href: '/fiscal/obrigacoes', label: 'Obrigações do MEI', icon: CalendarCheck },
+    ],
+  },
+  {
+    label: 'Configurações',
+    icon: Settings,
+    sideOnly: true,
+    screens: [
+      { href: '/empresa', label: 'Empresa', icon: Building2 },
+      { href: '/conta', label: 'Conta', icon: CircleUserRound },
+    ],
+  },
+];
+
+export interface Access {
+  isOwner: boolean;
+  capabilities: Capability[];
+}
+
+/** As que a pessoa pode abrir. Só decide o que mostrar: quem autoriza é a API. */
+export const areasFor = ({ isOwner, capabilities }: Access): Area[] =>
+  AREAS.filter(({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)));

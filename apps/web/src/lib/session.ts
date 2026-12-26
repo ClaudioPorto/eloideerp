@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { cache } from 'react';
 import { API_URL } from './api-url';
 import type { Unit } from './units';
 
@@ -425,18 +426,22 @@ export const getRecurringTitles = async (companyId: string) =>
   (await read<RecurringTitle[]>(`companies/${companyId}/recurring-titles`)) ?? [];
 
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
-export const getContacts = async (companyId: string) =>
-  (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [];
+export const getContacts = cache(
+  async (companyId: string) => (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [],
+);
 
 /** Produtos e serviços, com os arquivados. Só para componentes de servidor. */
-export const getProducts = async (companyId: string) =>
+export const getProducts = cache(async (companyId: string) =>
   ((await read<Product[]>(`companies/${companyId}/products`)) ?? []).sort((a, b) =>
     a.name.localeCompare(b.name, 'pt-BR'),
-  );
+  ),
+);
 
 /** Pedidos de compra, do mais novo para o mais antigo. Só para componentes de servidor. */
-export const getPurchaseOrders = async (companyId: string) =>
-  (await read<PurchaseOrder[]>(`companies/${companyId}/purchase-orders`)) ?? [];
+export const getPurchaseOrders = cache(
+  async (companyId: string) =>
+    (await read<PurchaseOrder[]>(`companies/${companyId}/purchase-orders`)) ?? [],
+);
 
 /** `null` se o pedido não é desta empresa. Só para componentes de servidor. */
 export const getPurchaseOrder = (companyId: string, id: string) =>
@@ -446,6 +451,26 @@ export const getPurchaseOrder = (companyId: string, id: string) =>
 export const getStockMovements = async (companyId: string, productId: string) =>
   (await read<StockMovement[]>(`companies/${companyId}/products/${productId}/stock-movements`)) ??
   [];
+
+/** Entrada, saída ou valor a pagar ou a receber achado pela busca geral. */
+export interface FoundMovement {
+  id: string;
+  type: 'ENTRY' | 'TITLE';
+  kind: CategoryKind;
+  description: string;
+  amount: string;
+  /** Do pagamento ou do vencimento. */
+  date: string;
+  contact: string | null;
+  /** Estornado ou cancelado. */
+  cancelled: boolean;
+}
+
+/** De todos os meses, do mais novo para o mais antigo, até 50. Só para componentes de servidor. */
+export const searchMovements = async (companyId: string, text: string) =>
+  (await read<FoundMovement[]>(
+    `companies/${companyId}/financial-search?${new URLSearchParams({ text })}`,
+  )) ?? [];
 
 /** Orçamentos de uma situação, do mais novo ao mais antigo. Só para componentes de servidor. */
 export const getQuotes = async (companyId: string, status: Quote['status']) =>

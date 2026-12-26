@@ -10,7 +10,7 @@ import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { type Company, getProducts, type Product } from '../../../../../lib/session';
-import { alertText, formatStock, isZero, stockAlert } from '../../../../../lib/stock';
+import { alertText, formatStock, isZero, onWay, stockAlert } from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Estoque' };
@@ -205,7 +205,3 @@ function Alerts({ products }: { products: Product[] }) {
     </section>
   );
 }
-
-/** ", 5 kg a caminho" se há pedido ao fornecedor. */
-const onWay = ({ onOrder, unit }: Product) =>
-  isZero(onOrder) ? '' : `, ${formatStock(onOrder, unit)} a caminho`;

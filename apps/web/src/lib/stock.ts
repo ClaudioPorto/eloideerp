@@ -336,3 +336,7 @@ export function alertText(alert: StockAlert, { stock, unit }: Product): string {
   const quantity = formatStock((stock ?? '0').replace('-', ''), unit);
   return alert === 'MISSING' ? `Falta: ${quantity}` : `Está acabando: ${quantity}`;
 }
+
+/** ", 5 kg a caminho" se há pedido ao fornecedor. */
+export const onWay = ({ onOrder, unit }: Product) =>
+  isZero(onOrder) ? '' : `, ${formatStock(onOrder, unit)} a caminho`;

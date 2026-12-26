@@ -4,7 +4,9 @@ import '../access_lock.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../notices.dart';
 import '../offline/sync_service.dart';
+import '../theme.dart';
 import '../widgets/message.dart';
 import '../widgets/movement_fields.dart';
 import '../widgets/open_form.dart';
@@ -14,6 +16,7 @@ import 'edit_screen.dart';
 import 'entries_screen.dart';
 import 'invoice_screen.dart';
 import 'movement_screen.dart';
+import 'notices_screen.dart';
 import 'obligation_screen.dart';
 import 'obligations_view.dart';
 import 'quote_screen.dart';
@@ -103,6 +106,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _ => 'EloideERP',
         }),
         actions: [
+          if (workspace != null && workspace.blocker == null)
+            _Bell(
+              count: noticesOf(workspace, todayInBrazil()).length,
+              onPressed: () => openScreen(context, NoticesScreen(sync: _sync)),
+            ),
           IconButton(
             tooltip: 'Conta',
             icon: const Icon(Icons.account_circle_outlined),
@@ -208,4 +216,27 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+}
+
+/// Leva aos avisos e mostra quantos há.
+class _Bell extends StatelessWidget {
+  const _Bell({required this.count, required this.onPressed});
+
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: count == 0 ? 'Avisos' : 'Avisos: $count',
+    onPressed: onPressed,
+    icon: ExcludeSemantics(
+      child: Badge(
+        isLabelVisible: count > 0,
+        label: Text(count > 99 ? '99+' : '$count'),
+        backgroundColor: Brand.acao,
+        textColor: Colors.white,
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    ),
+  );
 }

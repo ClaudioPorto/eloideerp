@@ -1,14 +1,18 @@
+import { Search } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import eloide from '../../../assets/eloide.webp';
 import { Brand } from '../../../components/brand';
 import { AreaNav, MainNav } from '../../../components/main-nav';
+import { NoticeBell } from '../../../components/notice-bell';
+import { SearchForm } from '../../../components/search-form';
 import { formatCnpj } from '../../../lib/document';
 import { requireWorkspace } from '../../../lib/workspace';
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { me, companies, isOwner, capabilities } = await requireWorkspace();
+  const hasNotices = isOwner && capabilities.includes('FINANCIAL');
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
       <a
@@ -22,14 +26,26 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           <Link href="/painel" className="outline-offset-4 focus-visible:outline-white">
             <Brand negative />
           </Link>
-          {/* Não cabe na barra do rodapé. */}
-          <Link
-            href="/conta"
-            className="flex min-h-11 items-center gap-2 font-medium text-white focus-visible:outline-white lg:hidden"
-          >
-            Conta
-            <Avatar name={me.name} />
-          </Link>
+          {/* Não cabem na barra do rodapé. */}
+          <div className="flex items-center gap-1 text-white lg:hidden">
+            <Link
+              href="/busca"
+              aria-label="Buscar"
+              className="flex size-11 items-center justify-center rounded-xl focus-visible:outline-white"
+            >
+              <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
+            </Link>
+            {hasNotices && (
+              <NoticeBell companies={companies} className="focus-visible:outline-white" />
+            )}
+            <Link
+              href="/conta"
+              className="flex min-h-11 items-center gap-2 font-medium focus-visible:outline-white"
+            >
+              <span className="max-sm:sr-only">Conta</span>
+              <Avatar name={me.name} />
+            </Link>
+          </div>
         </div>
         <MainNav isOwner={isOwner} capabilities={capabilities} />
         <Companion />
@@ -46,10 +62,14 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
               )),
             )}
           </div>
-          <p className="flex min-w-0 items-center gap-3 font-medium wrap-anywhere">
-            <Avatar name={me.name} />
-            {me.name}
-          </p>
+          <SearchForm className="w-full max-w-md" />
+          <div className="flex min-w-0 items-center gap-4">
+            {hasNotices && <NoticeBell companies={companies} className="hover:bg-primaria-claro" />}
+            <p className="flex min-w-0 items-center gap-3 font-medium wrap-anywhere">
+              <Avatar name={me.name} />
+              {me.name}
+            </p>
+          </div>
         </div>
         <AreaNav isOwner={isOwner} capabilities={capabilities} />
         <main

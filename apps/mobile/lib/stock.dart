@@ -330,3 +330,7 @@ List<Product> usersOf(List<Product> catalog, String id) => [
     if (!product.archived && (product.recipe?.items.any((item) => item.productId == id) ?? false))
       product,
 ];
+
+/// "5 kg a caminho" ou `null`, se não há pedido ao fornecedor.
+String? onTheWay(Product product) =>
+    isZero(product.onOrder) ? null : '${formatStock(product.onOrder, product.unit)} a caminho';

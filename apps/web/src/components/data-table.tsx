@@ -11,6 +11,7 @@ import {
   Funnel,
   Search,
 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useId, useState } from 'react';
 import { pageNumbers, selectRows, type Sorting, type TableRow } from '../lib/table';
 import { cardClass, linkClass } from './ui';
@@ -74,7 +75,9 @@ export function DataTable({
   action,
   empty,
 }: DataTableProps) {
-  const [query, setQuery] = useState('');
+  // A busca geral abre a lista já filtrada.
+  const linked = useSearchParams().get('busca') ?? '';
+  const [query, setQuery] = useState(linked);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [sorting, setSorting] = useState<Sorting | null>(null);
   const [size, setSize] = useState(PAGE_SIZES[0]!);
