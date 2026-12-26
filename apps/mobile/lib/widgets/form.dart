@@ -127,6 +127,41 @@ class AmountField extends StatelessWidget {
   );
 }
 
+/// Preço ou outro valor em reais, a partir de zero, que pode ficar em branco.
+class PriceField extends StatelessWidget {
+  const PriceField({
+    super.key,
+    required this.controller,
+    required this.label,
+    this.hint,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final String? hint;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    decoration: InputDecoration(
+      labelText: label,
+      helperText: hint,
+      helperMaxLines: 3,
+      errorMaxLines: 3,
+    ),
+    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+    textInputAction: TextInputAction.next,
+    maxLength: 24,
+    buildCounter: noCounter,
+    onChanged: (_) => onChanged?.call(),
+    validator: (value) => (value ?? '').trim().isNotEmpty && parsePrice(value!) == null
+        ? 'Informe o valor com vírgula nos centavos, por exemplo 45,90, ou deixe em branco.'
+        : null,
+  );
+}
+
 /// Nome de um cadastro.
 class NameField extends StatelessWidget {
   const NameField({

@@ -9,6 +9,7 @@ import {
   canMake,
   formatStock,
   isZero,
+  measuresOf,
   parseMeasured,
   recipeNeeds,
   shortages,
@@ -29,7 +30,7 @@ export function Produce({ companyId, product, products }: ProduceProps) {
   const withRequestId = useRequestId();
   const recipe = product.recipe!;
   const [amount, setAmount] = useState(toMeasured(recipe.yield, product.unit));
-  const quantity = parseMeasured(amount.quantity, product.unit, amount.measure);
+  const quantity = parseMeasured(amount.quantity, measuresOf(product.unit), amount.measure);
   const valid = quantity !== null && !isZero(quantity);
   const missing = valid ? shortages(products, recipeNeeds(recipe, quantity)) : [];
   const possible = canMake(products, recipe);
@@ -45,7 +46,7 @@ export function Produce({ companyId, product, products }: ProduceProps) {
     >
       <MeasureField
         label="Quanto você fez?"
-        unit={product.unit}
+        measures={measuresOf(product.unit)}
         value={amount}
         onChange={setAmount}
       />

@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
+import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import type { ContactChange, ContactCreation } from './contacts.service.ts';
 import { parseDocument } from './document.ts';
 
@@ -34,6 +35,12 @@ const name = lineSchema(MAX_NAME, `Informe o nome, com até ${MAX_NAME} caracter
 const document = optionalText('CPF ou CNPJ inválido. Confira os caracteres.', parseDocument);
 const email = optionalText('E-mail inválido.', parseEmail);
 const phone = optionalText('Telefone inválido. Informe com o DDD.', parsePhone);
+const minOrder = positiveOrZeroMoneySchema(
+  'Informe o pedido mínimo em reais, com até duas casas decimais, ou deixe em branco.',
+).nullable();
+const freight = positiveOrZeroMoneySchema(
+  'Informe o frete em reais, com até duas casas decimais, ou deixe em branco.',
+).nullable();
 
 export const newContactSchema: z.ZodType<ContactCreation> = z.object(
   {
@@ -42,6 +49,8 @@ export const newContactSchema: z.ZodType<ContactCreation> = z.object(
     document: document.default(null),
     email: email.default(null),
     phone: phone.default(null),
+    minOrder: minOrder.default(null),
+    freight: freight.default(null),
   },
   'Dados inválidos.',
 );
@@ -53,6 +62,8 @@ export const contactChangeSchema: z.ZodType<ContactChange> = z
       document: document.optional(),
       email: email.optional(),
       phone: phone.optional(),
+      minOrder: minOrder.optional(),
+      freight: freight.optional(),
       archived: z.boolean('Informe se está arquivado.').optional(),
     },
     'Dados inválidos.',
@@ -78,6 +89,21 @@ const PHONE = {
   description: 'Com DDD',
 };
 
+const MIN_ORDER = {
+  type: String,
+  nullable: true,
+  required: false,
+  example: '150.00',
+  description: 'Fornecedor: menor valor de compra que aceita',
+};
+const FREIGHT = {
+  type: String,
+  nullable: true,
+  required: false,
+  example: '20.00',
+  description: 'Fornecedor: quanto cobra para entregar uma compra',
+};
+
 export class NewContactRequest {
   @ApiProperty({
     format: 'uuid',
@@ -97,6 +123,12 @@ export class NewContactRequest {
 
   @ApiProperty(PHONE)
   phone?: string | null;
+
+  @ApiProperty(MIN_ORDER)
+  minOrder?: string | null;
+
+  @ApiProperty(FREIGHT)
+  freight?: string | null;
 }
 
 /** Só muda o que vier. Texto vazio ou nulo apaga o documento, o e-mail ou o telefone. */
@@ -112,6 +144,12 @@ export class ContactChangeRequest {
 
   @ApiProperty(PHONE)
   phone?: string | null;
+
+  @ApiProperty(MIN_ORDER)
+  minOrder?: string | null;
+
+  @ApiProperty(FREIGHT)
+  freight?: string | null;
 
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
@@ -132,6 +170,12 @@ export class ContactResponse {
 
   @ApiProperty({ type: String, nullable: true, description: 'Só números, com DDD' })
   phone!: string | null;
+
+  @ApiProperty({ ...MIN_ORDER, required: true })
+  minOrder!: string | null;
+
+  @ApiProperty({ ...FREIGHT, required: true })
+  freight!: string | null;
 
   @ApiProperty()
   archived!: boolean;

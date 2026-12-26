@@ -6,15 +6,10 @@ import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatReais } from '../../../../../lib/money';
-import {
-  type Company,
-  type Contact,
-  getContacts,
-  getProducts,
-  type Product,
-} from '../../../../../lib/session';
+import { type Company, getContacts, getProducts, type Product } from '../../../../../lib/session';
 import { alertText, formatStock, isZero, stockAlert, UNITS } from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
+import { OldUnitNotice } from './old-unit';
 import { AddProduct, ProductActions } from './product-forms';
 
 export const metadata: Metadata = { title: 'Produtos e estoque' };
@@ -52,24 +47,12 @@ async function Products({ company }: { company: Company }) {
       <Alerts products={products} />
       {products.length === 0 && <p>Nada cadastrado ainda. O preço é opcional.</p>}
       {sold.length > 0 && (
-        <Group
-          id="vende"
-          title="O que você vende"
-          companyId={company.id}
-          contacts={contacts}
-          products={sold}
-        >
+        <Group id="vende" title="O que você vende" companyId={company.id} products={sold}>
           Mudar o preço aqui vale para os próximos orçamentos. Os já feitos não mudam.
         </Group>
       )}
       {used.length > 0 && (
-        <Group
-          id="usa"
-          title="Ingredientes e materiais"
-          companyId={company.id}
-          contacts={contacts}
-          products={used}
-        >
+        <Group id="usa" title="Ingredientes e materiais" companyId={company.id} products={used}>
           O que você usa para fazer. Não aparece nos orçamentos.
         </Group>
       )}
@@ -135,12 +118,11 @@ interface GroupProps {
   id: string;
   title: string;
   companyId: string;
-  contacts: Contact[];
   products: Product[];
   children: string;
 }
 
-function Group({ id, title, companyId, contacts, products, children }: GroupProps) {
+function Group({ id, title, companyId, products, children }: GroupProps) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <h2 id={id} className="text-xl font-semibold">
@@ -149,12 +131,7 @@ function Group({ id, title, companyId, contacts, products, children }: GroupProp
       <p>{children}</p>
       <ul className="grid gap-4 md:grid-cols-2">
         {products.map((product) => (
-          <ProductItem
-            key={product.id}
-            companyId={companyId}
-            contacts={contacts}
-            product={product}
-          />
+          <ProductItem key={product.id} companyId={companyId} product={product} />
         ))}
       </ul>
     </section>
@@ -163,12 +140,11 @@ function Group({ id, title, companyId, contacts, products, children }: GroupProp
 
 interface ProductItemProps {
   companyId: string;
-  contacts: Contact[];
   product: Product;
 }
 
-function ProductItem({ companyId, contacts, product }: ProductItemProps) {
-  const { id, kind, name, price, unit, stock, supplier, archived } = product;
+function ProductItem({ companyId, product }: ProductItemProps) {
+  const { id, kind, name, price, unit, stock, supplier, suppliers, archived } = product;
   const alert = stockAlert(product);
   return (
     <li
@@ -201,17 +177,24 @@ function ProductItem({ companyId, contacts, product }: ProductItemProps) {
             {stock === null ? 'Estoque não informado' : `Estoque: ${formatStock(stock, unit)}`}
             {onWay(product)}
           </p>
-          {supplier && <p className="text-sm">Fornecedor: {supplier.name}</p>}
+          {supplier && (
+            <p className="text-sm">
+              Fornecedor: {supplier.name}
+              {suppliers.length > 1 &&
+                ` e mais ${suppliers.length - 1 === 1 ? 'um' : suppliers.length - 1}`}
+            </p>
+          )}
+          <OldUnitNotice product={product} />
           <Link
             href={`/vendas/produtos/${id}`}
-            aria-label={`Estoque e receita de ${name}`}
+            aria-label={`Estoque, receita e fornecedores de ${name}`}
             className={`${linkClass} inline-flex min-h-11 items-center self-start`}
           >
-            Estoque e receita
+            Estoque, receita e fornecedores
           </Link>
         </>
       )}
-      <ProductActions companyId={companyId} contacts={contacts} product={product} />
+      <ProductActions companyId={companyId} product={product} />
     </li>
   );
 }

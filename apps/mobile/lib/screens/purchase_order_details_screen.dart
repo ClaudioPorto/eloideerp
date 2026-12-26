@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
-import '../stock.dart';
+import '../purchases.dart';
 import '../widgets/cards.dart';
+import '../widgets/expected_total.dart';
 import '../widgets/message.dart';
 import '../widgets/record_actions.dart';
 import 'purchase_receipt_screen.dart';
@@ -32,7 +33,8 @@ class _PurchaseOrderDetailsScreenState extends State<PurchaseOrderDetailsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final PurchaseOrder(:name, :supplier, :items, :notes, :date) = widget.order;
+    final PurchaseOrder(:name, :supplier, :items, :notes, :date, :freight) = widget.order;
+    final total = orderedTotal(items);
     return Scaffold(
       appBar: AppBar(title: Text(name)),
       body: SingleChildScrollView(
@@ -52,9 +54,11 @@ class _PurchaseOrderDetailsScreenState extends State<PurchaseOrderDetailsScreen>
                       ['Data: ${formatDate(date)}', if (widget.order.unsent) unsentNote].join('\n'),
                     ),
                     for (final item in items)
-                      ItemLine(item.name, formatStock(item.quantity, item.unit)),
+                      ItemLine(item.name, formatOrdered(item.quantity, item.unit, item.package)),
                   ],
                 ),
+                // É só para a pessoa: não vai no pedido do fornecedor.
+                if (total != null) ExpectedTotal(total, freight: freight),
                 if (error case final error?) FormError(error),
                 Builder(
                   builder: (button) => FilledButton.icon(

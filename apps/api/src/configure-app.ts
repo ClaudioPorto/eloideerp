@@ -10,6 +10,12 @@ export function appLogger(config: AppConfig): LoggerService | LogLevel[] | false
   return config.NODE_ENV === 'production' ? new JsonLogger() : ['log', 'warn', 'error'];
 }
 
+/**
+ * O proxy do Next reaproveita conexões ociosas sem prazo. Se a API as fecha primeiro (o Node usa 6 s),
+ * o pedido que sai nesse instante cai com ECONNRESET, por exemplo "Sair da conta".
+ */
+const KEEP_ALIVE_MS = 10 * 60_000;
+
 /** O servidor e os testes usam a mesma configuração. */
 export function configureApp(
   app: NestExpressApplication,
@@ -20,6 +26,7 @@ export function configureApp(
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableCors({ origin: config.WEB_ORIGIN, credentials: true });
   app.enableShutdownHooks();
+  app.getHttpServer().keepAliveTimeout = KEEP_ALIVE_MS;
 
   if (config.NODE_ENV !== 'production') {
     const document = new DocumentBuilder().setTitle('EloideERP API').setVersion('1').build();

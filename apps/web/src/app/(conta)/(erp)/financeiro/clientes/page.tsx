@@ -42,7 +42,7 @@ async function Contacts({ company }: { company: Company }) {
       {contacts.length > 0 ? (
         <ul className="grid gap-4 md:grid-cols-2">
           {contacts.map((contact) => {
-            const { id, name, document, email, phone, archived } = contact;
+            const { id, name, document, email, phone, minOrder, freight, archived } = contact;
             const amount = amounts.get(id);
             return (
               <li
@@ -60,6 +60,8 @@ async function Contacts({ company }: { company: Company }) {
                 )}
                 {phone && <p>{formatPhone(phone)}</p>}
                 {email && <p>{email}</p>}
+                {minOrder && <p>Pedido mínimo: {formatReais(minOrder)}</p>}
+                {freight && <p>Frete: {formatReais(freight)}</p>}
                 {amount ? (
                   <>
                     {Number(amount.receivable) > 0 && (

@@ -7,6 +7,7 @@ import '../stock.dart';
 import '../widgets/choice_fields.dart';
 import '../widgets/choice_list.dart';
 import '../widgets/form.dart';
+import '../widgets/measure_field.dart';
 
 /// Cadastra um produto, serviço ou ingrediente ou, com `product`, muda um que já existe.
 class ProductScreen extends StatefulWidget {
@@ -45,6 +46,31 @@ class _ProductScreenState extends State<ProductScreen> {
       _ => '',
     },
   );
+
+  /// Quanto vem em cada unidade: a lata de 300 ml.
+  late final _content = MeasureInput(
+    [for (final unit in _contentUnits) ...measuresOf(unit).reversed],
+    start: switch (widget.product?.content) {
+      (:final quantity, :final unit) => toMeasured(quantity, unit),
+      null => null,
+    },
+  );
+  late final _contentUnits = [
+    Unit.liter,
+    Unit.kilogram,
+    if (widget.product?.content?.unit == Unit.meter) Unit.meter,
+  ];
+
+  /// O peso de um volume, para passar de ml para quilo.
+  late final _volume = TextEditingController(
+    text: widget.product?.literWeight == null ? '' : '1000',
+  );
+  late final _weight = TextEditingController(
+    text: switch (widget.product?.literWeight) {
+      final weight? => formatQuantity(fromParts(toParts(weight) * BigInt.from(1000))),
+      null => '',
+    },
+  );
   late final _minStock = TextEditingController(
     text: switch (widget.product?.minStock) {
       final minStock? => formatQuantity(minStock),
@@ -53,25 +79,25 @@ class _ProductScreenState extends State<ProductScreen> {
   );
   late ProductKind _type = widget.product?.type ?? widget.type ?? ProductKind.product;
   late Unit _unit = widget.product?.unit ?? Unit.unit;
-  late String? _supplierId = widget.product?.supplier?.id;
+  String? _supplierId;
   bool _archived = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.product?.supplier case final supplier?) Choices.keep(_choices.contacts, supplier);
-  }
 
   @override
   void dispose() {
     _name.dispose();
     _price.dispose();
     _minStock.dispose();
+    _content.dispose();
+    _volume.dispose();
+    _weight.dispose();
     super.dispose();
   }
 
   bool get _isService => _type == ProductKind.service;
   bool get _isIngredient => _type == ProductKind.ingredient;
+  bool get _isCounted => !_isService && _unit == Unit.unit;
+  bool get _isWeighed => !_isService && _unit == Unit.kilogram;
+  bool get _hasNoWeight => _volume.text.trim().isEmpty && _weight.text.trim().isEmpty;
   String get _measure => _unit.measures.first.label;
 
   Future<String> _save() async {
@@ -80,14 +106,26 @@ class _ProductScreenState extends State<ProductScreen> {
       type: _type,
       price: _isIngredient ? null : parsePrice(_price.text),
       unit: _isService ? Unit.unit : _unit,
+      content: switch (_content.positive) {
+        final quantity? when _isCounted => (
+          quantity: quantity,
+          unit: _contentUnits.firstWhere(
+            (unit) => unit.measures.any((measure) => measure.label == _content.measure),
+          ),
+        ),
+        _ => null,
+      },
+      literWeight: _isWeighed ? parseLiterWeight(_volume.text, _weight.text) : null,
       minStock: _isService ? null : parseQuantity(_minStock.text),
-      supplierId: _isService ? null : _supplierId,
     );
     if (widget.product case final product?) {
       final sent = await widget.workspace.editProduct(product, data, archived: _archived);
       return savedMessage('Cadastro salvo.', sent: sent);
     }
-    final (product, sent) = await widget.workspace.createProduct(data);
+    final (product, sent) = await widget.workspace.createProduct(
+      data,
+      supplierId: _isService ? null : _supplierId,
+    );
     widget.onCreated?.call(product);
     return savedMessage('Cadastro salvo.', sent: sent);
   }
@@ -129,26 +167,20 @@ class _ProductScreenState extends State<ProductScreen> {
               helperText: 'Não muda depois que tiver estoque ou receita.',
             ),
             items: [
-              for (final unit in Unit.values) DropdownMenuItem(value: unit, child: Text(unit.name)),
+              // Um cadastro antigo em litros continua mostrando a unidade dele, até a pessoa trocar.
+              for (final unit in Unit.values)
+                if (unit.isStock || unit == widget.product?.unit)
+                  DropdownMenuItem(value: unit, child: Text(unit.name)),
             ],
             onChanged: (unit) => setState(() => _unit = unit!),
           ),
         if (!_isIngredient)
-          TextFormField(
+          PriceField(
             controller: _price,
-            decoration: InputDecoration(
-              labelText: _isService || _unit == Unit.unit
-                  ? 'Preço em reais, se tiver'
-                  : 'Preço em reais por $_measure, se tiver',
-              helperText: 'Deixe em branco se o preço muda a cada venda.',
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textInputAction: TextInputAction.next,
-            maxLength: 24,
-            buildCounter: noCounter,
-            validator: (value) => (value ?? '').trim().isNotEmpty && parsePrice(value!) == null
-                ? 'Informe o preço com vírgula nos centavos, por exemplo 45,90.'
-                : null,
+            label: _isService || _unit == Unit.unit
+                ? 'Preço em reais, se tiver'
+                : 'Preço em reais por $_measure, se tiver',
+            hint: 'Deixe em branco se o preço muda a cada venda.',
           ),
         if (!_isService) ...[
           TextFormField(
@@ -165,13 +197,24 @@ class _ProductScreenState extends State<ProductScreen> {
                 ? 'Informe a quantidade, como 2 ou 1,5, ou deixe em branco.'
                 : null,
           ),
-          ContactField(
-            choices: _choices,
-            role: ContactRole.supplier,
-            value: _supplierId,
-            onChanged: (id) => setState(() => _supplierId = id),
-          ),
+          // Depois, os fornecedores mudam na tela do produto, cada um com embalagem e preço.
+          if (widget.product == null)
+            ContactField(
+              choices: _choices,
+              role: ContactRole.supplier,
+              value: _supplierId,
+              onChanged: (id) => setState(() => _supplierId = id),
+            ),
         ],
+        if (_isCounted)
+          MeasureField(
+            label: 'Conteúdo de cada, se quiser',
+            input: _content,
+            optional: true,
+            hint: 'Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g.',
+            onChanged: () {},
+          ),
+        if (_isWeighed) ..._weightFields(),
         if (widget.product != null)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -183,4 +226,31 @@ class _ProductScreenState extends State<ProductScreen> {
       ],
     ),
   );
+
+  List<Widget> _weightFields() => [
+    const Text(
+      'Se a embalagem vem em ml ou litro, diga quanto ela pesa. Por exemplo, 300 ml de leite '
+      'condensado pesam 395 g. Em branco, 1 litro vale 1 kg.',
+    ),
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        for (final (label, controller) in [('Volume (ml)', _volume), ('Peso (g)', _weight)])
+          Expanded(
+            child: TextFormField(
+              controller: controller,
+              decoration: InputDecoration(labelText: label, errorMaxLines: 4),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.next,
+              maxLength: 10,
+              buildCounter: noCounter,
+              validator: (_) => _hasNoWeight || parseLiterWeight(_volume.text, _weight.text) != null
+                  ? null
+                  : 'Informe os dois números ou deixe em branco.',
+            ),
+          ),
+      ],
+    ),
+  ];
 }

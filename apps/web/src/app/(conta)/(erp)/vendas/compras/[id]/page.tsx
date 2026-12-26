@@ -6,7 +6,8 @@ import { PageHeader } from '../../../../../../components/page-header';
 import { cardClass, linkClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
 import { formatCnpj } from '../../../../../../lib/document';
-import { orderText } from '../../../../../../lib/purchases';
+import { formatReais } from '../../../../../../lib/money';
+import { formatOrdered, itemsTotal, orderText, withFreight } from '../../../../../../lib/purchases';
 import {
   type Company,
   getAccounts,
@@ -50,6 +51,7 @@ export default async function OrderPage({ params }: PageProps<'/vendas/compras/[
         </div>
       )}
       <Paper company={company} name={name} order={order} />
+      <Expected order={order} />
       <Arrival company={company} order={order} />
     </>
   );
@@ -80,14 +82,14 @@ function Paper({ company, name, order }: { company: Company; name: string; order
         </div>
       )}
       <ul className="flex flex-col divide-y divide-areia border-y border-areia">
-        {order.items.map(({ productId, name, unit, quantity, receivedQuantity }) => (
+        {order.items.map(({ productId, name, unit, quantity, package: pack, receivedQuantity }) => (
           <li
             key={productId}
             className="flex flex-wrap justify-between gap-x-6 py-3 break-inside-avoid"
           >
             <span className="font-medium">{name}</span>
             <span>
-              {formatStock(quantity, unit)}
+              {formatOrdered(quantity, unit, pack)}
               {receivedQuantity !== null && receivedQuantity !== quantity && (
                 <strong> (chegou {formatStock(receivedQuantity, unit)})</strong>
               )}
@@ -102,6 +104,18 @@ function Paper({ company, name, order }: { company: Company; name: string; order
         </div>
       )}
     </article>
+  );
+}
+
+/** Quanto a compra deve custar. É só para a pessoa: não vai no pedido do fornecedor. */
+function Expected({ order: { items, freight } }: { order: PurchaseOrder }) {
+  const total = itemsTotal(items);
+  if (total === null) return null;
+  return (
+    <p className="print:hidden">
+      <strong>Total previsto: {formatReais(withFreight(total, freight))}</strong>
+      {freight && ` com ${formatReais(freight)} de frete`}
+    </p>
   );
 }
 

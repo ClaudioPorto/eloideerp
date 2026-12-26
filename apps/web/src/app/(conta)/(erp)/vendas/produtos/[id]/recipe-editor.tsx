@@ -9,12 +9,20 @@ import { linkClass, secondaryButtonClass } from '../../../../../../components/ui
 import type { ActionResult } from '../../../../../../lib/api-client';
 import { removeRecipe, saveRecipe } from '../../../../../../lib/sales-client';
 import type { Product } from '../../../../../../lib/session';
-import { isZero, parseMeasured, toMeasured, UNITS } from '../../../../../../lib/stock';
+import {
+  isZero,
+  measuresOf,
+  parseMeasured,
+  recipeMeasures,
+  toMeasured,
+  toRecipeMeasured,
+} from '../../../../../../lib/stock';
 import { byId } from '../../../financeiro/options';
 import { type Measured, MeasureField } from '../measure-field';
 import { NewProductDialog } from '../product-forms';
 
 const MAX_ITEMS = 50;
+const OPENED_HINT = 'Do estoque sai a unidade inteira, mesmo que a receita use só uma parte.';
 
 interface Row extends Measured {
   key: number;
@@ -73,12 +81,12 @@ function RecipeForm({
   const { recipe, unit } = product;
   const [makes, setMakes] = useState(toMeasured(recipe?.yield ?? '1', unit));
   const nextKey = useRef(recipe?.items.length ?? 1);
-  const unitOf = (id: string, list = products) => list.find((item) => item.id === id)?.unit;
+  const find = (id: string, list = products) => list.find((item) => item.id === id);
   const [rows, setRows] = useState<Row[]>(
     recipe?.items.map(({ productId, quantity }, key) => ({
       key,
       productId,
-      ...toMeasured(quantity, unitOf(productId) ?? 'UNIT'),
+      ...toRecipeMeasured(quantity, find(productId)!),
     })) ?? [{ key: 0, productId: '', quantity: '', measure: '' }],
   );
   // O que acabou de ser cadastrado aparece antes de a tela ser atualizada.
@@ -95,11 +103,11 @@ function RecipeForm({
 
   const change = (key: number, part: Partial<Row>) =>
     setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
-  const choose = (key: number, productId: string, unit: Product['unit'] | undefined) =>
-    change(key, { productId, measure: unit ? UNITS[unit].measures[0].label : '' });
+  const choose = (key: number, productId: string, chosen: Product | undefined) =>
+    change(key, { productId, measure: chosen ? recipeMeasures(chosen)[0]!.label : '' });
 
   async function submit(): Promise<ActionResult> {
-    const made = parseMeasured(makes.quantity, unit, makes.measure);
+    const made = parseMeasured(makes.quantity, measuresOf(unit), makes.measure);
     if (made === null || isZero(made)) {
       return invalid('Informe quanto a receita faz, como 2 ou 1,5.');
     }
@@ -107,7 +115,7 @@ function RecipeForm({
     for (const { productId, quantity: typed, measure } of rows) {
       const chosen = all.find(({ id }) => id === productId);
       if (!chosen) return invalid('Escolha o ingrediente de cada linha, ou tire a que sobrou.');
-      const quantity = parseMeasured(typed, chosen.unit, measure);
+      const quantity = parseMeasured(typed, recipeMeasures(chosen), measure, 6);
       if (quantity === null || isZero(quantity)) {
         return invalid(`${chosen.name}: informe a quantidade, como 2 ou 1,5.`);
       }
@@ -134,59 +142,68 @@ function RecipeForm({
           router.refresh();
         }}
       >
-        <MeasureField label="Quanto a receita faz?" unit={unit} value={makes} onChange={setMakes} />
+        <MeasureField
+          label="Quanto a receita faz?"
+          measures={measuresOf(unit)}
+          value={makes}
+          onChange={setMakes}
+        />
         <fieldset className="flex min-w-0 flex-col gap-4">
           <legend className="mb-2 font-semibold">O que ela leva</legend>
-          {rows.map((row, index) => (
-            <fieldset
-              key={row.key}
-              className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
-            >
-              <legend className="px-1 text-sm font-medium">Ingrediente {index + 1}</legend>
-              <SelectField
-                label="Ingrediente"
-                name="productId"
-                options={{ '': 'Escolha' }}
-                groups={{
-                  'Ingredientes e materiais': ofKind('INGREDIENT', row),
-                  Produtos: ofKind('PRODUCT', row),
-                }}
-                value={row.productId}
-                onChange={(event) =>
-                  choose(row.key, event.target.value, unitOf(event.target.value, all))
-                }
-              />
-              {!row.productId && (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  onClick={() => setCreating(row.key)}
-                  className={`${linkClass} min-h-11 self-start`}
-                >
-                  Cadastrar um novo
-                </button>
-              )}
-              {row.productId && (
-                <MeasureField
-                  label="Quantidade"
-                  unit={unitOf(row.productId, all) ?? 'UNIT'}
-                  value={row}
-                  onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
+          {rows.map((row, index) => {
+            const chosen = find(row.productId, all);
+            return (
+              <fieldset
+                key={row.key}
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
+              >
+                <legend className="px-1 text-sm font-medium">Ingrediente {index + 1}</legend>
+                <SelectField
+                  label="Ingrediente"
+                  name="productId"
+                  options={{ '': 'Escolha' }}
+                  groups={{
+                    'Ingredientes e materiais': ofKind('INGREDIENT', row),
+                    Produtos: ofKind('PRODUCT', row),
+                  }}
+                  value={row.productId}
+                  onChange={(event) =>
+                    choose(row.key, event.target.value, find(event.target.value, all))
+                  }
                 />
-              )}
-              {rows.length > 1 && (
-                <button
-                  type="button"
-                  aria-label={`Tirar ingrediente ${index + 1}`}
-                  onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
-                  className="flex min-h-11 items-center gap-2 self-end font-medium text-acao"
-                >
-                  <Trash2 aria-hidden="true" className="size-5" strokeWidth={1.75} />
-                  Tirar
-                </button>
-              )}
-            </fieldset>
-          ))}
+                {!row.productId && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={() => setCreating(row.key)}
+                    className={`${linkClass} min-h-11 self-start`}
+                  >
+                    Cadastrar um novo
+                  </button>
+                )}
+                {chosen && (
+                  <MeasureField
+                    label="Quantidade"
+                    measures={recipeMeasures(chosen)}
+                    hint={chosen.unit === 'UNIT' ? OPENED_HINT : undefined}
+                    value={row}
+                    onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
+                  />
+                )}
+                {rows.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Tirar ingrediente ${index + 1}`}
+                    onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
+                    className="flex min-h-11 items-center gap-2 self-end font-medium text-acao"
+                  >
+                    <Trash2 aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                    Tirar
+                  </button>
+                )}
+              </fieldset>
+            );
+          })}
           {rows.length < MAX_ITEMS && (
             <button
               type="button"
@@ -212,7 +229,7 @@ function RecipeForm({
           onClose={() => setCreating(undefined)}
           onCreate={(created) => {
             setAdded([...added, created]);
-            choose(creating, created.id, created.unit);
+            choose(creating, created.id, created);
           }}
         />
       )}

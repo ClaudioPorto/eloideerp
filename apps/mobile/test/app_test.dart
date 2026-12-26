@@ -578,6 +578,7 @@ Entrega no sábado.''');
     await tapText(tester, 'Salvar');
     await tester.enterText(field('Produto ou serviço'), 'Bolo de chocolate');
     await tester.enterText(field('Quantidade'), '1,5');
+    await tester.pumpAndSettle();
     await tester.enterText(field('Preço de cada (R\$)'), '45,90');
     await tapText(tester, 'Mais um item');
     await tester.enterText(field('Produto ou serviço').last, 'Errado');
@@ -660,7 +661,7 @@ Entrega no sábado.''');
     await tester.enterText(field('Preço em reais, se tiver'), '10.5');
     await tapText(tester, 'Salvar');
     expect(find.text('Informe o nome.'), findsOneWidget);
-    expect(find.textContaining('Informe o preço com vírgula'), findsOneWidget);
+    expect(find.textContaining('Informe o valor com vírgula'), findsOneWidget);
     await expectAccessible(tester);
     await tester.enterText(field('Nome'), 'Entrega');
     await tester.enterText(field('Preço em reais, se tiver'), '15');
@@ -814,9 +815,10 @@ Entrega no sábado.''');
       'contactId': 'p3',
       'notes': '',
       'items': [
-        {'productId': 'farinha', 'quantity': '5'},
-        {'productId': 'leite', 'quantity': '0.5'},
+        {'productId': 'farinha', 'quantity': '5', 'package': null, 'price': null},
+        {'productId': 'leite', 'quantity': '0.5', 'package': null, 'price': null},
       ],
+      'freight': null,
     });
     final receipt = body(api, 'POST', 'purchase-orders/$order/receipt');
     expect(receipt['items'], [
@@ -830,6 +832,146 @@ Entrega no sábado.''');
       'purchaseDate': day(0),
       'payment': {'when': 'NOW', 'accountId': 'a1'},
     });
+  });
+
+  testWidgets('sem internet, compra em caixa, e o estoque recebe em unidades', (tester) async {
+    final api = FakeApi({
+      ...bakery,
+      'GET companies/c1/products': [
+        {
+          ...(bakery['GET companies/c1/products']! as List).cast<Json>().last,
+          'id': 'lata',
+          'name': 'Leite condensado',
+          'unit': 'UNIT',
+          'minStock': '3',
+          'content': {'quantity': '0.3', 'unit': 'LITER'},
+        },
+      ],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Leite condensado');
+
+    // 1. O Mercado 1 vende a caixa com 12, e no mínimo duas.
+    await tapText(tester, 'Adicionar fornecedor');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Escolha uma opção.'), findsOneWidget);
+    expect(find.text('Informe a embalagem.'), findsOneWidget);
+    expect(find.text('Informe quantas, como 12.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Novo fornecedor');
+    await tester.enterText(field('Nome'), 'Mercado 1');
+    await tester.enterText(field('Pedido mínimo em reais, se tiver'), '150');
+    await tester.enterText(field('Frete em reais, se tiver'), '20');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    await tester.enterText(field('Qual embalagem?'), 'caixa');
+    await tester.enterText(field('Quantas unidades vêm dentro?'), '12');
+    await tester.pumpAndSettle();
+    expect(find.text('Cada caixa que chegar soma 12\u00A0un no estoque.'), findsOneWidget);
+    await tester.enterText(field('Preço da embalagem, se souber'), '72');
+    await tester.enterText(field('Quantidade mínima, se tiver'), '2');
+    await tester.enterText(field('Dias para entregar, se souber'), '3');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    expect(find.text('Mercado 1, principal'), findsOneWidget);
+    expect(find.textContaining('72,00, ou R\$\u00A06,00 por un'), findsOneWidget);
+    expect(find.textContaining('Mínimo: 2 × caixa'), findsOneWidget);
+
+    // 2. O Atacado vende a lata solta, mais cara.
+    await tapText(tester, 'Adicionar fornecedor');
+    await choose(tester, 'Fornecedor', 'Atacado Fictício');
+    await tapText(tester, 'Por unidade');
+    await tester.enterText(field('Preço por unidade, se souber'), '6,50');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Mercado 1, principal, menor preço'), findsOneWidget);
+    await expectAccessible(tester);
+
+    // 3. Tem 1 e avisa com 3: faltam 5, mas o mínimo são 2 caixas.
+    await back(tester);
+    await tapText(tester, 'Ver compras');
+    expect(find.text('2 × caixa (12\u00A0un cada)'), findsOneWidget);
+    expect(find.textContaining('164,00'), findsOneWidget);
+    expect(find.textContaining('Faltam R\$\u00A06,00.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Conferir o pedido');
+    expect(find.text('Entrega prevista em 3 dias.'), findsOneWidget);
+    // Com outro fornecedor, a mesma necessidade é refeita: ele vende solto.
+    await choose(tester, 'Fornecedor, se quiser', 'Atacado Fictício');
+    expect(tester.widget<TextFormField>(field('Quantidade')).controller!.text, '24');
+    await choose(tester, 'Fornecedor, se quiser', 'Mercado 1');
+    expect(tester.widget<TextFormField>(field('Quantidade')).controller!.text, '2');
+    await tester.enterText(field('Quantidade'), '1,5');
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Salvar pedido');
+    expect(find.text('Peça caixa inteira, sem dividir.'), findsOneWidget);
+    expect(find.textContaining('O mínimo deste fornecedor é 2 × caixa'), findsOneWidget);
+    await tester.enterText(field('Quantidade'), '3');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Entra no estoque: 36\u00A0un.'), findsOneWidget);
+    expect(find.textContaining('Total previsto: R\$\u00A0236,00'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar pedido');
+
+    // 4. Chegam as 3 caixas, com o valor já preenchido.
+    await tapText(tester, 'Pedido novo, Mercado 1');
+    expect(find.text('3 × caixa (12\u00A0un cada)'), findsOneWidget);
+    await tapText(tester, 'A compra chegou');
+    expect(tester.widget<TextFormField>(field('Valor da compra (R\$)')).controller!.text, '236,00');
+    await tapText(tester, 'Registrar o valor no Financeiro');
+    await expectAccessible(tester);
+    await tapText(tester, 'Colocar no estoque');
+    await back(tester);
+    expect(find.textContaining('Estoque: 37\u00A0un'), findsOneWidget);
+
+    // 5. Uma caixa comprada sem pedido também entra em unidades. Depois, o Mercado 1 sai da lista.
+    await tapText(tester, 'Leite condensado');
+    await tapText(tester, 'Atualizar estoque');
+    await tester.enterText(field('Quanto chegou?'), '1');
+    await choose(tester, 'Medida', 'caixa (12\u00A0un)');
+    expect(find.text('Entra no estoque: 12\u00A0un.'), findsOneWidget);
+    await tapText(tester, 'Salvar');
+    expect(find.text('49\u00A0un'), findsOneWidget);
+    await tapText(tester, 'Mercado 1, principal, menor preço');
+    await tester.tap(find.byTooltip('Tirar fornecedor'));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Tirar');
+    expect(find.text('Atacado Fictício, principal'), findsOneWidget);
+
+    final queue = api.sync.unsent;
+    final market = queue.first.id;
+    final order = queue.firstWhere((item) => item.path.endsWith('/purchase-orders')).id;
+    for (final item in queue) {
+      api.routes['${item.method} ${item.path}'] = <String, Object?>{};
+    }
+    await reconnect(tester, api);
+    expect(api.sync.unsent, isEmpty);
+    expect(body(api, 'PUT', 'products/lata/suppliers/$market'), {
+      'package': {'name': 'caixa', 'quantity': '12'},
+      'price': '72',
+      'minQuantity': '2',
+      'deliveryDays': 3,
+    });
+    expect(body(api, 'POST', 'purchase-orders'), {
+      'id': order,
+      'contactId': market,
+      'notes': '',
+      'freight': '20.00',
+      'items': [
+        {
+          'productId': 'lata',
+          'quantity': '36',
+          'package': {'name': 'caixa', 'quantity': '12'},
+          'price': '72.00',
+        },
+      ],
+    });
+    expect(body(api, 'POST', 'purchase-orders/$order/receipt')['items'], [
+      {'productId': 'lata', 'quantity': '36'},
+    ]);
+    expect(body(api, 'POST', 'products/lata/stock-movements')['quantity'], '12');
   });
 
   testWidgets('avisa o que falta para um orçamento, e a venda baixa os ingredientes', (
@@ -956,7 +1098,12 @@ Entrega no sábado.''');
     await tapText(tester, 'Vendas');
     await tapText(tester, 'Produtos e estoque');
     await tapText(tester, 'Bolo');
-    for (final form in ['Atualizar estoque', 'Mudar ficha técnica', 'Editar cadastro']) {
+    for (final form in [
+      'Atualizar estoque',
+      'Mudar ficha técnica',
+      'Adicionar fornecedor',
+      'Editar cadastro',
+    ]) {
       await tapText(tester, form);
       await back(tester);
     }
@@ -1173,6 +1320,8 @@ Entrega no sábado.''');
       'document': '529.982.247-25',
       'phone': '',
       'email': '',
+      'minOrder': null,
+      'freight': null,
     });
     expect(find.text('Bia Fictícia'), findsOneWidget);
     expect(find.text('Bolo de casamento'), findsOneWidget);

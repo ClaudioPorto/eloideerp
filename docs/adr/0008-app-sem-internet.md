@@ -37,6 +37,8 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 | O mesmo registro é editado de novo antes do envio                    | As edições vão em ordem, e vale a última                                                                                             |
 | O orçamento ou uma mudança dele é recusada                           | A aprovação e a recusa dele esperam; se o registro for apagado, a aprovação segue, e a API responde pelo orçamento como estiver nela |
 | O cadastro de um produto é recusado                                  | O que o cita espera; se ele for apagado, o orçamento segue com o nome e o preço, sem baixar o estoque                                |
+| O cadastro de um fornecedor é recusado                               | O que o cita espera; se ele for apagado, a embalagem e o preço dele saem junto, e o pedido segue sem fornecedor                      |
+| A embalagem de um fornecedor muda e o mesmo produto é citado depois  | Vai em ordem, porque o primeiro fornecedor vira o principal                                                                          |
 | Contagem, produção, venda e chegada de compra mexem no mesmo estoque | Vão uma de cada vez, na ordem em que foram feitas, porque uma contagem fora da ordem daria outro saldo                               |
 | O contrato terminou                                                  | A fila espera o contrato voltar                                                                                                      |
 | A sessão venceu                                                      | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                                                      |
@@ -47,7 +49,7 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 
 - O arquivo é cifrado com AES-GCM de 256 bits, na pasta do app, fora do backup do aparelho. A chave fica no Keychain do iOS ou no Keystore do Android.
 - Dos orçamentos, só os que esperam resposta entram na cópia; dos pedidos de compra, só os que ainda não chegaram.
-- Documento, e-mail e telefone de clientes e fornecedores não entram na cópia. Os de um cadastro novo ficam na fila só até o envio.
+- Documento, e-mail e telefone de clientes e fornecedores não entram na cópia. Os de um cadastro novo ficam na fila só até o envio. O pedido mínimo e o frete do fornecedor entram, porque os pedidos precisam deles.
 - Sair apaga a cópia e a fila. Se há algo não enviado, o app avisa antes.
 - Se a chave ou o arquivo se perder, o que não tinha sido enviado se perde junto, e o app avisa.
 

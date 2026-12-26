@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../format.dart';
 import '../offline/sync_service.dart';
+import '../purchases.dart';
 import '../stock.dart';
 import '../widgets/cards.dart';
+import '../widgets/expected_total.dart';
 import '../widgets/open_form.dart';
 import 'purchase_order_details_screen.dart';
 import 'purchase_order_screen.dart';
@@ -30,6 +32,8 @@ class PurchasesScreen extends StatelessWidget {
         final workspace = sync.workspace;
         final suggested = suggestOrders(workspace?.catalog ?? const [], demands);
         final open = workspace?.purchaseOrders ?? const <PurchaseOrder>[];
+        Contact? contactOf(SuggestedOrder order) =>
+            workspace?.contacts.where((contact) => contact.id == order.supplier?.id).firstOrNull;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -56,10 +60,18 @@ class PurchasesScreen extends StatelessWidget {
               Section(
                 title: order.supplier?.name ?? 'Sem fornecedor definido',
                 children: [
-                  for (final (:product, :quantity) in order.items)
+                  for (final (:product, :offer, :quantity) in order.items)
                     ItemLine(
                       product.name,
-                      quantity == null ? 'Diga quanto' : formatStock(quantity, product.unit),
+                      quantity == null
+                          ? 'Diga quanto'
+                          : formatOrdered(quantity, product.unit, offer?.package),
+                    ),
+                  if (suggestedTotal(order.items) case final total?)
+                    ExpectedTotal(
+                      total,
+                      freight: contactOf(order)?.freight,
+                      minOrder: contactOf(order)?.minOrder,
                     ),
                   FilledButton(
                     onPressed: () => openForm(

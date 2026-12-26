@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { ContactModel } from '../../../generated/prisma/models.ts';
 import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
+import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type CompanyTarget, registryUpdate } from '../registry.ts';
@@ -15,6 +17,10 @@ export interface NewContact {
   document: string | null;
   email: string | null;
   phone: string | null;
+  /** Menor valor de compra que o fornecedor aceita. */
+  minOrder: Prisma.Decimal | null;
+  /** Quanto o fornecedor cobra para entregar uma compra. */
+  freight: Prisma.Decimal | null;
 }
 
 /** Sem `id`, quem o cria é a API. */
@@ -136,6 +142,12 @@ export class ContactsService {
   }
 }
 
-function toView({ id, name, document, email, phone, archivedAt }: ContactModel) {
-  return { id, name, document, email, phone, archived: archivedAt !== null };
+function toView(contact: ContactModel) {
+  const { id, name, document, email, phone, minOrder, freight, archivedAt } = contact;
+  return {
+    ...{ id, name, document, email, phone },
+    minOrder: minOrder && moneyToJson(minOrder),
+    freight: freight && moneyToJson(freight),
+    archived: archivedAt !== null,
+  };
 }

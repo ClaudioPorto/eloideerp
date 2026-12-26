@@ -5,11 +5,17 @@ import {
   canMake,
   consume,
   formatStock,
+  measuresOf,
+  packageSize,
   parseMeasured,
+  recipeMeasures,
   recipeNeeds,
   shortages,
   stockAlert,
   toMeasured,
+  formatRecipe,
+  entryMeasures,
+  toRecipeMeasured,
 } from './stock';
 
 const product = (
@@ -23,10 +29,13 @@ const product = (
   kind: 'INGREDIENT',
   price: null,
   unit: 'KILOGRAM',
+  content: null,
+  literWeight: null,
   minStock: null,
   stock,
   onOrder: '0',
   supplier: null,
+  suppliers: [],
   archived: false,
   recipe: makes
     ? {
@@ -82,6 +91,71 @@ describe('o que sai do estoque', () => {
   });
 });
 
+/** Cada pudim leva meia lata; cada musse, um terço; cada torta, dois terços. */
+const puddings = (cans: string) => [
+  product('pudim', null, '1', { lata: '0.5' }),
+  product('musse', null, '1', { lata: '0.333333' }),
+  product('torta', null, '1', { lata: '0.666667' }),
+  { ...product('lata', cans), unit: 'UNIT' as const },
+];
+
+it('o que conta em unidades sai inteiro, pelo total', () => {
+  const cans = (...demands: [string, string][]) =>
+    consume(
+      puddings('12'),
+      demands.map(([productId, quantity]) => ({ productId, quantity })),
+    ).map(({ quantity }) => quantity);
+  expect(cans(['pudim', '1'])).toEqual(['1']);
+  expect(cans(['pudim', '2'])).toEqual(['1']);
+  expect(cans(['pudim', '3'])).toEqual(['2']);
+  expect(cans(['pudim', '1'], ['musse', '1'])).toEqual(['1']);
+  // Um arredondamento da receita não abre outra unidade.
+  expect(cans(['musse', '3'])).toEqual(['1']);
+  expect(cans(['torta', '3'])).toEqual(['2']);
+});
+
+it('com a lata de 300 ml, a receita é digitada em ml', () => {
+  const can = {
+    unit: 'UNIT',
+    content: { quantity: '0.3', unit: 'LITER' },
+    literWeight: null,
+  } as const;
+  const measures = recipeMeasures(can);
+  expect(measures.map(({ label }) => label)).toEqual(['un', 'ml', 'L']);
+  expect(parseMeasured('150', measures, 'ml', 6)).toBe('0.5');
+  expect(parseMeasured('100', measures, 'ml', 6)).toBe('0.333333');
+  expect(formatRecipe('0.333333', can)).toBe('100 ml');
+  expect(formatRecipe('2', can)).toBe('2 un');
+  expect(toRecipeMeasured('0.5', can)).toEqual({ quantity: '150', measure: 'ml' });
+});
+
+it('no que é contado em quilos, ml vira quilo pelo peso do litro', () => {
+  const milk = { unit: 'KILOGRAM', content: null, literWeight: null } as const;
+  expect(parseMeasured('150', recipeMeasures(milk), 'ml', 6)).toBe('0.15');
+  const heavy = { ...milk, literWeight: '1.317' };
+  expect(parseMeasured('150', recipeMeasures(heavy), 'ml', 6)).toBe('0.19755');
+  // Uma caixa com 12 de 300 ml ou, com o peso, 12 de 395 g.
+  expect(packageSize('12', { quantity: '300', measure: 'ml' }, milk)).toBe('3.6');
+  expect(packageSize('12', { quantity: '395', measure: 'g' }, milk)).toBe('4.74');
+  expect(packageSize('12', null, { ...milk, unit: 'UNIT' })).toBe('12');
+  expect(packageSize('0', null, { ...milk, unit: 'UNIT' })).toBeNull();
+});
+
+it('o que chega pode ser contado em caixas', () => {
+  const can: Product = {
+    ...product('lata', '0'),
+    unit: 'UNIT',
+    suppliers: [
+      {
+        ...{ id: 'm', name: 'Mercado', price: null, minQuantity: null, deliveryDays: null },
+        package: { name: 'caixa', quantity: '12' },
+      },
+    ],
+  };
+  expect(entryMeasures(can).map(({ label }) => label)).toEqual(['un', 'caixa (12 un)']);
+  expect(parseMeasured('2', entryMeasures(can), 'caixa (12 un)')).toBe('24');
+});
+
 it('diz o que falta, somando o que já faltava', () => {
   const missing = (products: Product[], quantity: string) =>
     shortages(products, sell(quantity)).map(({ product, missing }) => [product.id, missing]);
@@ -111,13 +185,13 @@ it('mostra a quantidade na medida mais fácil de ler', () => {
 });
 
 it('lê a quantidade na medida escolhida', () => {
-  expect(parseMeasured('250', 'KILOGRAM', 'g')).toBe('0.25');
-  expect(parseMeasured('1,5', 'KILOGRAM', 'kg')).toBe('1.5');
-  expect(parseMeasured('1,5', 'METER', 'cm')).toBe('0.015');
-  expect(parseMeasured('0', 'UNIT', 'un')).toBe('0');
+  expect(parseMeasured('250', measuresOf('KILOGRAM'), 'g')).toBe('0.25');
+  expect(parseMeasured('1,5', measuresOf('KILOGRAM'), 'kg')).toBe('1.5');
+  expect(parseMeasured('1,5', measuresOf('METER'), 'cm')).toBe('0.015');
+  expect(parseMeasured('0', measuresOf('UNIT'), 'un')).toBe('0');
   // Menos de um grama não cabe nas três casas.
-  expect(parseMeasured('0,5', 'KILOGRAM', 'g')).toBeNull();
-  expect(parseMeasured('1.5', 'KILOGRAM', 'kg')).toBeNull();
+  expect(parseMeasured('0,5', measuresOf('KILOGRAM'), 'g')).toBeNull();
+  expect(parseMeasured('1.5', measuresOf('KILOGRAM'), 'kg')).toBeNull();
 });
 
 it('avisa quando está acabando, acabou ou falta', () => {

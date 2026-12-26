@@ -7,13 +7,15 @@ import { Field, text } from '../../../../../../components/form';
 import { InlineForm } from '../../../../../../components/inline-form';
 import type { ActionResult } from '../../../../../../lib/api-client';
 import { parseReais } from '../../../../../../lib/money';
+import { itemsTotal, orderMeasures, toOrdered, withFreight } from '../../../../../../lib/purchases';
+import { typedAmount } from '../../../../../../lib/quote';
 import {
   cancelPurchaseOrder,
   type PurchaseExpense,
   receivePurchaseOrder,
 } from '../../../../../../lib/sales-client';
 import type { Account, Card, Category, PurchaseOrder } from '../../../../../../lib/session';
-import { parseMeasured, toMeasured } from '../../../../../../lib/stock';
+import { parseMeasured } from '../../../../../../lib/stock';
 import { useRequestId } from '../../../../../../lib/use-request-id';
 import {
   CardFields,
@@ -47,8 +49,9 @@ export function ReceiveOrder({
 }: ReceiveOrderProps) {
   const withRequestId = useRequestId();
   const [amounts, setAmounts] = useState(
-    order.items.map(({ quantity, unit }) => toMeasured(quantity, unit)),
+    order.items.map(({ quantity, unit, package: pack }) => toOrdered(quantity, unit, pack)),
   );
+  const expected = itemsTotal(order.items);
   const [pays, setPays] = useState(true);
   const [origin, setOrigin] = useState<Origin>(
     accounts.some(({ kind }) => kind !== 'CASH') ? 'bank' : 'cash',
@@ -56,9 +59,9 @@ export function ReceiveOrder({
 
   async function submit(data: FormData): Promise<ActionResult> {
     const items: { productId: string; quantity: string }[] = [];
-    for (const [index, { productId, name, unit }] of order.items.entries()) {
+    for (const [index, { productId, name, unit, package: pack }] of order.items.entries()) {
       const { quantity: typed, measure } = amounts[index]!;
-      const quantity = parseMeasured(typed, unit, measure);
+      const quantity = parseMeasured(typed, orderMeasures(unit, pack), measure);
       if (quantity === null) {
         return { ok: false, message: `${name}: informe quanto chegou. Se não veio, escreva 0.` };
       }
@@ -92,11 +95,11 @@ export function ReceiveOrder({
     <AddForm label="A compra chegou" submitLabel="Colocar no estoque" submit={submit}>
       <fieldset className="flex min-w-0 flex-col gap-4">
         <legend className="mb-1 font-semibold">Quanto chegou?</legend>
-        {order.items.map(({ productId, name, unit }, index) => (
+        {order.items.map(({ productId, name, unit, package: pack }, index) => (
           <MeasureField
             key={productId}
             label={name}
-            unit={unit}
+            measures={orderMeasures(unit, pack)}
             value={amounts[index]!}
             onChange={(value) =>
               setAmounts(amounts.map((amount, other) => (other === index ? value : amount)))
@@ -109,7 +112,16 @@ export function ReceiveOrder({
       </Checkbox>
       {pays && (
         <>
-          <Field label="Valor da compra (R$)" name="amount" autoComplete="off" maxLength={24} />
+          <Field
+            label="Valor da compra (R$)"
+            name="amount"
+            autoComplete="off"
+            maxLength={24}
+            {...(expected && {
+              defaultValue: typedAmount(withFreight(expected, order.freight)),
+              hint: 'É o que o pedido previa, com o frete. Corrija se a nota veio diferente.',
+            })}
+          />
           <CategoryPicker companyId={companyId} kind="EXPENSE" categories={categories} />
           <ChoiceField
             label={ORIGINS.EXPENSE.question}

@@ -188,7 +188,8 @@ void main() {
       price: '30',
       unit: Unit.unit,
       minStock: null,
-      supplierId: null,
+      content: null,
+      literWeight: null,
     ));
     await workspace(api).saveQuote(
       id: const Uuid().v4(),
@@ -217,7 +218,7 @@ void main() {
       id: const Uuid().v4(),
       supplierId: 'p3',
       notes: '',
-      items: [(productId: 'leite', quantity: '3')],
+      items: [(productId: 'leite', quantity: '3', package: null, price: null)],
     );
     expect(milk().onOrder, '3');
     expect(milk().supplier!.name, 'Atacado Fictício');
@@ -237,6 +238,43 @@ void main() {
     expect(workspace(api).products.first.name, 'Bolo de pote');
     expect(workspace(api).products.first.stock, isNull);
     expect(workspace(api).purchaseOrders, isEmpty);
+  });
+
+  test('apagado o cadastro do fornecedor, o que só dizia respeito a ele sai junto', () async {
+    final api = await ready({
+      ...bakery,
+      'POST $_contacts': json({'message': 'CPF ou CNPJ inválido.'}, 400),
+      'POST companies/c1/purchase-orders': <String, Object?>{},
+    });
+    api.offline = true;
+    Product flour() => workspace(api).catalog.firstWhere((item) => item.id == 'farinha');
+    final supplier = await workspace(api)
+        .createContact(name: 'Mercado 1', document: '1', phone: '', email: '');
+    const terms = (
+      package: (name: 'saco', quantity: '25'),
+      price: '90',
+      minQuantity: null,
+      deliveryDays: null,
+    );
+    await workspace(api).saveSupplier(flour(), supplier, terms);
+    await workspace(api).makeMainSupplier(flour(), supplier);
+    expect(flour().supplier!.name, 'Mercado 1');
+    expect(flour().suppliers.single.price, '90.00');
+    await workspace(api).createPurchaseOrder(
+      id: const Uuid().v4(),
+      supplierId: supplier.id,
+      notes: '',
+      items: [(productId: 'farinha', quantity: '25', package: terms.package, price: '90')],
+    );
+    api.offline = false;
+    await api.sync.sync();
+    // Recusado, segura o que o cita.
+    expect(api.sync.unsent, hasLength(4));
+    await api.sync.discard(api.sync.unsent.first);
+    expect(api.sync.unsent, isEmpty);
+    expect(api.requests.where((request) => ['PUT', 'PATCH'].contains(request.method)), isEmpty);
+    final order = api.sent('POST', 'companies/c1/purchase-orders').single;
+    expect(jsonDecode(order.body)['contactId'], isNull);
   });
 
   test('sem direito de acesso, nada se perde: espera o contrato voltar', () async {

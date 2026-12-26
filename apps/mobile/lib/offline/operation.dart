@@ -13,6 +13,8 @@ enum OperationType {
   contact,
   product,
   productEdit('PATCH'),
+  supplierTerms('PUT'),
+  supplierRemoval('DELETE'),
   recipe('PUT'),
   recipeRemoval('DELETE'),
   stockMovement,
@@ -133,6 +135,13 @@ class Operation {
     // A quantidade está na unidade nova.
     Operation(type: OperationType.productEdit, state: OperationState.waiting)
         when _cites(earlier.path.split('/').last) =>
+      true,
+    // Qual fornecedor é o principal depende da ordem.
+    Operation(
+      type: OperationType.supplierTerms || OperationType.supplierRemoval,
+      state: OperationState.waiting,
+    )
+        when _cites(earlier.path.split('/')[3]) =>
       true,
     // Marcar e desmarcar a mesma obrigação, ou editar de novo: vale a última.
     Operation(

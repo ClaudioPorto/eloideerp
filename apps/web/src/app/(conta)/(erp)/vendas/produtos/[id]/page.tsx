@@ -8,12 +8,14 @@ import { cardClass, cardTitleClass, linkClass } from '../../../../../../componen
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
 import {
   type Company,
+  getContacts,
   getStockMovements,
   type Product,
   type StockMovement,
 } from '../../../../../../lib/session';
 import {
   alertText,
+  formatRecipe,
   formatStock,
   isZero,
   recipeNeeds,
@@ -21,7 +23,9 @@ import {
 } from '../../../../../../lib/stock';
 import { findProduct } from '../find-product';
 import { Produce, UndoProduction } from './production';
+import { OldUnitNotice } from '../old-unit';
 import { RecipeEditor } from './recipe-editor';
+import { Suppliers } from './suppliers';
 import { UpdateStock } from './update-stock';
 
 // Título fixo: um que dependesse do produto sumiria por um instante a cada atualização da tela.
@@ -32,7 +36,10 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
   if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
   const { company, product, products } = found;
   if (product.kind === 'SERVICE') redirect('/vendas/produtos');
-  const movements = await getStockMovements(company.id, product.id);
+  const [movements, contacts] = await Promise.all([
+    getStockMovements(company.id, product.id),
+    getContacts(company.id),
+  ]);
   return (
     <>
       <PageHeader
@@ -43,6 +50,9 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Stock company={company} product={product} />
         <Recipe company={company} product={product} products={products} />
+        {!product.recipe && (
+          <Suppliers companyId={company.id} product={product} contacts={contacts} />
+        )}
       </div>
       <History companyId={company.id} product={product} movements={movements} />
     </>
@@ -55,7 +65,7 @@ interface SectionProps {
 }
 
 function Stock({ company, product }: SectionProps) {
-  const { stock, unit, minStock, onOrder, supplier } = product;
+  const { stock, unit, minStock, onOrder } = product;
   const alert = stockAlert(product);
   return (
     <section
@@ -87,7 +97,7 @@ function Stock({ company, product }: SectionProps) {
           </Link>
         </p>
       )}
-      {supplier && <p className="text-sm">Fornecedor principal: {supplier.name}</p>}
+      <OldUnitNotice product={product} />
       <UpdateStock companyId={company.id} product={product} />
     </section>
   );
@@ -144,7 +154,7 @@ function Ingredients({ recipe, quantity, products }: IngredientsProps) {
               >
                 {product.name}
               </Link>
-              <span className="font-medium">{formatStock(need.quantity, product.unit)}</span>
+              <span className="font-medium">{formatRecipe(need.quantity, product)}</span>
             </div>
             {product.recipe && (
               <div className="border-l-2 border-areia pl-4">

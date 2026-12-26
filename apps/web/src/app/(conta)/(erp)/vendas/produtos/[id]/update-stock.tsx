@@ -7,7 +7,14 @@ import { type Choice, ChoiceField } from '../../../../../../components/choice-fi
 import { Field, text } from '../../../../../../components/form';
 import { moveStock } from '../../../../../../lib/sales-client';
 import type { Product } from '../../../../../../lib/session';
-import { isZero, parseMeasured, UNITS } from '../../../../../../lib/stock';
+import {
+  entryMeasures,
+  formatStock,
+  isZero,
+  measuresOf,
+  parseMeasured,
+  UNITS,
+} from '../../../../../../lib/stock';
 import { useRequestId } from '../../../../../../lib/use-request-id';
 import { MeasureField } from '../measure-field';
 
@@ -31,11 +38,15 @@ export function UpdateStock({ companyId, product }: { companyId: string; product
   // Sem saldo ainda, o primeiro passo é dizer quanto tem.
   const [kind, setKind] = useState<Kind>(product.stock === null ? 'COUNT' : 'ENTRY');
   const [amount, setAmount] = useState(empty);
+  // O que chega pode ser contado em caixas; o que se conta ou se perde, não.
+  const measures = kind === 'ENTRY' ? entryMeasures(product) : measuresOf(product.unit);
+  const arrived = parseMeasured(amount.quantity, measures, amount.measure);
+  const converts = !measuresOf(product.unit).some(({ label }) => label === amount.measure);
   return (
     <AddForm
       label="Atualizar estoque"
       submit={async (data) => {
-        const quantity = parseMeasured(amount.quantity, product.unit, amount.measure);
+        const quantity = parseMeasured(amount.quantity, measures, amount.measure);
         if (quantity === null || (kind !== 'COUNT' && isZero(quantity))) {
           return { ok: false, message: 'Informe a quantidade, como 2 ou 1,5.' };
         }
@@ -55,14 +66,18 @@ export function UpdateStock({ companyId, product }: { companyId: string; product
         name="kind"
         choices={KINDS}
         value={kind}
-        onChange={setKind}
+        onChange={(kind) => {
+          setKind(kind);
+          setAmount(empty);
+        }}
       />
       <MeasureField
         label={QUESTIONS[kind]}
-        unit={product.unit}
+        measures={measures}
         value={amount}
         onChange={setAmount}
       />
+      {converts && arrived && <p>Entra no estoque: {formatStock(arrived, product.unit)}.</p>}
       <Field
         label="Observação, se quiser"
         name="note"

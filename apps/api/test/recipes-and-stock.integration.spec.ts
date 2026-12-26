@@ -34,7 +34,7 @@ async function bakery() {
     await product('Recheio'),
     await product('Farinha'),
     await product('Açúcar'),
-    await product('Leite', { unit: 'LITER' }),
+    await product('Leite', { unit: 'KILOGRAM' }),
   ];
   const change = async (id: string, data: object, status = 200) =>
     (await person.http.patch(`${base}/${id}`).send(data).expect(status)).body as Product;

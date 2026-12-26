@@ -1,26 +1,45 @@
 import 'api/models.dart';
 import 'format.dart';
 
-/// Medida em que a pessoa pode digitar. `perUnit` diz quantas cabem na unidade do cadastro: 1 kg
-/// tem 1000 g.
-typedef Measure = ({String label, int perUnit});
+/// Medida de uma unidade. `perUnit` diz quantas cabem na unidade do cadastro: 1 kg tem 1000 g.
+typedef UnitMeasure = ({String label, int perUnit});
+
+/// Medida em que a pessoa pode digitar. Uma delas vale `times / by` na unidade do cadastro: 1 g é
+/// 1 / 1000 de quilo.
+typedef Measure = ({String label, BigInt times, BigInt by});
+
+/// Número e medida, como a pessoa digita.
+typedef Measured = ({String number, String measure});
 
 /// Unidade de um produto. `code` é o valor usado pela API, e a primeira medida é a do cadastro.
 enum Unit {
-  unit('UNIT', 'Unidade', [(label: 'un', perUnit: 1)]),
-  kilogram('KILOGRAM', 'Quilo (kg)', [(label: 'kg', perUnit: 1), (label: 'g', perUnit: 1000)]),
-  liter('LITER', 'Litro (L)', [(label: 'L', perUnit: 1), (label: 'ml', perUnit: 1000)]),
-  meter('METER', 'Metro (m)', [(label: 'm', perUnit: 1), (label: 'cm', perUnit: 100)]);
+  unit('UNIT', 'Unidade', 'unidades', [(label: 'un', perUnit: 1)]),
+  kilogram('KILOGRAM', 'Quilo (kg)', 'quilos', [
+    (label: 'kg', perUnit: 1),
+    (label: 'g', perUnit: 1000),
+  ]),
+  liter('LITER', 'Litro (L)', 'litros', [(label: 'L', perUnit: 1), (label: 'ml', perUnit: 1000)]),
+  meter('METER', 'Metro (m)', 'metros', [(label: 'm', perUnit: 1), (label: 'cm', perUnit: 100)]);
 
-  const Unit(this.code, this.name, this.measures);
+  const Unit(this.code, this.name, this.plural, this.measures);
 
   final String code;
   final String name;
-  final List<Measure> measures;
+  final String plural;
+  final List<UnitMeasure> measures;
+
+  /// O estoque conta em unidade ou em quilo. Litro e metro só ficam em cadastros antigos.
+  bool get isStock => this == unit || this == kilogram;
 
   static Unit parse(Object? code) =>
       values.firstWhere((unit) => unit.code == code, orElse: () => Unit.unit);
 }
+
+/// Quanto vem em cada unidade: uma lata de 0,3 litro.
+typedef Content = ({String quantity, Unit unit});
+
+/// Embalagem de um fornecedor e quanto entra no estoque com cada uma: caixa com 12.
+typedef Package = ({String name, String quantity});
 
 /// Quantidade de um produto, na unidade do cadastro.
 typedef Need = ({String productId, String quantity});
@@ -57,7 +76,7 @@ String subtractQuantities(String a, String b) => fromParts(toParts(a) - toParts(
 bool isZero(String quantity) => toParts(quantity) == BigInt.zero;
 
 /// Com até três casas, na medida mais fácil de ler: "0.25" de um quilo é "250" em "g".
-({String number, String measure}) _readable(String quantity, Unit unit) {
+Measured _readable(String quantity, Unit unit) {
   final parts = toParts(quantity);
   final small = parts != BigInt.zero && parts.abs() < _one;
   final measure = small ? unit.measures.last : unit.measures.first;
@@ -76,21 +95,116 @@ String formatStock(String quantity, Unit unit) {
 }
 
 /// Número e medida para mostrar em um campo: "0.25" de um quilo é "250" em "g".
-({String number, String measure}) toMeasured(String quantity, Unit unit) =>
-    _readable(quantity, unit);
+Measured toMeasured(String quantity, Unit unit) => _readable(quantity, unit);
+
+/// Divisão que arredonda, com o meio indo para o par, como na API.
+BigInt divideToEven(BigInt value, BigInt by) {
+  final whole = value ~/ by;
+  final rest = (value % by) * BigInt.two;
+  return rest > by || (rest == by && whole.isOdd) ? whole + BigInt.one : whole;
+}
+
+List<Measure> measuresOf(Unit unit) => [
+  for (final (:label, :perUnit) in unit.measures)
+    (label: label, times: BigInt.one, by: BigInt.from(perUnit)),
+];
+
+/// Na receita, "150 ml" de uma lata de 300 ml é meia unidade; em quilos, vale o peso do litro.
+List<Measure> recipeMeasures(Product product) {
+  final Product(:unit, :content, :literWeight) = product;
+  if (unit == Unit.unit && content != null) {
+    return [
+      ...measuresOf(unit),
+      for (final (:label, :perUnit) in content.unit.measures.reversed)
+        (label: label, times: _one, by: toParts(content.quantity) * BigInt.from(perUnit)),
+    ];
+  }
+  return [
+    ...measuresOf(unit),
+    if (unit == Unit.kilogram)
+      for (final (:label, :perUnit) in Unit.liter.measures)
+        (label: label, times: toParts(literWeight ?? '1'), by: _one * BigInt.from(perUnit)),
+  ];
+}
+
+/// "caixa (12 un)", para digitar quantas caixas.
+Measure packageMeasure(Package pack, Unit unit) => (
+  label: '${pack.name} (${formatStock(pack.quantity, unit)})',
+  times: toParts(pack.quantity),
+  by: _one,
+);
+
+/// O que chega pode vir na embalagem de um dos fornecedores.
+List<Measure> entryMeasures(Product product) => {
+  for (final measure in [
+    ...product.unit == Unit.kilogram ? recipeMeasures(product) : measuresOf(product.unit),
+    for (final Offer(:package) in product.suppliers)
+      if (package != null) packageMeasure(package, product.unit),
+  ])
+    measure.label: measure,
+}.values.toList();
 
 /// Lê uma quantidade digitada em uma medida e devolve na unidade do cadastro: "250" em gramas vira
-/// "0.25". `null` quando não entende ou passa das três casas que a API guarda.
-String? parseMeasured(String typed, Unit unit, String label) {
+/// "0.25". `null` quando não entende ou quando é menos do que cabe em `decimals` casas: três no
+/// estoque e seis na receita, que é o que a API guarda.
+String? parseMeasured(String typed, List<Measure> measures, String label, {int decimals = 3}) {
   final quantity = parseQuantity(typed);
   if (quantity == null) return null;
-  final perUnit = BigInt.from(
-    unit.measures
-        .firstWhere((measure) => measure.label == label, orElse: () => unit.measures.first)
-        .perUnit,
+  final (label: _, :times, :by) = measures.firstWhere(
+    (measure) => measure.label == label,
+    orElse: () => measures.first,
   );
   final parts = toParts(quantity);
-  return parts % (perUnit * _thousandth) == BigInt.zero ? fromParts(parts ~/ perUnit) : null;
+  final step = BigInt.from(10).pow(6 - decimals);
+  // O que é a mesma unidade em outra escala tem de caber; o que é convertido se arredonda.
+  if (times == BigInt.one && parts % (by * step) != BigInt.zero) return null;
+  final result = divideToEven(parts * times, by * step) * step;
+  return result == BigInt.zero && parts != BigInt.zero ? null : fromParts(result);
+}
+
+/// Quanto entra no estoque com uma embalagem: "12" latas ou, no que é contado em quilos, "12" de
+/// "395 g" cada. `null` quando não dá para entender.
+String? packageSize(String count, Measured? size, Product product) {
+  final units = parseQuantity(count);
+  final each = size == null
+      ? '1'
+      : parseMeasured(size.number, recipeMeasures(product), size.measure, decimals: 6);
+  if (units == null || each == null) return null;
+  final parts = divideToEven(toParts(units) * toParts(each), _one * _thousandth) * _thousandth;
+  return parts > BigInt.zero ? fromParts(parts) : null;
+}
+
+/// O peso de um litro, a partir de quanto pesa a embalagem: 300 ml que pesam 395 g. `null` quando
+/// não dá para entender.
+String? parseLiterWeight(String milliliters, String grams) {
+  final volume = toParts(parseQuantity(milliliters) ?? '0');
+  final weight = toParts(parseQuantity(grams) ?? '0');
+  if (volume == BigInt.zero) return null;
+  final liter = divideToEven(weight * _thousandth, volume);
+  return liter > BigInt.zero ? fromParts(liter * _thousandth) : null;
+}
+
+/// Quanto a receita leva, na medida mais fácil de ler: meia lata de 300 ml aparece como 150 ml.
+Measured toRecipeMeasured(String quantity, Product product) {
+  final (value, unit) = _inRecipe(quantity, product);
+  return toMeasured(value, unit);
+}
+
+String formatRecipe(String quantity, Product product) {
+  final (value, unit) = _inRecipe(quantity, product);
+  return formatStock(value, unit);
+}
+
+(String, Unit) _inRecipe(String quantity, Product product) {
+  final parts = toParts(quantity);
+  final content = product.content;
+  if (product.unit != Unit.unit || content == null || parts % _one == BigInt.zero) {
+    return (quantity, product.unit);
+  }
+  final inside = divideToEven(parts * toParts(content.quantity), _one);
+  // O arredondamento da receita não aparece: um terço de 300 ml são 100 ml.
+  final ten = BigInt.from(10);
+  return (fromParts(divideToEven(inside, ten) * ten), content.unit);
 }
 
 typedef _Part = ({String productId, BigInt parts});
@@ -105,27 +219,37 @@ List<_Part> _needs(Recipe recipe, BigInt quantity) {
   final makes = toParts(recipe.makes);
   final needs = <_Part>[];
   for (final item in recipe.items) {
-    final product = toParts(item.quantity) * quantity;
-    var parts = product ~/ makes;
-    final rest = (product % makes) * BigInt.two;
-    if (rest > makes || (rest == makes && parts.isOdd)) parts += BigInt.one;
+    final parts = divideToEven(toParts(item.quantity) * quantity, makes);
     if (parts > BigInt.zero) needs.add((productId: item.productId, parts: parts));
   }
   return needs;
 }
 
-/// O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita.
+/// Unidades inteiras. A sobra da quarta casa em diante vem de arredondar a receita e não abre outra.
+BigInt _wholeUnits(BigInt parts) {
+  final thousandths = (parts + BigInt.from(500)) ~/ _thousandth;
+  return (thousandths + BigInt.from(999)) ~/ _thousandth * _one;
+}
+
+/// O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. O que conta em
+/// unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata.
 Map<String, BigInt> _plan(Map<String, Product> products, Iterable<_Part> demands) {
   final used = <String, BigInt>{};
+  final asked = <String, BigInt>{};
   void take(_Part demand) {
     final product = products[demand.productId];
     if (product == null) return;
+    final before = asked[product.id] ?? BigInt.zero;
+    final total = asked[product.id] = before + demand.parts;
+    final parts = product.unit == Unit.unit
+        ? _wholeUnits(total) - _wholeUnits(before)
+        : demand.parts;
     final already = used[product.id] ?? BigInt.zero;
     final left = toParts(product.stock ?? '0') - already;
     final ready = left > BigInt.zero ? left : BigInt.zero;
-    final taken = product.recipe != null && ready < demand.parts ? ready : demand.parts;
+    final taken = product.recipe != null && ready < parts ? ready : parts;
     if (product.stock != null && taken > BigInt.zero) used[product.id] = already + taken;
-    if (product.recipe case final recipe?) _needs(recipe, demand.parts - taken).forEach(take);
+    if (product.recipe case final recipe?) _needs(recipe, parts - taken).forEach(take);
   }
 
   demands.forEach(take);
@@ -184,42 +308,4 @@ String? stockAlert(Product product) {
   return minStock != null && parts <= toParts(minStock)
       ? 'Está acabando: ${formatStock(stock, unit)}'
       : null;
-}
-
-/// O que o sistema sugere comprar de um fornecedor. Sem quantidade, a pessoa é quem diz quanto.
-typedef SuggestedOrder = ({Option? supplier, List<({Product product, String? quantity})> items});
-
-/// Um pedido por fornecedor principal, com a mesma regra da web: entra o que falta, acabou ou chegou
-/// ao aviso, contando o que está a caminho e o que `demands` vai gastar. A quantidade cobre a falta
-/// e deixa o dobro do aviso no estoque. O que tem receita se faz, não se compra.
-List<SuggestedOrder> suggestOrders(Iterable<Product> products, [List<Need> demands = const []]) {
-  final used = {for (final need in consume(products, demands)) need.productId: need.quantity};
-  final orders = <String?, SuggestedOrder>{};
-  for (final product in products) {
-    final Product(:id, :stock, :onOrder, :unit, :supplier) = product;
-    if (stock == null || product.recipe != null || product.archived) continue;
-    final coming = toParts(onOrder);
-    final left = toParts(stock) + coming - toParts(used[id] ?? '0');
-    final min = toParts(product.minStock ?? '0');
-    if (left > min || (left == min && min == BigInt.zero && coming > BigInt.zero)) continue;
-    final missing = _roundUp(min * BigInt.two - left, unit);
-    orders.putIfAbsent(supplier?.id, () => (supplier: supplier, items: [])).items.add((
-      product: product,
-      quantity: missing > BigInt.zero ? fromParts(missing) : null,
-    ));
-  }
-  // Quem não tem fornecedor fica por último.
-  return orders.values.toList()..sort(
-    (a, b) => switch ((a.supplier, b.supplier)) {
-      (final a?, final b?) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      (null, _) => 1,
-      _ => -1,
-    },
-  );
-}
-
-/// Unidades inteiras ou, no que se mede, três casas, que é o que a API guarda.
-BigInt _roundUp(BigInt parts, Unit unit) {
-  final step = unit == Unit.unit ? _one : _thousandth;
-  return parts <= BigInt.zero ? BigInt.zero : (parts + step - BigInt.one) ~/ step * step;
 }

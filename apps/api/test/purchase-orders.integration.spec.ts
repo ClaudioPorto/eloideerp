@@ -31,7 +31,7 @@ async function shop() {
     (await person.http.get(`${base}/${path}`).expect(200)).body as T;
   const supplier = await post('contacts', { name: 'Atacado Fictício' });
   const flour = await post('products', { kind: 'INGREDIENT', name: 'Farinha', unit: 'KILOGRAM' });
-  const milk = await post('products', { kind: 'INGREDIENT', name: 'Leite', unit: 'LITER' });
+  const milk = await post('products', { kind: 'INGREDIENT', name: 'Leite', unit: 'KILOGRAM' });
   const account = await post('financial-accounts', {
     name: 'Banco',
     kind: 'CHECKING',
@@ -104,7 +104,7 @@ it('pede, mostra o que está a caminho e guarda o fornecedor principal de quem n
     supplier: { id: supplier.id, name: 'Atacado Fictício' },
     items: [
       { name: 'Farinha', unit: 'KILOGRAM', quantity: '5', receivedQuantity: null },
-      { name: 'Leite', unit: 'LITER', quantity: '2.5', receivedQuantity: null },
+      { name: 'Leite', unit: 'KILOGRAM', quantity: '2.5', receivedQuantity: null },
     ],
     expense: null,
   });

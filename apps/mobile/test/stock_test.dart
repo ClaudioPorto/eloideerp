@@ -2,35 +2,7 @@ import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/stock.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Product product(
-  String id,
-  String? stock, {
-  String? makes,
-  Map<String, String> recipe = const {},
-  Unit unit = Unit.kilogram,
-  String? minStock,
-  String onOrder = '0',
-  Option? supplier,
-  bool archived = false,
-}) => Product(
-  id: id,
-  name: id,
-  type: ProductKind.ingredient,
-  unit: unit,
-  stock: stock,
-  minStock: minStock,
-  onOrder: onOrder,
-  supplier: supplier,
-  archived: archived,
-  recipe: makes == null
-      ? null
-      : (
-          makes: makes,
-          items: [
-            for (final MapEntry(:key, :value) in recipe.entries) (productId: key, quantity: value),
-          ],
-        ),
-);
+import 'products.dart';
 
 /// Dois quilos de bolo levam 1 de farinha, 0,4 de recheio e água, que ninguém controla.
 List<Product> bakery(String? cake, String? filling) => [
@@ -48,14 +20,6 @@ List<Need> sell(List<String> quantities) => [
 Map<String, String> used(List<Product> products, List<String> quantities) => {
   for (final need in consume(products, sell(quantities))) need.productId: need.quantity,
 };
-
-List<(String?, List<(String, String?)>)> suggested(
-  List<Product> products, [
-  List<Need> demands = const [],
-]) => [
-  for (final (:supplier, :items) in suggestOrders(products, demands))
-    (supplier?.name, [for (final item in items) (item.product.id, item.quantity)]),
-];
 
 /// As mesmas contas são testadas na API e na web.
 void main() {
@@ -92,6 +56,65 @@ void main() {
     });
   });
 
+  test('o que conta em unidades sai inteiro, pelo total', () {
+    // Cada pudim leva meia lata; cada musse, um terço; cada torta, dois terços.
+    final products = [
+      product('pudim', null, makes: '1', recipe: {'lata': '0.5'}),
+      product('musse', null, makes: '1', recipe: {'lata': '0.333333'}),
+      product('torta', null, makes: '1', recipe: {'lata': '0.666667'}),
+      product('lata', '12', unit: Unit.unit),
+    ];
+    String cans(List<Need> demands) => consume(products, demands).single.quantity;
+    expect(cans([(productId: 'pudim', quantity: '1')]), '1');
+    expect(cans([(productId: 'pudim', quantity: '2')]), '1');
+    expect(cans([(productId: 'pudim', quantity: '3')]), '2');
+    expect(cans([(productId: 'pudim', quantity: '1'), (productId: 'musse', quantity: '1')]), '1');
+    // Um arredondamento da receita não abre outra unidade.
+    expect(cans([(productId: 'musse', quantity: '3')]), '1');
+    expect(cans([(productId: 'torta', quantity: '3')]), '2');
+  });
+
+  test('com a lata de 300 ml, a receita é digitada em ml', () {
+    final can = product('lata', '1', unit: Unit.unit, content: (quantity: '0.3', unit: Unit.liter));
+    final measures = recipeMeasures(can);
+    expect(measures.map((measure) => measure.label), ['un', 'ml', 'L']);
+    expect(parseMeasured('150', measures, 'ml', decimals: 6), '0.5');
+    expect(parseMeasured('100', measures, 'ml', decimals: 6), '0.333333');
+    expect(formatRecipe('0.333333', can), '100\u00A0ml');
+    expect(formatRecipe('2', can), '2\u00A0un');
+    expect(toRecipeMeasured('0.5', can), (number: '150', measure: 'ml'));
+  });
+
+  test('no que é contado em quilos, ml vira quilo pelo peso do litro', () {
+    final milk = product('leite', '1');
+    expect(parseMeasured('150', recipeMeasures(milk), 'ml', decimals: 6), '0.15');
+    expect(parseLiterWeight('300', '395'), '1.317');
+    expect(parseLiterWeight('300', ''), isNull);
+    final heavy = product('leite', '1', literWeight: '1.317');
+    expect(parseMeasured('150', recipeMeasures(heavy), 'ml', decimals: 6), '0.19755');
+    // Uma caixa com 12 de 300 ml ou, com o peso, 12 de 395 g.
+    expect(packageSize('12', (number: '300', measure: 'ml'), milk), '3.6');
+    expect(packageSize('12', (number: '395', measure: 'g'), milk), '4.74');
+    final can = product('lata', '1', unit: Unit.unit);
+    expect(packageSize('12', null, can), '12');
+    expect(packageSize('0', null, can), isNull);
+  });
+
+  test('o que chega pode ser contado em caixas', () {
+    final can = product(
+      'lata',
+      '0',
+      unit: Unit.unit,
+      suppliers: [
+        const Offer(id: 'm', name: 'Mercado 1', package: (name: 'caixa', quantity: '12')),
+        const Offer(id: 'n', name: 'Mercado 2'),
+      ],
+    );
+    final measures = entryMeasures(can);
+    expect(measures.map((measure) => measure.label), ['un', 'caixa (12\u00A0un)']);
+    expect(parseMeasured('2', measures, 'caixa (12\u00A0un)'), '24');
+  });
+
   test('diz o que falta, somando o que já faltava', () {
     List<(String, String)> missing(List<Product> products, String quantity) => [
       for (final item in shortages(products, sell([quantity]))) (item.product.id, item.missing),
@@ -123,13 +146,13 @@ void main() {
   });
 
   test('lê a quantidade na medida escolhida', () {
-    expect(parseMeasured('250', Unit.kilogram, 'g'), '0.25');
-    expect(parseMeasured('1,5', Unit.kilogram, 'kg'), '1.5');
-    expect(parseMeasured('1,5', Unit.meter, 'cm'), '0.015');
-    expect(parseMeasured('0', Unit.unit, 'un'), '0');
+    expect(parseMeasured('250', measuresOf(Unit.kilogram), 'g'), '0.25');
+    expect(parseMeasured('1,5', measuresOf(Unit.kilogram), 'kg'), '1.5');
+    expect(parseMeasured('1,5', measuresOf(Unit.meter), 'cm'), '0.015');
+    expect(parseMeasured('0', measuresOf(Unit.unit), 'un'), '0');
     // Menos de um grama não cabe nas três casas.
-    expect(parseMeasured('0,5', Unit.kilogram, 'g'), isNull);
-    expect(parseMeasured('1.5', Unit.kilogram, 'kg'), isNull);
+    expect(parseMeasured('0,5', measuresOf(Unit.kilogram), 'g'), isNull);
+    expect(parseMeasured('1.5', measuresOf(Unit.kilogram), 'kg'), isNull);
   });
 
   test('avisa quando está acabando, acabou ou falta', () {
@@ -145,76 +168,5 @@ void main() {
     // Feito na hora: zerado é o normal.
     expect(alert('0', makes: '1'), isNull);
     expect(alert('0', makes: '1', minStock: '1'), 'Acabou');
-  });
-
-  group('pedidos sugeridos', () {
-    test('separa por fornecedor e volta ao dobro do aviso', () {
-      const zeta = Option(id: 'z', name: 'Zeta');
-      const wholesale = Option(id: 'a', name: 'Atacado');
-      final orders = suggested([
-        product('sal', '0'),
-        product('farinha', '0.5', minStock: '2', supplier: zeta),
-        product('leite', '-1.25', supplier: wholesale),
-        product('açúcar', '1', minStock: '1', supplier: zeta),
-        product('óleo', '3', minStock: '2', supplier: zeta),
-      ]);
-      expect(orders.map((order) => order.$1), ['Atacado', 'Zeta', null]);
-      expect(orders.map((order) => order.$2), [
-        [('leite', '1.25')],
-        [('farinha', '3.5'), ('açúcar', '1')],
-        [('sal', null)],
-      ]);
-    });
-
-    test('desconta o que está a caminho', () {
-      Iterable<Object> items(Product product) => suggested([product]).expand((order) => order.$2);
-      expect(items(product('farinha', '-1', minStock: '2', onOrder: '1')), [('farinha', '4')]);
-      expect(items(product('farinha', '-1', minStock: '2', onOrder: '4')), isEmpty);
-      expect(items(product('sal', '-1', onOrder: '1')), isEmpty);
-    });
-
-    test('arredonda para cima, e o que é contado vem inteiro', () {
-      expect(suggested([product('sal', '-0.001667')]).single.$2, [('sal', '0.002')]);
-      expect(suggested([product('ovo', '-2.5', unit: Unit.unit)]).single.$2, [('ovo', '3')]);
-    });
-
-    test('ignora o que se faz, o que não é controlado e o arquivado', () {
-      expect(
-        suggested([
-          product('bolo', '-1', makes: '1', recipe: {'água': '1'}),
-          product('água', null, minStock: '1'),
-          product('fermento', '-1', archived: true),
-        ]),
-        isEmpty,
-      );
-    });
-
-    test('inclui o que um pedido ou uma produção vai gastar', () {
-      final products = [
-        product('bolo', '1', makes: '1', recipe: {'farinha': '0.5'}),
-        product('farinha', '1'),
-      ];
-      expect(suggested(products), isEmpty);
-      expect(suggested(products, sell(['5'])).single.$2, [('farinha', '1')]);
-    });
-  });
-
-  test('escreve o pedido para mandar por mensagem, igual à web', () {
-    final order = PurchaseOrder.fromJson({
-      'id': '1',
-      'number': 7,
-      'supplier': null,
-      'notes': 'Entregar de manhã.',
-      'items': [
-        {'productId': 'a', 'name': 'Farinha', 'unit': 'KILOGRAM', 'quantity': '5'},
-        {'productId': 'b', 'name': 'Sal', 'unit': 'KILOGRAM', 'quantity': '0.5'},
-      ],
-      'createdAt': '2026-12-27T01:00:00.000Z',
-    });
-    expect(
-      order.text('Doces da Ana'),
-      'Pedido de compra 7 de Doces da Ana\nData: 26/12/2026\n\n- Farinha: 5 kg\n- Sal: 500 g\n\n'
-      'Entregar de manhã.',
-    );
   });
 }

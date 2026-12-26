@@ -10,14 +10,24 @@ import {
   secondaryButtonClass,
 } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
-import { suggestOrders, type SuggestedOrder } from '../../../../../lib/purchases';
+import { formatReais } from '../../../../../lib/money';
+import {
+  difference,
+  formatOrdered,
+  isUnder,
+  suggestedTotal,
+  suggestOrders,
+  type SuggestedOrder,
+  withFreight,
+} from '../../../../../lib/purchases';
 import {
   type Company,
+  type Contact,
+  getContacts,
   getProducts,
   getPurchaseOrders,
   type PurchaseOrder,
 } from '../../../../../lib/session';
-import { formatStock } from '../../../../../lib/stock';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { readDemand, type Search } from './demand';
 import { OrderStatus } from './status';
@@ -45,8 +55,9 @@ export default async function PurchasesPage({ searchParams }: PageProps<'/vendas
 }
 
 async function Purchases({ company, search }: { company: Company; search: Search }) {
-  const [products, orders] = await Promise.all([
+  const [products, contacts, orders] = await Promise.all([
     getProducts(company.id),
+    getContacts(company.id),
     getPurchaseOrders(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
@@ -73,6 +84,7 @@ async function Purchases({ company, search }: { company: Company; search: Search
               <SuggestedCard
                 key={order.supplier?.id ?? ''}
                 order={order}
+                contact={contacts.find(({ id }) => id === order.supplier?.id)}
                 search={demand?.search ?? {}}
               />
             ))}
@@ -98,24 +110,43 @@ async function Purchases({ company, search }: { company: Company; search: Search
 
 interface SuggestedCardProps {
   order: SuggestedOrder;
+  contact: Contact | undefined;
   search: Record<string, string>;
 }
 
-function SuggestedCard({ order: { supplier, items }, search }: SuggestedCardProps) {
+function SuggestedCard({ order: { supplier, items }, contact, search }: SuggestedCardProps) {
+  const total = suggestedTotal(items);
+  const minOrder = contact?.minOrder ?? null;
   const query = new URLSearchParams({ ...search, fornecedor: supplier?.id ?? 'nenhum' });
   return (
     <li className={`${cardClass} flex flex-col items-start gap-3 wrap-anywhere`}>
       <h3 className="text-lg font-semibold">{supplier?.name ?? 'Sem fornecedor definido'}</h3>
       <ul className="flex w-full flex-col divide-y divide-areia">
-        {items.map(({ product, quantity }) => (
+        {items.map(({ product, offer, quantity }) => (
           <li key={product.id} className="flex flex-wrap justify-between gap-x-4 py-2">
             <span>{product.name}</span>
             <span className="font-medium">
-              {quantity ? formatStock(quantity, product.unit) : 'Diga quanto'}
+              {quantity
+                ? formatOrdered(quantity, product.unit, offer?.package ?? null)
+                : 'Diga quanto'}
             </span>
           </li>
         ))}
       </ul>
+      {total && (
+        <p className="font-semibold">
+          Total previsto: {formatReais(withFreight(total, contact?.freight ?? null))}
+          {contact?.freight && (
+            <span className="font-normal"> com {formatReais(contact.freight)} de frete</span>
+          )}
+        </p>
+      )}
+      {total && isUnder(total, minOrder) && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-2">
+          Abaixo do pedido mínimo de {formatReais(minOrder!)}. Faltam{' '}
+          {formatReais(difference(minOrder!, total))}.
+        </p>
+      )}
       <Link
         href={`/vendas/compras/nova?${query}`}
         aria-label={`Conferir o pedido ${supplier ? `de ${supplier.name}` : 'sem fornecedor'}`}

@@ -197,6 +197,10 @@ export class Person {
       .post(`${path}/products/${flour.body.id}/stock-movements`)
       .send({ id: randomUUID(), kind: 'ENTRY', quantity: '5' })
       .expect(200);
+    await this.http
+      .put(`${path}/products/${flour.body.id}/suppliers/${contact.body.id}`)
+      .send({ package: { name: 'saco', quantity: '2' }, price: '9.90', deliveryDays: 3 })
+      .expect(200);
     // Um pedido aberto e dois recebidos: um já pago e outro a pagar.
     const order = async () =>
       (

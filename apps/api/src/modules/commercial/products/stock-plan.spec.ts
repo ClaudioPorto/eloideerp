@@ -9,10 +9,12 @@ const product = (
   stock: string | null,
   makes?: string,
   recipe: Record<string, string> = {},
+  whole = false,
 ): [string, PlanProduct] => [
   id,
   {
     id,
+    whole,
     stock: stock === null ? null : decimal(stock),
     recipeYield: makes ? decimal(makes) : null,
     recipe: Object.entries(recipe).map(([componentId, quantity]) => ({
@@ -67,6 +69,28 @@ it('dois itens não usam o mesmo estoque, e um saldo negativo não conta como pr
     farinha: '0.52',
     leite: '0.1',
   });
+});
+
+/** Cada pudim leva meia lata de leite condensado; cada musse, um terço. */
+const puddings = (cans: string) =>
+  new Map([
+    product('pudim', null, '1', { lata: '0.5' }),
+    product('musse', null, '1', { lata: '0.333333' }),
+    product('torta', null, '1', { lata: '0.666667' }),
+    product('lata', cans, undefined, {}, true),
+  ]);
+
+it('o que conta em unidades sai inteiro, pelo total', () => {
+  expect(used(puddings('12'), ['pudim', '1'])).toEqual({ lata: '1' });
+  expect(used(puddings('12'), ['pudim', '2'])).toEqual({ lata: '1' });
+  expect(used(puddings('12'), ['pudim', '3'])).toEqual({ lata: '2' });
+  expect(used(puddings('12'), ['pudim', '1'], ['musse', '1'])).toEqual({ lata: '1' });
+  expect(used(puddings('0'), ['pudim', '1'], ['musse', '2'])).toEqual({ lata: '2' });
+});
+
+it('um arredondamento da receita não abre outra unidade', () => {
+  expect(used(puddings('12'), ['musse', '3'])).toEqual({ lata: '1' });
+  expect(used(puddings('12'), ['torta', '3'])).toEqual({ lata: '2' });
 });
 
 it('uma receita que não fecha é arredondada em seis casas', () => {

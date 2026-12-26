@@ -167,7 +167,8 @@ export const payInvoice = (
     apiErrorMessage,
   );
 
-type ContactData = Record<'name' | 'document' | 'email' | 'phone', string>;
+export type ContactData = Record<'name' | 'document' | 'email' | 'phone', string> &
+  Partial<Pick<Contact, 'minOrder' | 'freight'>>;
 
 export const createContact = (companyId: string, data: Creation<ContactData>) =>
   callApi(`companies/${companyId}/contacts`, jsonPost(data), apiErrorMessage);

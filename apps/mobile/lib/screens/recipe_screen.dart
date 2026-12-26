@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../api/workspace.dart';
+import '../stock.dart';
 import '../widgets/form.dart';
 import '../widgets/measure_field.dart';
 import '../widgets/message.dart';
@@ -21,7 +22,7 @@ class RecipeScreen extends StatefulWidget {
 
 class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
   late final _recipe = widget.product.recipe;
-  late final _makes = MeasureInput(widget.product.unit, _recipe?.makes ?? '1');
+  late final _makes = MeasureInput.of(widget.product.unit, _recipe?.makes ?? '1');
 
   /// O que já está na ficha continua nela, mesmo arquivado depois.
   late final _options = [
@@ -33,10 +34,19 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
         option,
   ];
   late final _rows = [
-    for (final item in _recipe?.items ?? const [])
-      SupplyRow(_options.where((option) => option.id == item.productId).firstOrNull, item.quantity),
+    for (final item in _recipe?.items ?? const <Need>[])
+      if (_options.where((option) => option.id == item.productId).firstOrNull case final option?)
+        SupplyRow(option, _input(option, item.quantity))
+      else
+        SupplyRow(),
     if (_recipe == null) SupplyRow(),
   ];
+
+  static MeasureInput _input(Product product, [String? quantity]) => MeasureInput(
+    recipeMeasures(product),
+    start: quantity == null ? null : toRecipeMeasured(quantity, product),
+    decimals: 6,
+  );
 
   @override
   void dispose() {
@@ -47,7 +57,9 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
   Future<String> _save() async {
     final sent = await widget.workspace.saveRecipe(widget.product, (
       makes: _makes.quantity!,
-      items: [for (final row in _rows) row.need],
+      items: [
+        for (final row in _rows) (productId: row.product!.id, quantity: row.input!.quantity!),
+      ],
     ));
     return savedMessage('Ficha técnica salva.', sent: sent);
   }
@@ -89,6 +101,10 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
           rows: _rows,
           itemLabel: 'Ingrediente',
           productLabel: 'O que ela leva',
+          start: _input,
+          hint: (product) => product.unit == Unit.unit
+              ? 'Do estoque sai a unidade inteira, mesmo que a receita use só uma parte.'
+              : null,
         ),
       ],
     ),

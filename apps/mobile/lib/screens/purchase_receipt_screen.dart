@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../purchases.dart';
 import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
 import '../widgets/measure_field.dart';
@@ -24,12 +25,25 @@ class PurchaseReceiptScreen extends StatefulWidget {
 class _PurchaseReceiptScreenState extends State<PurchaseReceiptScreen> {
   /// O mesmo do começo ao fim: tentar de novo após uma falha de conexão não duplica.
   final _id = const Uuid().v4();
-  final _amount = TextEditingController();
+  late final _expected = switch (orderedTotal(widget.order.items)) {
+    final total? => withFreight(total, widget.order.freight),
+    null => null,
+  };
+  late final _amount = TextEditingController(
+    text: switch (_expected) {
+      final expected? => typedAmount(expected),
+      null => '',
+    },
+  );
   final _installments = TextEditingController(text: '1');
   final _today = todayInBrazil();
   late final _choices = Choices(widget.workspace);
   late final _arrived = [
-    for (final item in widget.order.items) MeasureInput(item.unit, item.quantity),
+    for (final item in widget.order.items)
+      MeasureInput(
+        orderMeasures(item.unit, item.package),
+        start: toOrdered(item.quantity, item.unit, item.package),
+      ),
   ];
 
   bool _pays = true;
@@ -130,7 +144,13 @@ class _PurchaseReceiptScreenState extends State<PurchaseReceiptScreen> {
   List<Widget> _expenseFields() => [
     TextFormField(
       controller: _amount,
-      decoration: const InputDecoration(labelText: 'Valor da compra (R\$)'),
+      decoration: InputDecoration(
+        labelText: 'Valor da compra (R\$)',
+        helperText: _expected == null
+            ? null
+            : 'É o que o pedido previa, com o frete. Corrija se a nota veio diferente.',
+        helperMaxLines: 3,
+      ),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       maxLength: 24,
       buildCounter: noCounter,

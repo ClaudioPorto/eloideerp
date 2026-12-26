@@ -221,6 +221,21 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   'DELETE /v1/companies/:companyId/products/:productId/recipe': ({ companyId, productId }) => ({
     path: `/v1/companies/${companyId}/products/${productId}/recipe`,
   }),
+  'PUT /v1/companies/:companyId/products/:productId/suppliers/:contactId': ({
+    companyId,
+    productId,
+    contactId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/suppliers/${contactId}`,
+    body: { price: '5' },
+  }),
+  'DELETE /v1/companies/:companyId/products/:productId/suppliers/:contactId': ({
+    companyId,
+    productId,
+    contactId,
+  }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}/suppliers/${contactId}`,
+  }),
   'GET /v1/companies/:companyId/products/:productId/stock-movements': ({
     companyId,
     productId,

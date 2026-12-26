@@ -70,6 +70,10 @@ export interface Contact {
   email: string | null;
   /** Só números, com DDD. */
   phone: string | null;
+  /** Menor valor de compra que o fornecedor aceita. */
+  minOrder: string | null;
+  /** Quanto o fornecedor cobra para entregar uma compra. */
+  freight: string | null;
   archived: boolean;
 }
 
@@ -82,6 +86,10 @@ export interface Product {
   /** Nulo se muda a cada venda. */
   price: string | null;
   unit: 'UNIT' | 'KILOGRAM' | 'LITER' | 'METER';
+  /** Quanto há em cada unidade, como 0.3 litro. Só no que é contado em unidades. */
+  content: { quantity: string; unit: 'KILOGRAM' | 'LITER' | 'METER' } | null;
+  /** Quantos quilos tem um litro. Só no que é contado em quilos. Nulo vale 1. */
+  literWeight: string | null;
   /** Ficha técnica: quanto a receita faz e o que ela leva, na unidade de cada um. */
   recipe: { yield: string; items: { productId: string; quantity: string }[] } | null;
   /** Avisa quando o estoque chega a esta quantidade. */
@@ -92,6 +100,18 @@ export interface Product {
   onOrder: string;
   /** Fornecedor principal. */
   supplier: { id: string; name: string } | null;
+  /** Todos, com o principal, por nome. */
+  suppliers: {
+    id: string;
+    name: string;
+    /** Como vem e quanto entra no estoque com cada uma. Nulo se vende na unidade do estoque. */
+    package: { name: string; quantity: string } | null;
+    /** De cada embalagem ou, sem ela, de cada unidade do estoque. */
+    price: string | null;
+    /** O mínimo que vende, em embalagens ou, sem elas, na unidade do estoque. */
+    minQuantity: string | null;
+    deliveryDays: number | null;
+  }[];
   archived: boolean;
 }
 
@@ -124,11 +144,15 @@ export interface PurchaseOrder {
   status: 'OPEN' | 'RECEIVED' | 'CANCELLED';
   supplier: { id: string; name: string } | null;
   notes: string | null;
+  freight: string | null;
   items: {
     productId: string;
     name: string;
     unit: Product['unit'];
     quantity: string;
+    /** Embalagem e preço do dia do pedido. */
+    package: { name: string; quantity: string } | null;
+    price: string | null;
     /** Nulo enquanto não chega. */
     receivedQuantity: string | null;
   }[];

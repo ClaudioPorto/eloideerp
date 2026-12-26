@@ -21,6 +21,13 @@ describe('API', () => {
     expect(response.headers).not.toHaveProperty('x-powered-by');
   });
 
+  it('mantém abertas as conexões ociosas do proxy', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v1/health/live')
+      .set('Connection', 'keep-alive');
+    expect(response.headers['keep-alive']).toBe('timeout=600');
+  });
+
   it('libera CORS só para a origem da web', async () => {
     const response = await request(app.getHttpServer())
       .get('/v1/health/live')
@@ -67,6 +74,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/products/{productId}/productions/{productionId}/reversal',
       '/v1/companies/{companyId}/products/{productId}/recipe',
       '/v1/companies/{companyId}/products/{productId}/stock-movements',
+      '/v1/companies/{companyId}/products/{productId}/suppliers/{contactId}',
       '/v1/companies/{companyId}/profiles',
       '/v1/companies/{companyId}/purchase-orders',
       '/v1/companies/{companyId}/purchase-orders/{orderId}',

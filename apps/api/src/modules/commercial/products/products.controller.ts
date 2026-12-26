@@ -39,7 +39,10 @@ import {
   RecipeRequest,
   recipeSchema,
   StockMovementResponse,
+  SupplierTermsRequest,
+  supplierTermsSchema,
 } from './product.dto.ts';
+import { ProductSuppliersService, type SupplierTerms } from './product-suppliers.service.ts';
 import { type ProductChange, type ProductCreation, ProductsService } from './products.service.ts';
 import { type Recipe, RecipesService } from './recipes.service.ts';
 import { type NewProduction, type NewStockMovement, StockService } from './stock.service.ts';
@@ -55,6 +58,7 @@ import { type NewProduction, type NewStockMovement, StockService } from './stock
 export class ProductsController {
   constructor(
     @Inject(ProductsService) private readonly products: ProductsService,
+    @Inject(ProductSuppliersService) private readonly suppliers: ProductSuppliersService,
     @Inject(RecipesService) private readonly recipes: RecipesService,
     @Inject(StockService) private readonly stock: StockService,
   ) {}
@@ -140,6 +144,47 @@ export class ProductsController {
     @Param('productId', ParseUUIDPipe) productId: string,
   ): Promise<ProductResponse> {
     return this.recipes.remove({ tenantId, companyId, userId }, productId);
+  }
+
+  /** Grava como o fornecedor vende o produto. O primeiro da lista vira o principal. */
+  @Put(':productId/suppliers/:contactId')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: SupplierTermsRequest })
+  @ApiOkResponse({ type: ProductResponse })
+  @ApiBadRequestResponse({ description: 'Dados inválidos' })
+  @ApiConflictResponse({ description: 'Serviço, ou fornecedor arquivado' })
+  saveSupplier(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+    @Body(new ZodBodyPipe(supplierTermsSchema)) terms: SupplierTerms,
+  ): Promise<ProductResponse> {
+    return this.suppliers.save(
+      { tenantId, companyId, userId },
+      productId,
+      contactId.toLowerCase(),
+      terms,
+    );
+  }
+
+  /** Tira o fornecedor do produto. Se era o principal, o próximo da lista fica no lugar. */
+  @Delete(':productId/suppliers/:contactId')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiOkResponse({ type: ProductResponse })
+  removeSupplier(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('productId', ParseUUIDPipe) productId: string,
+    @Param('contactId', ParseUUIDPipe) contactId: string,
+  ): Promise<ProductResponse> {
+    return this.suppliers.remove(
+      { tenantId, companyId, userId },
+      productId,
+      contactId.toLowerCase(),
+    );
   }
 
   /** O que entrou e saiu, do mais novo para o mais antigo. */

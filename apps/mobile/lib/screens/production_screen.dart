@@ -25,7 +25,7 @@ class _ProductionScreenState extends State<ProductionScreen> {
   /// O mesmo do começo ao fim: tentar de novo após uma falha de conexão não produz duas vezes.
   final _id = const Uuid().v4();
   late final _recipe = widget.product.recipe!;
-  late final _amount = MeasureInput(widget.product.unit, _recipe.makes);
+  late final _amount = MeasureInput.of(widget.product.unit, _recipe.makes);
   late final _possible = canMake(widget.workspace.catalog, _recipe);
 
   @override
