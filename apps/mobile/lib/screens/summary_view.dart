@@ -4,6 +4,7 @@ import '../api/models.dart';
 import '../format.dart';
 import '../purchases.dart';
 import '../theme.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import 'entries_screen.dart';
 import 'obligations_view.dart';
@@ -19,6 +20,7 @@ class SummaryView extends StatelessWidget {
     required this.name,
     required this.today,
     required this.catalog,
+    required this.vehicles,
     required this.onProducts,
     required this.onPurchases,
     required this.onTransfer,
@@ -30,6 +32,7 @@ class SummaryView extends StatelessWidget {
   final String name;
   final DateTime today;
   final List<Product> catalog;
+  final List<Vehicle> vehicles;
   final VoidCallback onProducts;
   final VoidCallback onPurchases;
   final VoidCallback onTransfer;
@@ -108,7 +111,7 @@ class SummaryView extends StatelessWidget {
 
   /// O que precisa ser comprado ou feito.
   List<Widget> _lowStock() {
-    final (:orders, :productions) = replenish(catalog);
+    final (:orders, :productions) = replenish(catalog, partNeeds(vehicles));
     final toBuy = [
       for (final order in orders)
         for (final item in order.items) item.product.name,

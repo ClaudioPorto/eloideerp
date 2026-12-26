@@ -1,8 +1,10 @@
 import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/notices.dart';
 import 'package:eloide_mobile/stock.dart';
+import 'package:eloide_mobile/vehicles.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fakes.dart';
 import 'products.dart';
 
 const _market = Contact(id: 'mercado', name: 'Mercado');
@@ -56,11 +58,13 @@ List<String> _summary(
   List<Product> catalog, {
   List<Contact> contacts = const [_market],
   List<PurchaseOrder> orders = const [],
+  List<Vehicle> vehicles = const [],
 }) => [
   for (final notice in buildNotices(
     catalog: catalog,
     contacts: contacts,
     orders: orders,
+    vehicles: vehicles,
     today: DateTime(2026, 12, 26),
   ))
     '${notice.group.name}: ${notice.title}: ${notice.text}'.replaceAll('\u00A0', ' '),
@@ -117,14 +121,46 @@ void main() {
       ]),
       [
         'registry: bolo: A ficha técnica usa cadastro inativo: fermento. '
-            'Não é vendido nem está em nenhuma ficha técnica.',
+            'Não é vendido nem está em nenhuma ficha técnica ou veículo.',
         'registry: refrigerante: É vendido, mas você ainda não disse quanto tem em estoque.',
         'registry: corante: Sem fornecedor: as compras não sabem de quem pedir. '
-            'Não é vendido nem está em nenhuma ficha técnica.',
+            'Não é vendido nem está em nenhuma ficha técnica ou veículo.',
       ],
     );
     expect(_summary([_sold('farinha', '10')], contacts: const []), [
       'registry: farinha: O fornecedor Mercado está inativo.',
+    ]);
+  });
+
+  test('avisa a troca de cada veículo e já sugere comprar o que ela gasta', () {
+    final car = Vehicle.fromJson(
+      vehicle(
+        'gol',
+        'Gol',
+        parts: [
+          {
+            ...part('pneus', 'Pneus', remainingKm: 800, lifespanKm: 50000, quantity: '4'),
+            'product': {'id': 'pneu', 'name': 'pneu'},
+            'daysLeft': 10,
+          },
+          part('oleo', 'Óleo', remainingKm: -200, lifespanKm: 10000),
+          part('correia', 'Correia', remainingKm: 5000, lifespanKm: 50000),
+        ],
+      ),
+    );
+    expect(_summary([_sold('pneu', '1', forSale: false)], vehicles: [car]), [
+      'vehicle: Óleo, Gol: Passou 200 km da hora de trocar.',
+      'vehicle: Pneus, Gol: Faltam 800 km, cerca de 10 dias.',
+      r'purchase: Comprar de Mercado: pneu. Previsto: R$ 6,00.',
+    ]);
+  });
+
+  test('avisa que falta o combustível, e não pede o saldo do que não é controlado', () {
+    const fuel = Product(id: 'gasolina', name: 'gasolina', tracksStock: false);
+    final car = Vehicle.fromJson(vehicle('gol', 'Gol', costPerKm: null));
+    expect(_summary([fuel], vehicles: [car]), [
+      'registry: Gol: Falta quantos km faz por litro ou o preço do combustível: sem isso, não há '
+          'custo por km.',
     ]);
   });
 }

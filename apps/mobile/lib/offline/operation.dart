@@ -28,6 +28,7 @@ enum OperationType {
   entryEdit('PATCH'),
   titleEdit('PATCH'),
   invoicePaymentEdit('PATCH'),
+  vehicleLog,
   quote,
   quoteEdit('PUT'),
   quoteApproval,
@@ -44,6 +45,8 @@ enum OperationType {
     stockMovement,
     production,
     purchaseReceipt,
+    // O km também precisa subir na ordem.
+    vehicleLog,
     quoteApproval,
   }.contains(this);
 }

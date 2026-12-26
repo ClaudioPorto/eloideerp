@@ -187,6 +187,8 @@ void main() {
       type: ProductKind.product,
       forSale: true,
       price: '30',
+      cost: null,
+      tracksStock: true,
       unit: Unit.unit,
       minStock: null,
       content: null,
@@ -232,13 +234,16 @@ void main() {
     final api = await ready();
     api.offline = true;
     final Json saved = jsonDecode(api.device.content!);
-    (saved['snapshot'] as Json).remove('purchaseOrders');
+    (saved['snapshot'] as Json)
+      ..remove('purchaseOrders')
+      ..remove('vehicles');
     api.device.content = jsonEncode(saved);
     api.restart();
     await api.sync.sync();
     expect(workspace(api).products.first.name, 'Bolo de pote');
     expect(workspace(api).products.first.stock, isNull);
     expect(workspace(api).purchaseOrders, isEmpty);
+    expect(workspace(api).vehicles, isEmpty);
   });
 
   test('apagado o cadastro do fornecedor, o que só dizia respeito a ele sai junto', () async {

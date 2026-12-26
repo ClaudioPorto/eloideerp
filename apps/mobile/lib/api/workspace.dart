@@ -6,6 +6,7 @@ import '../offline/projection.dart';
 import '../offline/sync_service.dart';
 import '../purchases.dart';
 import '../stock.dart';
+import '../vehicles.dart';
 import 'api_client.dart';
 import 'models.dart';
 
@@ -36,6 +37,8 @@ typedef ProductData = ({
   ProductKind type,
   bool forSale,
   String? price,
+  String? cost,
+  bool tracksStock,
   Unit unit,
   Content? content,
   String? literWeight,
@@ -86,6 +89,7 @@ class Workspace {
     this.contacts = const [],
     this.catalog = const [],
     this.purchaseOrders = const [],
+    this.vehicles = const [],
     this.blocker,
   });
 
@@ -107,6 +111,9 @@ class Workspace {
 
   /// Os que ainda não chegaram, do mais novo para o mais antigo.
   final List<PurchaseOrder> purchaseOrders;
+
+  /// Os ativos, com o principal em primeiro.
+  final List<Vehicle> vehicles;
   final Blocker? blocker;
 
   /// O que se vende.
@@ -115,10 +122,10 @@ class Workspace {
       if (!product.archived && product.forSale) product,
   ];
 
-  /// O que tem estoque e se compra.
+  /// O que tem o estoque controlado.
   List<Product> get supplies => [
     for (final product in catalog)
-      if (!product.archived && !product.isService) product,
+      if (!product.archived && !product.isService && product.tracksStock) product,
   ];
 
   /// Monta a empresa a partir de `snapshot`, com o que ainda não foi enviado.
@@ -153,6 +160,7 @@ class Workspace {
       contacts: Contact.list(data['contacts']),
       catalog: Product.list(data['products']),
       purchaseOrders: PurchaseOrder.list(data['purchaseOrders']),
+      vehicles: Vehicle.list(data['vehicles']),
     );
   }
 
@@ -189,6 +197,7 @@ class Workspace {
       'products': api.get('$path/products'),
       'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
       'purchaseOrders': api.get('$path/purchase-orders').then(_openOrders),
+      'vehicles': api.get('$path/vehicles'),
       if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
       if (fiscal) 'obligations': _obligations(api, path, today),
     };
@@ -301,6 +310,8 @@ class Workspace {
       type: data.type,
       forSale: data.forSale,
       price: data.price,
+      cost: data.cost,
+      tracksStock: data.tracksStock,
       unit: data.unit,
       content: data.content,
       literWeight: data.literWeight,
@@ -323,6 +334,8 @@ class Workspace {
     'forSale': data.forSale,
     'name': data.name,
     'price': data.price,
+    'cost': data.cost,
+    'tracksStock': data.tracksStock,
     'unit': data.unit.code,
     'content': switch (data.content) {
       (:final quantity, :final unit) => {'quantity': quantity, 'unit': unit.code},
@@ -437,28 +450,55 @@ class Workspace {
   }) => _submit(
     OperationType.purchaseReceipt,
     'purchase-orders/${order.id}/receipt',
-    {
-      'items': _items(items),
-      'expense': expense == null
-          ? null
-          : {
-              'id': id,
-              'categoryId': expense.categoryId,
-              'amount': expense.amount,
-              'purchaseDate': toApiDate(expense.purchaseDate),
-              'payment': expense.accountId != null
-                  ? {'when': 'NOW', 'accountId': expense.accountId}
-                  : {
-                      'when': 'LATER',
-                      'dueDate': expense.dueDate,
-                      'installments': expense.installments,
-                      'cardId': expense.cardId,
-                    },
-            },
-    },
+    {'items': _items(items), 'expense': _expenseJson(id, expense)},
     id: id,
     title: 'Chegada: ${order.name}',
     amount: expense?.amount,
+  );
+
+  static Json? _expenseJson(String id, PurchaseExpense? expense) => expense == null
+      ? null
+      : {
+          'id': id,
+          'categoryId': expense.categoryId,
+          'amount': expense.amount,
+          'purchaseDate': toApiDate(expense.purchaseDate),
+          'payment': expense.accountId != null
+              ? {'when': 'NOW', 'accountId': expense.accountId}
+              : {
+                  'when': 'LATER',
+                  'dueDate': expense.dueDate,
+                  'installments': expense.installments,
+                  'cardId': expense.cardId,
+                },
+        };
+
+  /// Anota o km e, com `refuel` ou `replacement`, o que foi feito. Com `expense`, registra a despesa
+  /// inteira, no dia dela.
+  Future<bool> recordVehicleLog(
+    Vehicle vehicle, {
+    required String id,
+    required String kind,
+    required String name,
+    required DateTime date,
+    required int odometer,
+    ({String liters, String amount})? refuel,
+    ({String partId, String unitCost})? replacement,
+    PurchaseExpense? expense,
+  }) => _submit(
+    OperationType.vehicleLog,
+    'vehicles/${vehicle.id}/logs',
+    {
+      'id': id,
+      'kind': kind,
+      'date': toApiDate(date),
+      'odometer': odometer,
+      if (refuel != null) ...{'liters': refuel.liters, 'amount': refuel.amount},
+      if (replacement != null) ...{'partId': replacement.partId, 'unitCost': replacement.unitCost},
+      if (expense != null) 'expense': _expenseJson(id, expense),
+    },
+    title: '$name, ${vehicle.name}',
+    amount: refuel?.amount ?? expense?.amount,
   );
 
   Future<bool> cancelPurchaseOrder(PurchaseOrder order) => _submit(
@@ -687,7 +727,7 @@ class Workspace {
     title: '${doneOn == null ? 'Desfazer: ' : ''}${obligation.name}',
   );
 
-  /// Orçamento novo ou, com `quote`, a mudança dele. Só muda enquanto o cliente não respondeu.
+  /// Orçamento novo ou, com `quote`, a mudança dele. `vehicleId` só existe nas viagens. Só muda enquanto o cliente não respondeu.
   Future<bool> saveQuote({
     required String id,
     required String contactId,
@@ -697,6 +737,7 @@ class Workspace {
     required String notes,
     required List<QuoteItem> items,
     required String total,
+    String? vehicleId,
     Quote? quote,
   }) {
     final body = {
@@ -705,6 +746,7 @@ class Workspace {
       'validUntil': validUntil == null ? null : toApiDate(validUntil),
       'discount': discount,
       'notes': notes,
+      'vehicleId': vehicleId,
       'items': [for (final item in items) item.toJson()],
     };
     return quote == null

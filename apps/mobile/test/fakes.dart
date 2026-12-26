@@ -192,6 +192,7 @@ Map<String, Object?> _routes() => {
     {'id': 'd3', 'kind': 'PRODUCT', 'name': 'Antigo', 'price': '1.00', 'archived': true},
   ],
   'GET companies/c1/purchase-orders': <Object>[],
+  'GET companies/c1/vehicles': <Object>[],
   'GET companies/c1/quotes': [
     {
       'id': 'q1',
@@ -334,6 +335,86 @@ final bakery = <String, Object?>{
       'sale': null,
     },
   ],
+};
+
+/// Dois veículos: o principal com óleo e pneus, que saem do estoque, e uma viagem por km.
+final garage = <String, Object?>{
+  'GET companies/c1/vehicles': [
+    vehicle(
+      'gol',
+      'Gol',
+      isMain: true,
+      parts: [
+        part('oleo', 'Troca de óleo', remainingKm: 500, lifespanKm: 10000),
+        {
+          ...part('pneus', 'Pneus', remainingKm: 9000, lifespanKm: 50000, quantity: '4'),
+          'product': {'id': 'pneu', 'name': 'Pneu', 'unit': 'UNIT'},
+          'costPerKm': '0.032',
+        },
+      ],
+    ),
+    vehicle('van', 'Van'),
+  ],
+  'GET companies/c1/products': [
+    {
+      ..._product('viagem', 'Viagem', null, forSale: true, unit: 'KILOMETER'),
+      'kind': 'SERVICE',
+      'price': '3.50',
+    },
+    {
+      ..._product('pneu', 'Pneu', '6', unit: 'UNIT'),
+      'supplier': {'id': 'p1', 'name': 'Ana Fictícia'},
+    },
+    {
+      ..._product('gasolina', 'Gasolina', null, unit: 'LITER'),
+      'forSale': true,
+      'price': '7.00',
+      'tracksStock': false,
+      'cost': '6.00',
+      'costing': {'unit': '6', 'items': <Object>[]},
+    },
+  ],
+  'GET companies/c1/quotes': <Object>[],
+};
+
+Map<String, Object?> vehicle(
+  String id,
+  String name, {
+  bool isMain = false,
+  List<Map<String, Object?>> parts = const [],
+  String? costPerKm = '0.672',
+}) => {
+  'id': id,
+  'name': name,
+  'plate': 'ABC1234',
+  'fuel': 'GASOLINE',
+  'isMain': isMain,
+  'archived': false,
+  'odometer': 50000,
+  'lastReading': {'date': day(-1), 'odometer': 50000},
+  'fuelUse': {'consumption': '10', 'price': '6', 'costPerKm': '0.6', 'isMeasured': false},
+  'parts': parts,
+  'costPerKm': costPerKm,
+};
+
+Map<String, Object?> part(
+  String id,
+  String name, {
+  required int remainingKm,
+  required int lifespanKm,
+  String quantity = '1',
+}) => {
+  'id': id,
+  'name': name,
+  'product': null,
+  'quantity': quantity,
+  'unitCost': '400.00',
+  'lifespanKm': lifespanKm,
+  'installedAtKm': 50000 + remainingKm - lifespanKm,
+  'costPerKm': '0.04',
+  'remainingKm': remainingKm,
+  'daysLeft': null,
+  'status': remainingKm <= 1000 ? 'SOON' : 'OK',
 };
 
 Map<String, Object?> _product(

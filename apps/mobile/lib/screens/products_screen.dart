@@ -87,7 +87,7 @@ class ProductsScreen extends StatelessWidget {
       if (!product.isService)
         if (product.stock case final stock?)
           'Estoque: ${formatStock(stock, product.unit)}'
-        else
+        else if (product.tracksStock)
           'Estoque não informado',
       if (product.unsent) unsentNote,
     ].join('\n'),

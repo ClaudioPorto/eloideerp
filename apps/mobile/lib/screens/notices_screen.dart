@@ -8,6 +8,8 @@ import '../widgets/open_form.dart';
 import 'product_details_screen.dart';
 import 'purchase_order_details_screen.dart';
 import 'purchase_order_screen.dart';
+import 'vehicle_details_screen.dart';
+import 'vehicle_log_screen.dart';
 
 /// O que precisa da atenção da pessoa, com a tela que resolve cada um.
 class NoticesScreen extends StatelessWidget {
@@ -59,6 +61,15 @@ class NoticesScreen extends StatelessWidget {
     Notice(:final product?) => openScreen(
       context,
       ProductDetailsScreen(sync: sync, productId: product.id),
+    ),
+    Notice(:final vehicle?, :final part?) => openForm(
+      context,
+      sync,
+      (workspace) => VehicleLogScreen(workspace: workspace, vehicle: vehicle, part: part),
+    ),
+    Notice(:final vehicle?) => openScreen(
+      context,
+      VehicleDetailsScreen(sync: sync, vehicleId: vehicle.id),
     ),
     Notice(:final order?) => openForm(
       context,

@@ -507,8 +507,11 @@ void main() {
   });
 
   Future<void> tapText(WidgetTester tester, String text) async {
-    await tester.ensureVisible(find.text(text).last);
-    await tester.pumpAndSettle();
+    // Na primeira vez, a tela ainda volta para o campo em que se digitou.
+    for (var time = 0; time < 2; time++) {
+      await tester.ensureVisible(find.text(text).last);
+      await tester.pumpAndSettle();
+    }
     await tester.tap(find.text(text).last);
     await tester.pumpAndSettle();
   }
@@ -1036,6 +1039,7 @@ Entrega no sábado.''');
     await back(tester);
     await tapText(tester, 'Cliente aprovou');
     await tapText(tester, 'Registrar venda');
+    await scrollToTop(tester);
     await tapText(tester, 'Produtos e estoque');
     expect(find.text('Falta: 1\u00A0kg'), findsOneWidget);
     expect(find.textContaining('Estoque: 0\u00A0kg'), findsOneWidget);
@@ -1113,6 +1117,174 @@ Entrega no sábado.''');
       ],
       [('COUNT', '12'), ('LOSS', '2')],
     );
+  });
+
+  testWidgets('sem internet, abastece, troca os pneus e vende uma viagem', (tester) async {
+    final api = FakeApi(garage);
+    await open(tester, api);
+    api.offline = true;
+
+    // 1. O aviso leva direto para a troca do óleo, e o principal já vem escolhido.
+    await tester.tap(find.byTooltip('Avisos: 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Faltam 500\u00A0km.'), findsOneWidget);
+    await tapText(tester, 'Troca de óleo, Gol');
+    await expectAccessible(tester);
+    await tester.enterText(field('Km do painel'), '50.100');
+    await tapText(tester, 'Registrar o valor no Financeiro');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Tudo em dia. Nenhum aviso agora.'), findsOneWidget);
+    await back(tester);
+
+    // 2. O abastecimento entra inteiro no Financeiro.
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Veículos');
+    expect(find.textContaining('Principal, ABC-1234, 50.100\u00A0km'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Registrar');
+    await tester.enterText(field('Km do painel'), '52,3');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Informe o km do painel, como 52.300.'), findsOneWidget);
+    await tester.enterText(field('Km do painel'), '50400');
+    await tester.enterText(field('Quantos litros?'), '40');
+    await tester.enterText(field('Valor pago (R\$)'), '280');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+
+    // 3. A troca dos pneus tira os quatro do estoque.
+    await tapText(tester, 'Gol');
+    expect(find.text('R\$\u00A00,672'), findsOneWidget);
+    expect(find.text('50.400\u00A0km'), findsOneWidget);
+    expect(find.textContaining('Faltam 8.600\u00A0km'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Pneus');
+    await tester.enterText(field('Km do painel'), '50400');
+    await tapText(tester, 'Registrar o valor no Financeiro');
+    await tapText(tester, 'Salvar');
+    expect(find.textContaining('Faltam 50.000\u00A0km'), findsOneWidget);
+    await back(tester);
+    await back(tester);
+    await scrollToTop(tester);
+    await tapText(tester, 'Produtos e estoque');
+    expect(find.textContaining('Estoque: 2\u00A0un'), findsOneWidget);
+
+    // 4. A gasolina tem custo, mas não saldo.
+    await tapText(tester, 'Gasolina');
+    expect(find.textContaining('Você escolheu não controlar o estoque'), findsOneWidget);
+    expect(find.text('Previsão'), findsNothing);
+    expect(find.text('R\$\u00A01,00'), findsOneWidget);
+    await expectAccessible(tester);
+    await back(tester);
+    await back(tester);
+
+    // 5. A viagem usa o principal, soma os km dele e mostra o lucro depois do envio.
+    await tapText(tester, 'Orçamento');
+    await choose(tester, 'Cliente', 'Ana Fictícia');
+    expect(find.text('Veículo da viagem'), findsNothing);
+    await choose(tester, 'Escolher da sua lista', 'Viagem');
+    await tester.enterText(field('Quantidade'), '100');
+    await tester.pumpAndSettle();
+    expect(find.text('Gol'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar orçamento');
+    await tapText(tester, 'Orçamento novo');
+    expect(find.text('O lucro aparece depois que o orçamento for enviado.'), findsOneWidget);
+    await tapText(tester, 'Cliente aprovou');
+    await choose(tester, 'Categoria', 'Vendas');
+    await tapText(tester, 'Registrar venda');
+    expect(api.sync.workspace!.vehicles.first.odometer, 50500);
+    // 24.567,00 − 280,00 + 350,00
+    expect(api.sync.workspace!.summary!.balance, '24637.00');
+
+    for (final item in api.sync.unsent) {
+      api.routes['${item.method} ${item.path}'] = <String, Object?>{};
+    }
+    await reconnect(tester, api);
+    expect(api.sync.unsent, isEmpty);
+    final logs = [
+      for (final request in api.sent('POST', 'companies/c1/vehicles/gol/logs'))
+        jsonDecode(request.body) as Json,
+    ];
+    expect(logs, [
+      {
+        'id': isNotEmpty,
+        'kind': 'REPLACEMENT',
+        'date': day(0),
+        'odometer': 50100,
+        'partId': 'oleo',
+        'unitCost': '400.00',
+      },
+      {
+        'id': isNotEmpty,
+        'kind': 'REFUEL',
+        'date': day(0),
+        'odometer': 50400,
+        'liters': '40',
+        'amount': '280',
+        'expense': {
+          'id': logs[1]['id'],
+          'categoryId': 'g2',
+          'amount': '280',
+          'purchaseDate': day(0),
+          'payment': {'when': 'NOW', 'accountId': 'a1'},
+        },
+      },
+      containsPair('partId', 'pneus'),
+    ]);
+    expect(body(api, 'POST', 'quotes')['vehicleId'], 'gol');
+  });
+
+  testWidgets('mostra o lucro da viagem, no total e por km', (tester) async {
+    final quote = {
+      'id': 'q1',
+      'number': 7,
+      'status': 'OPEN',
+      'contact': {'id': 'p1', 'name': 'Ana Fictícia'},
+      'issueDate': '2026-01-10',
+      'validUntil': null,
+      'discount': '0.00',
+      'notes': null,
+      'items': [
+        {
+          'productId': 'viagem',
+          'description': 'Viagem',
+          'quantity': '100',
+          'unitPrice': '3.50',
+          'total': '350.00',
+        },
+      ],
+      'total': '350.00',
+      'vehicle': {'id': 'van', 'name': 'Van'},
+      'result': {
+        'cost': '67.20',
+        'profit': '282.80',
+        'perKm': {'kilometers': '100', 'price': '3.5', 'cost': '0.672', 'profit': '2.828'},
+        'withoutCost': <String>[],
+      },
+    };
+    final api = FakeApi({
+      ...garage,
+      'GET companies/c1/quotes': [quote],
+    });
+    await open(tester, api, textScale: 2);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Orçamento 7');
+    expect(find.text('R\$\u00A0282,80'), findsOneWidget);
+    expect(find.text('R\$\u00A02,828'), findsOneWidget);
+    expect(find.textContaining('Veículo: Van.'), findsOneWidget);
+    await expectAccessible(tester);
+    // Ao editar, o veículo escolhido continua.
+    await tapText(tester, 'Editar orçamento');
+    await tester.ensureVisible(find.text('Van'));
+    await expectAccessible(tester);
+    await back(tester);
+    await back(tester);
+    await scrollToTop(tester);
+    await tapText(tester, 'Veículos');
+    await tapText(tester, 'Gol');
+    await tapText(tester, 'Pneus');
+    await expectAccessible(tester);
   });
 
   testWidgets('um serviço tem ficha técnica, e o insumo dele também pode ser vendido', (

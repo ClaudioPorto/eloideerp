@@ -74,6 +74,10 @@ class _QuoteScreenState extends State<QuoteScreen> {
     final quote? => DateTime.parse(quote.issueDate),
     null => _today,
   };
+  late String? _vehicleId =
+      widget.quote?.vehicle?.id ??
+      // Se o orçamento já tinha a viagem sem veículo, foi escolha da pessoa.
+      (widget.quote != null && _hasTrip ? null : widget.workspace.vehicles.firstOrNull?.id);
   late DateTime? _validUntil = DateTime.tryParse(widget.quote?.validUntil ?? '');
 
   @override
@@ -105,6 +109,9 @@ class _QuoteScreenState extends State<QuoteScreen> {
       toCents(sumAmounts(_rows.map((row) => row.item?.total ?? '0'))) -
       toCents(parsePrice(_discount.text) ?? '0');
 
+  /// Se algum item é vendido por km.
+  bool get _hasTrip => _rows.any((row) => _measure(row) == Unit.kilometer.label);
+
   /// Medida do produto escolhido, se não for por unidade.
   String? _measure(_Row row) =>
       switch (_choices.products.where((product) => product.id == row.productId).firstOrNull?.unit) {
@@ -125,6 +132,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
       notes: _notes.text.trim(),
       items: [for (final row in _rows) row.item!],
       total: fromCents(_total),
+      vehicleId: _hasTrip ? _vehicleId : null,
     );
     return savedMessage('Orçamento salvo.', sent: sent);
   }
@@ -149,6 +157,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
             icon: const Icon(Icons.add),
             label: const Text('Mais um item'),
           ),
+        if (_hasTrip && _vehicles.isNotEmpty) _vehicleField(),
         TextFormField(
           controller: _discount,
           decoration: const InputDecoration(labelText: 'Desconto em reais, se quiser'),
@@ -209,6 +218,33 @@ class _QuoteScreenState extends State<QuoteScreen> {
         ),
       ],
     ),
+  );
+
+  /// Com o do orçamento, mesmo que tenha sido arquivado depois.
+  List<Option> get _vehicles => [
+    ...widget.workspace.vehicles,
+    if (widget.quote?.vehicle case final vehicle?
+        when widget.workspace.vehicles.every((item) => item.id != vehicle.id))
+      vehicle,
+  ];
+
+  Widget _vehicleField() => DropdownButtonFormField<String>(
+    initialValue: _vehicleId,
+    isExpanded: true,
+    decoration: const InputDecoration(
+      labelText: 'Veículo da viagem',
+      helperText: 'O custo de cada km é o dele. Não aparece para o cliente.',
+      helperMaxLines: 2,
+    ),
+    items: [
+      const DropdownMenuItem(child: Text('Não sei ainda')),
+      for (final vehicle in _vehicles)
+        DropdownMenuItem(
+          value: vehicle.id,
+          child: Text(vehicle.name, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: (id) => setState(() => _vehicleId = id),
   );
 
   Widget _item(int index, _Row row) => Card(

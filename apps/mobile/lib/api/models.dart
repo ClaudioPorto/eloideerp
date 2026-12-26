@@ -165,6 +165,9 @@ class Product extends Option {
     this.content,
     this.literWeight,
     this.recipe,
+    this.cost,
+    this.unitCost,
+    this.tracksStock = true,
     this.minStock,
     this.stock,
     this.onOrder = '0',
@@ -189,11 +192,14 @@ class Product extends Option {
         final Json recipe => (makes: recipe['yield'], items: _list(recipe['items'], _need)),
         _ => null,
       },
+      cost = json['cost'],
+      unitCost = json['costing']?['unit'],
+      tracksStock = json['tracksStock'] != false,
       minStock = json['minStock'],
-      stock = json['stock'],
+      stock = json['tracksStock'] == false ? null : json['stock'],
       onOrder = json['onOrder'] ?? '0',
       forecast = switch (json['forecast']) {
-        final Json forecast => Forecast.fromJson(forecast),
+        final Json forecast when json['tracksStock'] != false => Forecast.fromJson(forecast),
         _ => null,
       },
       supplier = Option.maybe(json['supplier']),
@@ -225,10 +231,20 @@ class Product extends Option {
   /// `null` se não é feito pela empresa ou se ela não informou a ficha técnica.
   final Recipe? recipe;
 
+  /// Quanto a pessoa disse que custa cada um.
+  final String? cost;
+
+  /// Custo de cada unidade, com até seis casas: pela ficha técnica, se houver. Quem calcula é a API;
+  /// `null` se falta o de algum item.
+  final String? unitCost;
+
+  /// Falso no que só tem custo, como a gasolina: não há saldo, previsão nem aviso.
+  final bool tracksStock;
+
   /// Escolhido pela pessoa: repor quando chegar a esta quantidade. `null` usa o da previsão.
   final String? minStock;
 
-  /// `null` se a pessoa nunca informou quanto tem.
+  /// `null` se a pessoa nunca informou quanto tem ou não quer controlar.
   final String? stock;
 
   /// Pedido a fornecedores e que ainda não chegou.
@@ -599,6 +615,12 @@ class QuoteItem {
   };
 }
 
+/// Quanto uma venda custa e o que sobra, com os custos de hoje. Só para a empresa.
+typedef SaleResult = ({String cost, String profit, PerKm? perKm, List<String> withoutCost});
+
+/// O mesmo em cada km de uma viagem, com até seis casas.
+typedef PerKm = ({String price, String cost, String profit});
+
 /// Orçamento que espera a resposta do cliente. Os aprovados e os recusados ficam só no site.
 class Quote {
   Quote.fromJson(Json json)
@@ -611,6 +633,23 @@ class Quote {
       notes = json['notes'],
       items = _list(json['items'], QuoteItem.fromJson),
       total = json['total'],
+      vehicle = Option.maybe(json['vehicle']),
+      result = switch (json['result']) {
+        final Json result => (
+          cost: result['cost'],
+          profit: result['profit'],
+          perKm: switch (result['perKm']) {
+            final Json perKm => (
+              price: perKm['price'],
+              cost: perKm['cost'],
+              profit: perKm['profit'],
+            ),
+            _ => null,
+          },
+          withoutCost: (result['withoutCost'] as List).cast<String>(),
+        ),
+        _ => null,
+      },
       unsent = json['unsent'] == true;
 
   static List<Quote> list(Object? json) => _list(json, Quote.fromJson);
@@ -626,6 +665,12 @@ class Quote {
   final String? notes;
   final List<QuoteItem> items;
   final String total;
+
+  /// Das viagens: o custo de cada km é o dele.
+  final Option? vehicle;
+
+  /// Quem calcula é a API: `null` até o envio.
+  final SaleResult? result;
 
   /// Se o orçamento ou a última mudança dele ainda está só no aparelho.
   final bool unsent;

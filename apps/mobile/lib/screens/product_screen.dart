@@ -55,6 +55,13 @@ class _ProductScreenState extends State<ProductScreen> {
     },
   );
 
+  late final _cost = TextEditingController(
+    text: switch (widget.product?.cost) {
+      final cost? => typedAmount(cost),
+      null => '',
+    },
+  );
+
   /// Quanto vem em cada unidade: a lata de 300 ml.
   late final _content = MeasureInput(
     [for (final unit in _contentUnits) ...measuresOf(unit).reversed],
@@ -88,6 +95,7 @@ class _ProductScreenState extends State<ProductScreen> {
   late ProductKind _type = widget.product?.type ?? widget.type ?? ProductKind.product;
   late bool _forSale = widget.product?.forSale ?? widget.forSale;
   late Unit _unit = widget.product?.unit ?? Unit.unit;
+  late bool _tracksStock = widget.product?.tracksStock ?? true;
   String? _supplierId;
   bool _archived = false;
 
@@ -95,6 +103,7 @@ class _ProductScreenState extends State<ProductScreen> {
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _cost.dispose();
     _minStock.dispose();
     _content.dispose();
     _volume.dispose();
@@ -114,6 +123,8 @@ class _ProductScreenState extends State<ProductScreen> {
       type: _type,
       forSale: _forSale,
       price: _forSale ? parsePrice(_price.text) : null,
+      cost: parsePrice(_cost.text),
+      tracksStock: _isService || _tracksStock,
       unit: _unit,
       content: switch (_content.positive) {
         final quantity? when _isCounted => (
@@ -208,21 +219,43 @@ class _ProductScreenState extends State<ProductScreen> {
                 : 'Preço em reais por $_measure, se tiver',
             hint: 'Deixe em branco se o preço muda a cada venda.',
           ),
-        if (!_isService) ...[
-          TextFormField(
-            controller: _minStock,
-            decoration: InputDecoration(
-              labelText: 'Avisar para repor em, se quiser',
-              helperText: 'Em branco, o sistema calcula pelo que você vende e usa.',
-              suffixText: _measure,
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            maxLength: 10,
-            buildCounter: noCounter,
-            validator: (value) => (value ?? '').trim().isNotEmpty && parseQuantity(value!) == null
-                ? 'Informe a quantidade, como 2 ou 1,5, ou deixe em branco.'
-                : null,
+        // Com ficha técnica, o custo é a soma dela.
+        if (widget.product?.recipe == null)
+          PriceField(
+            controller: _cost,
+            label: _unit == Unit.unit
+                ? 'Quanto custa para você, se souber'
+                : 'Quanto custa para você por $_measure, se souber',
+            hint:
+                'Serve para ver o lucro. Em branco, vale o preço do fornecedor principal ou a '
+                'soma da ficha técnica.',
           ),
+        if (!_isService) ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Controlar estoque'),
+            subtitle: const Text(
+              'Desligue para o que só tem custo, como a gasolina: não há saldo, aviso de falta nem '
+              'sugestão de compra. O que já foi registrado continua guardado.',
+            ),
+            value: _tracksStock,
+            onChanged: (tracks) => setState(() => _tracksStock = tracks),
+          ),
+          if (_tracksStock)
+            TextFormField(
+              controller: _minStock,
+              decoration: InputDecoration(
+                labelText: 'Avisar para repor em, se quiser',
+                helperText: 'Em branco, o sistema calcula pelo que você vende e usa.',
+                suffixText: _measure,
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              maxLength: 10,
+              buildCounter: noCounter,
+              validator: (value) => (value ?? '').trim().isNotEmpty && parseQuantity(value!) == null
+                  ? 'Informe a quantidade, como 2 ou 1,5, ou deixe em branco.'
+                  : null,
+            ),
           // Depois, os fornecedores mudam na tela do produto, cada um com embalagem e preço.
           if (widget.product == null)
             ContactField(

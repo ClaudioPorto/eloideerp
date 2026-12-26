@@ -7,6 +7,7 @@ import '../offline/sync_service.dart';
 import '../purchases.dart';
 import '../stock.dart';
 import '../theme.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import '../widgets/open_form.dart';
 import 'product_screen.dart';
@@ -48,12 +49,13 @@ class ProductDetailsScreen extends StatelessWidget {
                       _recipe(context, product, catalog)
                     else ...[
                       _stock(context, product),
-                      _forecast(product),
+                      if (product.tracksStock) _forecast(product),
                       // O que só se usa mais se compra do que se faz.
                       ...product.forSale
                           ? [_recipe(context, product, catalog), _suppliers(context, product)]
                           : [_suppliers(context, product), _recipe(context, product, catalog)],
                     ],
+                    _cost(product),
                     OutlinedButton(
                       onPressed: () => openForm(
                         context,
@@ -74,8 +76,45 @@ class ProductDetailsScreen extends StatelessWidget {
     },
   );
 
+  static Widget _cost(Product product) {
+    final per = product.unit == Unit.unit ? '' : ' por ${product.unit.label}';
+    final cost = product.unitCost;
+    return Section(
+      title: 'Custo e lucro',
+      note: product.unit == Unit.kilometer
+          ? 'Nas viagens, vale o custo por km do veículo escolhido.'
+          : null,
+      children: [
+        if (cost == null)
+          Text(
+            product.unsent
+                ? 'O custo aparece depois que este cadastro for enviado.'
+                : product.recipe != null
+                ? 'Falta o custo de algum item da ficha técnica. Informe-o no cadastro dele ou no '
+                      'preço do fornecedor.'
+                : 'Informe quanto custa para você no cadastro, ou o preço do fornecedor principal.',
+          )
+        else ...[
+          ItemLine('Custo$per', formatUnitCost(cost)),
+          if (product.price case final price? when product.forSale) ...[
+            ItemLine('Preço$per', formatUnitCost(price)),
+            ItemLine('Sobra$per', formatUnitCost(subtractQuantities(price, cost))),
+          ],
+        ],
+      ],
+    );
+  }
+
   Widget _stock(BuildContext context, Product product) {
     final Product(:stock, :unit) = product;
+    if (!product.tracksStock) {
+      return const Section(
+        title: 'Estoque',
+        children: [
+          Text('Você escolheu não controlar o estoque deste item. Para mudar, edite o cadastro.'),
+        ],
+      );
+    }
     return Section(
       title: 'Estoque',
       children: [
@@ -219,7 +258,7 @@ class ProductDetailsScreen extends StatelessWidget {
           ..._ingredients(recipeNeeds(recipe, recipe.makes), catalog, 0),
           if (product.isService)
             const Text('Quando você vende, isto sai do estoque.')
-          else
+          else if (product.tracksStock)
             FilledButton(
               onPressed: () => openForm(
                 context,
