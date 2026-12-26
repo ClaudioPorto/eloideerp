@@ -150,6 +150,11 @@ enum AuditAction {
   FINANCIAL_INSTALLMENTS_CANCELLED
   FINANCIAL_TRANSFER_CREATED
   FINANCIAL_TRANSFER_REVERSED
+  QUOTE_CREATED
+  QUOTE_CHANGED
+  QUOTE_APPROVED
+  QUOTE_DECLINED
+  QUOTE_REOPENED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
@@ -229,6 +234,7 @@ model Company {
   creditCards          CreditCard[]
   contacts             Contact[]
   meiObligationRecords MeiObligationRecord[]
+  quotes               Quote[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -438,6 +444,7 @@ model Contact {
   titles          FinancialTitle[]
   recurringTitles RecurringTitle[]
   financialEdits  FinancialEdit[]
+  quotes          Quote[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -517,6 +524,7 @@ model FinancialEntry {
   invoicePaymentId String?                 @map("invoice_payment_id") @db.Uuid
   invoicePayment   CardInvoicePayment?     @relation(fields: [tenantId, companyId, invoicePaymentId, accountId, paymentDate], references: [tenantId, companyId, id, accountId, paymentDate], onDelete: Restrict, map: "financial_entry_invoice_payment_fkey")
   edits            FinancialEdit[]
+  quote            Quote?
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -580,6 +588,7 @@ model FinancialTitle {
   settlements       FinancialEntry[]
   cancellation      FinancialTitleCancellation?
   edits             FinancialEdit[]
+  quote             Quote?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, categoryId, kind, competenceDate], map: "financial_title_settlement_key")
@@ -590,6 +599,63 @@ model FinancialTitle {
   @@index([tenantId, contactId])
   @@index([tenantId, cardId, dueDate])
   @@map("financial_title")
+  @@schema("public")
+}
+
+/// Orçamento. Aberto até o cliente aprovar ou recusar; aprovado, vira uma venda no Financeiro.
+model Quote {
+  tenantId    String          @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique o orçamento.
+  id          String          @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  /// Sequencial em cada empresa. É como o cliente se refere ao orçamento.
+  number      Int
+  contactId   String          @map("contact_id") @db.Uuid
+  issueDate   DateTime        @map("issue_date") @db.Date
+  /// Último dia em que o preço vale. Nulo se não tem prazo.
+  validUntil  DateTime?       @map("valid_until") @db.Date
+  /// Abatido da soma dos itens.
+  discount    Decimal         @default(0) @db.Decimal(15, 2)
+  notes       String?
+  approvedAt  DateTime?       @map("approved_at") @db.Timestamptz(3)
+  declinedAt  DateTime?       @map("declined_at") @db.Timestamptz(3)
+  /// Dia da venda, que não muda depois de registrada.
+  saleDate    DateTime?       @map("sale_date") @db.Date
+  /// A venda, se já foi recebida.
+  saleEntryId String?         @map("sale_entry_id") @db.Uuid
+  /// A venda, se é a receber. Parcelada, é a primeira parcela.
+  saleTitleId String?         @map("sale_title_id") @db.Uuid
+  createdBy   String          @map("created_by") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact     Contact         @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
+  saleEntry   FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
+  saleTitle   FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
+  author      User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  items       QuoteItem[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, number])
+  @@unique([tenantId, saleEntryId])
+  @@unique([tenantId, saleTitleId])
+  @@index([tenantId, contactId])
+  @@map("quote")
+  @@schema("public")
+}
+
+/// Linha do orçamento. Editar o orçamento troca todas.
+model QuoteItem {
+  tenantId    String  @map("tenant_id") @db.Uuid
+  quoteId     String  @map("quote_id") @db.Uuid
+  /// Ordem no orçamento, a partir de 1.
+  position    Int
+  description String
+  quantity    Decimal @db.Decimal(9, 3)
+  unitPrice   Decimal @map("unit_price") @db.Decimal(15, 2)
+  quote       Quote   @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, quoteId, position])
+  @@map("quote_item")
   @@schema("public")
 }
 
@@ -746,6 +812,7 @@ model User {
   deletionCancellations  DeletionRequest[]            @relation("DeletionCanceller")
   recurringTitles        RecurringTitle[]
   financialEdits         FinancialEdit[]
+  quotes                 Quote[]
 
   @@map("user")
   @@schema("identity")

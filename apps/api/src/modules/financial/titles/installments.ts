@@ -3,6 +3,11 @@ import { fromDbDate } from '../../../shared/time/civil-date.ts';
 
 export const MAX_INSTALLMENTS = 60;
 
+export const TOO_MANY_INSTALLMENTS = 'Cada parcela precisa ter pelo menos um centavo.';
+
+export const fitsInstallments = (amount: Prisma.Decimal, count: number): boolean =>
+  amount.times(100).gte(count);
+
 /**
  * Divide o valor em partes iguais. Os centavos que sobram vão um a um para as primeiras, e a soma
  * é sempre o valor inteiro.

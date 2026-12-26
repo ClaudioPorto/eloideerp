@@ -196,6 +196,40 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/credit-cards/${cardId}/invoice-payments/${paymentId}`,
     body: { accountId },
   }),
+  'GET /v1/companies/:companyId/quotes': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/quotes`,
+  }),
+  'POST /v1/companies/:companyId/quotes': ({ companyId, contactId }) => ({
+    path: `/v1/companies/${companyId}/quotes`,
+    body: { id: randomUUID(), ...quoteBody(contactId) },
+  }),
+  'GET /v1/companies/:companyId/quotes/:quoteId': ({ companyId, quoteId }) => ({
+    path: `/v1/companies/${companyId}/quotes/${quoteId}`,
+  }),
+  'PUT /v1/companies/:companyId/quotes/:quoteId': ({ companyId, quoteId, contactId }) => ({
+    path: `/v1/companies/${companyId}/quotes/${quoteId}`,
+    body: quoteBody(contactId),
+  }),
+  'POST /v1/companies/:companyId/quotes/:quoteId/refusal': ({ companyId, quoteId }) => ({
+    path: `/v1/companies/${companyId}/quotes/${quoteId}/refusal`,
+  }),
+  'POST /v1/companies/:companyId/quotes/:quoteId/reopening': ({ companyId, quoteId }) => ({
+    path: `/v1/companies/${companyId}/quotes/${quoteId}/reopening`,
+  }),
+  'POST /v1/companies/:companyId/quotes/:quoteId/approval': ({
+    companyId,
+    quoteId,
+    categoryId,
+    accountId,
+  }) => ({
+    path: `/v1/companies/${companyId}/quotes/${quoteId}/approval`,
+    body: {
+      id: randomUUID(),
+      categoryId,
+      saleDate: '2025-02-01',
+      payment: { when: 'NOW', accountId },
+    },
+  }),
   'GET /v1/companies/:companyId/recurring-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/recurring-titles`,
   }),
@@ -285,6 +319,12 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   }),
 };
 
+const quoteBody = (contactId: string) => ({
+  contactId,
+  issueDate: '2025-01-10',
+  items: [{ description: 'Bolo', quantity: '1', unitPrice: '10' }],
+});
+
 interface Target {
   companyId: string;
   accountId: string;
@@ -293,6 +333,7 @@ interface Target {
   entryId: string;
   titleId: string;
   recurringTitleId: string;
+  quoteId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -364,6 +405,7 @@ it.each(Object.entries(REQUESTS))(
       entryId: randomUUID(),
       titleId: randomUUID(),
       recurringTitleId: randomUUID(),
+      quoteId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),

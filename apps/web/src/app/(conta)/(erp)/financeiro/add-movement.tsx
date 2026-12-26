@@ -237,7 +237,7 @@ function Checkbox({ name, checked, onChange, children }: CheckboxProps) {
   );
 }
 
-function EventDate({ event, today }: DateProps) {
+export function EventDate({ event, today }: DateProps) {
   return (
     <Field
       label={`Data da ${event}`}
@@ -249,7 +249,7 @@ function EventDate({ event, today }: DateProps) {
   );
 }
 
-function Installments({ label }: { label: string }) {
+export function Installments({ label }: { label: string }) {
   return (
     <Field
       label={label}

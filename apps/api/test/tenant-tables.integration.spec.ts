@@ -63,7 +63,10 @@ const tenantColumn = (table: string) => (table === ROOT ? 'id' : 'tenant_id');
 type Row = Record<string, unknown>;
 
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
-const UNIQUE_VALUES: Record<string, Row> = { establishment: { cnpj: '11222333000181' } };
+const UNIQUE_VALUES: Record<string, Row> = {
+  establishment: { cnpj: '11222333000181' },
+  quote: { number: 999 },
+};
 
 /** Executa como a aplicação, no escopo do tenant, e sempre desfaz. */
 async function as<T>(tenantId: string, act: () => Promise<T>): Promise<T> {

@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type SelectHTMLAttributes,
   type SubmitEvent,
+  type TextareaHTMLAttributes,
   useId,
   useState,
 } from 'react';
@@ -55,6 +56,36 @@ export function Field({ label, hint, type, ...input }: FieldProps) {
           </button>
         )}
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="text-sm">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface TextAreaFieldProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  name: string;
+  label: string;
+  hint?: string;
+}
+
+export function TextAreaField({ label, hint, ...textarea }: TextAreaFieldProps) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="font-medium">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        required
+        rows={4}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        className={controlClass}
+        {...textarea}
+      />
       {hint && (
         <p id={`${id}-hint`} className="text-sm">
           {hint}

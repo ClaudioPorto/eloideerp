@@ -25,6 +25,12 @@ export type ContactChange = { [Field in keyof NewContact]?: NewContact[Field] | 
 };
 
 /** Clientes e fornecedores. A mesma pessoa pode ser os dois; quem diz é cada título. */
+export interface ContactSummary {
+  id: string;
+  name: string;
+  document: string | null;
+}
+
 @Injectable()
 export class ContactsService {
   constructor(
@@ -82,6 +88,15 @@ export class ContactsService {
         }),
       ),
     );
+  }
+
+  /** Como outro módulo mostra cada cadastro, pelo `id`, também os arquivados. */
+  async summaries(tx: TenantTransaction, tenantId: string, ids: string[]) {
+    const contacts = await tx.contact.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: { id: true, name: true, document: true },
+    });
+    return new Map<string, ContactSummary>(contacts.map((contact) => [contact.id, contact]));
   }
 
   /** Pedido repetido não muda nada. */
