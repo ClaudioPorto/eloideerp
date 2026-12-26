@@ -29,7 +29,11 @@ export default async function EditQuotePage({ params }: PageProps<'/vendas/[id]/
       <QuoteForm
         companyId={company.id}
         contacts={contacts.filter(({ archived }) => !archived)}
-        products={products.filter(({ archived }) => !archived)}
+        products={products.filter(
+          ({ id, kind, archived }) =>
+            (!archived && kind !== 'INGREDIENT') ||
+            quote.items.some(({ productId }) => productId === id),
+        )}
         today={todayInBrazil()}
         source={quote}
         editing

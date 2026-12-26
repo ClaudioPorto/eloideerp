@@ -16,6 +16,7 @@ import {
 } from '../../../../lib/quote';
 import { changeQuote, createQuote, type QuoteData } from '../../../../lib/sales-client';
 import type { Contact, Product, Quote } from '../../../../lib/session';
+import { UNITS } from '../../../../lib/stock';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
 import { ProductPicker } from './product-picker';
@@ -24,12 +25,13 @@ const MAX_ITEMS = 50;
 
 interface Row {
   key: number;
+  productId: string | null;
   description: string;
   quantity: string;
   unitPrice: string;
 }
 
-const EMPTY = { description: '', quantity: '1', unitPrice: '' };
+const EMPTY = { productId: null, description: '', quantity: '1', unitPrice: '' };
 
 const invalid = (message: string): ActionResult => ({ ok: false, message });
 
@@ -37,6 +39,7 @@ interface QuoteFormProps {
   companyId: string;
   /** Só os ativos. */
   contacts: Contact[];
+  /** Os ativos que se vendem e, ao editar, os que o orçamento já tem. */
   products: Product[];
   today: string;
   /** Orçamento que está sendo editado ou copiado. */
@@ -57,8 +60,9 @@ export function QuoteForm({
   const withRequestId = useRequestId();
   const nextKey = useRef(source?.items.length ?? 1);
   const [rows, setRows] = useState<Row[]>(
-    source?.items.map(({ description, quantity, unitPrice }, key) => ({
+    source?.items.map(({ productId, description, quantity, unitPrice }, key) => ({
       key,
+      productId: products.some(({ id }) => id === productId) ? productId : null,
       description,
       quantity: formatQuantity(quantity),
       unitPrice: typedAmount(unitPrice),
@@ -78,6 +82,13 @@ export function QuoteForm({
   const change = (key: number, part: Partial<Row>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
 
+  /** Digitar o nome de um produto da lista é o mesmo que escolher. Apagar o nome solta o item. */
+  function describe({ key, productId }: Row, description: string) {
+    const typed = description.trim();
+    const same = allProducts.find(({ name }) => name === typed)?.id;
+    change(key, { description, productId: same ?? (typed ? productId : null) });
+  }
+
   async function submit(data: FormData): Promise<ActionResult> {
     const items: QuoteData['items'] = [];
     for (const [index, row] of rows.entries()) {
@@ -88,7 +99,7 @@ export function QuoteForm({
       if (unitPrice === null) {
         return invalid(`Item ${index + 1}: informe o preço em reais, como 1.234,56.`);
       }
-      items.push({ description: row.description, quantity, unitPrice });
+      items.push({ productId: row.productId, description: row.description, quantity, unitPrice });
     }
     const off = discount.trim() ? parseReais(discount) : '0';
     if (off === null) return invalid('Informe o desconto em reais, como 10,00.');
@@ -126,7 +137,9 @@ export function QuoteForm({
         />
         <fieldset className="flex min-w-0 flex-col gap-4">
           <legend className="mb-2 text-lg font-semibold">Produtos e serviços</legend>
-          {rows.map(({ key, description, quantity, unitPrice }, index) => {
+          {rows.map((row, index) => {
+            const { key, productId, description, quantity, unitPrice } = row;
+            const unit = allProducts.find(({ id }) => id === productId)?.unit ?? 'UNIT';
             const total = draftLine({ quantity, unitPrice });
             return (
               <fieldset
@@ -137,7 +150,7 @@ export function QuoteForm({
                 <ProductPicker
                   companyId={companyId}
                   products={allProducts}
-                  item={{ description, unitPrice }}
+                  item={{ productId, description, unitPrice }}
                   onPick={(item) => change(key, item)}
                   onCreate={(product) => setAdded([...added, product])}
                 />
@@ -147,11 +160,15 @@ export function QuoteForm({
                   autoComplete="off"
                   maxLength={140}
                   value={description}
-                  onChange={(event) => change(key, { description: event.target.value })}
+                  onChange={(event) => describe(row, event.target.value)}
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <Field
-                    label="Quantidade"
+                    label={
+                      unit === 'UNIT'
+                        ? 'Quantidade'
+                        : `Quantidade (${UNITS[unit].measures[0].label})`
+                    }
                     name="quantity"
                     inputMode="decimal"
                     autoComplete="off"

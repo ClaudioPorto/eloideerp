@@ -44,7 +44,9 @@ it('escreve o orçamento em texto', () => {
     validUntil: '2026-01-20',
     discount: '5.00',
     notes: 'Entrega no sábado.',
-    items: [{ description: 'Bolo', quantity: '1.5', unitPrice: '40.00', total: '60.00' }],
+    items: [
+      { productId: null, description: 'Bolo', quantity: '1.5', unitPrice: '40.00', total: '60.00' },
+    ],
     total: '55.00',
     sale: null,
   };

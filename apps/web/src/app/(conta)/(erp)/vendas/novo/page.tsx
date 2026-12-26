@@ -39,7 +39,7 @@ async function NewQuote({ company, source }: { company: Company; source: Quote |
     <QuoteForm
       companyId={company.id}
       contacts={contacts.filter(({ archived }) => !archived)}
-      products={products.filter(({ archived }) => !archived)}
+      products={products.filter(({ kind, archived }) => !archived && kind !== 'INGREDIENT')}
       today={todayInBrazil()}
       source={source}
     />

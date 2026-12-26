@@ -51,10 +51,12 @@ class Product extends Option {
       unsent = json['unsent'] == true,
       super.fromJson();
 
-  /// Em ordem alfabética, também com os que ainda não foram enviados.
-  static List<Product> list(Object? json) =>
-      _active(json, Product.fromJson)
-        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  /// Em ordem alfabética, também com os que ainda não foram enviados. Ingredientes e materiais
+  /// ficam de fora: não se vendem.
+  static List<Product> list(Object? json) => _active([
+    for (final item in json! as List)
+      if ((item as Map)['kind'] != 'INGREDIENT') item,
+  ], Product.fromJson)..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 
   final bool isService;
 

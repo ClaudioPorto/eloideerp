@@ -8,8 +8,16 @@ import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatCnpj, formatDocument } from '../../../../../lib/document';
 import { formatReais } from '../../../../../lib/money';
 import { formatQuantity, quoteText } from '../../../../../lib/quote';
-import { type Company, getAccounts, getCategories, type Quote } from '../../../../../lib/session';
+import {
+  type Company,
+  getAccounts,
+  getCategories,
+  getProducts,
+  type Quote,
+} from '../../../../../lib/session';
+import { shortages } from '../../../../../lib/stock';
 import { findQuote } from '../find-quote';
+import { ShortageList } from '../shortage-list';
 import { QuoteStatus } from '../status';
 import { AnswerButton, ApproveQuote, ShareQuote } from './quote-actions';
 
@@ -87,10 +95,15 @@ async function Answer({ company, quote, today }: AnswerProps) {
       </div>
     );
   }
-  const [accounts, categories] = await Promise.all([
+  const [accounts, categories, products] = await Promise.all([
     getAccounts(company.id),
     getCategories(company.id),
+    getProducts(company.id),
   ]);
+  const missing = shortages(
+    products,
+    quote.items.flatMap(({ productId, quantity }) => (productId ? [{ productId, quantity }] : [])),
+  );
   return (
     <section
       aria-labelledby="resposta"
@@ -99,6 +112,13 @@ async function Answer({ company, quote, today }: AnswerProps) {
       <h2 id="resposta" className="text-lg font-semibold">
         O cliente respondeu?
       </h2>
+      {missing.length > 0 && (
+        <div className="w-full max-w-md rounded-xl bg-alerta-claro p-4">
+          <p className="font-medium">Para atender este pedido, falta no estoque:</p>
+          <ShortageList items={missing} />
+          <p className="text-sm">Você pode registrar a venda mesmo assim.</p>
+        </div>
+      )}
       <ApproveQuote
         companyId={company.id}
         quoteId={id}

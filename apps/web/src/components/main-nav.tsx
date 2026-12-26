@@ -33,7 +33,7 @@ const ITEMS: (Item & {
     ownerNeeds: 'FINANCIAL',
     screens: [
       { href: '/vendas', label: 'Orçamentos' },
-      { href: '/vendas/produtos', label: 'Produtos e serviços' },
+      { href: '/vendas/produtos', label: 'Produtos e estoque' },
     ],
   },
   {

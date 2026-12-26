@@ -37,6 +37,7 @@ import {
   getEntries,
   getGrossRevenue,
   getObligations,
+  getProducts,
   getResult,
   getTitles,
   type Title,
@@ -45,6 +46,7 @@ import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoic
 import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
+import { stockAlert } from '../../../../lib/stock';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
@@ -88,27 +90,42 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const months = Array.from({ length: CHART_MONTHS }, (_, index) =>
     addMonths(month, index - CHART_MONTHS + 1),
   );
-  const [cashFlow, results, open, entries, revenue, obligations] = await Promise.all([
+  const [cashFlow, results, open, entries, products, revenue, obligations] = await Promise.all([
     getCashFlow(company.id, month),
     Promise.all(months.map((item) => getResult(company.id, item))),
     getTitles(company.id),
     getEntries(company.id, month),
+    getProducts(company.id),
     fiscal ? getGrossRevenue(company.id, Number(today.slice(0, 4))) : null,
     fiscal ? getOpenObligations(company.id, today) : [],
   ]);
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
   const items = resultItems(result);
+  const lowStock = products.filter((product) => stockAlert(product));
+  const stockNotice = lowStock.length > 0 && (
+    <Notice
+      id="aviso-estoque"
+      title={`Estoque baixo em ${lowStock.length} ${lowStock.length === 1 ? 'item' : 'itens'}`}
+      href="/vendas/produtos"
+      action="Ver o que falta"
+    >
+      {summarize(lowStock.map(({ name }) => name))}
+    </Notice>
+  );
   if (cashFlow.accounts.length + items.length + open.titles.length === 0) {
     return (
-      <Notice
-        title="Seu painel ainda está vazio"
-        href="/financeiro/cadastros"
-        action="Cadastrar contas e categorias"
-      >
-        Cadastre o caixa, os bancos e os cartões da empresa, e as categorias de receitas e despesas.
-        Os resumos aparecem aqui conforme você registra entradas e saídas.
-      </Notice>
+      <>
+        {stockNotice}
+        <Notice
+          title="Seu painel ainda está vazio"
+          href="/financeiro/cadastros"
+          action="Cadastrar contas e categorias"
+        >
+          Cadastre o caixa, os bancos e os cartões da empresa, e as categorias de receitas e
+          despesas. Os resumos aparecem aqui conforme você registra entradas e saídas.
+        </Notice>
+      </>
     );
   }
 
@@ -127,6 +144,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           O limite deste ano é {formatReais(meiLimit.amount)}.
         </Notice>
       )}
+      {stockNotice}
       <section aria-labelledby="mes" className="flex flex-col gap-3">
         <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
           {formatMonth(month)}
@@ -323,6 +341,12 @@ function Values({ items }: { items: [label: string, value: string][] }) {
   );
 }
 
+/** "Farinha, Açúcar, Ovos e mais 2." */
+function summarize(names: string[]): string {
+  const rest = names.length - MAX_ITEMS;
+  return `${names.slice(0, MAX_ITEMS).join(', ')}${rest > 0 ? ` e mais ${rest}` : ''}.`;
+}
+
 interface LinkedProps {
   title: string;
   href: string;
@@ -356,13 +380,13 @@ function Panel({ id, icon: Icon, title, href, action, className = '', children }
   );
 }
 
-function Notice({ title, href, action, children }: LinkedProps) {
+function Notice({ id = 'aviso', title, href, action, children }: LinkedProps & { id?: string }) {
   return (
     <section
-      aria-labelledby="aviso"
+      aria-labelledby={id}
       className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6"
     >
-      <h2 id="aviso" className="text-xl font-semibold">
+      <h2 id={id} className="text-xl font-semibold">
         {title}
       </h2>
       <p>{children}</p>
