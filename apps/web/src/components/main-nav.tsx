@@ -1,126 +1,13 @@
 'use client';
 
-import {
-  ArrowDownUp,
-  ArrowRightLeft,
-  Building2,
-  CalendarCheck,
-  ChartNoAxesColumn,
-  ChevronDown,
-  ChevronRight,
-  CircleUserRound,
-  Coins,
-  CreditCard,
-  HandCoins,
-  House,
-  Landmark,
-  Layers,
-  type LucideIcon,
-  Package,
-  PackageSearch,
-  Repeat,
-  Scale,
-  Settings,
-  ShoppingCart,
-  Tags,
-  Truck,
-  Users,
-  Wallet,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { Capability } from '../lib/session';
+import { type Access, areasFor } from '../lib/screens';
 
-interface Screen {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-}
-
-interface Item {
-  label: string;
-  icon: LucideIcon;
-  ownerNeeds?: Capability;
-  /** O item abre a primeira. */
-  screens: [Screen, ...Screen[]];
-  /** Não aparece na barra do celular: lá, abre pelo alto da tela. */
-  sideOnly?: boolean;
-}
-
-/** Só entram aqui telas que existem. */
-const ITEMS: Item[] = [
-  { label: 'Início', icon: House, screens: [{ href: '/painel', label: 'Início', icon: House }] },
-  {
-    label: 'Cadastros',
-    icon: Layers,
-    ownerNeeds: 'FINANCIAL',
-    screens: [
-      { href: '/financeiro/clientes', label: 'Clientes', icon: Users },
-      { href: '/financeiro/fornecedores', label: 'Fornecedores', icon: Truck },
-      { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
-      { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
-    ],
-  },
-  {
-    label: 'Vendas',
-    icon: ShoppingCart,
-    ownerNeeds: 'FINANCIAL',
-    screens: [{ href: '/vendas', label: 'Orçamentos', icon: ShoppingCart }],
-  },
-  {
-    label: 'Financeiro',
-    icon: Wallet,
-    ownerNeeds: 'FINANCIAL',
-    screens: [
-      { href: '/financeiro', label: 'Entradas e saídas', icon: ArrowDownUp },
-      { href: '/financeiro/titulos', label: 'A pagar e a receber', icon: HandCoins },
-      { href: '/financeiro/fixas', label: 'Contas fixas', icon: Repeat },
-      { href: '/financeiro/cartoes', label: 'Faturas dos cartões', icon: CreditCard },
-      { href: '/financeiro/transferencias', label: 'Transferências', icon: ArrowRightLeft },
-      { href: '/financeiro/fluxo', label: 'Fluxo de caixa', icon: ChartNoAxesColumn },
-      { href: '/financeiro/resultado', label: 'Resultado', icon: Scale },
-      { href: '/financeiro/cadastros', label: 'Caixa, bancos e cartões', icon: Landmark },
-    ],
-  },
-  {
-    label: 'Estoque',
-    icon: Package,
-    ownerNeeds: 'FINANCIAL',
-    screens: [
-      { href: '/vendas/estoque', label: 'Estoque atual', icon: PackageSearch },
-      { href: '/vendas/compras', label: 'Compras', icon: Truck },
-    ],
-  },
-  {
-    label: 'Fiscal',
-    icon: Landmark,
-    ownerNeeds: 'FISCAL',
-    screens: [
-      { href: '/fiscal', label: 'Receita bruta', icon: Coins },
-      { href: '/fiscal/obrigacoes', label: 'Obrigações do MEI', icon: CalendarCheck },
-    ],
-  },
-  {
-    label: 'Configurações',
-    icon: Settings,
-    sideOnly: true,
-    screens: [
-      { href: '/empresa', label: 'Empresa', icon: Building2 },
-      { href: '/conta', label: 'Conta', icon: CircleUserRound },
-    ],
-  },
-];
-
-interface NavProps {
-  isOwner: boolean;
-  capabilities: Capability[];
-}
-
-function useItems({ isOwner, capabilities }: NavProps) {
+function useItems(access: Access) {
   const pathname = usePathname();
-  const items = ITEMS.filter(
-    ({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)),
-  );
+  const items = areasFor(access);
   // Uma tela interna, como a de um orçamento, mantém marcada a que a contém: a de endereço mais longo.
   const [screen] = items
     .flatMap(({ screens }) => screens)
@@ -131,7 +18,7 @@ function useItems({ isOwner, capabilities }: NavProps) {
 }
 
 /** Menu lateral no computador e barra no rodapé no celular. */
-export function MainNav(props: NavProps) {
+export function MainNav(props: Access) {
   const { screen, items, area } = useItems(props);
   return (
     <nav
@@ -184,7 +71,7 @@ export function MainNav(props: NavProps) {
 }
 
 /** Telas da área atual no celular e no tablet, onde o menu lateral não aparece. */
-export function AreaNav(props: NavProps) {
+export function AreaNav(props: Access) {
   const { screen, area } = useItems(props);
   if (!area || area.screens.length === 1) return null;
   return (

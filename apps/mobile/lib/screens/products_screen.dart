@@ -103,7 +103,3 @@ class ProductsScreen extends StatelessWidget {
     onTap: () => openScreen(context, ProductDetailsScreen(sync: sync, productId: product.id)),
   );
 }
-
-/// "5 kg a caminho" ou `null`, se não há pedido ao fornecedor.
-String? onTheWay(Product product) =>
-    isZero(product.onOrder) ? null : '${formatStock(product.onOrder, product.unit)} a caminho';

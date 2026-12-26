@@ -735,6 +735,14 @@ Entrega no sábado.''');
     // 1. O aviso do início leva às compras.
     expect(find.text('Estoque baixo em 1 item'), findsOneWidget);
     await expectAccessible(tester);
+    await tester.tap(find.byTooltip(RegExp('^Avisos: ')));
+    await tester.pumpAndSettle();
+    expect(find.text('Estoque acabando (1)'), findsOneWidget);
+    await expectAccessible(tester);
+    await tapText(tester, 'Comprar de Atacado Fictício');
+    expect(find.text('Salvar pedido'), findsOneWidget);
+    await back(tester);
+    await back(tester);
     await tapText(tester, 'Vendas');
     await tapText(tester, 'Produtos e estoque');
     expect(find.text('Está acabando: 2\u00A0kg'), findsOneWidget);
@@ -1135,6 +1143,9 @@ Entrega no sábado.''');
       ],
     });
     await open(tester, api, textScale: 2);
+    await tester.tap(find.byTooltip(RegExp('^Avisos: ')));
+    await tester.pumpAndSettle();
+    await back(tester);
     await tapText(tester, 'Ver o que comprar');
     await tapText(tester, 'Conferir o pedido');
     await back(tester);

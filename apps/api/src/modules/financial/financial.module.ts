@@ -18,6 +18,8 @@ import { RecurringTitlesController } from './recurring/recurring-titles.controll
 import { RecurringTitlesService } from './recurring/recurring-titles.service.ts';
 import { ResultController } from './result/result.controller.ts';
 import { ResultService } from './result/result.service.ts';
+import { SearchController } from './search/search.controller.ts';
+import { SearchService } from './search/search.service.ts';
 import { SalesService } from './sales/sales.service.ts';
 import { TransfersController } from './transfers/transfers.controller.ts';
 import { TransfersService } from './transfers/transfers.service.ts';
@@ -38,6 +40,7 @@ import { TitlesService } from './titles/titles.service.ts';
     TransfersController,
     CashFlowController,
     ResultController,
+    SearchController,
   ],
   providers: [
     AccountsService,
@@ -53,6 +56,7 @@ import { TitlesService } from './titles/titles.service.ts';
     CashFlowService,
     ResultService,
     SalesService,
+    SearchService,
   ],
   exports: [CategoriesService, ContactsService, ResultService, SalesService],
 })
