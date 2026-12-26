@@ -19,14 +19,17 @@ import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import {
   nameSchema,
+  NEW_ID,
+  newIdSchema,
   type RegistryChange,
   RegistryChangeRequest,
   registryChangeSchema,
 } from '../registry.ts';
-import { CategoriesService, type NewCategory } from './categories.service.ts';
+import { CategoriesService, type CategoryCreation } from './categories.service.ts';
 
-const newCategorySchema: z.ZodType<NewCategory> = z.object(
+const newCategorySchema: z.ZodType<CategoryCreation> = z.object(
   {
+    id: newIdSchema,
     name: nameSchema,
     kind: z.enum(FinancialCategoryKind, 'Tipo de categoria inválido.'),
   },
@@ -34,6 +37,9 @@ const newCategorySchema: z.ZodType<NewCategory> = z.object(
 );
 
 export class NewCategoryRequest {
+  @ApiProperty(NEW_ID)
+  id?: string;
+
   @ApiProperty({ maxLength: 60 })
   name!: string;
 
@@ -43,7 +49,7 @@ export class NewCategoryRequest {
 
 export class CategoryResponse extends NewCategoryRequest {
   @ApiProperty({ format: 'uuid' })
-  id!: string;
+  declare id: string;
 
   @ApiProperty()
   archived!: boolean;
@@ -80,7 +86,7 @@ export class CategoriesController {
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Body(new ZodBodyPipe(newCategorySchema)) data: NewCategory,
+    @Body(new ZodBodyPipe(newCategorySchema)) data: CategoryCreation,
   ): Promise<CategoryResponse> {
     return this.categories.create({ tenantId, companyId, userId }, data);
   }

@@ -23,6 +23,7 @@ import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
 import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
 import { dayInMonth, dueDateAfter, splitAmount } from './installments.ts';
+import { type Classification, TitleEditsService } from './title-edits.service.ts';
 import { lockTitles } from './title-lock.ts';
 
 export interface NewTitle {
@@ -68,6 +69,7 @@ const RELATED = {
   contact: { select: { id: true, name: true } },
   card: { select: { id: true, name: true } },
   cancellation: REASON,
+  edits: { select: { id: true }, take: 1 },
   settlements: {
     select: {
       id: true,
@@ -96,6 +98,7 @@ export class TitlesService {
     @Inject(CardsService) private readonly cards: CardsService,
     @Inject(RecurringTitlesService) private readonly recurring: RecurringTitlesService,
     @Inject(EntriesService) private readonly entries: EntriesService,
+    @Inject(TitleEditsService) private readonly edits: TitleEditsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -357,6 +360,14 @@ export class TitlesService {
     });
   }
 
+  /** Troca a categoria e o cliente ou fornecedor, também dos pagamentos e das outras parcelas. */
+  edit(target: CompanyTarget, titleId: string, data: Classification) {
+    return this.database.withTenant(target.tenantId, async (tx) => {
+      await this.edits.edit(tx, target, titleId, data);
+      return toView(await requireTitle(tx, target, titleId));
+    });
+  }
+
   /** Cancelar de novo não muda nada e devolve o primeiro cancelamento. */
   cancel(target: CompanyTarget, titleId: string, reason: string) {
     const { tenantId, userId } = target;
@@ -454,10 +465,11 @@ export const settledAmount = ({
 }: Pick<NewSettlement, 'amount' | 'lateFee' | 'discount'>): Prisma.Decimal =>
   amount.minus(lateFee).plus(discount);
 
+/** Depois de uma edição, a categoria e o cliente já não são os do primeiro pedido. */
 function isSame(title: TitleWithRelated, data: NewTitle): boolean {
   return (
-    title.categoryId === data.categoryId &&
-    title.contactId === data.contactId &&
+    (title.edits.length > 0 ||
+      (title.categoryId === data.categoryId && title.contactId === data.contactId)) &&
     title.cardId === data.cardId &&
     title.amount.equals(data.amount) &&
     title.description === data.description &&

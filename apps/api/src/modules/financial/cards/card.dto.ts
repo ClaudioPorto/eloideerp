@@ -1,16 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { anyDateSchema, fields, ReasonResponse } from '../entries/entry.dto.ts';
-import { nameSchema } from '../registry.ts';
-import type { CardChange, NewCard } from './cards.service.ts';
+import { nameSchema, NEW_ID, newIdSchema } from '../registry.ts';
+import type { CardChange, CardCreation } from './cards.service.ts';
 import type { NewInvoicePayment } from './invoices.service.ts';
 
 const daySchema = (message: string) => z.int(message).min(1, message).max(31, message);
 const closingDay = daySchema('Informe o dia do fechamento da fatura, de 1 a 31.');
 const dueDay = daySchema('Informe o dia do vencimento da fatura, de 1 a 31.');
 
-export const newCardSchema: z.ZodType<NewCard> = z.object(
-  { name: nameSchema, closingDay, dueDay },
+export const newCardSchema: z.ZodType<CardCreation> = z.object(
+  { id: newIdSchema, name: nameSchema, closingDay, dueDay },
   'Dados inválidos.',
 );
 
@@ -40,9 +40,17 @@ export const newInvoicePaymentSchema: z.ZodType<NewInvoicePayment> = z.object(
   'Dados inválidos.',
 );
 
+export const invoicePaymentEditSchema: z.ZodType<{ accountId: string }> = z.object(
+  { accountId: fields.accountId },
+  'Dados inválidos.',
+);
+
 const DAY = { type: 'integer', minimum: 1, maximum: 31 } as const;
 
 export class NewCardRequest {
+  @ApiProperty(NEW_ID)
+  id?: string;
+
   @ApiProperty({ maxLength: 60 })
   name!: string;
 
@@ -70,7 +78,7 @@ export class CardChangeRequest {
 
 export class CardResponse extends NewCardRequest {
   @ApiProperty({ format: 'uuid' })
-  id!: string;
+  declare id: string;
 
   @ApiProperty()
   archived!: boolean;
@@ -95,6 +103,11 @@ export class NewInvoicePaymentRequest {
 
   @ApiProperty({ format: 'date' })
   paymentDate!: string;
+}
+
+export class InvoicePaymentEditRequest {
+  @ApiProperty({ format: 'uuid', description: 'De onde o dinheiro saiu' })
+  accountId!: string;
 }
 
 export class InvoicePaymentResponse extends NewInvoicePaymentRequest {

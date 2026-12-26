@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -25,7 +26,14 @@ import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
-import { monthSchema, ReasonRequest, reasonSchema } from '../entries/entry.dto.ts';
+import {
+  monthSchema,
+  ReasonRequest,
+  reasonSchema,
+  ClassificationRequest,
+  classificationSchema,
+} from '../entries/entry.dto.ts';
+import type { Classification } from './title-edits.service.ts';
 import {
   AmountChangeRequest,
   amountChangeSchema,
@@ -157,6 +165,22 @@ export class TitlesController {
     @Body(new ZodBodyPipe(amountChangeSchema)) data: AmountChange,
   ): Promise<TitleResponse> {
     return this.titles.changeAmount({ tenantId, companyId, userId }, titleId, data);
+  }
+
+  /** Troca a categoria e o cliente ou fornecedor. Vale para todas as parcelas e os pagamentos. */
+  @Patch(':titleId')
+  @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
+  @ApiBody({ type: ClassificationRequest })
+  @ApiOkResponse({ type: TitleResponse })
+  @ApiConflictResponse({ description: 'Título cancelado ou categoria arquivada' })
+  edit(
+    @CurrentIdentity() { userId }: Identity,
+    @CurrentScope() { tenantId }: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Param('titleId', ParseUUIDPipe) titleId: string,
+    @Body(new ZodBodyPipe(classificationSchema)) data: Classification,
+  ): Promise<TitleResponse> {
+    return this.titles.edit({ tenantId, companyId, userId }, titleId, data);
   }
 
   /** Encerra um título lançado por engano. */

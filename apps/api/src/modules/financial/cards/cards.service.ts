@@ -11,7 +11,7 @@ import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
-import { isUniqueViolation } from '../../../shared/database/errors.ts';
+import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type CompanyTarget, registryUpdate } from '../registry.ts';
@@ -26,6 +26,9 @@ export interface NewCard {
 export type CardChange = { [Field in keyof NewCard]?: NewCard[Field] | undefined } & {
   archived?: boolean | undefined;
 };
+
+/** Sem `id`, quem o cria é a API. */
+export type CardCreation = NewCard & { id?: string | undefined };
 
 @Injectable()
 export class CardsService {
@@ -73,21 +76,32 @@ export class CardsService {
     }
   }
 
-  create({ tenantId, companyId, userId }: CompanyTarget, data: NewCard) {
+  /** Repetir o pedido com o mesmo `id` devolve o que já foi gravado. */
+  create(
+    { tenantId, companyId, userId }: CompanyTarget,
+    { id = randomUUID(), ...data }: CardCreation,
+  ) {
     return this.#refusingRepeatedName(
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const card = await tx.creditCard.create({
-          data: { ...data, tenantId, id: randomUUID(), companyId },
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'CREDIT_CARD_CREATED',
-          subjectId: card.id,
-        });
-        return toView(card);
-      }),
+      retryOnDuplicate('CreditCard', () =>
+        this.database.withTenant(tenantId, async (tx) => {
+          await this.companies.requireCompany(tx, tenantId, companyId);
+          const existing = await tx.creditCard.findUnique({
+            where: { tenantId_id: { tenantId, id } },
+          });
+          if (existing?.companyId === companyId) return toView(existing);
+          if (existing) throw new ConflictException('Este identificador já foi usado.');
+          const card = await tx.creditCard.create({
+            data: { ...data, tenantId, id, companyId },
+          });
+          await this.audit.record(tx, {
+            tenantId,
+            userId,
+            action: 'CREDIT_CARD_CREATED',
+            subjectId: card.id,
+          });
+          return toView(card);
+        }),
+      ),
     );
   }
 

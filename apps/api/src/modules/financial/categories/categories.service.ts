@@ -6,7 +6,7 @@ import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
-import { isUniqueViolation } from '../../../shared/database/errors.ts';
+import { isUniqueViolation, retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type CompanyTarget, difference, type RegistryChange } from '../registry.ts';
@@ -15,6 +15,9 @@ export interface NewCategory {
   name: string;
   kind: FinancialCategoryKind;
 }
+
+/** Sem `id`, quem o cria é a API. */
+export type CategoryCreation = NewCategory & { id?: string | undefined };
 
 @Injectable()
 export class CategoriesService {
@@ -55,26 +58,37 @@ export class CategoriesService {
     return category;
   }
 
-  async create({ tenantId, companyId, userId }: CompanyTarget, data: NewCategory) {
+  /** Repetir o pedido com o mesmo `id` devolve o que já foi gravado. */
+  async create(
+    { tenantId, companyId, userId }: CompanyTarget,
+    { id = randomUUID(), ...data }: CategoryCreation,
+  ) {
     return this.#refusingRepeatedName(
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const category = await tx.financialCategory.create({
-          data: {
-            ...data,
+      retryOnDuplicate('FinancialCategory', () =>
+        this.database.withTenant(tenantId, async (tx) => {
+          await this.companies.requireCompany(tx, tenantId, companyId);
+          const existing = await tx.financialCategory.findUnique({
+            where: { tenantId_id: { tenantId, id } },
+          });
+          if (existing?.companyId === companyId) return toView(existing);
+          if (existing) throw new ConflictException('Este identificador já foi usado.');
+          const category = await tx.financialCategory.create({
+            data: {
+              ...data,
+              tenantId,
+              id,
+              companyId,
+            },
+          });
+          await this.audit.record(tx, {
             tenantId,
-            id: randomUUID(),
-            companyId,
-          },
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'FINANCIAL_CATEGORY_CREATED',
-          subjectId: category.id,
-        });
-        return toView(category);
-      }),
+            userId,
+            action: 'FINANCIAL_CATEGORY_CREATED',
+            subjectId: category.id,
+          });
+          return toView(category);
+        }),
+      ),
     );
   }
 

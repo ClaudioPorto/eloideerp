@@ -8,6 +8,14 @@ const MAX_NAME = 60;
 
 export const nameSchema = lineSchema(MAX_NAME, `Informe o nome, com até ${MAX_NAME} caracteres.`);
 
+/** Quem envia pode escolher o `id`: repetir o pedido com o mesmo não duplica. */
+export const newIdSchema = z.uuid('Identificador inválido.').optional();
+export const NEW_ID = {
+  format: 'uuid',
+  required: false,
+  description: 'Gerado por quem envia; sem ele, a API cria um',
+} as const;
+
 export interface RegistryChange {
   name?: string | undefined;
   archived?: boolean | undefined;

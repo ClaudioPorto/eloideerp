@@ -131,6 +131,10 @@ export class Person {
         paymentDate: '2025-01-10',
       })
       .expect(201);
+    await this.http
+      .patch(`${path}/financial-entries/${entry.body.id}`)
+      .send({ ...ids, contactId: contact.body.id })
+      .expect(200);
     const title = await this.http
       .post(`${path}/financial-titles`)
       .send({
@@ -173,6 +177,10 @@ export class Person {
         startDate: todayInBrazil(),
       })
       .expect(201);
+    await this.http
+      .patch(`${path}/financial-titles/${title.body.id}`)
+      .send({ categoryId: ids.categoryId, contactId: contact.body.id })
+      .expect(200);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -184,6 +192,10 @@ export class Person {
         paymentDate: '2025-02-05',
       })
       .expect(201);
+    await this.http
+      .patch(`${path}/credit-cards/${cardId}/invoice-payments/${paymentId}`)
+      .send({ accountId: reserve.body.id })
+      .expect(200);
     return {
       ...ids,
       reserveId: reserve.body.id as string,
