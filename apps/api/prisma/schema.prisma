@@ -668,14 +668,16 @@ model Quote {
   @@schema("public")
 }
 
-/// Produto ou serviço que a empresa vende. O orçamento copia o nome e o preço: mudar aqui não muda
-/// os que já existem.
+/// Produto ou serviço, vendido ou não. É insumo quando entra na ficha técnica de outro. O orçamento
+/// copia o nome e o preço: mudar aqui não muda os que já existem.
 model Product {
   tenantId        String              @map("tenant_id") @db.Uuid
   /// Pode ser gerado por quem envia, para que repetir o pedido não duplique o cadastro.
   id              String              @db.Uuid
   companyId       String              @map("company_id") @db.Uuid
   kind            ProductKind
+  /// Se a empresa vende. Só o que é vendido aparece nos orçamentos.
+  forSale         Boolean             @default(true) @map("for_sale")
   name            String
   /// Nulo se o preço muda a cada venda.
   price           Decimal?            @db.Decimal(15, 2)
@@ -840,8 +842,6 @@ enum ProductUnit {
 enum ProductKind {
   PRODUCT
   SERVICE
-  /// Entra em receitas e não é vendido.
-  INGREDIENT
 
   @@map("product_kind")
   @@schema("public")

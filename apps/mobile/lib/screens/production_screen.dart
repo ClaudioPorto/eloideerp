@@ -8,7 +8,7 @@ import '../widgets/form.dart';
 import '../widgets/measure_field.dart';
 import '../widgets/shortage_notice.dart';
 
-/// Registra o que foi feito. Se faltar ingrediente, avisa antes, mas deixa registrar.
+/// Registra o que foi feito. Se faltar insumo, avisa antes, mas deixa registrar.
 class ProductionScreen extends StatefulWidget {
   const ProductionScreen({super.key, required this.workspace, required this.product});
 

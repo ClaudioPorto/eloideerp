@@ -17,6 +17,7 @@ import {
   formatRecipe,
   entryMeasures,
   toRecipeMeasured,
+  usersOf,
 } from './stock';
 
 const product = (
@@ -27,7 +28,8 @@ const product = (
 ): Product => ({
   id,
   name: id,
-  kind: 'INGREDIENT',
+  kind: 'PRODUCT',
+  forSale: false,
   price: null,
   unit: 'KILOGRAM',
   content: null,
@@ -113,6 +115,27 @@ it('o que conta em unidades sai inteiro, pelo total', () => {
   // Um arredondamento da receita não abre outra unidade.
   expect(cans(['musse', '3'])).toEqual(['1']);
   expect(cans(['torta', '3'])).toEqual(['2']);
+});
+
+it('um serviço não se arredonda, e a ficha dele baixa os insumos', () => {
+  const service = { kind: 'SERVICE', unit: 'UNIT' } as const;
+  const products: Product[] = [
+    { ...product('festa', null, '1', { montagem: '0.5', bolo: '2' }), ...service },
+    { ...product('montagem', null, '1', { fita: '1' }), ...service },
+    product('bolo', '10'),
+    product('fita', '10'),
+  ];
+  expect(consume(products, [{ productId: 'festa', quantity: '1.5' }])).toEqual([
+    { productId: 'fita', quantity: '0.75' },
+    { productId: 'bolo', quantity: '3' },
+  ]);
+});
+
+it('é insumo o que está na ficha técnica de um item ativo', () => {
+  const cake = product('bolo', null, '1', { farinha: '1' });
+  const names = (products: Product[]) => usersOf(products, 'farinha').map(({ name }) => name);
+  expect(names([cake, product('farinha', null)])).toEqual(['bolo']);
+  expect(names([{ ...cake, archived: true }])).toEqual([]);
 });
 
 it('com a lata de 300 ml, a receita é digitada em ml', () => {

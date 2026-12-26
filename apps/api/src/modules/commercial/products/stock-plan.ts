@@ -2,7 +2,7 @@ import { Prisma } from '../../../generated/prisma/client.ts';
 
 export interface PlanProduct {
   id: string;
-  /** Se conta em unidades, que saem inteiras. */
+  /** Se conta em unidades, que saem inteiras. Um serviço não: meia hora é meia hora. */
   whole: boolean;
   /** `null` se o estoque do produto não é controlado. */
   stock: Prisma.Decimal | null;

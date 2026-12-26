@@ -15,7 +15,7 @@ import 'recipe_screen.dart';
 import 'stock_screen.dart';
 import 'supplier_screen.dart';
 
-/// Estoque e ficha técnica de um produto ou ingrediente.
+/// Estoque, ficha técnica e fornecedores. Um serviço só tem ficha técnica.
 class ProductDetailsScreen extends StatelessWidget {
   const ProductDetailsScreen({super.key, required this.sync, required this.productId});
 
@@ -42,11 +42,17 @@ class ProductDetailsScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 16,
                   children: [
-                    _stock(context, product),
-                    // Um ingrediente mais se compra do que se faz.
-                    ...product.isIngredient
-                        ? [_suppliers(context, product), _recipe(context, product, catalog)]
-                        : [_recipe(context, product, catalog), _suppliers(context, product)],
+                    if (usersOf(catalog, product.id) case final users when users.isNotEmpty)
+                      Text('É insumo de: ${users.map((user) => user.name).join(', ')}.'),
+                    if (product.isService)
+                      _recipe(context, product, catalog)
+                    else ...[
+                      _stock(context, product),
+                      // O que só se usa mais se compra do que se faz.
+                      ...product.forSale
+                          ? [_recipe(context, product, catalog), _suppliers(context, product)]
+                          : [_suppliers(context, product), _recipe(context, product, catalog)],
+                    ],
                     OutlinedButton(
                       onPressed: () => openForm(
                         context,
@@ -55,10 +61,11 @@ class ProductDetailsScreen extends StatelessWidget {
                       ),
                       child: const Text('Editar cadastro'),
                     ),
-                    const Text(
-                      'O que entrou e saiu, e como desfazer uma produção, ficam no site.',
-                      style: TextStyle(fontSize: 13),
-                    ),
+                    if (!product.isService)
+                      const Text(
+                        'O que entrou e saiu, e como desfazer uma produção, ficam no site.',
+                        style: TextStyle(fontSize: 13),
+                      ),
                   ],
                 ),
               ),
@@ -165,21 +172,30 @@ class ProductDetailsScreen extends StatelessWidget {
       title: 'Ficha técnica',
       children: [
         if (recipe == null)
-          const Text(
-            'Se você faz este item, diga o que ele leva e quanto. Assim o sistema baixa os '
-            'ingredientes e avisa o que falta comprar.',
+          Text(
+            '${product.isService ? 'Se este serviço gasta algo' : 'Se você faz este item'}, diga o '
+            'que ele leva e quanto. Assim o sistema baixa os insumos e avisa o que falta comprar.',
           )
         else ...[
-          Text('Para fazer ${formatStock(recipe.makes, product.unit)}, você usa:'),
-          ..._ingredients(recipeNeeds(recipe, recipe.makes), catalog, 0),
-          FilledButton(
-            onPressed: () => openForm(
-              context,
-              sync,
-              (workspace) => ProductionScreen(workspace: workspace, product: product),
-            ),
-            child: const Text('Registrar produção'),
+          Text(
+            '${switch (recipe.makes) {
+              '1' when product.isService => 'Para cada serviço',
+              final makes when product.isService => 'Para ${formatQuantity(makes)} serviços',
+              final makes => 'Para fazer ${formatStock(makes, product.unit)}',
+            }}, você usa:',
           ),
+          ..._ingredients(recipeNeeds(recipe, recipe.makes), catalog, 0),
+          if (product.isService)
+            const Text('Quando você vende, isto sai do estoque.')
+          else
+            FilledButton(
+              onPressed: () => openForm(
+                context,
+                sync,
+                (workspace) => ProductionScreen(workspace: workspace, product: product),
+              ),
+              child: const Text('Registrar produção'),
+            ),
         ],
         OutlinedButton(
           onPressed: () => openForm(
@@ -193,7 +209,7 @@ class ProductDetailsScreen extends StatelessWidget {
     );
   }
 
-  /// O que a receita leva e, dentro de cada item que também é feito, o que ele leva.
+  /// O que a ficha leva e, dentro de cada item que também é feito, o que ele leva.
   static Iterable<Widget> _ingredients(List<Need> needs, List<Product> catalog, int depth) sync* {
     for (final need in needs) {
       final product = catalog.where((product) => product.id == need.productId).firstOrNull;

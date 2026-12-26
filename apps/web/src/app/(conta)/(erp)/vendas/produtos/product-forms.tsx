@@ -1,10 +1,11 @@
 'use client';
 
-import { Package, ShoppingBasket, Wrench } from 'lucide-react';
+import { Package, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AddForm } from '../../../../../components/add-form';
 import { type Choice, ChoiceField } from '../../../../../components/choice-field';
+import { Checkbox } from '../../../../../components/checkbox';
 import { Dialog } from '../../../../../components/dialog';
 import { Field, Form, SelectField, text } from '../../../../../components/form';
 import { RegistryActions } from '../../../../../components/registry-actions';
@@ -31,12 +32,6 @@ type Kind = Product['kind'];
 const KINDS: Choice<Kind>[] = [
   { value: 'PRODUCT', label: 'Produto', icon: Package },
   { value: 'SERVICE', label: 'Serviço', icon: Wrench },
-  {
-    value: 'INGREDIENT',
-    label: 'Ingrediente ou material',
-    hint: 'Você usa para fazer',
-    icon: ShoppingBasket,
-  },
 ];
 
 const UNIT_NAMES = Object.fromEntries(
@@ -78,6 +73,7 @@ export async function sendProduct(
   }
   return send({
     kind: text(data, 'kind') as Kind,
+    forSale: data.has('forSale'),
     name: text(data, 'name'),
     price,
     unit,
@@ -125,10 +121,7 @@ export function AddProduct({ companyId, contacts }: SupplierOptions) {
         )
       }
     >
-      <ProductFields
-        kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']}
-        suppliers={{ companyId, contacts }}
-      />
+      <ProductFields suppliers={{ companyId, contacts }} />
     </AddForm>
   );
 }
@@ -200,7 +193,6 @@ export function ProductActions({ companyId, product }: { companyId: string; prod
       archive={(archived) => changeProduct(companyId, product.id, { archived })}
     >
       <ProductFields
-        kinds={['PRODUCT', 'SERVICE', 'INGREDIENT']}
         initial={{
           ...product,
           price: price === null ? '' : typedAmount(price),
@@ -212,32 +204,47 @@ export function ProductActions({ companyId, product }: { companyId: string; prod
 }
 
 interface ProductFieldsProps {
-  /** O que pode ser escolhido. Com um só, a pergunta não aparece. */
-  kinds: [Kind, ...Kind[]];
+  /** Com ele, não pergunta se é produto ou serviço. */
+  kind?: Kind;
+  /** No orçamento só entra o que é vendido, e a pergunta não aparece. */
+  alwaysSold?: boolean;
   /** Sem eles, o fornecedor não é perguntado. */
   suppliers?: SupplierOptions;
   /** Números como a pessoa digita. */
   initial?: Partial<
-    Pick<Product, 'kind' | 'unit' | 'content' | 'literWeight'> &
+    Pick<Product, 'kind' | 'forSale' | 'unit' | 'content' | 'literWeight'> &
       Record<'name' | 'price' | 'minStock', string>
   >;
 }
 
-export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsProps) {
-  const [kind, setKind] = useState(initial.kind ?? kinds[0]);
+export function ProductFields({
+  kind: onlyKind,
+  alwaysSold = false,
+  suppliers,
+  initial = {},
+}: ProductFieldsProps) {
+  const [kind, setKind] = useState(initial.kind ?? onlyKind ?? 'PRODUCT');
+  const [sold, setSold] = useState(initial.forSale ?? true);
   const [unit, setUnit] = useState(initial.unit ?? 'UNIT');
   return (
     <>
-      {kinds.length > 1 ? (
-        <ChoiceField
-          label="O que é?"
-          name="kind"
-          choices={KINDS.filter(({ value }) => kinds.includes(value))}
-          value={kind}
-          onChange={setKind}
-        />
-      ) : (
+      {onlyKind ? (
         <input type="hidden" name="kind" value={kind} />
+      ) : (
+        <ChoiceField label="O que é?" name="kind" choices={KINDS} value={kind} onChange={setKind} />
+      )}
+      {alwaysSold ? (
+        <input type="hidden" name="forSale" value="on" />
+      ) : (
+        <div>
+          <Checkbox name="forSale" checked={sold} onChange={setSold}>
+            Eu vendo este item
+          </Checkbox>
+          <p className="text-sm">
+            O que você vende aparece nos orçamentos. Vendido ou não, ele pode entrar na ficha
+            técnica de outro.
+          </p>
+        </div>
       )}
       <Field
         label="Nome"
@@ -246,19 +253,19 @@ export function ProductFields({ kinds, suppliers, initial = {} }: ProductFieldsP
         autoFocus
         maxLength={140}
         defaultValue={initial.name}
-        {...(kind !== 'INGREDIENT' && { hint: 'Como aparece no orçamento para o cliente.' })}
+        {...(sold && { hint: 'Como aparece no orçamento para o cliente.' })}
       />
       {kind !== 'SERVICE' && (
         <SelectField
-          label={kind === 'PRODUCT' ? 'Vendido por' : 'Medido em'}
+          label={sold ? 'Vendido por' : 'Medido em'}
           name="unit"
           options={UNIT_NAMES}
           value={unit}
           onChange={(event) => setUnit(event.target.value as Product['unit'])}
-          hint="Não muda depois que tiver estoque ou receita."
+          hint="Não muda depois que tiver estoque ou ficha técnica."
         />
       )}
-      {kind !== 'INGREDIENT' && (
+      {sold && (
         <Field
           label={
             kind === 'PRODUCT' && unit !== 'UNIT'
@@ -308,7 +315,7 @@ function ContentField({ content }: { content: Product['content'] }) {
         required={false}
         maxLength={10}
         defaultValue={initial?.quantity ?? ''}
-        hint="Uma lata de 300 ml, por exemplo. Assim a receita pode pedir em ml ou g. Outro tamanho é outro produto."
+        hint="Uma lata de 300 ml, por exemplo. Assim a ficha técnica pode pedir em ml ou g. Outro tamanho é outro produto."
       />
       <SelectField
         label="Medida"

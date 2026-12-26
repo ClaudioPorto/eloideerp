@@ -241,7 +241,8 @@ BigInt _wholeUnits(BigInt parts) {
 }
 
 /// O mesmo plano da API: usa o que está pronto e, no que faltar, segue a receita. O que conta em
-/// unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata.
+/// unidades sai inteiro, pelo total: duas receitas de meia lata gastam uma lata. Um serviço
+/// não: meia hora é meia hora.
 Map<String, BigInt> _plan(Map<String, Product> products, Iterable<_Part> demands) {
   final used = <String, BigInt>{};
   final asked = <String, BigInt>{};
@@ -250,7 +251,7 @@ Map<String, BigInt> _plan(Map<String, Product> products, Iterable<_Part> demands
     if (product == null) return;
     final before = asked[product.id] ?? BigInt.zero;
     final total = asked[product.id] = before + demand.parts;
-    final parts = product.unit == Unit.unit
+    final parts = product.unit == Unit.unit && !product.isService
         ? _wholeUnits(total) - _wholeUnits(before)
         : demand.parts;
     final already = used[product.id] ?? BigInt.zero;
@@ -318,3 +319,10 @@ String? stockAlert(Product product) {
       ? 'Está acabando: ${formatStock(stock, unit)}'
       : null;
 }
+
+/// Quem leva este item na ficha técnica. Se há alguém, ele é um insumo.
+List<Product> usersOf(List<Product> catalog, String id) => [
+  for (final product in catalog)
+    if (!product.archived && (product.recipe?.items.any((item) => item.productId == id) ?? false))
+      product,
+];

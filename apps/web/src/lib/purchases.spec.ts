@@ -18,7 +18,8 @@ import type { Product } from './session';
 const product = (id: string, change: Partial<Product> = {}): Product => ({
   id,
   name: id,
-  kind: 'INGREDIENT',
+  kind: 'PRODUCT',
+  forSale: false,
   price: null,
   unit: 'KILOGRAM',
   content: null,

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { AddForm } from '../../../../../../components/add-form';
 import { ChoiceField } from '../../../../../../components/choice-field';
+import { Checkbox } from '../../../../../../components/checkbox';
 import { Field, text } from '../../../../../../components/form';
 import { InlineForm } from '../../../../../../components/inline-form';
 import type { ActionResult } from '../../../../../../lib/api-client';
@@ -17,13 +18,7 @@ import {
 import type { Account, Card, Category, PurchaseOrder } from '../../../../../../lib/session';
 import { parseMeasured } from '../../../../../../lib/stock';
 import { useRequestId } from '../../../../../../lib/use-request-id';
-import {
-  CardFields,
-  Checkbox,
-  LaterFields,
-  type Origin,
-  ORIGINS,
-} from '../../../financeiro/add-movement';
+import { CardFields, LaterFields, type Origin, ORIGINS } from '../../../financeiro/add-movement';
 import { INVALID_AMOUNT } from '../../../financeiro/options';
 import { AccountPicker, CategoryPicker } from '../../../financeiro/picker';
 import { MeasureField } from '../../produtos/measure-field';

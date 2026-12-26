@@ -129,6 +129,9 @@ export class StockService {
           }
           throw alreadyRecorded('Esta produção');
         }
+        if (product.kind === 'SERVICE') {
+          throw new ConflictException('Um serviço não tem estoque para produzir.');
+        }
         if (!product.recipeYield) {
           throw new ConflictException('Informe a ficha técnica deste produto antes de produzir.');
         }
@@ -244,6 +247,7 @@ export class StockService {
       where: { tenantId, companyId },
       select: {
         id: true,
+        kind: true,
         unit: true,
         recipeYield: true,
         recipe: { select: { componentId: true, quantity: true }, orderBy: { position: 'asc' } },
@@ -258,7 +262,11 @@ export class StockService {
       new Map(
         products.map((product) => [
           product.id,
-          { ...product, whole: product.unit === 'UNIT', stock: stock.get(product.id) ?? null },
+          {
+            ...product,
+            whole: product.unit === 'UNIT' && product.kind !== 'SERVICE',
+            stock: stock.get(product.id) ?? null,
+          },
         ]),
       ),
       demands,

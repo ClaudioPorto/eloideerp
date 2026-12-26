@@ -77,11 +77,12 @@ export interface Contact {
   archived: boolean;
 }
 
-/** Produto ou serviço que a empresa vende, ou ingrediente que ela usa. As quantidades são texto. */
+/** Produto ou serviço que a empresa vende ou usa. As quantidades são texto. */
 export interface Product {
   id: string;
-  /** Ingrediente ou material não aparece nos orçamentos. */
-  kind: 'PRODUCT' | 'SERVICE' | 'INGREDIENT';
+  kind: 'PRODUCT' | 'SERVICE';
+  /** Só o que é vendido aparece nos orçamentos. Um insumo de outro item também pode ser vendido. */
+  forSale: boolean;
   name: string;
   /** Nulo se muda a cada venda. */
   price: string | null;

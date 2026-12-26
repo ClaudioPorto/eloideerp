@@ -21,7 +21,7 @@ export interface Recipe {
   items: { productId: string; quantity: Prisma.Decimal }[];
 }
 
-/** Ficha técnica: o que um produto leva. Um item pode ter a própria receita. */
+/** Ficha técnica: o que um produto ou serviço leva. Um item pode ter a própria receita. */
 @Injectable()
 export class RecipesService {
   constructor(
@@ -35,9 +35,6 @@ export class RecipesService {
     return this.database.withTenant(tenantId, async (tx) => {
       await lockStock(tx, tenantId, companyId);
       const product = await lockProduct(tx, tenantId, companyId, id);
-      if (product.kind === 'SERVICE') {
-        throw new ConflictException('Um serviço não tem ficha técnica.');
-      }
       const same =
         product.recipeYield?.equals(recipe.yield) &&
         product.recipe.length === recipe.items.length &&
@@ -97,7 +94,7 @@ export class RecipesService {
     { items }: Recipe,
   ) {
     const ids = items.map(({ productId }) => productId.toLowerCase());
-    // O que está sendo usado não pode virar serviço nem mudar de unidade enquanto isso.
+    // O que está sendo usado não pode ser arquivado nem mudar de unidade enquanto isso.
     await tx.$queryRaw`
       SELECT id FROM product
       WHERE tenant_id = ${tenantId}::uuid AND id = ANY(${ids}::uuid[]) ORDER BY id FOR SHARE`;
@@ -108,10 +105,7 @@ export class RecipesService {
       throw new NotFoundException('Produto ou serviço não encontrado.');
     }
     const kept = new Set(product.recipe.map(({ componentId }) => componentId));
-    for (const { id, name, kind, archivedAt } of components) {
-      if (kind === 'SERVICE') {
-        throw new ConflictException(`“${name}” é um serviço e não entra em uma receita.`);
-      }
+    for (const { id, name, archivedAt } of components) {
       if (archivedAt && !kept.has(id)) {
         throw new ConflictException(`“${name}” está arquivado. Reative-o antes.`);
       }
@@ -125,8 +119,8 @@ export class RecipesService {
       const name = components.find(({ id }) => id === cycle)!.name;
       throw new BadRequestException(
         cycle === product.id
-          ? 'Um produto não entra na receita dele mesmo.'
-          : `“${name}” já leva este produto na receita dele. Tire um dos dois.`,
+          ? 'Um item não entra na ficha técnica dele mesmo.'
+          : `“${name}” já leva este item na ficha técnica dele. Tire um dos dois.`,
       );
     }
   }

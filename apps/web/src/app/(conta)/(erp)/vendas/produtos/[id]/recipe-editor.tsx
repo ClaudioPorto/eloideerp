@@ -22,7 +22,7 @@ import { type Measured, MeasureField } from '../measure-field';
 import { NewProductDialog } from '../product-forms';
 
 const MAX_ITEMS = 50;
-const OPENED_HINT = 'Do estoque sai a unidade inteira, mesmo que a receita use só uma parte.';
+const OPENED_HINT = 'Do estoque sai a unidade inteira, mesmo que a ficha use só uma parte.';
 
 interface Row extends Measured {
   key: number;
@@ -45,7 +45,7 @@ export function RecipeEditor({ companyId, product, products }: RecipeEditorProps
         onClick={() => setOpen(!open)}
         className={secondaryButtonClass}
       >
-        {product.recipe ? 'Mudar a receita' : 'Montar a receita'}
+        {product.recipe ? 'Mudar a ficha técnica' : 'Montar a ficha técnica'}
       </button>
       {open && (
         <RecipeForm
@@ -57,12 +57,12 @@ export function RecipeEditor({ companyId, product, products }: RecipeEditorProps
       )}
       {product.recipe && (
         <InlineForm
-          label="Apagar a receita"
+          label="Apagar a ficha técnica"
           item={`de ${product.name}`}
           submitLabel="Confirmar"
           submit={() => removeRecipe(companyId, product.id)}
         >
-          <p>O produto continua cadastrado, e o estoque não muda.</p>
+          <p>{product.name} continua no cadastro, e o estoque não muda.</p>
         </InlineForm>
       )}
     </div>
@@ -79,6 +79,7 @@ function RecipeForm({
 }: RecipeEditorProps & { onSaved: () => void }) {
   const router = useRouter();
   const { recipe, unit } = product;
+  const isService = product.kind === 'SERVICE';
   const [makes, setMakes] = useState(toMeasured(recipe?.yield ?? '1', unit));
   const nextKey = useRef(recipe?.items.length ?? 1);
   const find = (id: string, list = products) => list.find((item) => item.id === id);
@@ -96,10 +97,7 @@ function RecipeForm({
   const all = [
     ...products,
     ...added.filter(({ id }) => !products.some((item) => item.id === id)),
-  ].filter(
-    ({ id, kind, archived }) =>
-      id !== product.id && kind !== 'SERVICE' && (!archived || current.has(id)),
-  );
+  ].filter(({ id, archived }) => id !== product.id && (!archived || current.has(id)));
 
   const change = (key: number, part: Partial<Row>) =>
     setRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
@@ -109,12 +107,12 @@ function RecipeForm({
   async function submit(): Promise<ActionResult> {
     const made = parseMeasured(makes.quantity, measuresOf(unit), makes.measure);
     if (made === null || isZero(made)) {
-      return invalid('Informe quanto a receita faz, como 2 ou 1,5.');
+      return invalid('Informe para quanto é esta ficha, como 2 ou 1,5.');
     }
     const items: NonNullable<Product['recipe']>['items'] = [];
     for (const { productId, quantity: typed, measure } of rows) {
       const chosen = all.find(({ id }) => id === productId);
-      if (!chosen) return invalid('Escolha o ingrediente de cada linha, ou tire a que sobrou.');
+      if (!chosen) return invalid('Escolha o insumo de cada linha, ou tire a que sobrou.');
       const quantity = parseMeasured(typed, recipeMeasures(chosen), measure, 6);
       if (quantity === null || isZero(quantity)) {
         return invalid(`${chosen.name}: informe a quantidade, como 2 ou 1,5.`);
@@ -135,7 +133,7 @@ function RecipeForm({
   return (
     <div className="w-full">
       <Form
-        submitLabel="Salvar receita"
+        submitLabel="Salvar ficha técnica"
         submit={submit}
         onSuccess={() => {
           onSaved();
@@ -143,7 +141,7 @@ function RecipeForm({
         }}
       >
         <MeasureField
-          label="Quanto a receita faz?"
+          label={isService ? 'Para quantos serviços?' : 'Quanto esta ficha faz?'}
           measures={measuresOf(unit)}
           value={makes}
           onChange={setMakes}
@@ -157,14 +155,14 @@ function RecipeForm({
                 key={row.key}
                 className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
               >
-                <legend className="px-1 text-sm font-medium">Ingrediente {index + 1}</legend>
+                <legend className="px-1 text-sm font-medium">Insumo {index + 1}</legend>
                 <SelectField
-                  label="Ingrediente"
+                  label="Insumo"
                   name="productId"
                   options={{ '': 'Escolha' }}
                   groups={{
-                    'Ingredientes e materiais': ofKind('INGREDIENT', row),
                     Produtos: ofKind('PRODUCT', row),
+                    Serviços: ofKind('SERVICE', row),
                   }}
                   value={row.productId}
                   onChange={(event) =>
@@ -185,7 +183,9 @@ function RecipeForm({
                   <MeasureField
                     label="Quantidade"
                     measures={recipeMeasures(chosen)}
-                    hint={chosen.unit === 'UNIT' ? OPENED_HINT : undefined}
+                    hint={
+                      chosen.kind === 'PRODUCT' && chosen.unit === 'UNIT' ? OPENED_HINT : undefined
+                    }
                     value={row}
                     onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
                   />
@@ -193,7 +193,7 @@ function RecipeForm({
                 {rows.length > 1 && (
                   <button
                     type="button"
-                    aria-label={`Tirar ingrediente ${index + 1}`}
+                    aria-label={`Tirar insumo ${index + 1}`}
                     onClick={() => setRows(rows.filter(({ key }) => key !== row.key))}
                     className="flex min-h-11 items-center gap-2 self-end font-medium text-acao"
                   >
@@ -216,15 +216,15 @@ function RecipeForm({
               className={`${secondaryButtonClass} self-start`}
             >
               <Plus aria-hidden="true" className="size-5" />
-              Mais um ingrediente
+              Mais um insumo
             </button>
           )}
         </fieldset>
       </Form>
       {creating !== undefined && (
         <NewProductDialog
-          title="Novo ingrediente"
-          kinds={['INGREDIENT']}
+          title="Novo insumo"
+          initial={{ forSale: false }}
           companyId={companyId}
           onClose={() => setCreating(undefined)}
           onCreate={(created) => {

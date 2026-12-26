@@ -14,6 +14,7 @@ afterAll(() => test.app.close());
 interface Product {
   id: string;
   kind: string;
+  forSale: boolean;
   name: string;
   price: string | null;
   archived: boolean;
@@ -61,6 +62,28 @@ it('cadastra produto e serviço, com ou sem preço, em ordem alfabética', async
   expect((await list(target)).map(({ name }) => name)).toEqual(['Bolo', 'Entrega']);
 });
 
+it('é vendido até a pessoa dizer que não, e isso muda sem mexer no resto', async () => {
+  const target = await owner();
+  const { id, forSale } = await created(target);
+  expect(forSale).toBe(true);
+  const { body } = await change(target, id, { forSale: false }).expect(200);
+  expect(body).toMatchObject({ kind: 'PRODUCT', name: 'Bolo', forSale: false });
+  // Quem não conhece a marca não a apaga.
+  expect((await change(target, id, { name: 'Massa' }).expect(200)).body.forSale).toBe(false);
+});
+
+it('o ingrediente do app antigo vira um produto que não é vendido', async () => {
+  const target = await owner();
+  const flour = { kind: 'INGREDIENT', name: 'Farinha' };
+  const { id, ...saved } = await created(target, flour);
+  expect(saved).toMatchObject({ kind: 'PRODUCT', forSale: false });
+  await change(target, id, { forSale: true }).expect(200);
+  expect((await change(target, id, flour).expect(200)).body).toMatchObject({
+    kind: 'PRODUCT',
+    forSale: false,
+  });
+});
+
 it('muda só o que veio, e repetir o pedido não muda nada', async () => {
   const target = await owner();
   const { id } = await created(target, { price: '45.90' });
@@ -105,6 +128,7 @@ it('com o identificador de quem envia, repetir o pedido não duplica nem desfaz 
 
 it.each([
   [{ kind: 'OTHER' }],
+  [{ forSale: 'sim' }],
   [{ name: ' ' }],
   [{ name: 'a'.repeat(141) }],
   [{ price: '-1' }],

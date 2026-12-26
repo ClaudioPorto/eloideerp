@@ -30,8 +30,18 @@ async function shop() {
   const get = async <T>(path: string) =>
     (await person.http.get(`${base}/${path}`).expect(200)).body as T;
   const supplier = await post('contacts', { name: 'Atacado Fictício' });
-  const flour = await post('products', { kind: 'INGREDIENT', name: 'Farinha', unit: 'KILOGRAM' });
-  const milk = await post('products', { kind: 'INGREDIENT', name: 'Leite', unit: 'KILOGRAM' });
+  const flour = await post('products', {
+    kind: 'PRODUCT',
+    forSale: false,
+    name: 'Farinha',
+    unit: 'KILOGRAM',
+  });
+  const milk = await post('products', {
+    kind: 'PRODUCT',
+    forSale: false,
+    name: 'Leite',
+    unit: 'KILOGRAM',
+  });
   const account = await post('financial-accounts', {
     name: 'Banco',
     kind: 'CHECKING',

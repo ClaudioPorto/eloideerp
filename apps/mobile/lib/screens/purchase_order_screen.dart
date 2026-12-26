@@ -142,6 +142,7 @@ class _PurchaseOrderScreenState extends State<PurchaseOrderScreen> {
         SupplyRows(
           workspace: widget.workspace,
           options: widget.workspace.supplies,
+          newType: ProductKind.product,
           rows: _rows,
           itemLabel: 'Item',
           productLabel: 'O que comprar',

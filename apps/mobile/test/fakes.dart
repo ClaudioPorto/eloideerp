@@ -302,13 +302,7 @@ final bakery = <String, Object?>{
     {'id': 'p3', 'name': 'Atacado Fictício', 'archived': false},
   ],
   'GET companies/c1/products': [
-    _product(
-      'bolo',
-      'Bolo',
-      '1',
-      kind: 'PRODUCT',
-      recipe: ('2', {'farinha': '1', 'recheio': '0.4'}),
-    ),
+    _product('bolo', 'Bolo', '1', forSale: true, recipe: ('2', {'farinha': '1', 'recheio': '0.4'})),
     _product('recheio', 'Recheio', null, recipe: ('1', {'leite': '0.5'})),
     {
       ..._product('farinha', 'Farinha', '2'),
@@ -346,12 +340,13 @@ Map<String, Object?> _product(
   String id,
   String name,
   String? stock, {
-  String kind = 'INGREDIENT',
+  bool forSale = false,
   String unit = 'KILOGRAM',
   (String, Map<String, String>)? recipe,
 }) => {
   'id': id,
-  'kind': kind,
+  'kind': 'PRODUCT',
+  'forSale': forSale,
   'name': name,
   'price': null,
   'unit': unit,

@@ -95,26 +95,28 @@ Package? _package(Object? json) => switch (json) {
 List<T> _active<T>(Object? json, T Function(Json) read) =>
     _list(json, (item) => item).where((item) => item['archived'] != true).map(read).toList();
 
-/// O que um cadastro é. Só o ingrediente ou material não se vende. `code` é o valor usado pela API.
+/// O que um cadastro é. `code` é o valor usado pela API.
 enum ProductKind {
   product('PRODUCT', 'Produto'),
-  service('SERVICE', 'Serviço'),
-  ingredient('INGREDIENT', 'Ingrediente');
+  service('SERVICE', 'Serviço');
 
   const ProductKind(this.code, this.label);
 
   final String code;
   final String label;
 
-  static ProductKind parse(Object? code) => values.firstWhere((kind) => kind.code == code);
+  /// O "ingrediente" que uma versão anterior do app guardou no aparelho é um produto.
+  static ProductKind parse(Object? code) =>
+      values.firstWhere((kind) => kind.code == code, orElse: () => product);
 }
 
-/// Produto, serviço ou ingrediente. As quantidades estão na unidade do cadastro.
+/// Produto ou serviço, vendido ou não. As quantidades estão na unidade do cadastro.
 class Product extends Option {
   const Product({
     required super.id,
     required super.name,
     this.type = ProductKind.product,
+    this.forSale = true,
     this.price,
     this.unit = Unit.unit,
     this.content,
@@ -131,6 +133,7 @@ class Product extends Option {
   /// A cópia feita por uma versão anterior do app não tem os campos do estoque.
   Product.fromJson(super.json)
     : type = ProductKind.parse(json['kind']),
+      forSale = json['kind'] != 'INGREDIENT' && json['forSale'] != false,
       price = json['price'],
       unit = Unit.parse(json['unit']),
       content = switch (json['content']) {
@@ -157,6 +160,9 @@ class Product extends Option {
   static int _byName(Option a, Option b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
 
   final ProductKind type;
+
+  /// Só o que é vendido aparece nos orçamentos. O insumo de outro também pode ser vendido.
+  final bool forSale;
 
   /// `null` se muda a cada venda.
   final String? price;
@@ -191,7 +197,6 @@ class Product extends Option {
   final bool unsent;
 
   bool get isService => type == ProductKind.service;
-  bool get isIngredient => type == ProductKind.ingredient;
 }
 
 Need _need(Json json) => (productId: json['productId'], quantity: json['quantity']);

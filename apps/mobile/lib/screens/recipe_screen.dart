@@ -9,7 +9,7 @@ import '../widgets/message.dart';
 import '../widgets/record_actions.dart';
 import '../widgets/supply_rows.dart';
 
-/// Monta ou muda a ficha técnica: o que um produto leva e quanto.
+/// Monta ou muda a ficha técnica: o que um produto ou serviço leva e quanto.
 class RecipeScreen extends StatefulWidget {
   const RecipeScreen({super.key, required this.workspace, required this.product});
 
@@ -28,7 +28,6 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
   late final _options = [
     for (final option in widget.workspace.catalog)
       if (option.id != widget.product.id &&
-          !option.isService &&
           (!option.archived ||
               (_recipe?.items.any((item) => item.productId == option.id) ?? false)))
         option,
@@ -66,7 +65,7 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
 
   void _remove() => confirmAndRecord(
     title: 'Apagar a ficha técnica?',
-    text: 'O produto continua cadastrado, e o estoque não muda.',
+    text: '${widget.product.name} continua no cadastro, e o estoque não muda.',
     action: 'Apagar',
     record: () => widget.workspace.removeRecipe(widget.product),
     done: 'Ficha técnica apagada.',
@@ -94,16 +93,20 @@ class _RecipeScreenState extends State<RecipeScreen> with RecordActions {
           widget.product.name,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
-        MeasureField(label: 'Quanto a receita faz?', input: _makes, onChanged: () {}),
+        MeasureField(
+          label: widget.product.isService ? 'Para quantos serviços?' : 'Quanto esta ficha faz?',
+          input: _makes,
+          onChanged: () {},
+        ),
         SupplyRows(
           workspace: widget.workspace,
           options: _options,
           rows: _rows,
-          itemLabel: 'Ingrediente',
+          itemLabel: 'Insumo',
           productLabel: 'O que ela leva',
           start: _input,
-          hint: (product) => product.unit == Unit.unit
-              ? 'Do estoque sai a unidade inteira, mesmo que a receita use só uma parte.'
+          hint: (product) => product.unit == Unit.unit && !product.isService
+              ? 'Do estoque sai a unidade inteira, mesmo que a ficha use só uma parte.'
               : null,
         ),
       ],

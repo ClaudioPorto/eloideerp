@@ -56,6 +56,31 @@ void main() {
     });
   });
 
+  test('um serviço não se arredonda, e a ficha dele baixa os insumos', () {
+    Product service(String id, Map<String, String> recipe) =>
+        product(id, null, makes: '1', recipe: recipe, unit: Unit.unit, type: ProductKind.service);
+    final products = [
+      service('festa', {'montagem': '0.5', 'bolo': '2'}),
+      service('montagem', {'fita': '1'}),
+      product('bolo', '10'),
+      product('fita', '10'),
+    ];
+    expect(
+      {
+        for (final need in consume(products, [(productId: 'festa', quantity: '1.5')]))
+          need.productId: need.quantity,
+      },
+      {'fita': '0.75', 'bolo': '3'},
+    );
+  });
+
+  test('o ingrediente guardado por uma versão anterior vira um produto que não é vendido', () {
+    final old = {'id': 'd1', 'name': 'Farinha', 'kind': 'INGREDIENT'};
+    final flour = Product.fromJson(old);
+    expect((flour.type, flour.forSale), (ProductKind.product, false));
+    expect(Product.fromJson({...old, 'kind': 'SERVICE'}).forSale, isTrue);
+  });
+
   test('o que conta em unidades sai inteiro, pelo total', () {
     // Cada pudim leva meia lata; cada musse, um terço; cada torta, dois terços.
     final products = [

@@ -25,7 +25,7 @@ interface ProduceProps {
   products: Product[];
 }
 
-/** Registra o que foi feito. Se faltar ingrediente, avisa antes, mas deixa registrar. */
+/** Registra o que foi feito. Se faltar insumo, avisa antes, mas deixa registrar. */
 export function Produce({ companyId, product, products }: ProduceProps) {
   const withRequestId = useRequestId();
   const recipe = product.recipe!;
@@ -92,7 +92,7 @@ export function UndoProduction({
       submitLabel="Confirmar"
       submit={() => undoProduction(companyId, productId, productionId)}
     >
-      <p>Os ingredientes voltam para o estoque.</p>
+      <p>Os insumos voltam para o estoque.</p>
     </InlineForm>
   );
 }

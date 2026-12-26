@@ -479,7 +479,8 @@ void main() {
 
     ProductData data(
       String name, {
-      ProductKind type = ProductKind.ingredient,
+      ProductKind type = ProductKind.product,
+      bool forSale = false,
       Unit unit = Unit.kilogram,
       String? price,
       String? minStock,
@@ -488,6 +489,7 @@ void main() {
     }) => (
       name: name,
       type: type,
+      forSale: forSale,
       price: price,
       unit: unit,
       content: content,
@@ -511,11 +513,19 @@ void main() {
       await workspace.createProduct(data('Farinha', minStock: '2'), supplierId: supplier.id);
       await workspace.createProduct(data('Leite', literWeight: '1.03'));
       await workspace.createProduct(data('Recheio'));
-      await workspace.createProduct(data('Bolo', type: ProductKind.product, price: '45.9'));
-      await workspace.createProduct(data('Entrega', type: ProductKind.service, unit: Unit.unit));
+      await workspace.createProduct(data('Bolo', forSale: true, price: '45.9'));
+      await workspace.createProduct(
+        data('Entrega', type: ProductKind.service, forSale: true, unit: Unit.unit),
+      );
+      await workspace.createProduct(data('Fita', unit: Unit.meter));
+      await sync.workspace!.saveRecipe(found('Entrega'), (
+        makes: '1',
+        items: [(productId: found('Fita').id, quantity: '1.5')],
+      ));
+      await move('Fita', StockChange.entry, '10');
       await sync.workspace!.editProduct(
         found('Bolo'),
-        data('Bolo grande', type: ProductKind.product, price: '60'),
+        data('Bolo grande', forSale: true, price: '60'),
         archived: false,
       );
       await sync.workspace!.saveRecipe(found('Recheio'), (
@@ -553,6 +563,13 @@ void main() {
           quantity: '30.333',
           unitPrice: '60',
         ),
+        // Vender o serviço baixa os insumos da ficha dele.
+        QuoteItem(
+          productId: found('Entrega').id,
+          description: 'Entrega',
+          quantity: '1.5',
+          unitPrice: '10',
+        ),
       ],
       total: '0',
     );
@@ -577,6 +594,7 @@ void main() {
         ],
       );
     });
+    expect((found('Entrega').stock, found('Fita').stock), (null, '7.75'));
     expect(found('Leite').supplier!.name, 'Atacado Fictício');
     expect(suggestOrders(sync.workspace!.catalog), isEmpty);
 
@@ -677,7 +695,7 @@ void main() {
           content: (quantity: '0.3', unit: Unit.liter),
         ),
       );
-      await workspace.createProduct(data('Pudim', type: ProductKind.product, unit: Unit.unit));
+      await workspace.createProduct(data('Pudim', forSale: true, unit: Unit.unit));
       await sync.workspace!.saveSupplier(found('Leite condensado'), seller('Mercado 2'), (
         package: null,
         price: '6.5',
