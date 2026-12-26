@@ -21,6 +21,13 @@ describe('API', () => {
     expect(response.headers).not.toHaveProperty('x-powered-by');
   });
 
+  it('mantém abertas as conexões ociosas do proxy', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/v1/health/live')
+      .set('Connection', 'keep-alive');
+    expect(response.headers['keep-alive']).toBe('timeout=600');
+  });
+
   it('libera CORS só para a origem da web', async () => {
     const response = await request(app.getHttpServer())
       .get('/v1/health/live')
