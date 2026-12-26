@@ -1,8 +1,14 @@
 import { addDays, formatDate, todayInBrazil } from './dates';
 import { formatReais } from './money';
-import { offerOf, suggestedTotal, suggestOrders } from './purchases';
+import {
+  offerOf,
+  replenish,
+  type SuggestedOrder,
+  type SuggestedProduction,
+  suggestedTotal,
+} from './purchases';
 import type { Contact, Product, PurchaseOrder } from './session';
-import { alertText, onWay, stockAlert, usersOf } from './stock';
+import { alertText, formatStock, onWay, stockAlert, usersOf } from './stock';
 
 /** O que pede uma ação da pessoa. Some sozinho quando ela resolve. */
 export interface Notice {
@@ -19,6 +25,7 @@ export interface Notice {
 export const NOTICE_GROUPS = {
   missing: 'Em falta',
   low: 'Estoque acabando',
+  production: 'Produção sugerida',
   purchase: 'Compras para você aprovar',
   late: 'Compras atrasadas',
   registry: 'Cadastros para conferir',
@@ -32,9 +39,13 @@ export function noticesOf(
   orders: PurchaseOrder[],
   today: string,
 ): Notice[] {
+  const { productions, orders: suggested } = replenish(products);
+  const toMake = new Set(productions.map(({ product }) => product.id));
   return [
-    ...stockNotices(products),
-    ...purchaseNotices(products),
+    // O que se faz já vem com a quantidade sugerida, logo abaixo.
+    ...stockNotices(products.filter(({ id }) => !toMake.has(id))),
+    ...productions.map(productionNotice),
+    ...suggested.map(purchaseNotice),
     ...lateNotices(products, orders, today),
     ...registryNotices(products, contacts),
   ];
@@ -64,19 +75,33 @@ function stockNotices(products: Product[]): Notice[] {
   ];
 }
 
-function purchaseNotices(products: Product[]): Notice[] {
-  return suggestOrders(products).map(({ supplier, items }) => {
-    const total = suggestedTotal(items);
-    const names = items.map(({ product }) => product.name).join(', ');
-    return {
-      id: `compra-${supplier?.id ?? 'nenhum'}`,
-      group: 'purchase',
-      title: supplier ? `Comprar de ${supplier.name}` : 'Comprar sem fornecedor definido',
-      text: total ? `${names}. Previsto: ${formatReais(total)}.` : `${names}.`,
-      href: `/vendas/compras/nova?fornecedor=${supplier?.id ?? 'nenhum'}`,
-      action: 'Conferir o pedido',
-    };
-  });
+function productionNotice({ product, quantity }: SuggestedProduction): Notice {
+  const { id, name, unit } = product;
+  const alert = stockAlert(product);
+  return {
+    id: `producao-${id}`,
+    group: 'production',
+    title: name,
+    text: [
+      ...(alert ? [`${alertText(alert, product)}${onWay(product)}.`] : []),
+      quantity ? `Sugestão: fazer ${formatStock(quantity, unit)}.` : 'Diga quanto quer fazer.',
+    ].join(' '),
+    href: productPath(id),
+    action: 'Registrar a produção',
+  };
+}
+
+function purchaseNotice({ supplier, items }: SuggestedOrder): Notice {
+  const total = suggestedTotal(items);
+  const names = items.map(({ product }) => product.name).join(', ');
+  return {
+    id: `compra-${supplier?.id ?? 'nenhum'}`,
+    group: 'purchase',
+    title: supplier ? `Comprar de ${supplier.name}` : 'Comprar sem fornecedor definido',
+    text: total ? `${names}. Previsto: ${formatReais(total)}.` : `${names}.`,
+    href: `/vendas/compras/nova?fornecedor=${supplier?.id ?? 'nenhum'}`,
+    action: 'Conferir o pedido',
+  };
 }
 
 /** Passou do prazo do item mais demorado. Sem prazo cadastrado, não há como saber. */

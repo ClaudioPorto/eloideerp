@@ -2,7 +2,7 @@ import { ShoppingCart } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../../components/area';
 import { PageHeader } from '../../../../../../components/page-header';
-import { suggestOrders } from '../../../../../../lib/purchases';
+import { replenish } from '../../../../../../lib/purchases';
 import { type Company, getContacts, getProducts } from '../../../../../../lib/session';
 import { requireWorkspace } from '../../../../../../lib/workspace';
 import { readDemand, type Search } from '../demand';
@@ -36,7 +36,7 @@ async function NewOrder({ company, search }: { company: Company; search: Search 
     getContacts(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const suggested = suggestOrders(products, demand?.needs).find(
+  const suggested = replenish(products, demand?.needs).orders.find(
     ({ supplier }) => (supplier?.id ?? 'nenhum') === search.fornecedor,
   );
   const active = contacts.filter(({ archived }) => !archived);

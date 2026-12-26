@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../format.dart';
 import '../purchases.dart';
-import '../stock.dart';
 import '../theme.dart';
 import '../widgets/cards.dart';
 import 'entries_screen.dart';
@@ -109,21 +108,19 @@ class SummaryView extends StatelessWidget {
 
   /// O que precisa ser comprado ou feito.
   List<Widget> _lowStock() {
+    final (:orders, :productions) = replenish(catalog);
     final toBuy = [
-      for (final order in suggestOrders(catalog))
+      for (final order in orders)
         for (final item in order.items) item.product.name,
     ];
-    final toMake = [
-      for (final product in catalog)
-        if (product.recipe != null && stockAlert(product) != null) product.name,
-    ];
+    final toMake = [for (final item in productions) item.product.name];
     final names = [...toBuy, ...toMake];
     if (names.isEmpty) return const [];
     final more = names.length - _maxItems;
     return [
       const SizedBox(height: 16),
       Section(
-        title: 'Estoque baixo em ${names.length} ${names.length == 1 ? 'item' : 'itens'}',
+        title: 'Hora de repor ${names.length} ${names.length == 1 ? 'item' : 'itens'}',
         color: Brand.alertaClaro,
         children: [
           Text('${names.take(_maxItems).join(', ')}${more > 0 ? ' e mais $more' : ''}.'),

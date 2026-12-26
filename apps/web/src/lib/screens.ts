@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Building2,
   CalendarCheck,
+  CalendarClock,
   ChartNoAxesColumn,
   CircleUserRound,
   Coins,
@@ -82,6 +83,7 @@ const AREAS: Area[] = [
     ownerNeeds: 'FINANCIAL',
     screens: [
       { href: '/vendas/estoque', label: 'Estoque atual', icon: PackageSearch },
+      { href: '/vendas/estoque/previsao', label: 'Previsão', icon: CalendarClock },
       { href: '/vendas/compras', label: 'Compras', icon: Truck },
     ],
   },

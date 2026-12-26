@@ -13,36 +13,99 @@ typedef SuggestedItem = ({Product product, Offer? offer, String? quantity});
 /// O que o sistema sugere comprar de um fornecedor.
 typedef SuggestedOrder = ({Option? supplier, List<SuggestedItem> items});
 
-/// Um pedido por fornecedor principal, com a mesma regra da web: entra o que falta, acabou ou chegou
-/// ao aviso, contando o que está a caminho e o que `demands` vai gastar. A quantidade cobre a falta,
-/// deixa o dobro do aviso no estoque e sobe até fechar as embalagens. O que tem receita se faz, não
-/// se compra.
-List<SuggestedOrder> suggestOrders(Iterable<Product> products, [List<Need> demands = const []]) {
-  final used = {for (final need in consume(products, demands)) need.productId: need.quantity};
+/// O que o sistema sugere fazer. Sem quantidade, a pessoa é quem diz quanto.
+typedef SuggestedProduction = ({Product product, String? quantity});
+
+/// O que comprar, um pedido por fornecedor principal, e o que fazer.
+typedef Replenishment = ({List<SuggestedOrder> orders, List<SuggestedProduction> productions});
+
+/// A mesma regra da web: entra o que falta, acabou ou chegou à hora de repor, contando o que está a
+/// caminho e o que `demands` vai gastar. A quantidade volta ao estoque ideal. O que tem receita se
+/// faz, e o que essa produção gasta também entra na conta do que comprar. A compra sobe até fechar as
+/// embalagens.
+Replenishment replenish(Iterable<Product> products, [List<Need> demands = const []]) {
+  final spent = <String, BigInt>{};
+  void spend(String id, BigInt parts) => spent[id] = (spent[id] ?? BigInt.zero) + parts;
+  for (final (:productId, :quantity) in demands) {
+    spend(productId, toParts(quantity));
+  }
+
   final orders = <String?, SuggestedOrder>{};
-  for (final product in products) {
-    final Product(:id, :stock, :onOrder, :unit, :supplier) = product;
-    if (stock == null || product.recipe != null || product.archived) continue;
-    final coming = toParts(onOrder);
-    final left = toParts(stock) + coming - toParts(used[id] ?? '0');
-    final min = toParts(product.minStock ?? '0');
-    if (left > min || (left == min && min == BigInt.zero && coming > BigInt.zero)) continue;
-    final offer = offerOf(product, supplier?.id);
-    final missing = min * BigInt.two - left;
+  final productions = <SuggestedProduction>[];
+  for (final product in _usersFirst(products)) {
+    final Product(:id, :unit, :stock, :recipe, :supplier) = product;
+    final asked = spent[id] ?? BigInt.zero;
+    final used = unit.isWhole && !product.isService ? wholeUnits(asked) : asked;
+    final left = toParts(stock ?? '0') + toParts(product.onOrder) - used;
+    final refill = _refillOf(product, left);
+    if (refill == null) continue;
+    final offer = recipe == null ? offerOf(product, supplier?.id) : null;
+    final quantity = refill > BigInt.zero ? toBuy(fromParts(refill), unit, offer) : null;
+    final isStocked = stock != null && !product.archived;
+    if (recipe != null && quantity != null) {
+      for (final need in needsOf(recipe, isStocked ? toParts(quantity) : refill)) {
+        spend(need.productId, need.parts);
+      }
+    }
+    if (!isStocked) continue;
+    if (recipe != null) {
+      productions.add((product: product, quantity: quantity));
+      continue;
+    }
     orders.putIfAbsent(supplier?.id, () => (supplier: supplier, items: [])).items.add((
       product: product,
       offer: offer,
-      quantity: missing > BigInt.zero ? toBuy(fromParts(missing), unit, offer) : null,
+      quantity: quantity,
     ));
   }
-  // Quem não tem fornecedor fica por último.
-  return orders.values.toList()..sort(
-    (a, b) => switch ((a.supplier, b.supplier)) {
-      (final a?, final b?) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      (null, _) => 1,
-      _ => -1,
-    },
+  final position = {for (final (index, product) in products.indexed) product.id: index};
+  int byList(Product a, Product b) => position[a.id]!.compareTo(position[b.id]!);
+  for (final order in orders.values) {
+    order.items.sort((a, b) => byList(a.product, b.product));
+  }
+  return (
+    productions: productions..sort((a, b) => byList(a.product, b.product)),
+    // Quem não tem fornecedor fica por último.
+    orders: orders.values.toList()
+      ..sort(
+        (a, b) => switch ((a.supplier, b.supplier)) {
+          (final a?, final b?) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          (null, _) => 1,
+          _ => -1,
+        },
+      ),
   );
+}
+
+/// Quanto falta para o ideal, se `left`, o que vai sobrar, pede para repor; senão, `null`. Do que não
+/// tem estoque controlado, só o que foi pedido: ele é feito na hora.
+BigInt? _refillOf(Product product, BigInt left) {
+  if (product.stock == null || product.archived) return left.isNegative ? -left : null;
+  final levels = levelsOf(product);
+  final (:reorderAt, :ideal) = levels ?? (reorderAt: BigInt.zero, ideal: BigInt.zero);
+  if (left > reorderAt) return null;
+  // Zerado não pede nada se já há um pedido a caminho, ou se é feito na hora de vender.
+  final canWait = !isZero(product.onOrder) || (product.recipe != null && levels == null);
+  if (left == BigInt.zero && reorderAt == BigInt.zero && canWait) return null;
+  return ideal - left;
+}
+
+/// Quem usa um item vem antes dele, para o gasto já estar somado na vez dele.
+Iterable<Product> _usersFirst(Iterable<Product> products) {
+  final byId = {for (final product in products) product.id: product};
+  final seen = <String>{};
+  final ordered = <Product>[];
+  void visit(String id) {
+    final product = byId[id];
+    if (product == null || !seen.add(id)) return;
+    for (final item in product.recipe?.items ?? const <Need>[]) {
+      visit(item.productId);
+    }
+    ordered.add(product);
+  }
+
+  byId.keys.forEach(visit);
+  return ordered.reversed;
 }
 
 Offer? offerOf(Product product, String? supplierId) =>

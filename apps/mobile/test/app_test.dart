@@ -733,7 +733,7 @@ Entrega no sábado.''');
     await open(tester, api);
     api.offline = true;
     // 1. O aviso do início leva às compras.
-    expect(find.text('Estoque baixo em 1 item'), findsOneWidget);
+    expect(find.text('Hora de repor 1 item'), findsOneWidget);
     await expectAccessible(tester);
     await tester.tap(find.byTooltip(RegExp('^Avisos: ')));
     await tester.pumpAndSettle();
@@ -812,7 +812,7 @@ Entrega no sábado.''');
     expect(find.text('Avisos do estoque'), findsNothing);
     await back(tester);
     await tapText(tester, 'Resumo');
-    expect(find.textContaining('Estoque baixo'), findsNothing);
+    expect(find.textContaining('Hora de repor'), findsNothing);
     // 24.567,00 − 38,50
     expect(find.text('R\$\u00A024.528,50'), findsOneWidget);
 
@@ -845,6 +845,39 @@ Entrega no sábado.''');
       'purchaseDate': day(0),
       'payment': {'when': 'NOW', 'accountId': 'a1'},
     });
+  });
+
+  testWidgets('mostra a previsão do produto e sugere produzir', (tester) async {
+    final [cake, ...others] = (bakery['GET companies/c1/products']! as List).cast<Json>();
+    final api = FakeApi({
+      ...bakery,
+      'GET companies/c1/products': [
+        {
+          ...cake,
+          'forecast': {
+            'daily': '0.5',
+            'historyDays': 12,
+            'isInitial': true,
+            'deliveryDays': 1,
+            'coverDays': 5,
+            'reorderAt': '1',
+            'ideal': '3',
+          },
+        },
+        ...others,
+      ],
+    });
+    await open(tester, api);
+    await tester.tap(find.byTooltip(RegExp('^Avisos: ')));
+    await tester.pumpAndSettle();
+    expect(find.text('Produção sugerida (1)'), findsOneWidget);
+    await tapText(tester, 'Bolo');
+    expect(find.text('Previsão'), findsOneWidget);
+    expect(find.text('3\u00A0kg'), findsOneWidget);
+    expect(find.text('2 dias'), findsOneWidget);
+    expect(find.text('Deve sair 7,5\u00A0kg\nFaltam 6,5\u00A0kg'), findsOneWidget);
+    expect(find.textContaining('Sugestão inicial: só há 12 dias'), findsOneWidget);
+    await expectAccessible(tester);
   });
 
   testWidgets('sem internet, compra em caixa, e o estoque recebe em unidades', (tester) async {

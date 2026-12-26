@@ -8,6 +8,7 @@ import 'stock.dart';
 enum NoticeGroup {
   missing('Em falta'),
   low('Estoque acabando'),
+  production('Produção sugerida'),
   purchase('Compras para você aprovar'),
   late('Compras atrasadas'),
   registry('Cadastros para conferir');
@@ -52,12 +53,19 @@ List<Notice> buildNotices({
   required List<PurchaseOrder> orders,
   required DateTime today,
 }) {
-  final stock = [for (final product in catalog) ?_stockNotice(product)];
+  final (orders: suggested, :productions) = replenish(catalog);
+  final toMake = {for (final item in productions) item.product.id};
+  // O que se faz já vem com a quantidade sugerida, logo abaixo.
+  final stock = [
+    for (final product in catalog)
+      if (!toMake.contains(product.id)) ?_stockNotice(product),
+  ];
   final active = {for (final contact in contacts) contact.id};
   return [
     ...stock.where((notice) => notice.group == NoticeGroup.missing),
     ...stock.where((notice) => notice.group == NoticeGroup.low),
-    for (final order in suggestOrders(catalog)) _purchaseNotice(order),
+    ...productions.map(_productionNotice),
+    ...suggested.map(_purchaseNotice),
     for (final order in orders) ?_lateNotice(order, catalog, today),
     for (final product in catalog)
       if (_problems(product, catalog, active) case final problems when problems.isNotEmpty)
@@ -78,6 +86,21 @@ Notice? _stockNotice(Product product) {
     group: stock > BigInt.zero ? NoticeGroup.low : NoticeGroup.missing,
     title: product.name,
     text: '${[alert, ?onTheWay(product)].join(', ')}.',
+    product: product,
+  );
+}
+
+Notice _productionNotice(SuggestedProduction production) {
+  final (:product, :quantity) = production;
+  return Notice(
+    group: NoticeGroup.production,
+    title: product.name,
+    text: [
+      if (stockAlert(product) case final alert?) '${[alert, ?onTheWay(product)].join(', ')}.',
+      quantity == null
+          ? 'Diga quanto quer fazer.'
+          : 'Sugestão: fazer ${formatStock(quantity, product.unit)}.',
+    ].join(' '),
     product: product,
   );
 }

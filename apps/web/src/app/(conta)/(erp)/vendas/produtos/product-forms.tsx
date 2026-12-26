@@ -156,6 +156,7 @@ export function NewProductDialog({
                   recipe: null,
                   stock: null,
                   onOrder: '0',
+                  forecast: null,
                   supplier: null,
                   suppliers: [],
                   createdAt: new Date().toISOString(),
@@ -278,13 +279,14 @@ export function ProductFields({
       )}
       {kind !== 'SERVICE' && (
         <Field
-          label={`Avisar quando o estoque chegar a (${UNITS[unit].label}), se quiser`}
+          label={`Avisar para repor quando chegar a (${UNITS[unit].label}), se quiser`}
           name="minStock"
           inputMode="decimal"
           autoComplete="off"
           required={false}
           maxLength={10}
           defaultValue={initial.minStock}
+          hint="Em branco, o sistema calcula pelo que você vende e usa."
         />
       )}
       {kind !== 'SERVICE' && suppliers && (

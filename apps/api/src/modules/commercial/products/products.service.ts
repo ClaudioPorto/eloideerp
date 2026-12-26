@@ -11,6 +11,7 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { forecastOf, usageOf } from './forecast.ts';
 import { isMass, isWhole } from './units.ts';
 
 export interface Content {
@@ -296,6 +297,17 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
   const ids = products.map(({ id }) => id);
   const stock = await stockOf(tx, tenantId, ids);
   const onOrder = await onOrderOf(tx, tenantId, ids);
+  const usage = await usageOf(tx, tenantId, ids);
+  const forecast = (product: ProductWithRelated) => {
+    const used = usage.get(product.id);
+    if (!used || product.kind === 'SERVICE') return null;
+    const main = product.suppliers.find(({ contactId }) => contactId === product.supplierId);
+    return forecastOf(used, {
+      whole: isWhole(product.unit),
+      made: product.recipeYield !== null,
+      deliveryDays: main?.deliveryDays ?? null,
+    });
+  };
   return products.map((product) => ({
     id: product.id,
     kind: product.kind,
@@ -319,6 +331,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
     minStock: product.minStock?.toFixed() ?? null,
     stock: stock.get(product.id)?.toFixed() ?? null,
     onOrder: onOrder.get(product.id)?.toFixed() ?? '0',
+    forecast: forecast(product),
     supplier: product.supplier,
     suppliers: product.suppliers.map((supplier) => ({
       id: supplier.contactId,

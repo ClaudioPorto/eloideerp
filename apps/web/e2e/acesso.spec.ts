@@ -695,11 +695,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(stock).toContainText('4 kg');
   await expectAccessible(page);
   await page.goto('/painel');
-  await expect(page.getByRole('heading', { name: 'Estoque baixo em 1 item' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hora de repor 1 item' })).toBeVisible();
   await expectAccessible(page);
   await page.goto('/vendas/estoque');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
-    'FarinhaFalta: 0,98 kg',
+    'FarinhaFalta: 0,98 kgComprar 0,98 kg',
   );
   await expectAccessible(page);
   await page.goto('/vendas/produtos');
@@ -859,6 +859,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
     'FarinhaFalta: 0,2 kg',
   );
+  await page.getByRole('link', { name: 'Ver a previsão' }).click();
+  await expect(page.getByText('Ainda é cedo para calcular.')).toBeVisible();
+  await expectAccessible(page);
+  await page.goBack();
   await page.getByRole('link', { name: 'Farinha', exact: true }).click();
   await page.getByRole('link', { name: 'Venda do orçamento 1' }).click();
   await expect(paper).toBeVisible();
@@ -1121,6 +1125,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas/novo',
     '/vendas/produtos',
     '/vendas/estoque',
+    '/vendas/estoque/previsao',
     '/avisos',
     '/busca',
     '/vendas/compras',

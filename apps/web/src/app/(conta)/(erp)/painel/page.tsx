@@ -46,8 +46,7 @@ import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoic
 import { resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
-import { suggestOrders } from '../../../../lib/purchases';
-import { stockAlert } from '../../../../lib/stock';
+import { replenish } from '../../../../lib/purchases';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Início' };
@@ -103,13 +102,13 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
   const items = resultItems(result);
-  const toBuy = suggestOrders(products).flatMap((order) => order.items);
-  const toMake = products.filter((product) => product.recipe && stockAlert(product));
-  const lowStock = [...toBuy.map(({ product }) => product), ...toMake];
+  const { orders, productions } = replenish(products);
+  const toBuy = orders.flatMap((order) => order.items);
+  const lowStock = [...toBuy, ...productions].map(({ product }) => product);
   const stockNotice = lowStock.length > 0 && (
     <Notice
       id="aviso-estoque"
-      title={`Estoque baixo em ${lowStock.length} ${lowStock.length === 1 ? 'item' : 'itens'}`}
+      title={`Hora de repor ${lowStock.length} ${lowStock.length === 1 ? 'item' : 'itens'}`}
       href={toBuy.length > 0 ? '/vendas/compras' : '/vendas/estoque'}
       action={toBuy.length > 0 ? 'Ver o que comprar' : 'Ver o que fazer'}
     >

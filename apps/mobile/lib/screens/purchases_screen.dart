@@ -30,7 +30,10 @@ class PurchasesScreen extends StatelessWidget {
       listenable: sync,
       builder: (context, _) {
         final workspace = sync.workspace;
-        final suggested = suggestOrders(workspace?.catalog ?? const [], demands);
+        final (orders: suggested, :productions) = replenish(
+          workspace?.catalog ?? const [],
+          demands,
+        );
         final open = workspace?.purchaseOrders ?? const <PurchaseOrder>[];
         Contact? contactOf(SuggestedOrder order) =>
             workspace?.contacts.where((contact) => contact.id == order.supplier?.id).firstOrNull;
@@ -38,12 +41,18 @@ class PurchasesScreen extends StatelessWidget {
           padding: const EdgeInsets.all(16),
           children: [
             const Text(
-              'O sistema monta os pedidos com o que está faltando. Você confere, muda o que quiser '
-              'e envia ao fornecedor.',
+              'O sistema monta os pedidos com o que falta e com o que a previsão pede. Você confere, '
+              'muda o que quiser e envia ao fornecedor.',
             ),
             if (reason case final reason?) ...[
               const SizedBox(height: 12),
               Text('Já conta o que você precisa para $reason.'),
+            ],
+            if (productions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Já conta o que você vai gastar para fazer ${[for (final (:product, :quantity) in productions) quantity == null ? product.name : '${product.name} (${formatStock(quantity, product.unit)})'].join(', ')}.',
+              ),
             ],
             const SizedBox(height: 16),
             if (suggested.isEmpty)

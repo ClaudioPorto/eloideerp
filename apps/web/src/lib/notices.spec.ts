@@ -18,6 +18,7 @@ const product = (id: string, data: Partial<Product> = {}): Product => ({
   minStock: null,
   stock: '10',
   onOrder: '0',
+  forecast: null,
   createdAt: '2026-12-01T12:00:00.000Z',
   supplier: market,
   suppliers: [{ ...market, package: null, price: '2.00', minQuantity: null, deliveryDays: 3 }],
@@ -97,7 +98,9 @@ it('diz o que já está a caminho', () => {
 
 it('o que tem ficha técnica se produz, não se compra', () => {
   const cake = product('bolo', { stock: '0', minStock: '1', recipe: recipe('farinha') });
-  expect(summary([cake, product('farinha')])).toEqual(['missing: bolo: Acabou.']);
+  expect(summary([cake, product('farinha')])).toEqual([
+    'production: bolo: Acabou. Sugestão: fazer 2 kg.',
+  ]);
 });
 
 it('avisa da compra que passou do prazo de entrega', () => {

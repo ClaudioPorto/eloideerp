@@ -9,7 +9,7 @@ List<(String?, List<(String, String?)>)> suggested(
   List<Product> products, [
   List<Need> demands = const [],
 ]) => [
-  for (final (:supplier, :items) in suggestOrders(products, demands))
+  for (final (:supplier, :items) in replenish(products, demands).orders)
     (supplier?.name, [for (final item in items) (item.product.id, item.quantity)]),
 ];
 
@@ -79,6 +79,77 @@ void main() {
     });
   });
 
+  group('reposição pela previsão', () {
+    Forecast forecast(String reorderAt, String ideal) => Forecast(
+      daily: '1',
+      historyDays: 60,
+      isInitial: false,
+      deliveryDays: 3,
+      coverDays: 10,
+      reorderAt: reorderAt,
+      ideal: ideal,
+    );
+    List<(String, String?)> made(List<Product> products, [List<Need> demands = const []]) => [
+      for (final (:product, :quantity) in replenish(products, demands).productions)
+        (product.id, quantity),
+    ];
+
+    test('repõe até o ideal; o valor escolhido muda quando, não quanto a mais', () {
+      Iterable<Object> of(String stock, [String? minStock]) =>
+          suggested([product('farinha', stock, minStock: minStock, forecast: forecast('6', '20'))])
+              .expand((order) => order.$2);
+      expect(of('7'), isEmpty);
+      expect(of('6'), [('farinha', '14')]);
+      expect(of('6', '2'), isEmpty);
+      expect(of('2', '2'), [('farinha', '14')]);
+      expect(of('0', '0'), [('farinha', '14')]);
+    });
+
+    test('sugere produzir, e a produção entra no que comprar', () {
+      final products = [
+        product('farinha', '5', forecast: forecast('2', '8')),
+        product(
+          'bolo',
+          '1',
+          unit: Unit.unit,
+          forecast: forecast('2', '10'),
+          makes: '1',
+          recipe: {'farinha': '0.5', 'recheio': '0.2'},
+        ),
+        product('recheio', '1', makes: '1', recipe: {'leite': '2'}),
+        product('leite', '1'),
+      ];
+      // Bolo: 9. Recheio: usa 1,8 e tem 1, então 0,8. Leite: usa 1,6 e tem 1.
+      expect(made(products), [('bolo', '9'), ('recheio', '0.8')]);
+      // Sobra 0,5 kg de farinha, que volta a 8.
+      expect(suggested(products).single.$2, [('farinha', '7.5'), ('leite', '0.6')]);
+    });
+
+    test('o que é feito na hora só gasta os insumos', () {
+      final products = [
+        product(
+          'festa',
+          null,
+          type: ProductKind.service,
+          unit: Unit.unit,
+          makes: '1',
+          recipe: {'bolo': '1'},
+        ),
+        product('bolo', '0', makes: '1', recipe: {'farinha': '1'}),
+        product('farinha', '1'),
+      ];
+      const demands = [(productId: 'festa', quantity: '1.5')];
+      expect(made(products), isEmpty);
+      expect(made(products, demands), [('bolo', '1.5')]);
+      expect(suggested(products, demands).single.$2, [('farinha', '0.5')]);
+    });
+
+    test('sem saber quanto costuma ter, a pessoa decide', () {
+      final cake = product('bolo', '0', minStock: '0', makes: '1', recipe: {'farinha': '1'});
+      expect(made([cake]), [('bolo', null)]);
+    });
+  });
+
   test('escreve o pedido para mandar por mensagem, igual à web', () {
     final order = PurchaseOrder.fromJson({
       'id': '1',
@@ -119,7 +190,7 @@ void main() {
     });
 
     test('sugere na embalagem do fornecedor principal', () {
-      final [order] = suggestOrders([
+      final [order] = replenish([
         product(
           'lata',
           '1',
@@ -128,7 +199,7 @@ void main() {
           supplier: box,
           suppliers: [box, loose],
         ),
-      ]);
+      ]).orders;
       expect(order.items.single.quantity, '36');
       expect(order.items.single.offer, box);
       expect(suggestedTotal(order.items), '216.00');

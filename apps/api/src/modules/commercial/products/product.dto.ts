@@ -485,6 +485,29 @@ class ProductSupplier extends MainSupplier {
   deliveryDays!: number | null;
 }
 
+class ProductForecast {
+  @ApiProperty({ ...QUANTITY_API, description: 'Quanto sai por dia, em média' })
+  daily!: string;
+
+  @ApiProperty({ type: 'integer', description: 'Dias desde a primeira saída, até 90' })
+  historyDays!: number;
+
+  @ApiProperty({ description: 'Se ainda há pouco histórico' })
+  isInitial!: boolean;
+
+  @ApiProperty({ type: 'integer', description: 'Prazo para repor usado na conta' })
+  deliveryDays!: number;
+
+  @ApiProperty({ type: 'integer', description: 'Quantos dias o estoque ideal cobre' })
+  coverDays!: number;
+
+  @ApiProperty({ ...QUANTITY_API, description: 'Repor ao chegar a esta quantidade' })
+  reorderAt!: string;
+
+  @ApiProperty({ ...QUANTITY_API, description: 'Estoque ideal: até quanto repor' })
+  ideal!: string;
+}
+
 export class ProductResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -526,6 +549,14 @@ export class ProductResponse {
 
   @ApiProperty({ ...QUANTITY_API, description: 'Pedido a fornecedores e que ainda não chegou' })
   onOrder!: string;
+
+  @ApiProperty({
+    type: ProductForecast,
+    nullable: true,
+    description:
+      'Calculada pelo que foi vendido e usado. Nula com saídas em menos de 3 dos últimos 90 dias',
+  })
+  forecast!: ProductForecast | null;
 
   @ApiProperty({ type: MainSupplier, nullable: true, description: 'Fornecedor principal' })
   supplier!: MainSupplier | null;

@@ -13,8 +13,8 @@ import {
   difference,
   formatOrdered,
   isUnder,
+  replenish,
   suggestedTotal,
-  suggestOrders,
   type SuggestedOrder,
   withFreight,
 } from '../../../../../lib/purchases';
@@ -26,6 +26,7 @@ import {
   getPurchaseOrders,
   type PurchaseOrder,
 } from '../../../../../lib/session';
+import { formatStock } from '../../../../../lib/stock';
 import { periodsOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { readDemand, type Search } from './demand';
@@ -43,8 +44,8 @@ export default async function PurchasesPage({ searchParams }: PageProps<'/vendas
         title="Compras"
         parent={{ href: '/vendas/estoque', label: 'Estoque' }}
       >
-        O sistema monta os pedidos com o que está faltando. Você confere, muda o que quiser e envia
-        ao fornecedor.
+        O sistema monta os pedidos com o que falta e com o que a previsão pede. Você confere, muda o
+        que quiser e envia ao fornecedor.
       </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <Purchases key={company.id} company={company} search={search} />}
@@ -60,7 +61,7 @@ async function Purchases({ company, search }: { company: Company; search: Search
     getPurchaseOrders(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const suggested = suggestOrders(products, demand?.needs);
+  const { orders: suggested, productions } = replenish(products, demand?.needs);
   return (
     <>
       <section aria-labelledby="comprar" className="flex flex-col gap-3">
@@ -73,6 +74,17 @@ async function Purchases({ company, search }: { company: Company; search: Search
             <Link href="/vendas/compras" className={linkClass}>
               Ver sem isso
             </Link>
+          </p>
+        )}
+        {productions.length > 0 && (
+          <p className="wrap-anywhere">
+            Já conta o que você vai gastar para fazer{' '}
+            {productions
+              .map(({ product: { name, unit }, quantity }) =>
+                quantity ? `${name} (${formatStock(quantity, unit)})` : name,
+              )
+              .join(', ')}
+            .
           </p>
         )}
         {suggested.length > 0 ? (
