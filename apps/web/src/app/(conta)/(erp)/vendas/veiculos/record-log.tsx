@@ -70,13 +70,18 @@ export function RecordLog({ companyId, vehicles, today, ...purchase }: RecordLog
     }
     const amount = spends ? parseReais(text(data, 'amount')) : null;
     if (spends && amount === null) return INVALID_AMOUNT;
-    return withRequestId((id) =>
+    const result = await withRequestId((id) =>
       recordLog(companyId, vehicle.id, {
         ...log,
         id,
         ...(amount !== null && { expense: { id, amount, ...readPurchase(data) } }),
       }),
     );
+    if (result.ok) {
+      setKind('REFUEL');
+      setPays(true);
+    }
+    return result;
   }
 
   return (

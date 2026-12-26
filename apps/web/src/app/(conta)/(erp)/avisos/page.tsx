@@ -1,17 +1,9 @@
-import {
-  Bell,
-  Car,
-  CircleCheck,
-  ClipboardPen,
-  Clock,
-  Hammer,
-  PackageX,
-  ShoppingCart,
-} from 'lucide-react';
+import { Bell, CircleCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
 import { IconTile } from '../../../../components/icon-tile';
+import { NOTICE_LOOKS } from '../../../../components/notice-looks';
 import { PageHeader } from '../../../../components/page-header';
 import { cardClass, rowActionClass } from '../../../../components/ui';
 import { NOTICE_GROUPS, type Notice, type NoticeGroup } from '../../../../lib/notices';
@@ -20,16 +12,6 @@ import type { Company } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 export const metadata: Metadata = { title: 'Avisos' };
-
-const LOOKS = {
-  missing: { icon: PackageX, tone: 'action' },
-  low: { icon: PackageX, tone: 'warning' },
-  vehicle: { icon: Car, tone: 'warning' },
-  production: { icon: Hammer, tone: 'warning' },
-  purchase: { icon: ShoppingCart, tone: 'neutral' },
-  late: { icon: Clock, tone: 'action' },
-  registry: { icon: ClipboardPen, tone: 'warning' },
-} as const;
 
 export default async function NoticesPage() {
   await requireWorkspace();
@@ -62,7 +44,7 @@ async function Notices({ company }: { company: Company }) {
 }
 
 function Group({ group, items }: { group: NoticeGroup; items: Notice[] }) {
-  const { icon, tone } = LOOKS[group];
+  const { icon, tone } = NOTICE_LOOKS[group];
   return (
     <section aria-labelledby={group} className={`${cardClass} flex flex-col gap-3`}>
       <div className="flex items-center gap-3">

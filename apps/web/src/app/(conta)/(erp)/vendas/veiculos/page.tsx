@@ -85,7 +85,7 @@ async function Vehicles({ company }: { company: Company }) {
                   {isMain && <Chip tone="neutral">Principal</Chip>}
                 </span>
               ),
-              plate: plate && formatPlate(plate),
+              plate: plate && <span className="whitespace-nowrap">{formatPlate(plate)}</span>,
               odometer: formatKm(odometer),
               consumption: consumption && `${formatQuantity(consumption)} km/${FUELS[fuel].label}`,
               cost: costPerKm === null ? 'Falta o combustível' : formatUnitCost(costPerKm),

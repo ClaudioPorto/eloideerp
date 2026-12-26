@@ -894,7 +894,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(perKm).toContainText('R$ 0,672');
   await expect(perKm).toContainText('Pneus');
   await expect(perKm).toContainText('sobram R$ 2,828 em cada km');
-  await expect(page.getByText('Faltam 500 km')).toBeVisible();
+  await expect(page.getByText('Faltam 500 km', { exact: true })).toBeVisible();
   await expectAccessible(page);
   await page.goto('/avisos');
   const due = page.getByRole('listitem').filter({ hasText: 'Troca de óleo, Gol branco' });
@@ -908,7 +908,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByText('Registrar o valor no Financeiro').click();
   await page.getByLabel('Km do painel').fill('50100');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.getByText('Faltam 10.000 km')).toBeVisible();
+  await expect(page.getByText('Faltam 10.000 km', { exact: true })).toBeVisible();
   await record.click();
   await page.getByLabel('Km do painel').fill('50150');
   await page.getByLabel('Quantos litros?').fill('40');
@@ -919,6 +919,21 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   // R$ 7,00 o litro, a 10 km por litro.
   await expect(perKm).toContainText('R$ 0,772');
   await expect(row('Abastecimento')).toContainText('R$ 280,00');
+  await expectAccessible(page);
+
+  // A gasolina tem custo, mas não saldo.
+  await page.goto('/vendas/produtos');
+  await page.getByRole('button', { name: 'Novo produto ou serviço' }).click();
+  await page.getByLabel('Nome', { exact: true }).fill('Gasolina');
+  await page.getByRole('checkbox', { name: 'Controlar estoque' }).uncheck();
+  await expect(page.getByLabel(/^Avisar/)).toHaveCount(0);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await row('Gasolina').getByRole('link').first().click();
+  await expect(page.getByRole('region', { name: 'Estoque', exact: true })).toContainText(
+    'Você escolheu não controlar o estoque',
+  );
+  await expect(page.getByRole('region', { name: 'Previsão' })).toHaveCount(0);
   await expectAccessible(page);
 
   await page.goto('/vendas/novo');
@@ -951,7 +966,30 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Compras: o sistema monta o pedido, a pessoa confere, e o que chega entra no estoque.
   await page.goto('/painel');
-  await page.getByRole('link', { name: /^Avisos \d+$/ }).click();
+  // O sino abre a lista por cima da tela, sem passar do espaço, e fecha com Esc.
+  const bell = page.getByRole('button', { name: /^Avisos \d+$/ });
+  const notices = page.getByRole('dialog', { name: 'Avisos' });
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, height: 360 });
+  await bell.click();
+  await expect(notices).toContainText('FarinhaFalta: 0,2 kg.');
+  await expect(notices.getByRole('link', { name: 'Ver a página de avisos' })).toBeInViewport({
+    ratio: 1,
+  });
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(notices).toBeHidden();
+  await expect(bell).toBeFocused();
+  await page.setViewportSize(viewport);
+  await bell.click();
+  await notices
+    .getByRole('link', { name: /^Farinha/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Farinha' })).toBeVisible();
+  await expect(notices).toBeHidden();
+  await bell.click();
+  await notices.getByRole('link', { name: 'Ver a página de avisos' }).click();
   await expect(page.getByRole('region', { name: 'Em falta' })).toContainText(
     'FarinhaFalta: 0,2 kg.',
   );
@@ -1207,6 +1245,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas/novo',
     '/vendas/produtos',
     '/vendas/estoque',
+    '/vendas/veiculos',
     '/vendas/estoque/previsao',
     '/avisos',
     '/busca',
