@@ -73,6 +73,16 @@ export interface Contact {
   archived: boolean;
 }
 
+/** Produto ou serviço que a empresa vende. */
+export interface Product {
+  id: string;
+  kind: 'PRODUCT' | 'SERVICE';
+  name: string;
+  /** Nulo se muda a cada venda. */
+  price: string | null;
+  archived: boolean;
+}
+
 /** Cartão de crédito. Não guarda o número. */
 export interface Card {
   id: string;
@@ -324,6 +334,10 @@ export const getRecurringTitles = async (companyId: string) =>
 /** Clientes e fornecedores, com os arquivados. Só para componentes de servidor. */
 export const getContacts = async (companyId: string) =>
   (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [];
+
+/** Produtos e serviços, com os arquivados. Só para componentes de servidor. */
+export const getProducts = async (companyId: string) =>
+  (await read<Product[]>(`companies/${companyId}/products`)) ?? [];
 
 /** Orçamentos de uma situação, do mais novo ao mais antigo. Só para componentes de servidor. */
 export const getQuotes = async (companyId: string, status: Quote['status']) =>

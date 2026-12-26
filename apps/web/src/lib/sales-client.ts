@@ -1,4 +1,5 @@
-import { apiErrorMessage, callApi, jsonPost, jsonPut } from './api-client';
+import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
+import type { Product } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -35,3 +36,14 @@ export const declineQuote = (companyId: string, id: string) =>
 
 export const reopenQuote = (companyId: string, id: string) =>
   callApi(`${quotes(companyId)}/${id}/reopening`, jsonPost({}), apiErrorMessage);
+
+export type ProductData = Pick<Product, 'kind' | 'name' | 'price'>;
+
+export const createProduct = (companyId: string, data: ProductData & { id: string }) =>
+  callApi(`companies/${companyId}/products`, jsonPost(data), apiErrorMessage);
+
+export const changeProduct = (
+  companyId: string,
+  id: string,
+  change: ProductData | Pick<Product, 'archived'>,
+) => callApi(`companies/${companyId}/products/${id}`, jsonPatch(change), apiErrorMessage);

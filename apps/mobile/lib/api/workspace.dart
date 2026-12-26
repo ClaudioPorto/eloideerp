@@ -42,6 +42,7 @@ class Workspace {
     this.cards = const [],
     this.categories = const [],
     this.contacts = const [],
+    this.products = const [],
     this.blocker,
   });
 
@@ -57,6 +58,7 @@ class Workspace {
   final List<CreditCard> cards;
   final List<Option> categories;
   final List<Option> contacts;
+  final List<Product> products;
   final Blocker? blocker;
 
   /// Monta a empresa a partir de `snapshot`, com o que ainda não foi enviado.
@@ -89,6 +91,7 @@ class Workspace {
       cards: CreditCard.list(data['cards']),
       categories: Option.categories(data['categories']),
       contacts: Option.contacts(data['contacts']),
+      products: Product.list(data['products']),
     );
   }
 
@@ -122,6 +125,7 @@ class Workspace {
       'cards': api.get('$path/credit-cards'),
       'categories': api.get('$path/financial-categories'),
       'contacts': api.get('$path/contacts').then(_withoutDetails),
+      'products': api.get('$path/products'),
       'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
       if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
       if (fiscal) 'obligations': _obligations(api, path, today),
@@ -204,6 +208,41 @@ class Workspace {
     }, title: name);
     return Option(id: id, name: name);
   }
+
+  /// Produto ou serviço. `price` nulo: muda a cada venda.
+  Future<(Product, bool)> createProduct({
+    required String name,
+    required bool isService,
+    required String? price,
+  }) async {
+    final product = Product(id: const Uuid().v4(), name: name, isService: isService, price: price);
+    final sent = await _submit(OperationType.product, 'products', {
+      'id': product.id,
+      ..._productData(name, isService, price),
+    }, title: name);
+    return (product, sent);
+  }
+
+  /// Muda o cadastro. Os orçamentos que já existem ficam como estão.
+  Future<bool> editProduct(
+    Product product, {
+    required String name,
+    required bool isService,
+    required String? price,
+    required bool archived,
+  }) => _submit(
+    OperationType.productEdit,
+    'products/${product.id}',
+    {..._productData(name, isService, price), 'archived': archived},
+    id: const Uuid().v4(),
+    title: 'Edição: ${product.name}',
+  );
+
+  static Json _productData(String name, bool isService, String? price) => {
+    'kind': isService ? 'SERVICE' : 'PRODUCT',
+    'name': name,
+    'price': price,
+  };
 
   Future<Option> createCategory({required String name, required Kind kind}) async {
     final id = const Uuid().v4();

@@ -15,9 +15,10 @@ import {
   typedAmount,
 } from '../../../../lib/quote';
 import { changeQuote, createQuote, type QuoteData } from '../../../../lib/sales-client';
-import type { Contact, Quote } from '../../../../lib/session';
+import type { Contact, Product, Quote } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
+import { ProductPicker } from './product-picker';
 
 const MAX_ITEMS = 50;
 
@@ -36,6 +37,7 @@ interface QuoteFormProps {
   companyId: string;
   /** Só os ativos. */
   contacts: Contact[];
+  products: Product[];
   today: string;
   /** Orçamento que está sendo editado ou copiado. */
   source?: Quote | undefined;
@@ -43,7 +45,14 @@ interface QuoteFormProps {
   editing?: boolean;
 }
 
-export function QuoteForm({ companyId, contacts, today, source, editing = false }: QuoteFormProps) {
+export function QuoteForm({
+  companyId,
+  contacts,
+  products,
+  today,
+  source,
+  editing = false,
+}: QuoteFormProps) {
   const router = useRouter();
   const withRequestId = useRequestId();
   const nextKey = useRef(source?.items.length ?? 1);
@@ -58,6 +67,13 @@ export function QuoteForm({ companyId, contacts, today, source, editing = false 
   const [discount, setDiscount] = useState(
     source && Number(source.discount) > 0 ? typedAmount(source.discount) : '',
   );
+
+  // O que acabou de ser cadastrado aparece antes de a tela ser atualizada.
+  const [added, setAdded] = useState<Product[]>([]);
+  const allProducts = [
+    ...products,
+    ...added.filter(({ id }) => !products.some((product) => product.id === id)),
+  ];
 
   const change = (key: number, part: Partial<Row>) =>
     setRows(rows.map((row) => (row.key === key ? { ...row, ...part } : row)));
@@ -118,6 +134,13 @@ export function QuoteForm({ companyId, contacts, today, source, editing = false 
                 className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
               >
                 <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
+                <ProductPicker
+                  companyId={companyId}
+                  products={allProducts}
+                  item={{ description, unitPrice }}
+                  onPick={(item) => change(key, item)}
+                  onCreate={(product) => setAdded([...added, product])}
+                />
                 <Field
                   label="Produto ou serviço"
                   name="description"

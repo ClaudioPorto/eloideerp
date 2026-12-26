@@ -181,6 +181,10 @@ export class Person {
       .patch(`${path}/financial-titles/${title.body.id}`)
       .send({ categoryId: ids.categoryId, contactId: contact.body.id })
       .expect(200);
+    const product = await this.http
+      .post(`${path}/products`)
+      .send({ kind: 'PRODUCT', name: 'Bolo fictício', price: '40' })
+      .expect(201);
     const quote = async () =>
       (
         await this.http
@@ -229,6 +233,7 @@ export class Person {
       titleId: title.body.id as string,
       recurringTitleId: recurring.body.id as string,
       quoteId,
+      productId: product.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

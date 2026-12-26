@@ -563,6 +563,29 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.goto('/financeiro/titulos');
   await expect(rent).toContainText('790,00');
 
+  // Produtos e serviços: cadastra, muda o preço e arquiva.
+  await page.goto('/vendas/produtos');
+  await expect(page.getByText('Nada cadastrado ainda.')).toBeVisible();
+  await page.getByRole('button', { name: 'Adicionar produto ou serviço' }).click();
+  await page.getByLabel('Nome').fill('Bolo de chocolate');
+  await page.getByLabel('Preço em reais').fill('10.5');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Informe o preço' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Preço em reais').fill('40');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const cake = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Bolo' });
+  await expect(cake).toContainText('R$ 40,00');
+  await cake.getByRole('button', { name: 'Editar' }).click();
+  await cake.getByLabel('Preço em reais').fill('45,90');
+  await expectAccessible(page);
+  await cake.getByRole('button', { name: 'Salvar' }).click();
+  await expect(cake).toContainText('R$ 45,90');
+  await cake.getByRole('button', { name: 'Arquivar' }).click();
+  await expect(cake).toContainText('(arquivado)');
+  await cake.getByRole('button', { name: 'Reativar' }).click();
+  await expect(cake).not.toContainText('(arquivado)');
+
   // Orçamento: monta, muda, recusa, reabre e vira venda no Financeiro.
   await nav.getByRole('link', { name: 'Vendas' }).click();
   await expect(page).toHaveURL('/vendas');
@@ -574,11 +597,24 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await customer.getByLabel('Nome').fill('Cliente do Orçamento');
   await customer.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(customer).toBeHidden();
-  await page.getByLabel('Produto ou serviço').fill('Bolo de chocolate');
+  await page.getByLabel('Escolher da sua lista').selectOption('Bolo de chocolate');
+  await expect(page.getByLabel('Produto ou serviço')).toHaveValue('Bolo de chocolate');
+  await expect(page.getByLabel('Preço (R$)')).toHaveValue('45,90');
   await page.getByLabel('Quantidade').fill('1,5');
-  await page.getByLabel('Preço (R$)').fill('45,90');
   await page.getByRole('button', { name: 'Mais um item' }).click();
   await page.getByLabel('Produto ou serviço').nth(1).fill('Item a mais');
+  await page.getByLabel('Preço (R$)').nth(1).fill('10');
+  // O que já foi digitado vai para o cadastro.
+  await page.getByRole('button', { name: 'Cadastrar na sua lista' }).click();
+  const product = page.getByRole('dialog', { name: 'Novo produto ou serviço' });
+  await expect(product.getByLabel('Nome')).toHaveValue('Item a mais');
+  await product.getByText('Serviço', { exact: true }).click();
+  await expectAccessible(page);
+  await product.getByRole('button', { name: 'Cadastrar' }).click();
+  await expect(product).toBeHidden();
+  await expect(
+    page.getByLabel('Escolher da sua lista').nth(1).getByRole('option', { selected: true }),
+  ).toHaveText('Item a mais');
   await page.getByLabel('Preço (R$)').nth(1).fill('10.50');
   await page.getByLabel('Desconto em reais, se quiser').fill('8,85');
   await expect(page.getByText('Total: R$ 60,00')).toBeVisible();
@@ -719,6 +755,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/resultado',
     '/vendas',
     '/vendas/novo',
+    '/vendas/produtos',
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',

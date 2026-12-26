@@ -2,6 +2,7 @@
 export { CategoriesService } from './categories/categories.service.ts';
 export { ContactsService, type ContactSummary } from './contacts/contacts.service.ts';
 export { FinancialModule } from './financial.module.ts';
+export { type CompanyTarget, registryUpdate } from './registry.ts';
 export { ResultService } from './result/result.service.ts';
 export { newSaleSchema, SaleRequest } from './sales/sale.dto.ts';
 export { type NewSale, SalesService } from './sales/sales.service.ts';

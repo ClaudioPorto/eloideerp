@@ -36,6 +36,7 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 | O cadastro de uma conta, um cartão ou uma categoria é recusado     | Os registros que o citam esperam; se o cadastro for apagado, a API também os recusa, com o motivo                                    |
 | O mesmo registro é editado de novo antes do envio                  | As edições vão em ordem, e vale a última                                                                                             |
 | O orçamento ou uma mudança dele é recusada                         | A aprovação e a recusa dele esperam; se o registro for apagado, a aprovação segue, e a API responde pelo orçamento como estiver nela |
+| O cadastro de um produto é recusado                                | A mudança dele espera; o orçamento segue, porque leva uma cópia do nome e do preço                                                   |
 | O contrato terminou                                                | A fila espera o contrato voltar                                                                                                      |
 | A sessão venceu                                                    | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                                                      |
 | Outra pessoa entra no mesmo aparelho                               | Não vê a cópia nem a fila de quem estava antes                                                                                       |

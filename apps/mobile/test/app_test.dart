@@ -629,6 +629,76 @@ Entrega no sábado.''');
     expect(api.sync.unsent, isEmpty);
   });
 
+  testWidgets('sem internet, cadastra e muda um produto, e escolhe da lista no orçamento', (
+    tester,
+  ) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e serviços');
+    expect(find.text('A cada venda'), findsOneWidget);
+    expect(find.text('Antigo'), findsNothing);
+    await expectAccessible(tester);
+    await tapText(tester, 'Adicionar');
+    await tester.enterText(field('Preço em reais, se tiver'), '10.5');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Informe o nome.'), findsOneWidget);
+    expect(find.textContaining('Informe o preço com vírgula'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Nome'), 'Entrega');
+    await tester.enterText(field('Preço em reais, se tiver'), '15');
+    await tapText(tester, 'Serviço');
+    await tapText(tester, 'Salvar');
+    expect(find.text('R\$\u00A015,00'), findsOneWidget);
+    // O que ainda não foi enviado também pode mudar.
+    await tapText(tester, 'Entrega');
+    await tester.enterText(field('Preço em reais, se tiver'), '18');
+    await tapText(tester, 'Salvar');
+    expect(find.text('R\$\u00A018,00'), findsOneWidget);
+    await tapText(tester, 'Decoração');
+    await tapText(tester, 'Não vendo mais');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    expect(find.text('Decoração'), findsNothing);
+    await tester.tap(find.byTooltip('Voltar').last);
+    await tester.pumpAndSettle();
+
+    await tapText(tester, 'Orçamento');
+    await choose(tester, 'Cliente', 'Ana Fictícia');
+    await choose(tester, 'Escolher da sua lista', 'Entrega');
+    expect(find.text('Cadastrar na sua lista'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Total: R\$\u00A018,00'), findsOneWidget);
+    await tapText(tester, 'Mais um item');
+    await tester.enterText(field('Produto ou serviço').last, 'Vela');
+    await tester.enterText(field('Preço de cada (R\$)').last, '2,50');
+    await tapText(tester, 'Cadastrar na sua lista');
+    // O que já foi digitado vai para o cadastro.
+    expect(tester.widget<TextFormField>(field('Nome')).controller!.text, 'Vela');
+    await tapText(tester, 'Salvar');
+    expect(find.text('Cadastrar na sua lista'), findsNothing);
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar orçamento');
+
+    for (final route in ['products', 'quotes']) {
+      api.routes['POST companies/c1/$route'] = <String, Object?>{};
+    }
+    api.routes['PATCH companies/c1/products/d2'] = <String, Object?>{};
+    await reconnect(tester, api);
+    final [delivery, candle] = [
+      for (final request in api.sent('POST', 'companies/c1/products')) jsonDecode(request.body),
+    ];
+    expect(delivery, containsPair('kind', 'SERVICE'));
+    expect(candle, containsPair('price', '2.50'));
+    expect(body(api, 'PATCH', 'products/${delivery['id']}')['price'], '18');
+    expect(body(api, 'PATCH', 'products/d2')['archived'], isTrue);
+    expect(body(api, 'POST', 'quotes')['items'], [
+      {'description': 'Entrega', 'quantity': '1', 'unitPrice': '18.00'},
+      {'description': 'Vela', 'quantity': '1', 'unitPrice': '2.50'},
+    ]);
+  });
+
   testWidgets('a venda parcelada vai para os valores em aberto, e a recusa tira da lista', (
     tester,
   ) async {

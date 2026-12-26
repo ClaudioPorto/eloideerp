@@ -25,6 +25,7 @@ export const EXPORTED_TABLES = {
   financial_title_cancellation: 'Valores a pagar e a receber cancelados, com o motivo.',
   financial_transfer: 'Transferências entre as suas contas.',
   financial_transfer_reversal: 'Transferências estornadas, com o motivo.',
+  product: 'Produtos e serviços que você vende, com o preço.',
   quote: 'Orçamentos feitos para os seus clientes.',
   quote_item: 'O que cada orçamento oferece, com quantidade e preço.',
   revenue_classification: 'Atividade de cada categoria na receita bruta do MEI.',

@@ -40,6 +40,31 @@ class Option {
 List<T> _active<T>(Object? json, T Function(Json) read) =>
     _list(json, (item) => item).where((item) => item['archived'] != true).map(read).toList();
 
+/// Produto ou serviço que a empresa vende.
+class Product extends Option {
+  const Product({required super.id, required super.name, required this.isService, this.price})
+    : unsent = false;
+
+  Product.fromJson(super.json)
+    : isService = json['kind'] == 'SERVICE',
+      price = json['price'],
+      unsent = json['unsent'] == true,
+      super.fromJson();
+
+  /// Em ordem alfabética, também com os que ainda não foram enviados.
+  static List<Product> list(Object? json) =>
+      _active(json, Product.fromJson)
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  final bool isService;
+
+  /// `null` se muda a cada venda.
+  final String? price;
+
+  /// Se o cadastro ou a última mudança dele ainda está só no aparelho.
+  final bool unsent;
+}
+
 /// Caixa ou banco.
 class Account extends Option {
   const Account({

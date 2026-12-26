@@ -196,6 +196,17 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/credit-cards/${cardId}/invoice-payments/${paymentId}`,
     body: { accountId },
   }),
+  'GET /v1/companies/:companyId/products': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/products`,
+  }),
+  'POST /v1/companies/:companyId/products': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/products`,
+    body: { kind: 'SERVICE', name: 'Entrega' },
+  }),
+  'PATCH /v1/companies/:companyId/products/:productId': ({ companyId, productId }) => ({
+    path: `/v1/companies/${companyId}/products/${productId}`,
+    body: { archived: true },
+  }),
   'GET /v1/companies/:companyId/quotes': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/quotes`,
   }),
@@ -334,6 +345,7 @@ interface Target {
   titleId: string;
   recurringTitleId: string;
   quoteId: string;
+  productId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -406,6 +418,7 @@ it.each(Object.entries(REQUESTS))(
       titleId: randomUUID(),
       recurringTitleId: randomUUID(),
       quoteId: randomUUID(),
+      productId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),

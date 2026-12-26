@@ -61,6 +61,8 @@ describe('API', () => {
       '/v1/companies/{companyId}/gross-revenue/categories/{categoryId}',
       '/v1/companies/{companyId}/mei-obligations',
       '/v1/companies/{companyId}/mei-obligations/{obligation}/{period}',
+      '/v1/companies/{companyId}/products',
+      '/v1/companies/{companyId}/products/{productId}',
       '/v1/companies/{companyId}/profiles',
       '/v1/companies/{companyId}/quotes',
       '/v1/companies/{companyId}/quotes/{quoteId}',

@@ -155,6 +155,10 @@ enum AuditAction {
   QUOTE_APPROVED
   QUOTE_DECLINED
   QUOTE_REOPENED
+  PRODUCT_CREATED
+  PRODUCT_CHANGED
+  PRODUCT_ARCHIVED
+  PRODUCT_RESTORED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
@@ -233,6 +237,7 @@ model Company {
   financialCategories  FinancialCategory[]
   creditCards          CreditCard[]
   contacts             Contact[]
+  products             Product[]
   meiObligationRecords MeiObligationRecord[]
   quotes               Quote[]
 
@@ -640,6 +645,36 @@ model Quote {
   @@unique([tenantId, saleTitleId])
   @@index([tenantId, contactId])
   @@map("quote")
+  @@schema("public")
+}
+
+/// Produto ou serviço que a empresa vende. O orçamento copia o nome e o preço: mudar aqui não muda
+/// os que já existem.
+model Product {
+  tenantId   String      @map("tenant_id") @db.Uuid
+  /// Pode ser gerado por quem envia, para que repetir o pedido não duplique o cadastro.
+  id         String      @db.Uuid
+  companyId  String      @map("company_id") @db.Uuid
+  kind       ProductKind
+  name       String
+  /// Nulo se o preço muda a cada venda.
+  price      Decimal?    @db.Decimal(15, 2)
+  /// Arquivado não aparece para escolher.
+  archivedAt DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  company    Company     @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId])
+  @@map("product")
+  @@schema("public")
+}
+
+enum ProductKind {
+  PRODUCT
+  SERVICE
+
+  @@map("product_kind")
   @@schema("public")
 }
 

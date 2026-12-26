@@ -436,6 +436,46 @@ void main() {
     final settledQuotes = (await refresh()).summary!;
     expect(settledQuotes.entries.map((item) => item.description), contains('Venda do orçamento 4'));
 
+    // Produtos: o que o app mostra sem internet é o que a API devolve.
+    List<List<Object?>> products() => [
+      for (final product in sync.workspace!.products)
+        [
+          product.id,
+          product.name,
+          product.isService,
+          sumAmounts([product.price ?? '0']),
+        ],
+    ];
+    network.offline = true;
+    final (cake, _) = await sync.workspace!.createProduct(
+      name: 'Bolo',
+      isService: false,
+      price: '45.9',
+    );
+    await sync.workspace!.createProduct(name: 'Entrega', isService: true, price: null);
+    await sync.workspace!.editProduct(
+      cake,
+      name: 'Bolo grande',
+      isService: false,
+      price: '60',
+      archived: false,
+    );
+    final typed = products();
+    expect(typed, hasLength(2));
+    network.offline = false;
+    await refresh();
+    expect(products(), typed);
+    expect(sync.unsent, isEmpty);
+    await sync.workspace!.editProduct(
+      sync.workspace!.products.first,
+      name: 'Bolo grande',
+      isService: false,
+      price: '60',
+      archived: true,
+    );
+    await refresh();
+    expect(products().single, contains('Entrega'));
+
     // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
     network.offline = true;
     await sync.sync();

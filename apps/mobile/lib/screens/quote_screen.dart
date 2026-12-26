@@ -6,6 +6,7 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
+import 'product_screen.dart';
 
 const _maxItems = 50;
 
@@ -14,14 +15,14 @@ class _Row {
   _Row([QuoteItem? item])
     : description = TextEditingController(text: item?.description),
       quantity = TextEditingController(text: formatQuantity(item?.quantity ?? '1')),
-      unitPrice = TextEditingController(text: item == null ? '' : _typed(item.unitPrice));
+      unitPrice = TextEditingController(text: item == null ? '' : typedAmount(item.unitPrice));
 
   final TextEditingController description;
   final TextEditingController quantity;
   final TextEditingController unitPrice;
 
   /// `null` enquanto falta a quantidade ou o preço.
-  QuoteItem? get item => switch ((parseQuantity(quantity.text), _price(unitPrice.text))) {
+  QuoteItem? get item => switch ((parseQuantity(quantity.text), parsePrice(unitPrice.text))) {
     (final quantity?, final unitPrice?) => QuoteItem(
       description: description.text.trim(),
       quantity: quantity,
@@ -36,14 +37,6 @@ class _Row {
     unitPrice.dispose();
   }
 }
-
-String _typed(String amount) => sumAmounts([amount]).replaceFirst('.', ',');
-
-/// Preço ou desconto digitado, a partir de zero.
-String? _price(String typed) => switch (parseReais(typed)) {
-  final value? when !value.startsWith('-') => value,
-  _ => null,
-};
 
 /// Monta um orçamento ou, com `quote`, muda um que o cliente ainda não respondeu.
 class QuoteScreen extends StatefulWidget {
@@ -67,7 +60,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
   };
   late final _discount = TextEditingController(
     text: switch (widget.quote?.discount) {
-      final discount? when toCents(discount) > BigInt.zero => _typed(discount),
+      final discount? when toCents(discount) > BigInt.zero => typedAmount(discount),
       _ => '',
     },
   );
@@ -98,7 +91,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
   /// Soma do que já está preenchido, menos o desconto.
   BigInt get _total =>
       toCents(sumAmounts(_rows.map((row) => row.item?.total ?? '0'))) -
-      toCents(_price(_discount.text) ?? '0');
+      toCents(parsePrice(_discount.text) ?? '0');
 
   void _refresh(String _) => setState(() {});
 
@@ -109,7 +102,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
       contactId: _contactId!,
       issueDate: _issueDate,
       validUntil: _validUntil,
-      discount: _price(_discount.text) ?? '0',
+      discount: parsePrice(_discount.text) ?? '0',
       notes: _notes.text.trim(),
       items: [for (final row in _rows) row.item!],
       total: fromCents(_total),
@@ -145,7 +138,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
           maxLength: 24,
           buildCounter: noCounter,
           onChanged: _refresh,
-          validator: (value) => (value ?? '').trim().isNotEmpty && _price(value!) == null
+          validator: (value) => (value ?? '').trim().isNotEmpty && parsePrice(value!) == null
               ? 'Informe o desconto com vírgula nos centavos, por exemplo 10,50.'
               : _rows.every((row) => row.item != null) && _total <= BigInt.zero
               ? 'O total precisa ser maior que zero.'
@@ -228,6 +221,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
                 ),
             ],
           ),
+          ..._picker(row),
           TextFormField(
             controller: row.description,
             decoration: const InputDecoration(labelText: 'Produto ou serviço'),
@@ -235,6 +229,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
             textInputAction: TextInputAction.next,
             maxLength: 140,
             buildCounter: noCounter,
+            onChanged: _refresh,
             validator: (value) =>
                 (value ?? '').trim().isEmpty ? 'Informe o produto ou serviço.' : null,
           ),
@@ -259,7 +254,7 @@ class _QuoteScreenState extends State<QuoteScreen> {
             maxLength: 24,
             buildCounter: noCounter,
             onChanged: _refresh,
-            validator: (value) => _price(value ?? '') == null
+            validator: (value) => parsePrice(value ?? '') == null
                 ? 'Informe o preço com vírgula nos centavos, por exemplo 45,90.'
                 : null,
           ),
@@ -268,4 +263,58 @@ class _QuoteScreenState extends State<QuoteScreen> {
       ),
     ),
   );
+
+  /// Preenche o item com o que está cadastrado, ou cadastra o que foi digitado.
+  List<Widget> _picker(_Row row) {
+    final typed = row.description.text.trim();
+    final chosen = _choices.products.where((product) => product.name == typed).firstOrNull;
+    void pick(Product? product) => setState(() {
+      row.description.text = product?.name ?? '';
+      row.unitPrice.text = switch (product?.price) {
+        final price? => typedAmount(price),
+        null => '',
+      };
+    });
+    return [
+      if (_choices.products.isNotEmpty)
+        DropdownButtonFormField<String>(
+          // Digitar outro nome desfaz a escolha.
+          key: ValueKey((chosen?.id, _choices.products.length)),
+          initialValue: chosen?.id,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Escolher da sua lista'),
+          items: [
+            const DropdownMenuItem(child: Text('Digitar abaixo')),
+            for (final product in _choices.products)
+              DropdownMenuItem(
+                value: product.id,
+                child: Text(product.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (id) =>
+              pick(_choices.products.where((product) => product.id == id).firstOrNull),
+        ),
+      if (chosen == null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => Navigator.of(context).push<String>(
+              MaterialPageRoute(
+                builder: (_) => ProductScreen(
+                  workspace: widget.workspace,
+                  name: typed,
+                  price: row.unitPrice.text,
+                  onCreated: (product) {
+                    _choices.products.add(product);
+                    pick(product);
+                  },
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.add),
+            label: const Text('Cadastrar na sua lista'),
+          ),
+        ),
+    ];
+  }
 }

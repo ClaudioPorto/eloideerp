@@ -83,3 +83,12 @@ String formatMonth(DateTime date) {
   final text = DateFormat("MMMM 'de' yyyy", 'pt_BR').format(date);
   return text[0].toUpperCase() + text.substring(1);
 }
+
+/// Preço ou desconto digitado, a partir de zero. `null` quando não entende.
+String? parsePrice(String typed) => switch (parseReais(typed)) {
+  final value? when !value.startsWith('-') => value,
+  _ => null,
+};
+
+/// Valor da API para voltar ao campo: "1234.5" vira "1234,50".
+String typedAmount(String amount) => sumAmounts([amount]).replaceFirst('.', ',');
