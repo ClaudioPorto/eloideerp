@@ -9,7 +9,12 @@ import { type Choice, ChoiceField } from '../../../../components/choice-field';
 import { Field, SelectField, text } from '../../../../components/form';
 import { linkClass } from '../../../../components/ui';
 import { formatDate } from '../../../../lib/dates';
-import { createEntry, createInstallments, createTitle } from '../../../../lib/financial-client';
+import {
+  createEntry,
+  createInstallments,
+  createRecurring,
+  createTitle,
+} from '../../../../lib/financial-client';
 import { invoiceChoices } from '../../../../lib/invoices';
 import { parseReais } from '../../../../lib/money';
 import type { Account, Card, Category, CategoryKind, Contact } from '../../../../lib/session';
@@ -31,7 +36,12 @@ const ORIGINS: Record<CategoryKind, { question: string; choices: Choice<Origin>[
       { value: 'cash', label: 'Caixa', hint: 'Dinheiro', icon: Banknote },
       { value: 'bank', label: 'Banco', hint: 'Pix, débito ou transferência', icon: Landmark },
       { value: 'card', label: 'Cartão de crédito', hint: 'Paga na fatura', icon: CreditCard },
-      { value: 'later', label: 'Ainda não paguei', hint: 'Boleto, fiado ou a prazo', icon: Clock },
+      {
+        value: 'later',
+        label: 'Ainda não paguei',
+        hint: 'Boleto, conta fixa ou fiado',
+        icon: Clock,
+      },
     ],
   },
   INCOME: {
@@ -39,7 +49,12 @@ const ORIGINS: Record<CategoryKind, { question: string; choices: Choice<Origin>[
     choices: [
       { value: 'cash', label: 'Caixa', hint: 'Dinheiro', icon: Banknote },
       { value: 'bank', label: 'Banco', hint: 'Pix, transferência ou depósito', icon: Landmark },
-      { value: 'later', label: 'Ainda não recebi', hint: 'Fiado ou a prazo', icon: Clock },
+      {
+        value: 'later',
+        label: 'Ainda não recebi',
+        hint: 'Fiado, a prazo ou todo mês',
+        icon: Clock,
+      },
     ],
   },
 };
@@ -112,6 +127,7 @@ export function AddMovement({
         dueDate: text(data, 'dueDate'),
         cardId: origin === 'card' ? text(data, 'cardId') : null,
       };
+      if (data.has('repeats')) return createRecurring(companyId, title);
       return installments > 1
         ? createInstallments(companyId, { ...title, installments })
         : createTitle(companyId, title);
@@ -119,9 +135,11 @@ export function AddMovement({
     // Mostra onde ficou o que acabou de ser registrado.
     const target = paid
       ? '/financeiro'
-      : origin === 'card'
-        ? '/financeiro/cartoes'
-        : '/financeiro/titulos';
+      : data.has('repeats')
+        ? '/financeiro/fixas'
+        : origin === 'card'
+          ? '/financeiro/cartoes'
+          : '/financeiro/titulos';
     if (result.ok && pathname !== target) router.push(target);
     return result;
   }
@@ -231,17 +249,33 @@ function PaidFields({ event, today }: DateProps) {
         defaultValue={today}
         max={today}
       />
-      <label className="flex min-h-11 items-center gap-3">
-        <input
-          type="checkbox"
-          checked={other}
-          onChange={() => setOther(!other)}
-          className="size-5 accent-acao"
-        />
+      <Checkbox checked={other} onChange={setOther}>
         A {event} foi em outro dia
-      </label>
+      </Checkbox>
       {other && <EventDate event={event} today={today} />}
     </>
+  );
+}
+
+interface CheckboxProps {
+  name?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}
+
+function Checkbox({ name, checked, onChange, children }: CheckboxProps) {
+  return (
+    <label className="flex min-h-11 items-center gap-3">
+      <input
+        type="checkbox"
+        name={name}
+        checked={checked}
+        onChange={() => onChange(!checked)}
+        className="size-5 accent-acao"
+      />
+      {children}
+    </label>
   );
 }
 
@@ -277,7 +311,8 @@ function CardFields({ cards, today }: { cards: Card[]; today: string }) {
   const [cardId, setCardId] = useState(cards[0]?.id);
   const [date, setDate] = useState(today);
   const card = cards.find(({ id }) => id === cardId) ?? cards[0];
-  const invoice = card && date ? invoiceChoices(date, card) : null;
+  const [repeats, setRepeats] = useState(false);
+  const invoice = card && date && !repeats ? invoiceChoices(date, card) : null;
   return (
     <>
       <SelectField
@@ -287,15 +322,19 @@ function CardFields({ cards, today }: { cards: Card[]; today: string }) {
         value={card?.id}
         onChange={(event) => setCardId(event.target.value)}
       />
+      <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
+        Repete todo mês
+      </Checkbox>
       <Field
-        label="Data da compra"
+        label={repeats ? 'Data da primeira compra' : 'Data da compra'}
         name="competenceDate"
         type="date"
         autoComplete="off"
         value={date}
         onChange={(event) => setDate(event.target.value)}
+        hint={repeats ? 'Cada mês entra sozinho na fatura certa.' : undefined}
       />
-      <Installments label="Em quantas vezes?" />
+      {!repeats && <Installments label="Em quantas vezes?" />}
       {invoice && (
         <SelectField
           // Outra data ou outro cartão muda a fatura provável.
@@ -312,17 +351,25 @@ function CardFields({ cards, today }: { cards: Card[]; today: string }) {
 }
 
 function LaterFields({ event, today }: DateProps) {
+  const [repeats, setRepeats] = useState(false);
   return (
     <>
-      <Installments label="Número de parcelas" />
+      <Checkbox name="repeats" checked={repeats} onChange={setRepeats}>
+        Repete todo mês
+      </Checkbox>
+      {!repeats && <Installments label="Número de parcelas" />}
       <Field
-        label="Vencimento"
+        label={repeats ? 'Primeiro vencimento' : 'Vencimento'}
         name="dueDate"
         type="date"
         autoComplete="off"
-        hint="Se for parcelado, é o da primeira. As outras vencem uma por mês, no mesmo dia."
+        hint={
+          repeats
+            ? 'Cada mês aparece sozinho 30 dias antes, com o mesmo dia de vencimento.'
+            : 'Se for parcelado, é o da primeira. As outras vencem uma por mês, no mesmo dia.'
+        }
       />
-      <EventDate event={event} today={today} />
+      {!repeats && <EventDate event={event} today={today} />}
     </>
   );
 }

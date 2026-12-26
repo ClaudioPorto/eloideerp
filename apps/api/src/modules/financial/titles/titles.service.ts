@@ -21,7 +21,9 @@ import { CategoriesService } from '../categories/categories.service.ts';
 import { ContactsService } from '../contacts/contacts.service.ts';
 import { EntriesService } from '../entries/entries.service.ts';
 import type { CompanyTarget } from '../registry.ts';
+import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
 import { dayInMonth, dueDateAfter, splitAmount } from './installments.ts';
+import { lockTitles } from './title-lock.ts';
 
 export interface NewTitle {
   id: string;
@@ -49,6 +51,12 @@ export interface NewSettlement {
   lateFee: Prisma.Decimal;
   discount: Prisma.Decimal;
   paymentDate: string;
+}
+
+/** `id` é o do título que fica no lugar. */
+export interface AmountChange {
+  id: string;
+  amount: Prisma.Decimal;
 }
 
 export type TitleStatus = 'OPEN' | 'SETTLED' | 'CANCELLED';
@@ -86,6 +94,7 @@ export class TitlesService {
     @Inject(CategoriesService) private readonly categories: CategoriesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
     @Inject(CardsService) private readonly cards: CardsService,
+    @Inject(RecurringTitlesService) private readonly recurring: RecurringTitlesService,
     @Inject(EntriesService) private readonly entries: EntriesService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
@@ -98,6 +107,7 @@ export class TitlesService {
   ) {
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
+      await this.recurring.createDue(tx, tenantId, companyId);
       const titles = await tx.financialTitle.findMany({
         where: {
           tenantId,
@@ -302,6 +312,51 @@ export class TitlesService {
     );
   }
 
+  /**
+   * Troca o valor de um título sem pagamento, como a conta de luz que veio diferente. O registro
+   * original não é reescrito: ele é cancelado, e outro, com o valor certo, fica no lugar. Repetir o
+   * pedido com o mesmo `id` devolve o que já ficou no lugar.
+   */
+  changeAmount(target: CompanyTarget, titleId: string, data: AmountChange) {
+    const { tenantId, userId } = target;
+    return this.database.withTenant(tenantId, async (tx) => {
+      const title = await lockTitle(tx, target, titleId);
+      const existing = await tx.financialTitle.findUnique({
+        where: { tenantId_id: { tenantId, id: data.id } },
+        include: RELATED,
+      });
+      if (existing) {
+        const replaced = { ...title, amount: data.amount };
+        if (title.cancellation && isSame(existing, toData(replaced))) return toView(existing);
+        throw repeatedId();
+      }
+      if (title.cancellation) throw new ConflictException('Este registro foi cancelado.');
+      if (hasPayments(title)) {
+        throw new ConflictException('Estorne os pagamentos registrados antes de mudar o valor.');
+      }
+      if (title.amount.equals(data.amount)) return toView(title);
+      await tx.financialTitleCancellation.create({
+        data: { tenantId, titleId, reason: 'Valor alterado', createdBy: userId },
+      });
+      const { companyId, categoryId, kind, contactId, cardId, description } = title;
+      const { competenceDate, dueDate, installmentPlanId, recurringTitleId } = title;
+      const replacement = await tx.financialTitle.create({
+        data: {
+          ...{ ...data, tenantId, companyId, categoryId, kind, contactId, cardId, description },
+          ...{ competenceDate, dueDate, installmentPlanId, recurringTitleId, createdBy: userId },
+        },
+        include: RELATED,
+      });
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'FINANCIAL_TITLE_CHANGED',
+        subjectId: replacement.id,
+      });
+      return toView(replacement);
+    });
+  }
+
   /** Cancelar de novo não muda nada e devolve o primeiro cancelamento. */
   cancel(target: CompanyTarget, titleId: string, reason: string) {
     const { tenantId, userId } = target;
@@ -346,13 +401,6 @@ async function requireTitle(
 async function lockTitle(tx: TenantTransaction, target: CompanyTarget, id: string) {
   await lockTitles(tx, target.tenantId, [id]);
   return requireTitle(tx, target, id);
-}
-
-/** Quem bloqueia vários usa sempre a mesma ordem, para dois pedidos não esperarem um pelo outro. */
-export async function lockTitles(tx: TenantTransaction, tenantId: string, ids: string[]) {
-  const keys = ids.map((id) => `financial_title:${tenantId}:${id.toLowerCase()}`);
-  await tx.$executeRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(key, 0)) FROM unnest(${keys}::text[]) AS key`;
 }
 
 function findInstallments(
@@ -418,6 +466,12 @@ function isSame(title: TitleWithRelated, data: NewTitle): boolean {
   );
 }
 
+const toData = ({ competenceDate, dueDate, ...title }: TitleWithRelated): NewTitle => ({
+  ...title,
+  competenceDate: fromDbDate(competenceDate),
+  dueDate: fromDbDate(dueDate),
+});
+
 function toView(title: TitleWithRelated) {
   const open = openAmount(title);
   const status: TitleStatus = title.cancellation ? 'CANCELLED' : open.isZero() ? 'SETTLED' : 'OPEN';
@@ -431,6 +485,7 @@ function toView(title: TitleWithRelated) {
     competenceDate: fromDbDate(title.competenceDate),
     dueDate: fromDbDate(title.dueDate),
     installmentPlanId: title.installmentPlanId,
+    recurringTitleId: title.recurringTitleId,
     category: title.category,
     contact: title.contact,
     card: title.card,

@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { expect, vi } from 'vitest';
 import type { MembershipRole } from '../src/generated/prisma/enums.ts';
+import { todayInBrazil } from '../src/shared/time/civil-date.ts';
 import type { TestApp } from './test-app.ts';
 
 export const PASSWORD = 'senha-de-teste-1';
@@ -160,6 +161,18 @@ export class Person {
         .send({ ...purchase, dueDate, id: randomUUID() })
         .expect(201);
     }
+    const recurring = await this.http
+      .post(`${path}/recurring-titles`)
+      .send({
+        id: randomUUID(),
+        categoryId: expense.body.id,
+        cardId,
+        contactId: contact.body.id,
+        amount: '50',
+        description: 'Assinatura fictícia',
+        startDate: todayInBrazil(),
+      })
+      .expect(201);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -179,6 +192,7 @@ export class Person {
       paymentId,
       entryId: entry.body.id as string,
       titleId: title.body.id as string,
+      recurringTitleId: recurring.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

@@ -3,7 +3,12 @@
 import { Field, SelectField, text } from '../../../../../components/form';
 import { InlineForm } from '../../../../../components/inline-form';
 import type { ActionResult } from '../../../../../lib/api-client';
-import { cancelInstallments, cancelTitle, settleTitle } from '../../../../../lib/financial-client';
+import {
+  cancelInstallments,
+  cancelTitle,
+  changeTitleAmount,
+  settleTitle,
+} from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
 import type { Account, Title } from '../../../../../lib/session';
 import { useRequestId } from '../../../../../lib/use-request-id';
@@ -81,12 +86,43 @@ export function SettleTitle({ companyId, title, accounts, today }: SettleTitlePr
   );
 }
 
+/** Para contas como luz e água, que mudam a cada mês. */
+export function ChangeAmount({ companyId, title }: TitleActionProps) {
+  const withRequestId = useRequestId();
+  return (
+    <InlineForm
+      label="Mudar valor"
+      item={`de ${title.description}`}
+      submitLabel="Salvar valor"
+      submit={async (data) => {
+        const amount = parseReais(text(data, 'amount'));
+        if (amount === null) return INVALID_AMOUNT;
+        return withRequestId((id) => changeTitleAmount(companyId, title.id, { id, amount }));
+      }}
+    >
+      <Field
+        label="Valor certo (R$)"
+        name="amount"
+        autoComplete="off"
+        autoFocus
+        maxLength={24}
+        defaultValue={title.amount.replace('.', ',')}
+        hint={title.recurringTitleId ? 'Muda só este mês.' : undefined}
+      />
+    </InlineForm>
+  );
+}
+
 export function CancelTitle({ companyId, title }: TitleActionProps) {
   return (
     <CancelForm
       label={title.installmentPlanId ? 'Cancelar esta parcela' : 'Cancelar'}
       item={title.description}
-      hint="Use quando o registro estiver errado. Não pode ser desfeito."
+      hint={
+        title.recurringTitleId
+          ? 'Cancela só este mês. Para parar de repetir, abra Contas fixas.'
+          : 'Use quando o registro estiver errado. Não pode ser desfeito.'
+      }
       cancel={(reason) => cancelTitle(companyId, title.id, reason)}
     />
   );

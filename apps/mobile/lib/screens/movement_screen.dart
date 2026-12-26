@@ -13,7 +13,7 @@ enum Origin {
   cash('Caixa', 'Dinheiro', 'Dinheiro'),
   bank('Banco', 'Pix, débito ou transferência', 'Pix, transferência ou depósito'),
   card('Cartão de crédito', 'Paga na fatura', ''),
-  later('Ainda não paguei', 'Boleto, fiado ou a prazo', 'Fiado ou a prazo');
+  later('Ainda não paguei', 'Boleto, conta fixa ou fiado', 'Fiado, a prazo ou todo mês');
 
   const Origin(this._label, this._expenseHint, this._incomeHint);
 
@@ -52,6 +52,9 @@ class _MovementScreenState extends State<MovementScreen> {
   final _today = todayInBrazil();
 
   Kind _kind = Kind.expense;
+
+  /// Conta fixa. Só vale para o cartão e para o que ainda não foi pago.
+  bool _repeats = false;
   late Origin _origin = widget.start ?? Origin.bank;
   String? _categoryId;
   String? _accountId;
@@ -118,6 +121,18 @@ class _MovementScreenState extends State<MovementScreen> {
       return savedMessage(_kind == Kind.expense ? 'Saída salva.' : 'Entrada salva.', sent: sent);
     }
     final onCard = _origin == Origin.card;
+    if (_repeats) {
+      final sent = await widget.workspace.createRecurring(
+        id: _id,
+        categoryId: _categoryId!,
+        amount: amount,
+        description: description,
+        startDate: onCard ? _eventDate : _dueDate!,
+        contactId: _contactId,
+        cardId: onCard ? _card!.id : null,
+      );
+      return savedMessage('Conta fixa salva. Cada mês aparece sozinho.', sent: sent);
+    }
     final sent = await widget.workspace.createTitle(
       id: _id,
       categoryId: _categoryId!,
@@ -271,13 +286,15 @@ class _MovementScreenState extends State<MovementScreen> {
         _invoice = null;
       }),
     ),
+    _repeatsField(),
     _eventDateField(),
-    InstallmentsField(
-      controller: _installments,
-      label: 'Em quantas vezes?',
-      onChanged: () => setState(() {}),
-    ),
-    if (_card case final card?)
+    if (!_repeats)
+      InstallmentsField(
+        controller: _installments,
+        label: 'Em quantas vezes?',
+        onChanged: () => setState(() {}),
+      ),
+    if (_card case final card? when !_repeats)
       InvoiceField(
         // Outra data ou outro cartão muda a fatura provável.
         key: ValueKey((card.id, _eventDate)),
@@ -289,23 +306,41 @@ class _MovementScreenState extends State<MovementScreen> {
   ];
 
   List<Widget> _laterFields() => [
-    InstallmentsField(
-      controller: _installments,
-      label: 'Número de parcelas',
-      onChanged: () => setState(() {}),
-    ),
+    _repeatsField(),
+    if (!_repeats)
+      InstallmentsField(
+        controller: _installments,
+        label: 'Número de parcelas',
+        onChanged: () => setState(() {}),
+      ),
     DateField(
-      label: _count > 1 ? 'Vencimento da primeira parcela' : 'Vencimento',
+      label: _repeats
+          ? 'Primeiro vencimento'
+          : _count > 1
+          ? 'Vencimento da primeira parcela'
+          : 'Vencimento',
       value: _dueDate,
       last: DateTime(2099, 12, 31),
       onChanged: (date) => setState(() => _dueDate = date),
     ),
-    if (_count > 1) const Text('As outras vencem uma por mês, no mesmo dia.'),
-    _eventDateField(),
+    if (!_repeats && _count > 1) const Text('As outras vencem uma por mês, no mesmo dia.'),
+    if (!_repeats) _eventDateField(),
   ];
 
+  Widget _repeatsField() => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    title: const Text('Repete todo mês'),
+    subtitle: _repeats
+        ? const Text(
+            'Cada mês aparece sozinho 30 dias antes. Para mudar o valor ou parar, use o site.',
+          )
+        : null,
+    value: _repeats,
+    onChanged: (repeats) => setState(() => _repeats = repeats),
+  );
+
   Widget _eventDateField() => DateField(
-    label: 'Data da $_event',
+    label: _repeats && _origin == Origin.card ? 'Data da primeira compra' : 'Data da $_event',
     value: _eventDate,
     last: DateTime(_today.year + 1, 12, 31),
     onChanged: (date) => setState(() {

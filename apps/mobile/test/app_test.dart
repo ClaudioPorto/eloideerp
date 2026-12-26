@@ -605,6 +605,49 @@ void main() {
     });
   });
 
+  testWidgets('uma conta fixa se repete, também sem internet', (tester) async {
+    const path = 'companies/c1/recurring-titles';
+    final api = FakeApi({'POST $path': json({}, 201)});
+    await open(tester, api);
+    api.offline = true;
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Valor (R\$)'), '99,90');
+    await tester.enterText(field('Descrição'), 'Internet');
+    await choose(tester, 'Categoria', 'Aluguel');
+    await pick(tester, 'Ainda não paguei');
+    await tester.ensureVisible(find.text('Repete todo mês'));
+    await tester.tap(find.text('Repete todo mês'));
+    await tester.pumpAndSettle();
+    expect(field('Número de parcelas'), findsNothing);
+    expect(find.text('Data da compra'), findsNothing);
+    await expectAccessible(tester);
+    await tester.ensureVisible(find.widgetWithText(DateField, 'Primeiro vencimento'));
+    await tester.tap(find.widgetWithText(DateField, 'Primeiro vencimento'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('${todayInBrazil().day}').last);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Salvar'));
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Conta fixa salva. Cada mês aparece sozinho.'), findsOneWidget);
+    await tester.tap(find.text('Em aberto').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Internet').first, 200);
+    expect(find.text('Internet'), findsWidgets);
+
+    await reconnect(tester, api);
+    expect(jsonDecode(api.sent('POST', path).single.body)..remove('id'), {
+      'categoryId': 'g2',
+      'amount': '99.90',
+      'description': 'Internet',
+      'startDate': day(0),
+      'contactId': null,
+      'cardId': null,
+    });
+  });
+
   testWidgets('paga a fatura inteira e não paga duas vezes se a resposta se perde', (tester) async {
     const path = 'companies/c1/credit-cards/k1/invoice-payments';
     final api = FakeApi({'POST $path': json({}, 201)});

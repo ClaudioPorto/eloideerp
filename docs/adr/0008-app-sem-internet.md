@@ -1,6 +1,6 @@
 # ADR-0008: App sem internet, com envio automático
 
-- Status: **Proposta**; o uso sem internet foi pedido por Claudio em 25/12/2026, e o desenho abaixo é aceito com o merge
+- Status: **Aceita** por Claudio em 26/12/2026, com o merge da MOB-04
 - Data: 2026-12-25
 
 ## Contexto

@@ -21,7 +21,7 @@ import {
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddMovement } from '../add-movement';
-import { CancelInstallments, CancelTitle } from '../titulos/title-forms';
+import { CancelInstallments, CancelTitle, ChangeAmount } from '../titulos/title-forms';
 import { PayInvoice } from './pay-invoice';
 
 export const metadata: Metadata = { title: 'Cartões de crédito' };
@@ -173,7 +173,9 @@ function Purchase({ companyId, purchase }: { companyId: string; purchase: Title 
       <p className="text-sm">
         {category.name}, em {formatDate(competenceDate)}
         {contact && `, ${contact.name}`}
+        {purchase.recurringTitleId && ', todo mês'}
       </p>
+      {!installmentPlanId && <ChangeAmount companyId={companyId} title={purchase} />}
       <CancelTitle companyId={companyId} title={purchase} />
       {installmentPlanId && (
         <CancelInstallments companyId={companyId} title={purchase} planId={installmentPlanId} />

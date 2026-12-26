@@ -137,6 +137,10 @@ enum AuditAction {
   CREDIT_CARD_RESTORED
   CARD_INVOICE_PAID
   CARD_INVOICE_PAYMENT_REVERSED
+  RECURRING_TITLE_CREATED
+  RECURRING_TITLE_CHANGED
+  RECURRING_TITLE_ENDED
+  FINANCIAL_TITLE_CHANGED
   FINANCIAL_TITLE_CREATED
   FINANCIAL_TITLE_CANCELLED
   FINANCIAL_INSTALLMENTS_CREATED
@@ -365,18 +369,19 @@ enum FinancialAccountKind {
 /// Cartão de crédito da empresa. Não guarda número nem outro dado do cartão. Não é apagado, só
 /// arquivado. A migração garante que o nome não se repita entre os ativos.
 model CreditCard {
-  tenantId   String               @map("tenant_id") @db.Uuid
-  id         String               @db.Uuid
-  companyId  String               @map("company_id") @db.Uuid
-  name       String
+  tenantId        String               @map("tenant_id") @db.Uuid
+  id              String               @db.Uuid
+  companyId       String               @map("company_id") @db.Uuid
+  name            String
   /// De 1 a 31. Em mês mais curto, vale o último dia.
-  closingDay Int                  @map("closing_day") @db.SmallInt
-  dueDay     Int                  @map("due_day") @db.SmallInt
-  archivedAt DateTime?            @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
-  company    Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  purchases  FinancialTitle[]
-  payments   CardInvoicePayment[]
+  closingDay      Int                  @map("closing_day") @db.SmallInt
+  dueDay          Int                  @map("due_day") @db.SmallInt
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  purchases       FinancialTitle[]
+  payments        CardInvoicePayment[]
+  recurringTitles RecurringTitle[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -412,20 +417,21 @@ model CardInvoicePayment {
 /// Cliente ou fornecedor. Não é apagado, só arquivado. A migração garante que o nome e o documento
 /// não se repitam entre os ativos.
 model Contact {
-  tenantId   String           @map("tenant_id") @db.Uuid
-  id         String           @db.Uuid
-  companyId  String           @map("company_id") @db.Uuid
-  name       String
+  tenantId        String           @map("tenant_id") @db.Uuid
+  id              String           @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  name            String
   /// CPF ou CNPJ, sem pontuação. O CNPJ pode ter letras.
-  document   String?
-  email      String?
+  document        String?
+  email           String?
   /// Só números, com DDD.
-  phone      String?
-  archivedAt DateTime?        @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  company    Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  entries    FinancialEntry[]
-  titles     FinancialTitle[]
+  phone           String?
+  archivedAt      DateTime?        @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  entries         FinancialEntry[]
+  titles          FinancialTitle[]
+  recurringTitles RecurringTitle[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -447,6 +453,7 @@ model FinancialCategory {
   entries                FinancialEntry[]
   titles                 FinancialTitle[]
   revenueClassifications RevenueClassification[]
+  recurringTitles        RecurringTitle[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, kind])
@@ -551,6 +558,8 @@ model FinancialTitle {
   contactId         String?                     @map("contact_id") @db.Uuid
   /// Compra no cartão: vence e é paga junto com a fatura. Só despesa.
   cardId            String?                     @map("card_id") @db.Uuid
+  /// Conta fixa que criou o título. Nulo se foi registrado à mão.
+  recurringTitleId  String?                     @map("recurring_title_id") @db.Uuid
   createdBy         String                      @map("created_by") @db.Uuid
   createdAt         DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
   category          FinancialCategory           @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_title_category_fkey")
@@ -559,17 +568,57 @@ model FinancialTitle {
   installments      FinancialTitle[]            @relation("installments")
   contact           Contact?                    @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_contact_fkey")
   card              CreditCard?                 @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_card_fkey")
+  recurringTitle    RecurringTitle?             @relation(fields: [tenantId, companyId, recurringTitleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_recurring_fkey")
   settlements       FinancialEntry[]
   cancellation      FinancialTitleCancellation?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, categoryId, kind, competenceDate], map: "financial_title_settlement_key")
+  @@index([tenantId, recurringTitleId])
   @@index([tenantId, companyId, dueDate])
   @@index([tenantId, categoryId])
   @@index([tenantId, installmentPlanId])
   @@index([tenantId, contactId])
   @@index([tenantId, cardId, dueDate])
   @@map("financial_title")
+  @@schema("public")
+}
+
+/// Conta fixa: um valor que se repete todo mês. Cada mês vira um título, criado um pouco antes.
+model RecurringTitle {
+  tenantId    String                @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique a conta fixa.
+  id          String                @db.Uuid
+  companyId   String                @map("company_id") @db.Uuid
+  categoryId  String                @map("category_id") @db.Uuid
+  /// Igual ao tipo da categoria.
+  kind        FinancialCategoryKind
+  /// Vale para os títulos ainda não criados.
+  amount      Decimal               @db.Decimal(15, 2)
+  description String
+  /// Primeiro vencimento ou, no cartão, a primeira compra. O dia se repete nos outros meses.
+  startDate   DateTime              @map("start_date") @db.Date
+  /// Data do próximo título a criar.
+  nextDate    DateTime              @map("next_date") @db.Date
+  contactId   String?               @map("contact_id") @db.Uuid
+  cardId      String?               @map("card_id") @db.Uuid
+  /// Depois de encerrada, não cria mais títulos.
+  endedAt     DateTime?             @map("ended_at") @db.Timestamptz(3)
+  createdBy   String                @map("created_by") @db.Uuid
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  category    FinancialCategory     @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "recurring_title_category_fkey")
+  contact     Contact?              @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_contact_fkey")
+  card        CreditCard?           @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_card_fkey")
+  author      User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  titles      FinancialTitle[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@index([tenantId, companyId, nextDate])
+  @@index([tenantId, categoryId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, cardId])
+  @@map("recurring_title")
   @@schema("public")
 }
 
@@ -655,6 +704,7 @@ model User {
   transferReversals      FinancialTransferReversal[]
   deletionRequests       DeletionRequest[]            @relation("DeletionRequester")
   deletionCancellations  DeletionRequest[]            @relation("DeletionCanceller")
+  recurringTitles        RecurringTitle[]
 
   @@map("user")
   @@schema("identity")
