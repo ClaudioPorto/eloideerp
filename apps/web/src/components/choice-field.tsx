@@ -41,7 +41,7 @@ export function ChoiceField<Value extends string>({
               className="sr-only"
             />
             <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" strokeWidth={1.75} />
-            <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 flex-col hyphens-auto wrap-anywhere">
               <span className="font-medium">{text}</span>
               {hint && <span className="text-sm">{hint}</span>}
             </span>

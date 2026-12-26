@@ -22,6 +22,8 @@ const minStock = quantityOrZeroSchema(
   'Informe a quantidade do aviso, com até três casas decimais, ou deixe em branco.',
 ).nullable();
 
+const supplierId = z.uuid('Escolha o fornecedor.').toLowerCase().nullable();
+
 export const newProductSchema: z.ZodType<ProductCreation> = z.object(
   {
     id: z.uuid('Identificador inválido.').optional(),
@@ -30,6 +32,7 @@ export const newProductSchema: z.ZodType<ProductCreation> = z.object(
     price: price.default(null),
     unit: unit.default('UNIT'),
     minStock: minStock.default(null),
+    supplierId: supplierId.default(null),
   },
   'Dados inválidos.',
 );
@@ -42,6 +45,7 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
       price: price.optional(),
       unit: unit.optional(),
       minStock: minStock.optional(),
+      supplierId: supplierId.optional(),
       archived: z.boolean('Informe se está arquivado.').optional(),
     },
     'Dados inválidos.',
@@ -111,6 +115,13 @@ const MIN_STOCK = {
   example: '2',
   description: 'Avisa quando o estoque chega a esta quantidade',
 };
+const SUPPLIER = {
+  type: String,
+  format: 'uuid',
+  nullable: true,
+  required: false,
+  description: 'Fornecedor principal',
+};
 const KIND = { enum: ProductKind, enumName: 'ProductKind' };
 const PRICE = {
   type: String,
@@ -141,6 +152,9 @@ export class NewProductRequest {
 
   @ApiProperty({ ...MIN_STOCK, required: false })
   minStock?: string | null;
+
+  @ApiProperty(SUPPLIER)
+  supplierId?: string | null;
 }
 
 /** Só muda o que vier. Preço nulo apaga o que havia. */
@@ -159,6 +173,9 @@ export class ProductChangeRequest {
 
   @ApiProperty({ ...MIN_STOCK, required: false })
   minStock?: string | null;
+
+  @ApiProperty(SUPPLIER)
+  supplierId?: string | null;
 
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
@@ -221,7 +238,7 @@ class MovementProduction {
   reversed!: boolean;
 }
 
-class MovementQuote {
+class MovementOrigin {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
@@ -248,11 +265,26 @@ export class StockMovementResponse {
   @ApiProperty({ type: MovementProduction, nullable: true })
   production!: MovementProduction | null;
 
-  @ApiProperty({ type: MovementQuote, nullable: true, description: 'O orçamento que virou venda' })
-  quote!: MovementQuote | null;
+  @ApiProperty({ type: MovementOrigin, nullable: true, description: 'O orçamento que virou venda' })
+  quote!: MovementOrigin | null;
+
+  @ApiProperty({
+    type: MovementOrigin,
+    nullable: true,
+    description: 'O pedido de compra que chegou',
+  })
+  purchaseOrder!: MovementOrigin | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;
+}
+
+class ProductSupplier {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
 }
 
 export class ProductResponse {
@@ -284,6 +316,12 @@ export class ProductResponse {
     description: 'Saldo, na unidade do produto. Nulo se nunca teve movimento',
   })
   stock!: string | null;
+
+  @ApiProperty({ ...QUANTITY_API, description: 'Pedido a fornecedores e que ainda não chegou' })
+  onOrder!: string;
+
+  @ApiProperty({ type: ProductSupplier, nullable: true, description: 'Fornecedor principal' })
+  supplier!: ProductSupplier | null;
 
   @ApiProperty()
   archived!: boolean;

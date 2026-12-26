@@ -31,6 +31,7 @@ const LIST_LIMIT = 100;
 const ORIGIN = {
   production: { include: { product: { select: { name: true } } } },
   quote: { select: { id: true, number: true } },
+  purchaseOrder: { select: { id: true, number: true } },
 } satisfies Prisma.StockMovementInclude;
 
 type MovementWithOrigin = Prisma.StockMovementGetPayload<{ include: typeof ORIGIN }>;
@@ -73,6 +74,7 @@ export class StockService {
           const same =
             existing.productId === product.id &&
             existing.kind === kind &&
+            existing.purchaseOrderId === null &&
             (existing.counted ?? existing.quantity.abs()).equals(quantity) &&
             existing.note === note;
           if (same) return readProduct(tx, tenantId, companyId, productId);
@@ -209,6 +211,29 @@ export class StockService {
     await this.#consume(tx, target, demands, { kind: 'SALE', quoteId });
   }
 
+  /** Soma o que chegou de um pedido de compra, na transação do recebimento. */
+  async receive(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    purchaseOrderId: string,
+    items: Demand[],
+  ) {
+    await lockStock(tx, tenantId, companyId);
+    await tx.stockMovement.createMany({
+      data: items
+        .filter(({ quantity }) => quantity.gt(0))
+        .map((item) => ({
+          ...item,
+          kind: 'ENTRY',
+          purchaseOrderId,
+          tenantId,
+          id: randomUUID(),
+          companyId,
+          createdBy: userId,
+        })),
+    });
+  }
+
   async #consume(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
@@ -270,5 +295,6 @@ const toView = (movement: MovementWithOrigin) => ({
     reversed: movement.production.reversedAt !== null,
   },
   quote: movement.quote,
+  purchaseOrder: movement.purchaseOrder,
   createdAt: movement.createdAt.toISOString(),
 });

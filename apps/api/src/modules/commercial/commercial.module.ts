@@ -6,12 +6,14 @@ import { ProductsController } from './products/products.controller.ts';
 import { ProductsService } from './products/products.service.ts';
 import { RecipesService } from './products/recipes.service.ts';
 import { StockService } from './products/stock.service.ts';
+import { PurchaseOrdersController } from './purchases/purchase-orders.controller.ts';
+import { PurchaseOrdersService } from './purchases/purchase-orders.service.ts';
 import { QuotesController } from './quotes/quotes.controller.ts';
 import { QuotesService } from './quotes/quotes.service.ts';
 
 @Module({
   imports: [EnterpriseModule, FinancialModule, PlatformModule],
-  controllers: [ProductsController, QuotesController],
-  providers: [ProductsService, QuotesService, RecipesService, StockService],
+  controllers: [ProductsController, PurchaseOrdersController, QuotesController],
+  providers: [ProductsService, PurchaseOrdersService, QuotesService, RecipesService, StockService],
 })
 export class CommercialModule {}
