@@ -40,6 +40,7 @@ class VehicleDetailsScreen extends StatelessWidget {
                       child: const Text('Registrar abastecimento, troca ou km'),
                     ),
                     _cost(vehicle),
+                    _yearly(vehicle.fixedCosts),
                     Section(
                       title: 'Quilometragem',
                       children: [
@@ -112,6 +113,8 @@ class VehicleDetailsScreen extends StatelessWidget {
           'Falta quantos km faz por litro ou o preço do combustível. Registre um abastecimento e '
           'informe o consumo no site.',
         ),
+      if (vehicle.variablePerKm case final variable?)
+        ItemLine('Só quando roda (variável)', formatUnitCost(variable), strong: true),
       if (vehicle case Vehicle(:final fuelPerKm?, :final consumption?, :final fuelPrice?)) ...[
         ItemLine('Combustível', formatUnitCost(fuelPerKm)),
         Text(
@@ -121,6 +124,27 @@ class VehicleDetailsScreen extends StatelessWidget {
         ),
       ],
       for (final part in vehicle.parts) ItemLine(part.name, formatUnitCost(part.costPerKm)),
+      if (vehicle.fixedCosts case final fixed?) ...[
+        ItemLine('Rodando ou não (fixo)', formatUnitCost(fixed.costPerKm), strong: true),
+        Text(
+          '${formatReais(fixed.perYear)} por ano, em ${formatKm(fixed.kilometers)}. '
+          '${fixed.isMeasured ? 'Km medidos nos registros.' : 'Km que você informou.'}',
+          style: const TextStyle(fontSize: 13),
+        ),
+      ],
+    ],
+  );
+
+  static Widget _yearly(FixedCosts? costs) => Section(
+    title: 'Custos do ano',
+    note: costs == null
+        ? 'Seguro, IPVA e a perda de valor do veículo ainda não entram no custo por km. Informe-os '
+              'no site.'
+        : 'Servem só para o custo por km. Para mudar, use o site.',
+    children: [
+      for (final (:name, :amount) in costs?.items ?? <({String name, String amount})>[])
+        ItemLine(name, formatReais(amount)),
+      if (costs != null) ItemLine('Total por ano', formatReais(costs.perYear), strong: true),
     ],
   );
 }

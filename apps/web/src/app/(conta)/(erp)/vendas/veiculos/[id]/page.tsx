@@ -29,6 +29,7 @@ import {
 import { findVehicle } from '../find-vehicle';
 import { loadPurchaseOptions } from '../load-options';
 import { RecordLog } from '../record-log';
+import { FixedCostsActions } from './fixed-costs';
 import { AddPart, CancelLog, PartActions } from './part-forms';
 
 // Título fixo: um que dependesse do veículo sumiria por um instante a cada atualização da tela.
@@ -66,6 +67,7 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} />
         <Mileage vehicle={vehicle} />
+        <FixedCostsCard company={company} vehicle={vehicle} />
         <Parts
           company={company}
           vehicle={vehicle}
@@ -81,7 +83,7 @@ const rowClass = 'flex justify-between gap-4 py-2';
 
 /** De onde vem o custo de cada km e quanto sobra dele nas viagens. */
 function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
-  const { costPerKm, fuelUse, fuel, parts } = vehicle;
+  const { costPerKm, variableCostPerKm, fixedCosts, fuelUse, fuel, parts } = vehicle;
   const { consumption, price, isMeasured } = fuelUse;
   const { label, one } = FUELS[fuel];
   return (
@@ -98,6 +100,12 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
         <p className="text-3xl font-bold">{formatUnitCost(costPerKm)}</p>
       )}
       <dl className="flex flex-col divide-y divide-areia">
+        {variableCostPerKm !== null && (
+          <div className={`${rowClass} font-semibold`}>
+            <dt>Só quando roda (variável)</dt>
+            <dd>{formatUnitCost(variableCostPerKm)}</dd>
+          </div>
+        )}
         {fuelUse.costPerKm && (
           <div className={rowClass}>
             <dt>
@@ -118,7 +126,24 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
             <dd className="font-medium">{formatUnitCost(part.costPerKm)}</dd>
           </div>
         ))}
+        {fixedCosts && (
+          <div className={rowClass}>
+            <dt>
+              <span className="font-semibold">Rodando ou não (fixo)</span>
+              <span className="block text-sm">
+                {formatReais(fixedCosts.perYear)} por ano, em {formatKm(fixedCosts.kilometers)}.{' '}
+                {fixedCosts.isMeasured ? 'Km medidos nos registros.' : 'Km que você informou.'}
+              </span>
+            </dt>
+            <dd className="font-semibold">{formatUnitCost(fixedCosts.costPerKm)}</dd>
+          </div>
+        )}
       </dl>
+      {!fixedCosts && (
+        <p className="text-sm">
+          Seguro, IPVA e a perda de valor do veículo ainda não entram nesta conta.
+        </p>
+      )}
       {costPerKm !== null &&
         trips.map(
           ({ id, name, price }) =>
@@ -129,6 +154,50 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
               </p>
             ),
         )}
+    </section>
+  );
+}
+
+/** Seguro, IPVA e desvalorização, por ano. */
+function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehicle }) {
+  const costs = vehicle.fixedCosts;
+  const rows = costs && [
+    { label: 'Seguro', amount: costs.insurance },
+    { label: 'IPVA', amount: costs.vehicleTax },
+    { label: 'Licenciamento', amount: costs.licensing },
+    { label: 'Outros', amount: costs.otherYearly },
+    { label: 'Desvalorização', amount: costs.yearlyDepreciation },
+  ];
+  return (
+    <section
+      aria-labelledby="ano"
+      className={`${cardClass} flex min-w-0 flex-col gap-3 lg:col-span-2`}
+    >
+      <h2 id="ano" className={cardTitleClass}>
+        Custos do ano
+      </h2>
+      <p className="text-sm">
+        Servem só para calcular o custo de cada km. Quando pagar o seguro ou o IPVA, registre a
+        saída no Financeiro. A desvalorização é a perda de valor do veículo, não um pagamento.
+      </p>
+      {rows && (
+        <dl className="flex flex-col divide-y divide-areia">
+          {rows.map(
+            ({ label, amount }) =>
+              amount !== null && (
+                <div key={label} className={rowClass}>
+                  <dt>{label}</dt>
+                  <dd className="font-medium">{formatReais(amount)}</dd>
+                </div>
+              ),
+          )}
+          <div className={`${rowClass} font-semibold`}>
+            <dt>Total por ano</dt>
+            <dd>{formatReais(costs.perYear)}</dd>
+          </div>
+        </dl>
+      )}
+      {!vehicle.archived && <FixedCostsActions companyId={company.id} vehicle={vehicle} />}
     </section>
   );
 }

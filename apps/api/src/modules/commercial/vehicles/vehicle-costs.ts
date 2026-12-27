@@ -1,5 +1,5 @@
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { daysBetween } from '../../../shared/time/civil-date.ts';
+import { addDays, daysBetween } from '../../../shared/time/civil-date.ts';
 
 type Decimal = Prisma.Decimal;
 
@@ -11,6 +11,9 @@ const MOST_REFUELS = 11;
 const NOTICE = { share: 10, mostKm: 1000, days: 15 };
 /** Uma viagem longa no primeiro dia não vira a média de todo dia. */
 const LEAST_DAYS = 7;
+const YEAR = 365;
+/** Com menos de três meses anotados, umas férias mudariam demais os km do ano. */
+const LEAST_MEASURED_DAYS = 90;
 
 export interface Reading {
   date: string;
@@ -72,9 +75,68 @@ export const partCostPerKm = (part: {
   lifespanKm: number;
 }): Decimal => part.unitCost.times(part.quantity).div(part.lifespanKm);
 
-/** Nulo se não se sabe quanto gasta de combustível: sem ele, o custo por km enganaria. */
-export const costPerKmOf = (fuel: FuelUse, parts: Decimal[]): Decimal | null =>
+/** O que só se gasta rodando. Nulo se falta o combustível: sem ele, o custo por km enganaria. */
+export const variableCostOf = (fuel: FuelUse, parts: Decimal[]): Decimal | null =>
   fuel.costPerKm && fuel.costPerKm.plus(sum(parts));
+
+/** O que o veículo custa por ano, rodando ou não. Nulo é o que a pessoa não informou. */
+export interface FixedCosts {
+  insurance: Decimal | null;
+  /** IPVA. */
+  vehicleTax: Decimal | null;
+  licensing: Decimal | null;
+  otherYearly: Decimal | null;
+  /** Os três da desvalorização vêm juntos. */
+  purchasePrice: Decimal | null;
+  resalePrice: Decimal | null;
+  yearsOfUse: number | null;
+  /** Quanto a pessoa acha que roda por ano. */
+  yearlyKm: number;
+}
+
+/**
+ * Quantos km por ano, pelo que se anotou no último ano. `null` se o histórico é curto. Conta só até
+ * a última anotação: o tempo sem anotar não quer dizer que o veículo ficou parado.
+ */
+export function measuredYearlyKm(readings: Reading[]): number | null {
+  const ordered = readings.toSorted((a, b) =>
+    a.date === b.date ? a.odometer - b.odometer : a.date < b.date ? -1 : 1,
+  );
+  const last = ordered.at(-1);
+  if (!last) return null;
+  const yearAgo = addDays(last.date, -YEAR);
+  const first = ordered.findLast(({ date }) => date <= yearAgo) ?? ordered[0]!;
+  const days = daysBetween(first.date, last.date);
+  const kilometers = last.odometer - first.odometer;
+  if (days < LEAST_MEASURED_DAYS || kilometers <= 0) return null;
+  return Math.max(Math.round((kilometers * YEAR) / days), 1);
+}
+
+/**
+ * Seguro de R$ 2.400,00 em quem roda 20.000 km por ano custa R$ 0,12 por km. A desvalorização por
+ * ano é a compra menos a venda esperada, dividida pelos anos de uso.
+ */
+export function fixedCostOf(costs: FixedCosts, readings: Reading[]) {
+  const { purchasePrice, resalePrice, yearsOfUse } = costs;
+  const depreciation =
+    purchasePrice && resalePrice && yearsOfUse
+      ? purchasePrice.minus(resalePrice).div(yearsOfUse)
+      : null;
+  const perYear = sum(
+    [costs.insurance, costs.vehicleTax, costs.licensing, costs.otherYearly, depreciation].filter(
+      (cost) => cost !== null,
+    ),
+  );
+  const measured = measuredYearlyKm(readings);
+  const kilometers = measured ?? costs.yearlyKm;
+  return {
+    depreciation,
+    perYear,
+    kilometers,
+    isMeasured: measured !== null,
+    costPerKm: perYear.div(kilometers),
+  };
+}
 
 /** Quanto o veículo rodou: o km de hoje é o último anotado mais as viagens vendidas depois dele. */
 export function mileageOf(readings: Reading[], trips: Trip[], today: string) {

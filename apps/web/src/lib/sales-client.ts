@@ -1,5 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
-import type { Product, Vehicle, VehiclePart } from './session';
+import type { Product, Vehicle, VehiclePart, YearlyCosts } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -162,7 +162,8 @@ export const createVehicle = (
 export const changeVehicle = (
   companyId: string,
   id: string,
-  change: VehicleData | { isMain: true } | { archived: boolean },
+  change:
+    VehicleData | { fixedCosts: YearlyCosts | null } | { isMain: true } | { archived: boolean },
 ) => callApi(`${vehicles(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
 
 export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'unitCost' | 'lifespanKm'> & {

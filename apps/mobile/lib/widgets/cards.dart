@@ -40,15 +40,16 @@ class Section extends StatelessWidget {
 
 /// Nome e quantidade.
 class ItemLine extends StatelessWidget {
-  const ItemLine(this.label, this.value, {super.key});
+  const ItemLine(this.label, this.value, {super.key, this.strong = false});
 
   final String label;
   final String value;
+  final bool strong;
 
   @override
   Widget build(BuildContext context) => MergeSemantics(
     child: _Pair(
-      Text(label, style: const TextStyle(fontSize: 16)),
+      Text(label, style: TextStyle(fontSize: 16, fontWeight: strong ? FontWeight.w700 : null)),
       // Uma frase, como "Falta: 2 kg, 5 kg a caminho", quebra em vez de empurrar o nome.
       ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 180),

@@ -1382,26 +1382,37 @@ enum VehicleLogKind {
 
 /// Veículo que roda para a empresa. Cada um tem o seu consumo e os seus itens de desgaste.
 model Vehicle {
-  tenantId    String        @map("tenant_id") @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id          String        @db.Uuid
-  companyId   String        @map("company_id") @db.Uuid
-  name        String
+  id            String        @db.Uuid
+  companyId     String        @map("company_id") @db.Uuid
+  name          String
   /// Sete letras e números, sem traço.
-  plate       String?
-  fuel        VehicleFuel
+  plate         String?
+  fuel          VehicleFuel
   /// Km por litro que a pessoa informou. Os abastecimentos mostram o real.
-  consumption Decimal?      @db.Decimal(9, 3)
+  consumption   Decimal?      @db.Decimal(9, 3)
   /// Preço do litro que a pessoa informou. Vale até o primeiro abastecimento.
-  fuelPrice   Decimal?      @map("fuel_price") @db.Decimal(9, 3)
+  fuelPrice     Decimal?      @map("fuel_price") @db.Decimal(9, 3)
   /// Já vem escolhido nas viagens. Só um em cada empresa.
-  isMain      Boolean       @map("is_main")
-  archivedAt  DateTime?     @map("archived_at") @db.Timestamptz(3)
-  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  company     Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  parts       VehiclePart[]
-  logs        VehicleLog[]
-  quotes      Quote[]
+  isMain        Boolean       @map("is_main")
+  /// Seguro, IPVA, licenciamento e o que mais se paga por ano, rodando ou não.
+  insurance     Decimal?      @db.Decimal(15, 2)
+  vehicleTax    Decimal?      @map("vehicle_tax") @db.Decimal(15, 2)
+  licensing     Decimal?      @db.Decimal(15, 2)
+  otherYearly   Decimal?      @map("other_yearly") @db.Decimal(15, 2)
+  /// Desvalorização por ano: compra menos venda esperada, dividido pelos anos de uso.
+  purchasePrice Decimal?      @map("purchase_price") @db.Decimal(15, 2)
+  resalePrice   Decimal?      @map("resale_price") @db.Decimal(15, 2)
+  yearsOfUse    Int?          @map("years_of_use")
+  /// Estimativa da pessoa. O que os registros mostram substitui, com histórico suficiente.
+  yearlyKm      Int?          @map("yearly_km")
+  archivedAt    DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  company       Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  parts         VehiclePart[]
+  logs          VehicleLog[]
+  quotes        Quote[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])

@@ -6,7 +6,7 @@ import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { newPurchaseSchema, PurchaseRequest } from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
-import type { PartStatus } from './vehicle-costs.ts';
+import type { FixedCosts, PartStatus } from './vehicle-costs.ts';
 import type { NewLog, NewPart, NewVehicle, PartChange, VehicleChange } from './vehicles.service.ts';
 
 const MAX_NAME = 60;
@@ -47,6 +47,47 @@ export const newVehicleSchema: z.ZodType<NewVehicle> = z.object(
   'Dados inválidos.',
 );
 
+const yearly = (what: string) =>
+  positiveOrZeroMoneySchema(`Informe ${what} em reais, ou deixe em branco.`)
+    .nullable()
+    .default(null);
+const YEARS_MESSAGE = 'Informe por quantos anos pretende usar o veículo, de 1 a 50.';
+
+const fixedCostsSchema: z.ZodType<FixedCosts> = z
+  .object(
+    {
+      insurance: yearly('o seguro do ano'),
+      vehicleTax: yearly('o IPVA do ano'),
+      licensing: yearly('o licenciamento do ano'),
+      otherYearly: yearly('os outros gastos do ano'),
+      purchasePrice: yearly('quanto pagou no veículo'),
+      resalePrice: yearly('por quanto espera vender o veículo'),
+      yearsOfUse: z
+        .int(YEARS_MESSAGE)
+        .min(1, YEARS_MESSAGE)
+        .max(50, YEARS_MESSAGE)
+        .nullable()
+        .default(null),
+      yearlyKm: kilometers('Informe quantos km roda por ano, sem casas decimais.', 1),
+    },
+    'Dados inválidos.',
+  )
+  .superRefine((data, context) => {
+    const costs = { ...data, yearlyKm: null };
+    const { purchasePrice, resalePrice, yearsOfUse } = costs;
+    const missing = [purchasePrice, resalePrice, yearsOfUse].filter((value) => value === null);
+    const refuse = (message: string) => context.addIssue({ code: 'custom', message });
+    if (missing.length === 3 && Object.values(costs).every((value) => value === null)) {
+      refuse('Informe pelo menos um custo do ano.');
+    } else if (missing.length === 1 || missing.length === 2) {
+      refuse(
+        'Para a desvalorização, informe quanto pagou, por quanto espera vender e em quantos anos.',
+      );
+    } else if (purchasePrice && resalePrice && resalePrice.gt(purchasePrice)) {
+      refuse('O valor de venda não pode passar do valor de compra.');
+    }
+  });
+
 const archived = z.boolean('Informe se está arquivado.').optional();
 const hasChange = (data: object) => Object.values(data).some((value) => value !== undefined);
 
@@ -55,6 +96,7 @@ export const vehicleChangeSchema: z.ZodType<VehicleChange> = z
     {
       ...z.object(vehicleFields).partial().shape,
       isMain: z.literal(true, 'Escolha outro veículo como principal.').optional(),
+      fixedCosts: fixedCostsSchema.nullable().optional(),
       archived,
     },
     'Dados inválidos.',
@@ -169,6 +211,34 @@ export class NewVehicleRequest {
   odometer!: number;
 }
 
+const YEARLY = { type: String, nullable: true, example: '2400.00', description: 'Por ano' };
+
+class FixedCostsRequest {
+  @ApiProperty({ ...YEARLY, required: false })
+  insurance?: string | null;
+
+  @ApiProperty({ ...YEARLY, required: false, description: 'IPVA por ano' })
+  vehicleTax?: string | null;
+
+  @ApiProperty({ ...YEARLY, required: false })
+  licensing?: string | null;
+
+  @ApiProperty({ ...YEARLY, required: false, description: 'Outros gastos por ano' })
+  otherYearly?: string | null;
+
+  @ApiProperty({ ...YEARLY, required: false, description: 'Vem com a venda e os anos de uso' })
+  purchasePrice?: string | null;
+
+  @ApiProperty({ ...YEARLY, required: false, description: 'Por quanto espera vender' })
+  resalePrice?: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, required: false, example: 5 })
+  yearsOfUse?: number | null;
+
+  @ApiProperty({ example: 20_000, description: 'Estimativa, até haver três meses anotados' })
+  yearlyKm!: number;
+}
+
 export class VehicleChangeRequest {
   @ApiProperty({ maxLength: MAX_NAME, required: false })
   name?: string;
@@ -187,6 +257,14 @@ export class VehicleChangeRequest {
 
   @ApiProperty({ enum: [true], required: false, description: 'O anterior deixa de ser' })
   isMain?: true;
+
+  @ApiProperty({
+    type: FixedCostsRequest,
+    nullable: true,
+    required: false,
+    description: 'Substitui todos de uma vez. Nulo os tira do custo por km',
+  })
+  fixedCosts?: FixedCostsRequest | null;
 
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
@@ -361,6 +439,47 @@ class VehiclePartResponse {
   status!: PartStatus;
 }
 
+class FixedCostsResponse {
+  @ApiProperty(YEARLY)
+  insurance!: string | null;
+
+  @ApiProperty({ ...YEARLY, description: 'IPVA por ano' })
+  vehicleTax!: string | null;
+
+  @ApiProperty(YEARLY)
+  licensing!: string | null;
+
+  @ApiProperty({ ...YEARLY, description: 'Outros gastos por ano' })
+  otherYearly!: string | null;
+
+  @ApiProperty({ ...YEARLY, description: 'Quanto pagou no veículo' })
+  purchasePrice!: string | null;
+
+  @ApiProperty({ ...YEARLY, description: 'Por quanto espera vender' })
+  resalePrice!: string | null;
+
+  @ApiProperty({ type: Number, nullable: true, example: 5 })
+  yearsOfUse!: number | null;
+
+  @ApiProperty({ example: 20_000, description: 'O que a pessoa informou' })
+  yearlyKm!: number;
+
+  @ApiProperty({ ...YEARLY, description: 'Compra menos venda, dividido pelos anos de uso' })
+  yearlyDepreciation!: string | null;
+
+  @ApiProperty({ example: '6000.00', description: 'Tudo somado' })
+  perYear!: string;
+
+  @ApiProperty({ example: 20_000, description: 'Km por ano em uso na conta' })
+  kilometers!: number;
+
+  @ApiProperty({ description: 'Se os km vieram dos registros, e não do que foi informado' })
+  isMeasured!: boolean;
+
+  @ApiProperty({ ...PER_KM, nullable: false, example: '0.3' })
+  costPerKm!: string;
+}
+
 export class VehicleResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -410,7 +529,13 @@ export class VehicleResponse {
   @ApiProperty({ type: [VehiclePartResponse] })
   parts!: VehiclePartResponse[];
 
+  @ApiProperty({ type: FixedCostsResponse, nullable: true, description: 'Rodando ou não' })
+  fixedCosts!: FixedCostsResponse | null;
+
   @ApiProperty({ ...PER_KM, description: 'Combustível e desgaste. Nulo se falta o combustível' })
+  variableCostPerKm!: string | null;
+
+  @ApiProperty({ ...PER_KM, description: 'Variável mais fixo. Nulo se falta o combustível' })
   costPerKm!: string | null;
 }
 

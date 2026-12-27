@@ -32,6 +32,8 @@ export const vehicle = (parts: Partial<VehiclePart>[], data: Partial<Vehicle> = 
     status: 'SOON',
     ...part,
   })),
+  fixedCosts: null,
+  variableCostPerKm: '0.64',
   costPerKm: '0.64',
   ...data,
 });

@@ -344,6 +344,18 @@ final garage = <String, Object?>{
       'gol',
       'Gol',
       isMain: true,
+      costPerKm: '0.972',
+      fixedCosts: {
+        'insurance': '2400.00',
+        'vehicleTax': '1200.00',
+        'licensing': null,
+        'otherYearly': null,
+        'yearlyDepreciation': '2400.00',
+        'perYear': '6000.00',
+        'kilometers': 20000,
+        'isMeasured': false,
+        'costPerKm': '0.3',
+      },
       parts: [
         part('oleo', 'Troca de óleo', remainingKm: 500, lifespanKm: 10000),
         {
@@ -383,6 +395,7 @@ Map<String, Object?> vehicle(
   bool isMain = false,
   List<Map<String, Object?>> parts = const [],
   String? costPerKm = '0.672',
+  Map<String, Object?>? fixedCosts,
 }) => {
   'id': id,
   'name': name,
@@ -394,6 +407,8 @@ Map<String, Object?> vehicle(
   'lastReading': {'date': day(-1), 'odometer': 50000},
   'fuelUse': {'consumption': '10', 'price': '6', 'costPerKm': '0.6', 'isMeasured': false},
   'parts': parts,
+  // A cópia de um app mais antigo não tem estes dois.
+  if (fixedCosts != null) ...{'variableCostPerKm': '0.672', 'fixedCosts': fixedCosts},
   'costPerKm': costPerKm,
 };
 

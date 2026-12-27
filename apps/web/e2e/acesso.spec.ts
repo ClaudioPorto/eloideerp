@@ -921,6 +921,29 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(row('Abastecimento')).toContainText('R$ 280,00');
   await expectAccessible(page);
 
+  // Seguro, IPVA e desvalorização: R$ 6.000,00 por ano em 20.000 km são R$ 0,30 por km.
+  await expect(perKm).toContainText('ainda não entram nesta conta');
+  await page.getByRole('button', { name: 'Informar custos do ano' }).click();
+  await page.getByLabel('Seguro, por ano').fill('2.400');
+  await page.getByLabel('IPVA, por ano').fill('1.200');
+  await page.getByLabel('Quanto pagou no veículo').fill('50.000');
+  await page.getByLabel('Quantos km roda por ano').fill('20.000');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Para a desvalorização, informe' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Por quanto espera vender').fill('38.000');
+  await page.getByLabel('Daqui a quantos anos').fill('5');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const yearly = page.getByRole('region', { name: 'Custos do ano' });
+  await expect(yearly).toContainText('DesvalorizaçãoR$ 2.400,00');
+  await expect(yearly).toContainText('Total por anoR$ 6.000,00');
+  await expect(perKm).toContainText('R$ 1,072');
+  await expect(perKm).toContainText('Só quando roda (variável)R$ 0,772');
+  await expect(perKm).toContainText('R$ 6.000,00 por ano, em 20.000 km. Km que você informou.');
+  await expectAccessible(page);
+
   // A gasolina tem custo, mas não saldo.
   await page.goto('/vendas/produtos');
   await page.getByRole('button', { name: 'Novo produto ou serviço' }).click();
@@ -945,8 +968,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 77,20R$ 0,772');
-  await expect(profit).toContainText('LucroR$ 272,80R$ 2,728');
+  await expect(profit).toContainText('CustoR$ 107,20R$ 1,072');
+  await expect(profit).toContainText('LucroR$ 242,80R$ 2,428');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();

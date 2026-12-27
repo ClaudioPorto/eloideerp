@@ -118,6 +118,54 @@ describe('veículos', () => {
   });
 });
 
+describe('custo fixo', () => {
+  const YEARLY = {
+    ...{ insurance: '2400', vehicleTax: '1200' },
+    ...{ purchasePrice: '50000', resalePrice: '38000', yearsOfUse: 5, yearlyKm: 20_000 },
+  };
+
+  it('entra no custo de cada km, separado do que se gasta rodando', async () => {
+    const { send, path, get } = await driver();
+    const change = { fixedCosts: YEARLY };
+    const car = await send<Vehicle>('patch', path, change);
+    expect(car).toMatchObject({
+      ...{ variableCostPerKm: '0.6', costPerKm: '0.9' },
+      fixedCosts: {
+        ...{ insurance: '2400.00', licensing: null, yearlyDepreciation: '2400.00' },
+        ...{ perYear: '6000.00', kilometers: 20_000, isMeasured: false, costPerKm: '0.3' },
+      },
+    });
+    // Mudar o resto do cadastro não mexe nos custos do ano.
+    expect(await send('patch', path, { name: 'Gol branco' })).toMatchObject({ costPerKm: '0.9' });
+    // Nada disso é pagamento.
+    expect(await get('financial-titles')).toMatchObject({ titles: [] });
+    expect(await send('patch', path, { fixedCosts: null })).toMatchObject({
+      ...{ fixedCosts: null, costPerKm: '0.6' },
+    });
+  });
+
+  it('usa os km de verdade quando há três meses anotados', async () => {
+    const { send, path, log } = await driver();
+    await send('patch', path, { fixedCosts: YEARLY });
+    expect(await log({ kind: 'READING', odometer: 40_000, date: daysAgo(100) })).toMatchObject({
+      fixedCosts: { kilometers: 36_500, isMeasured: true, costPerKm: '0.164384' },
+    });
+  });
+
+  it.each([
+    [{ yearlyKm: 20_000 }],
+    [{ insurance: '2400' }],
+    [{ insurance: '-1', yearlyKm: 20_000 }],
+    [{ insurance: '2400', yearlyKm: 0 }],
+    [{ purchasePrice: '50000', yearlyKm: 20_000 }],
+    [{ ...YEARLY, resalePrice: '50001' }],
+    [{ ...YEARLY, yearsOfUse: 0 }],
+  ])('recusa %o', async (fixedCosts) => {
+    const { send, path } = await driver();
+    await send('patch', path, { fixedCosts }, 400);
+  });
+});
+
 describe('registros por km', () => {
   it('mede o consumo pelos abastecimentos', async () => {
     const { log, read } = await driver();
