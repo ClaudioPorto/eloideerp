@@ -13,6 +13,7 @@ class QuotesView extends StatelessWidget {
     required this.onOpen,
     required this.onProducts,
     required this.onPurchases,
+    required this.onVehicles,
   });
 
   final List<Quote> quotes;
@@ -20,6 +21,7 @@ class QuotesView extends StatelessWidget {
   final ValueChanged<Quote> onOpen;
   final VoidCallback onProducts;
   final VoidCallback onPurchases;
+  final VoidCallback onVehicles;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -37,6 +39,12 @@ class QuotesView extends StatelessWidget {
         onPressed: onPurchases,
         icon: const Icon(Icons.shopping_cart_outlined),
         label: const Text('Compras'),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: onVehicles,
+        icon: const Icon(Icons.directions_car_outlined),
+        label: const Text('Veículos'),
       ),
       const SizedBox(height: 16),
       Section(

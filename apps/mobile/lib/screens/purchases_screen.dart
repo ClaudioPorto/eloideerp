@@ -5,6 +5,7 @@ import '../format.dart';
 import '../offline/sync_service.dart';
 import '../purchases.dart';
 import '../stock.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import '../widgets/expected_total.dart';
 import '../widgets/open_form.dart';
@@ -30,10 +31,11 @@ class PurchasesScreen extends StatelessWidget {
       listenable: sync,
       builder: (context, _) {
         final workspace = sync.workspace;
-        final (orders: suggested, :productions) = replenish(
-          workspace?.catalog ?? const [],
-          demands,
-        );
+        final (orders: suggested, :productions) = replenish(workspace?.catalog ?? const [], [
+          ...demands,
+          // As trocas que estão perto também tiram do estoque.
+          ...partNeeds(workspace?.vehicles ?? const []),
+        ]);
         final open = workspace?.purchaseOrders ?? const <PurchaseOrder>[];
         Contact? contactOf(SuggestedOrder order) =>
             workspace?.contacts.where((contact) => contact.id == order.supplier?.id).firstOrNull;

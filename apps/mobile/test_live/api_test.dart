@@ -10,6 +10,7 @@ import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:eloide_mobile/purchases.dart';
 import 'package:eloide_mobile/stock.dart';
+import 'package:eloide_mobile/vehicles.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
@@ -491,6 +492,8 @@ void main() {
       type: type,
       forSale: forSale,
       price: price,
+      cost: null,
+      tracksStock: true,
       unit: unit,
       content: content,
       literWeight: literWeight,
@@ -681,7 +684,7 @@ void main() {
     );
     final arrived = stock();
     network.offline = false;
-    final last = (await refresh()).summary!;
+    var last = (await refresh()).summary!;
     expect(stock(), arrived);
     expect(last.entries.map((item) => item.description), contains('Pedido de compra 3'));
     await sync.workspace!.editProduct(
@@ -774,6 +777,135 @@ void main() {
       );
     });
     expect(found('Leite condensado').stock, '27');
+
+    // Veículos: cadastrados no site. O km, as trocas, o estoque e a despesa são os que a API devolve.
+    final car = id();
+    await api.post('$company/vehicles', {
+      'id': car,
+      'name': 'Gol',
+      'plate': 'ABC1D23',
+      'odometer': 50000,
+      'fuel': 'GASOLINE',
+      'consumption': '10',
+      'fuelPrice': '6',
+    });
+    await stockOffline((workspace) async {
+      await workspace.createProduct(data('Pneu', unit: Unit.unit));
+      await move('Pneu', StockChange.count, '6');
+    });
+    for (final (name, product, quantity, lifespan) in [
+      ('Óleo', null, '1', 10000),
+      ('Pneus', found('Pneu').id, '4', 50000),
+    ]) {
+      await api.post('$company/vehicles/$car/parts', {
+        'id': id(),
+        'name': name,
+        'productId': product,
+        'quantity': quantity,
+        'unitCost': '400',
+        'lifespanKm': lifespan,
+        'installedAtKm': 45000,
+      });
+    }
+    Object kilometers() => [
+      for (final vehicle in sync.workspace!.vehicles)
+        [
+          vehicle.odometer,
+          vehicle.lastOdometer,
+          vehicle.lastDate,
+          for (final part in vehicle.parts) [part.name, part.installedAtKm, part.remainingKm],
+        ],
+    ];
+    late Object driven;
+    await stockOffline((workspace) async {
+      final gol = workspace.vehicles.single;
+      Future<bool> record(String kind, int km, {VehiclePart? part, PurchaseExpense? expense}) =>
+          sync.workspace!.recordVehicleLog(
+            gol,
+            id: id(),
+            kind: kind,
+            name: 'Registro',
+            date: today,
+            odometer: km,
+            refuel: kind == 'REFUEL' ? (liters: '40', amount: '280') : null,
+            replacement: part == null ? null : (partId: part.id, unitCost: '420'),
+            expense: expense,
+          );
+      await record(
+        'REFUEL',
+        50300,
+        expense: (
+          categoryId: expense,
+          amount: '280',
+          purchaseDate: today,
+          accountId: bank.id,
+          dueDate: null,
+          installments: 1,
+          cardId: null,
+        ),
+      );
+      await record(
+        'REPLACEMENT',
+        50350,
+        part: gol.parts.firstWhere((part) => part.product != null),
+      );
+      await record('READING', 50400);
+      driven = kilometers();
+    });
+    expect(kilometers(), driven);
+    expect(found('Pneu').stock, '2');
+    // R$ 7,00 o litro, a 10 km por litro, mais 0,04 do óleo e 4 × 0,0084 dos pneus.
+    expect(toParts(sync.workspace!.vehicles.single.costPerKm!), toParts('0.7736'));
+    // O orçamento ganha o número no envio.
+    final trip = found('Viagem');
+    await sync.workspace!.saveQuote(
+      id: id(),
+      contactId: customer,
+      issueDate: today,
+      validUntil: null,
+      discount: '0',
+      notes: '',
+      items: [
+        QuoteItem(productId: trip.id, description: 'Viagem', quantity: '100.4', unitPrice: '3.5'),
+      ],
+      total: '0',
+      vehicleId: car,
+    );
+    await refresh();
+    final travel = sync.workspace!.summary!.quotes.firstWhere((quote) => quote.vehicle != null);
+    expect(travel.result!.perKm!.cost, startsWith('0.7736'));
+    expect(travel.result!.cost, '77.67');
+    await stockOffline((workspace) async {
+      await workspace.approveQuote(
+        travel,
+        id: id(),
+        categoryId: income,
+        saleDate: today,
+        accountId: bank.id,
+      );
+      driven = kilometers();
+    });
+    expect(kilometers(), driven);
+    expect(sync.workspace!.vehicles.single.odometer, 50500);
+    last = sync.workspace!.summary!;
+
+    // Desligado o controle, o saldo some, e o custo fica.
+    await stockOffline(
+      (workspace) => workspace.editProduct(found('Pneu'), (
+        name: 'Pneu',
+        type: ProductKind.product,
+        forSale: false,
+        price: null,
+        cost: '400',
+        tracksStock: false,
+        unit: Unit.unit,
+        minStock: null,
+        content: null,
+        literWeight: null,
+      ), archived: false),
+    );
+    expect(found('Pneu').stock, isNull);
+    expect(found('Pneu').unitCost, '400');
 
     // O valor foi pago no site enquanto o app estava sem internet: a API recusa o segundo.
     network.offline = true;

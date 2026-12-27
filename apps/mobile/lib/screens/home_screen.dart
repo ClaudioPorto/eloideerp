@@ -29,6 +29,7 @@ import 'summary_view.dart';
 import 'titles_view.dart';
 import 'transfer_screen.dart';
 import 'unsent_screen.dart';
+import 'vehicles_screen.dart';
 
 enum _Tab {
   summary('Resumo', Icons.home_outlined),
@@ -84,6 +85,8 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openProducts() => openScreen(context, ProductsScreen(sync: _sync));
 
   void _openPurchases() => openScreen(context, PurchasesScreen(sync: _sync));
+
+  void _openVehicles() => openScreen(context, VehiclesScreen(sync: _sync));
 
   void _openUnsent() => openScreen(context, UnsentScreen(sync: _sync));
 
@@ -183,6 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
           name: workspace.name,
           today: today,
           catalog: workspace.catalog,
+          vehicles: workspace.vehicles,
           onProducts: _openProducts,
           onPurchases: _openPurchases,
           onEntry: _editEntry,
@@ -194,6 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
           today: today,
           onProducts: _openProducts,
           onPurchases: _openPurchases,
+          onVehicles: _openVehicles,
           onOpen: (quote) =>
               _open((workspace) => QuoteDetailsScreen(workspace: workspace, quote: quote)),
         ),

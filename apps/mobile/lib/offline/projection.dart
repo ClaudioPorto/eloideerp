@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../api/models.dart';
 import '../format.dart';
 import '../stock.dart';
+import '../vehicles.dart';
 import 'operation.dart';
 
 /// A cópia dos dados da API com o que foi registrado no aparelho e ainda não está nela. Segue as
@@ -14,6 +15,7 @@ Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   json['quotes'] ??= <dynamic>[];
   json['products'] ??= <dynamic>[];
   json['purchaseOrders'] ??= <dynamic>[];
+  json['vehicles'] ??= <dynamic>[];
   final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
@@ -125,7 +127,7 @@ class _Projection {
         _product(operation)?['recipe'] = null;
       case OperationType.stockMovement:
         final product = _product(operation);
-        if (product == null) return;
+        if (product == null || !_tracks(product)) return;
         final String quantity = body['quantity'];
         product['stock'] = switch (body['kind']) {
           'COUNT' => quantity,
@@ -153,6 +155,8 @@ class _Projection {
         if (body['expense'] case final Json expense) _purchase(order, expense);
       case OperationType.purchaseCancellation:
         _closeOrder(operation);
+      case OperationType.vehicleLog:
+        _log(_find('vehicles', operation.path.split('/')[3]), body);
       case OperationType.category:
         _register('categories', body);
       case OperationType.card:
@@ -198,6 +202,7 @@ class _Projection {
             if (item['productId'] != null)
               (productId: item['productId'], quantity: item['quantity']),
         ]);
+        _travel(quote);
         final Json payment = body['payment'];
         _byPayment(payment, {
           'id': body['id'],
@@ -250,8 +255,67 @@ class _Projection {
     return suppliers.last;
   }
 
-  static void _receive(Json product, String quantity) =>
-      product['stock'] = addQuantities(product['stock'] ?? '0', quantity);
+  static bool _tracks(Json product) => product['tracksStock'] != false;
+
+  static void _receive(Json product, String quantity) {
+    if (_tracks(product)) product['stock'] = addQuantities(product['stock'] ?? '0', quantity);
+  }
+
+  /// O km e o que falta para as trocas mudam na hora. O custo por km espera a API.
+  void _log(Json? vehicle, Json body) {
+    if (vehicle == null) return;
+    final int odometer = body['odometer'];
+    if (odometer >= (vehicle['lastReading']['odometer'] as int)) {
+      vehicle['lastReading'] = {'date': body['date'], 'odometer': odometer};
+    }
+    final part = (vehicle['parts'] as List)
+        .cast<Json>()
+        .where((part) => part['id'] == body['partId'])
+        .firstOrNull;
+    part?['installedAtKm'] = odometer;
+    _drive(vehicle, odometer - (vehicle['odometer'] as int));
+    if (_find('products', part?['product']?['id']) case final product?
+        when _tracks(product) && product['stock'] != null) {
+      product['stock'] = subtractQuantities(product['stock'], part!['quantity']);
+    }
+    final Json? expense = body['expense'];
+    if (expense == null) return;
+    _byPayment(expense['payment'], {
+      'id': expense['id'],
+      'categoryId': expense['categoryId'],
+      'contactId': null,
+      'amount': expense['amount'],
+      'description': '${part?['name'] ?? 'Abastecimento'} · ${vehicle['name']}',
+      'competenceDate': expense['purchaseDate'],
+    });
+  }
+
+  /// A viagem vendida soma os km dela.
+  void _travel(Json quote) {
+    final vehicle = _find('vehicles', quote['vehicle']?['id']);
+    if (vehicle == null) return;
+    var parts = BigInt.zero;
+    for (final item in (quote['items'] as List).cast<Json>()) {
+      if (_find('products', item['productId'])?['unit'] == Unit.kilometer.code) {
+        parts += toParts(item['quantity']);
+      }
+    }
+    _drive(vehicle, divideToEven(parts, toParts('1')).toInt());
+  }
+
+  static void _drive(Json vehicle, int kilometers) {
+    vehicle['unsent'] = true;
+    final odometer = (vehicle['odometer'] as int) + (kilometers > 0 ? kilometers : 0);
+    vehicle['odometer'] = odometer;
+    for (final part in (vehicle['parts'] as List).cast<Json>()) {
+      final lifespan = part['lifespanKm'] as int;
+      final remaining = (part['installedAtKm'] as int) + lifespan - odometer;
+      if (remaining == part['remainingKm']) continue;
+      part['remainingKm'] = remaining;
+      part['daysLeft'] = null;
+      part['status'] = isNearReplacement(remaining, lifespan) ? 'SOON' : 'OK';
+    }
+  }
 
   void _consume(List<Need> demands) {
     final products = [for (final product in list('products')) Product.fromJson(product)];
@@ -329,6 +393,7 @@ class _Projection {
       'id': id,
       'number': number,
       'contact': client,
+      'vehicle': _find('vehicles', body['vehicleId']),
       'items': items,
       'total': fromCents(sum - toCents(body['discount'])),
       'unsent': true,

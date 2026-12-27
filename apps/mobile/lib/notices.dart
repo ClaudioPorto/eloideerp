@@ -3,11 +3,13 @@ import 'api/workspace.dart';
 import 'format.dart';
 import 'purchases.dart';
 import 'stock.dart';
+import 'vehicles.dart';
 
 /// Na ordem em que aparecem.
 enum NoticeGroup {
   missing('Em falta'),
   low('Estoque acabando'),
+  vehicle('Trocas nos veículos'),
   production('Produção sugerida'),
   purchase('Compras para você aprovar'),
   late('Compras atrasadas'),
@@ -18,8 +20,8 @@ enum NoticeGroup {
   final String title;
 }
 
-/// O que pede uma ação da pessoa. Some sozinho quando ela resolve. Só um dos três últimos campos diz
-/// onde se resolve.
+/// O que pede uma ação da pessoa. Some sozinho quando ela resolve. Só os últimos campos dizem onde
+/// se resolve.
 class Notice {
   const Notice({
     required this.group,
@@ -28,6 +30,8 @@ class Notice {
     this.product,
     this.suggested,
     this.order,
+    this.vehicle,
+    this.part,
   });
 
   final NoticeGroup group;
@@ -36,12 +40,17 @@ class Notice {
   final Product? product;
   final SuggestedOrder? suggested;
   final PurchaseOrder? order;
+  final Vehicle? vehicle;
+
+  /// O que trocar no veículo.
+  final VehiclePart? part;
 }
 
 List<Notice> noticesOf(Workspace workspace, DateTime today) => buildNotices(
   catalog: workspace.catalog,
   contacts: workspace.contacts,
   orders: workspace.purchaseOrders,
+  vehicles: workspace.vehicles,
   today: today,
 );
 
@@ -52,8 +61,9 @@ List<Notice> buildNotices({
   required List<Contact> contacts,
   required List<PurchaseOrder> orders,
   required DateTime today,
+  List<Vehicle> vehicles = const [],
 }) {
-  final (orders: suggested, :productions) = replenish(catalog);
+  final (orders: suggested, :productions) = replenish(catalog, partNeeds(vehicles));
   final toMake = {for (final item in productions) item.product.id};
   // O que se faz já vem com a quantidade sugerida, logo abaixo.
   final stock = [
@@ -61,19 +71,43 @@ List<Notice> buildNotices({
       if (!toMake.contains(product.id)) ?_stockNotice(product),
   ];
   final active = {for (final contact in contacts) contact.id};
+  final inVehicles = {
+    for (final vehicle in vehicles)
+      for (final part in vehicle.parts) ?part.product?.id,
+  };
   return [
     ...stock.where((notice) => notice.group == NoticeGroup.missing),
     ...stock.where((notice) => notice.group == NoticeGroup.low),
+    for (final (:vehicle, :part) in dueParts(vehicles))
+      Notice(
+        group: NoticeGroup.vehicle,
+        title: '${part.name}, ${vehicle.name}',
+        text: '${part.wear}.',
+        vehicle: vehicle,
+        part: part,
+      ),
     ...productions.map(_productionNotice),
     ...suggested.map(_purchaseNotice),
     for (final order in orders) ?_lateNotice(order, catalog, today),
     for (final product in catalog)
-      if (_problems(product, catalog, active) case final problems when problems.isNotEmpty)
+      if (_problems(product, catalog, active, inVehicles) case final problems
+          when problems.isNotEmpty)
         Notice(
           group: NoticeGroup.registry,
           title: product.name,
           text: problems.join(' '),
           product: product,
+        ),
+    // Sem o combustível, o custo por km e o lucro das viagens não saem.
+    for (final vehicle in vehicles)
+      if (vehicle.costPerKm == null)
+        Notice(
+          group: NoticeGroup.registry,
+          title: vehicle.name,
+          text:
+              'Falta quantos km faz por litro ou o preço do combustível: sem isso, não há custo '
+              'por km.',
+          vehicle: vehicle,
         ),
   ];
 }
@@ -140,7 +174,12 @@ Notice? _lateNotice(PurchaseOrder order, List<Product> catalog, DateTime today) 
 }
 
 /// Tudo o que há para conferir em um cadastro.
-List<String> _problems(Product product, List<Product> catalog, Set<String> activeContacts) {
+List<String> _problems(
+  Product product,
+  List<Product> catalog,
+  Set<String> activeContacts,
+  Set<String> inVehicles,
+) {
   if (product.archived) return const [];
   final used = {for (final item in product.recipe?.items ?? const <Need>[]) item.productId};
   final inactive = [
@@ -155,9 +194,11 @@ List<String> _problems(Product product, List<Product> catalog, Set<String> activ
       'Sem fornecedor: as compras não sabem de quem pedir.',
     if (supplier != null && !activeContacts.contains(supplier.id))
       'O fornecedor ${supplier.name} está inativo.',
-    if (isBought && product.forSale && product.stock == null)
+    if (isBought && product.forSale && product.tracksStock && product.stock == null)
       'É vendido, mas você ainda não disse quanto tem em estoque.',
-    if (!product.forSale && usersOf(catalog, product.id).isEmpty)
-      'Não é vendido nem está em nenhuma ficha técnica.',
+    if (!product.forSale &&
+        usersOf(catalog, product.id).isEmpty &&
+        !inVehicles.contains(product.id))
+      'Não é vendido nem está em nenhuma ficha técnica ou veículo.',
   ];
 }

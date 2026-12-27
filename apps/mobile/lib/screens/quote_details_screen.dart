@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import '../widgets/message.dart';
 import '../widgets/record_actions.dart';
@@ -30,6 +31,40 @@ class _QuoteDetailsScreenState extends State<QuoteDetailsScreen> with RecordActi
     record: () => widget.workspace.refuseQuote(widget.quote),
     done: 'Orçamento marcado como recusado.',
   );
+
+  /// Sem nenhum custo conhecido, o lucro seria o preço inteiro.
+  static bool _hasCost(Quote quote) => switch (quote.result) {
+    final result? => result.perKm != null || result.withoutCost.length < quote.items.length,
+    null => quote.unsent,
+  };
+
+  static Widget _result(Quote quote) {
+    final result = quote.result;
+    return Section(
+      title: 'Custo e lucro',
+      note: [
+        'Só você vê. Com os custos de hoje, até você vender.',
+        if (quote.vehicle case final vehicle?) 'Veículo: ${vehicle.name}.',
+      ].join(' '),
+      children: [
+        if (result == null)
+          const Text('O lucro aparece depois que o orçamento for enviado.')
+        else ...[
+          Amount('Custo', result.cost),
+          Amount('Lucro', result.profit, strong: true),
+          if (result.perKm case (:final price, :final cost, :final profit)) ...[
+            ItemLine('Preço por km', formatUnitCost(price)),
+            ItemLine('Custo por km', formatUnitCost(cost)),
+            ItemLine('Lucro por km', formatUnitCost(profit)),
+          ],
+          if (result.withoutCost.isNotEmpty)
+            Text(
+              'Ainda sem custo, e por isso o lucro pode ser menor: ${result.withoutCost.join(', ')}.',
+            ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +104,7 @@ class _QuoteDetailsScreenState extends State<QuoteDetailsScreen> with RecordActi
                     Amount('Total', total, strong: true),
                   ],
                 ),
+                if (_hasCost(widget.quote)) _result(widget.quote),
                 ShortageNotice(
                   sync: widget.workspace.sync,
                   title: 'Para atender, falta no estoque',
