@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { costPerKmOf, fuelUseOf, mileageOf, partCostPerKm, wearOf } from './vehicle-costs.ts';
+import {
+  fixedCostOf,
+  fuelUseOf,
+  measuredYearlyKm,
+  mileageOf,
+  partCostPerKm,
+  variableCostOf,
+  wearOf,
+} from './vehicle-costs.ts';
 
 const decimal = (value: string | number) => new Prisma.Decimal(value);
 const refuel = (odometer: number, liters: string, amount: string) => ({
@@ -26,8 +34,8 @@ describe('custo dos itens de desgaste', () => {
     expect(partCostPerKm(tires).toFixed()).toBe('0.032');
     const fuel = fuelUseOf([], { consumption: decimal(10), fuelPrice: decimal(6) });
     const parts = [oil, tires].map(partCostPerKm);
-    expect(costPerKmOf(fuel, parts)?.toFixed()).toBe('0.672');
-    expect(costPerKmOf(fuelUseOf([], nothing), parts)).toBeNull();
+    expect(variableCostOf(fuel, parts)?.toFixed()).toBe('0.672');
+    expect(variableCostOf(fuelUseOf([], nothing), parts)).toBeNull();
   });
 });
 
@@ -61,6 +69,45 @@ describe('consumo', () => {
   it('não mede sem ter rodado', () => {
     const refuels = [1, 2, 3].map(() => refuel(1000, '10', '60'));
     expect(fuelUseOf(refuels, informed).isMeasured).toBe(false);
+  });
+});
+
+describe('custo do ano', () => {
+  const costs = {
+    ...{ insurance: decimal(2400), vehicleTax: decimal(1200), licensing: null, otherYearly: null },
+    ...{ purchasePrice: decimal(50_000), resalePrice: decimal(38_000), yearsOfUse: 5 },
+    yearlyKm: 20_000,
+  };
+  const readings = (...items: [string, number][]) =>
+    items.map(([date, odometer]) => ({ date, odometer }));
+
+  it('divide seguro, IPVA e desvalorização pelos km informados', () => {
+    const fixed = fixedCostOf(costs, readings(['2026-12-01', 50_000]));
+    expect(fixed).toMatchObject({ kilometers: 20_000, isMeasured: false });
+    expect(fixed.depreciation?.toFixed()).toBe('2400');
+    expect(fixed.perYear.toFixed()).toBe('6000');
+    expect(fixed.costPerKm.toFixed()).toBe('0.3');
+  });
+
+  it('sem os dados de compra e venda, não há desvalorização', () => {
+    const none = { purchasePrice: null, resalePrice: null, yearsOfUse: null };
+    const fixed = fixedCostOf({ ...costs, ...none }, []);
+    expect(fixed.depreciation).toBeNull();
+    expect(fixed.costPerKm.toFixed()).toBe('0.18');
+  });
+
+  it('com três meses anotados, usa os km de verdade', () => {
+    const real = readings(['2026-04-11', 10_000], ['2026-01-01', 0]);
+    expect(measuredYearlyKm(real)).toBe(36_500);
+    expect(fixedCostOf(costs, real)).toMatchObject({ kilometers: 36_500, isMeasured: true });
+    expect(measuredYearlyKm(readings(['2026-01-01', 0], ['2026-03-31', 9000]))).toBeNull();
+    expect(measuredYearlyKm(readings(['2026-01-01', 5], ['2026-12-01', 5]))).toBeNull();
+    expect(measuredYearlyKm([])).toBeNull();
+  });
+
+  it('conta só o último ano', () => {
+    const years = readings(['2023-01-01', 0], ['2025-01-01', 80_000], ['2026-01-01', 90_000]);
+    expect(measuredYearlyKm(years)).toBe(10_000);
   });
 });
 

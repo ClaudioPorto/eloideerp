@@ -193,6 +193,31 @@ export interface VehiclePart {
   status: 'OK' | 'SOON' | 'DUE';
 }
 
+/** O que o veículo custa por ano, rodando ou não. Nulo é o que não foi informado. */
+export interface YearlyCosts {
+  insurance: string | null;
+  /** IPVA. */
+  vehicleTax: string | null;
+  licensing: string | null;
+  otherYearly: string | null;
+  /** Os três da desvalorização vêm juntos. */
+  purchasePrice: string | null;
+  resalePrice: string | null;
+  yearsOfUse: number | null;
+  /** Quanto a pessoa acha que roda por ano. */
+  yearlyKm: number;
+}
+
+export interface FixedCosts extends YearlyCosts {
+  yearlyDepreciation: string | null;
+  /** Tudo somado. */
+  perYear: string;
+  /** Km por ano em uso na conta: os dos registros ou os informados. */
+  kilometers: number;
+  isMeasured: boolean;
+  costPerKm: string;
+}
+
 /** Os custos por km têm até seis casas. */
 export interface Vehicle {
   id: string;
@@ -222,7 +247,10 @@ export interface Vehicle {
     isMeasured: boolean;
   };
   parts: VehiclePart[];
+  fixedCosts: FixedCosts | null;
   /** Combustível e desgaste. Nulo se falta o combustível. */
+  variableCostPerKm: string | null;
+  /** Variável mais fixo. Nulo se falta o combustível. */
   costPerKm: string | null;
 }
 

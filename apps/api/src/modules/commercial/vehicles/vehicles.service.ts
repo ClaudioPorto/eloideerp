@@ -12,7 +12,7 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
-import { moneyToJson } from '../../../shared/money/money.ts';
+import { moneyToJson, roundMoney } from '../../../shared/money/money.ts';
 import { fromDbDate, toDbDate, todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import {
@@ -25,12 +25,14 @@ import { AuditService } from '../../platform/index.ts';
 import { unitCostToJson } from '../products/costs.ts';
 import { StockService } from '../products/stock.service.ts';
 import {
-  costPerKmOf,
+  fixedCostOf,
+  type FixedCosts,
   fuelUseOf,
   mileageOf,
   partCostPerKm,
   type Refuel,
   type Trip,
+  variableCostOf,
   wearOf,
 } from './vehicle-costs.ts';
 
@@ -53,6 +55,8 @@ export interface NewVehicle extends VehicleData {
 export type VehicleChange = { [Field in keyof VehicleData]?: VehicleData[Field] | undefined } & {
   /** O principal só deixa de ser quando outro passa a ser. */
   isMain?: true | undefined;
+  /** Substitui todos de uma vez. `null` os tira do custo por km. */
+  fixedCosts?: FixedCosts | null | undefined;
   archived?: boolean | undefined;
 };
 
@@ -109,6 +113,17 @@ const LOG_RELATED = {
   part: { select: { id: true, name: true } },
 } satisfies Prisma.VehicleLogInclude;
 
+const NO_FIXED_COSTS = {
+  insurance: null,
+  vehicleTax: null,
+  licensing: null,
+  otherYearly: null,
+  purchasePrice: null,
+  resalePrice: null,
+  yearsOfUse: null,
+  yearlyKm: null,
+} satisfies Record<keyof FixedCosts, null>;
+
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
 const LIST_LIMIT = 200;
 
@@ -164,12 +179,15 @@ export class VehiclesService {
     );
   }
 
-  change(target: CompanyTarget, id: string, { isMain, ...change }: VehicleChange) {
+  change(target: CompanyTarget, id: string, { isMain, fixedCosts, ...change }: VehicleChange) {
     const { tenantId, companyId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
       await lockVehicles(tx, target);
       const current = await requireVehicle(tx, target, id);
-      const { data, events } = registryUpdate(current, change);
+      const { data, events } = registryUpdate(current, {
+        ...change,
+        ...(fixedCosts === null ? NO_FIXED_COSTS : fixedCosts),
+      });
       const becomesMain = isMain === true && !current.isMain;
       if (events.length === 0 && !becomesMain) return readVehicle(tx, target, id);
       if (becomesMain) {
@@ -488,6 +506,9 @@ export async function vehicleCostsOf(
   return new Map(vehicles.map((vehicle) => [vehicle.id, costsOf(vehicle).perKm]));
 }
 
+const readingsOf = ({ logs }: VehicleWithRelated) =>
+  logs.map(({ logDate, odometer }) => ({ date: fromDbDate(logDate), odometer }));
+
 const isRefuel = (log: VehicleWithRelated['logs'][number]) => log.liters && log.amount;
 
 function costsOf(vehicle: VehicleWithRelated) {
@@ -499,17 +520,19 @@ function costsOf(vehicle: VehicleWithRelated) {
   }));
   const fuel = fuelUseOf(refuels, vehicle);
   const parts = new Map(vehicle.parts.map((part) => [part.id, partCostPerKm(part)]));
-  return { fuel, parts, perKm: costPerKmOf(fuel, [...parts.values()]) };
+  const variable = variableCostOf(fuel, [...parts.values()]);
+  const { yearlyKm } = vehicle;
+  const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm }, readingsOf(vehicle)) : null;
+  return {
+    ...{ fuel, parts, variable, fixed },
+    perKm: variable && (fixed ? variable.plus(fixed.costPerKm) : variable),
+  };
 }
 
 type SoldTrips = Awaited<ReturnType<typeof tripsOf>> extends Map<string, infer List> ? List : never;
 
 function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
-  const { fuel, parts, perKm } = costsOf(vehicle);
-  const readings = vehicle.logs.map(({ logDate, odometer }) => ({
-    date: fromDbDate(logDate),
-    odometer,
-  }));
+  const { fuel, parts, variable, fixed, perKm } = costsOf(vehicle);
   const last = vehicle.logs.reduce((a, b) =>
     b.odometer > a.odometer || (b.odometer === a.odometer && b.createdAt > a.createdAt) ? b : a,
   );
@@ -520,7 +543,7 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
       isAfterReading: saleDate! >= last.logDate && approvedAt! > last.createdAt,
     })),
   );
-  const { dailyKm, ...mileage } = mileageOf(readings, trips, todayInBrazil());
+  const { dailyKm, ...mileage } = mileageOf(readingsOf(vehicle), trips, todayInBrazil());
   return {
     id: vehicle.id,
     name: vehicle.name,
@@ -557,9 +580,27 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
         ...wearOf({ ...part, installedAtKm }, { odometer: mileage.odometer, dailyKm }),
       };
     }),
+    fixedCosts: fixed && {
+      insurance: optionalMoney(vehicle.insurance),
+      vehicleTax: optionalMoney(vehicle.vehicleTax),
+      licensing: optionalMoney(vehicle.licensing),
+      otherYearly: optionalMoney(vehicle.otherYearly),
+      purchasePrice: optionalMoney(vehicle.purchasePrice),
+      resalePrice: optionalMoney(vehicle.resalePrice),
+      yearsOfUse: vehicle.yearsOfUse,
+      yearlyKm: vehicle.yearlyKm!,
+      yearlyDepreciation: optionalMoney(fixed.depreciation),
+      perYear: moneyToJson(roundMoney(fixed.perYear)),
+      kilometers: fixed.kilometers,
+      isMeasured: fixed.isMeasured,
+      costPerKm: unitCostToJson(fixed.costPerKm)!,
+    },
+    variableCostPerKm: unitCostToJson(variable),
     costPerKm: unitCostToJson(perKm),
   };
 }
+
+const optionalMoney = (value: Prisma.Decimal | null) => value && moneyToJson(roundMoney(value));
 
 type LogWithRelated = Prisma.VehicleLogGetPayload<{ include: typeof LOG_RELATED }>;
 

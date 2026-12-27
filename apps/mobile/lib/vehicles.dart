@@ -69,6 +69,36 @@ class VehiclePart extends Option {
   }
 }
 
+/// Seguro, IPVA, desvalorização e o que mais se gasta por ano, rodando ou não.
+class FixedCosts {
+  FixedCosts.fromJson(Json json)
+    : items = [
+        for (final (name, field) in const [
+          ('Seguro', 'insurance'),
+          ('IPVA', 'vehicleTax'),
+          ('Licenciamento', 'licensing'),
+          ('Outros', 'otherYearly'),
+          ('Desvalorização', 'yearlyDepreciation'),
+        ])
+          if (json[field] case final String amount) (name: name, amount: amount),
+      ],
+      perYear = json['perYear'],
+      kilometers = json['kilometers'],
+      isMeasured = json['isMeasured'] == true,
+      costPerKm = json['costPerKm'];
+
+  /// Só os informados, por ano.
+  final List<({String name, String amount})> items;
+  final String perYear;
+
+  /// Km por ano em uso na conta.
+  final int kilometers;
+
+  /// Se os km vieram dos registros, e não do que a pessoa informou.
+  final bool isMeasured;
+  final String costPerKm;
+}
+
 /// Os custos por km vêm da API, com até seis casas.
 class Vehicle extends Option {
   Vehicle.fromJson(super.json)
@@ -81,7 +111,12 @@ class Vehicle extends Option {
       consumption = json['fuelUse']['consumption'],
       fuelPrice = json['fuelUse']['price'],
       fuelPerKm = json['fuelUse']['costPerKm'],
+      variablePerKm = json['variableCostPerKm'],
       costPerKm = json['costPerKm'],
+      fixedCosts = switch (json['fixedCosts']) {
+        final Json costs => FixedCosts.fromJson(costs),
+        _ => null,
+      },
       parts = [for (final part in (json['parts'] as List).cast<Json>()) VehiclePart.fromJson(part)],
       unsent = json['unsent'] == true,
       super.fromJson();
@@ -112,7 +147,13 @@ class Vehicle extends Option {
   final String? fuelPerKm;
 
   /// Combustível e desgaste. `null` se falta o combustível.
+  final String? variablePerKm;
+
+  /// Variável mais fixo. `null` se falta o combustível.
   final String? costPerKm;
+
+  /// `null` se não foram informados, no site.
+  final FixedCosts? fixedCosts;
   final List<VehiclePart> parts;
 
   /// Se algum registro ainda está só no aparelho.

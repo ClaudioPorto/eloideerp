@@ -1154,7 +1154,15 @@ Entrega no sábado.''');
 
     // 3. A troca dos pneus tira os quatro do estoque.
     await tapText(tester, 'Gol');
+    // R$ 0,672 só quando roda e R$ 0,30 rodando ou não.
+    expect(find.text('R\$\u00A00,972'), findsOneWidget);
     expect(find.text('R\$\u00A00,672'), findsOneWidget);
+    expect(find.text('Total por ano'), findsOneWidget);
+    expect(find.text('Licenciamento'), findsNothing);
+    expect(
+      find.text('R\$\u00A06.000,00 por ano, em 20.000\u00A0km. Km que você informou.'),
+      findsOneWidget,
+    );
     expect(find.text('50.400\u00A0km'), findsOneWidget);
     expect(find.textContaining('Faltam 8.600\u00A0km'), findsOneWidget);
     await expectAccessible(tester);
