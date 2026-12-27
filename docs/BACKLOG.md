@@ -31,8 +31,9 @@
 | 25    | COM-04 | Estoque, ficha técnica e ordens de compra                | COM-03                     | Concluído                                      |
 | 26    | WEB-05 | Listas do site em tabela, com busca e páginas            | WEB-01, COM-04             | Concluído                                      |
 | 27    | EST-01 | Busca geral, avisos e previsão de estoque                | WEB-05                     | Concluído                                      |
-| 28    | CUS-01 | Veículos, custo e lucro por km                           | EST-01                     | Em revisão                                     |
-| 29    | CUS-02 | Seguro, IPVA e desvalorização no custo por km            | CUS-01                     | Em revisão                                     |
+| 28    | CUS-01 | Veículos, custo e lucro por km                           | EST-01                     | Concluído                                      |
+| 29    | CUS-02 | Seguro, IPVA e desvalorização no custo por km            | CUS-01                     | Concluído                                      |
+| 30    | OPS-05 | Zerar o banco de testes                                  | OPS-03                     | Em revisão                                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -67,6 +68,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).
+- **OPS-05:** pedido de Claudio em 27/12/2026 ("preciso zerar o banco e realizar os testes"). `pnpm db:clear:hosted` apaga logins, empresas e registros do ambiente de testes, depois de uma confirmação e de um backup opcional. As migrações e as referências fiscais ficam.
 
 ### Decisões pendentes
 

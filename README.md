@@ -120,6 +120,12 @@ Para restaurar, ou para levar os dados a um projeto em outra região:
 
 As sessões não entram no backup: todos precisam entrar de novo. O que mudou depois do backup se perde.
 
+### Zerar para testar do começo
+
+`pnpm db:clear:hosted` apaga tudo do banco hospedado: logins, empresas e registros. Só ficam a estrutura, as migrações e as tabelas de referência fiscal. Antes, mostra quantos logins e empresas existem, pede para digitar `APAGAR` e faz um backup. Com `--sem-copia`, não faz o backup, e não há como voltar.
+
+Os recursos do contrato e as variáveis da Vercel não precisam ser refeitos: quem cria a empresa de novo começa com todos os recursos, e a senha da API não muda.
+
 ### Alertas e retorno à versão anterior
 
 O GitHub confere o ambiente a cada 30 minutos e abre uma issue quando algo falha. O que cada aviso quer dizer, como voltar à versão anterior e o que falta para a produção estão em [docs/operacao.md](docs/operacao.md).
