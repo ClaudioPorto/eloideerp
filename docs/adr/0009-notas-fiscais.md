@@ -1,6 +1,6 @@
 # ADR-0009: Emissão de notas fiscais
 
-- Status: **Proposta.** O caminho da transmissão espera a decisão de Claudio. O que já foi feito (FIS-04) serve a qualquer um deles
+- Status: **Aceita** por Claudio em 28/12/2026 para o caminho: direto no governo, NFS-e primeiro. A guarda do certificado continua como proposta
 - Data: 2026-12-28
 
 ## Contexto
@@ -23,7 +23,7 @@ Nas imagens de referência, uma NFC-e traz um serviço e cada item da NFS-e tem 
 | **Provedor pago**              | Uma API para os três tipos; o provedor acompanha as mudanças            | Custo mensal; os dados e o certificado do cliente passam por outra empresa                                                           |
 | **Sem transmitir** (como está) | Sem certificado e sem custo; o emissor do governo aceita a conta gov.br | A pessoa copia os dados e volta para registrar a chave                                                                               |
 
-**Recomendação:** direto no governo, só a NFS-e primeiro. O sistema é um só para o país e é obrigatório para o MEI prestador de serviços. Depois, reavaliar um provedor para NF-e e NFC-e, que dependem da SEFAZ de cada estado e de dados que o cadastro não tem: NCM, CFOP, inscrição estadual e endereço.
+**Decisão:** direto no governo, só a NFS-e primeiro. O sistema é um só para o país e é obrigatório para o MEI prestador de serviços. Depois, reavaliar um provedor para NF-e e NFC-e, que dependem da SEFAZ de cada estado e de dados que o cadastro não tem: NCM, CFOP, inscrição estadual e endereço.
 
 ## Certificado digital
 
