@@ -2,17 +2,20 @@ import { Ban, Eye, FilePen, Pencil, Plus, ReceiptText, Wallet } from 'lucide-rea
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { Columns } from '../../../../../components/columns';
 import { DataTable } from '../../../../../components/data-table';
 import { periodFilter } from '../../../../../components/filters';
 import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
+import { Panel } from '../../../../../components/panel';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
+import { Tip } from '../../../../../components/tip';
 import { linkClass, primaryButtonClass } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { documentTitle, KINDS } from '../../../../../lib/fiscal-documents';
 import { formatReais, sumAmounts } from '../../../../../lib/money';
-import { type Company, getFiscalDocuments } from '../../../../../lib/session';
+import { type Company, type FiscalDocument, getFiscalDocuments } from '../../../../../lib/session';
 import { periodsOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { DocumentStatus } from './status';
@@ -38,6 +41,10 @@ export default async function FiscalDocumentsPage() {
   );
 }
 
+const MAX_DRAFTS = 5;
+
+const customerOf = ({ contact }: FiscalDocument) => contact?.name ?? 'Consumidor não identificado';
+
 async function Documents({ company }: { company: Company }) {
   const documents = await getFiscalDocuments(company.id);
   const today = todayInBrazil();
@@ -45,9 +52,41 @@ async function Documents({ company }: { company: Company }) {
   const issued = documents.filter(
     ({ status, issuedOn }) => status === 'ISSUED' && thisMonth(issuedOn),
   );
+  const drafts = documents.filter(({ status }) => status === 'DRAFT');
   const count = (items: unknown[]) => String(items.length);
   return (
-    <>
+    <Columns
+      layout="list"
+      aside={
+        <>
+          <Panel icon={FilePen} title="Rascunhos">
+            {drafts.length > 0 ? (
+              <ul className="flex flex-col divide-y divide-areia">
+                {drafts.slice(0, MAX_DRAFTS).map((document) => (
+                  <li
+                    key={document.id}
+                    className="flex flex-col items-start gap-1 py-2.5 wrap-anywhere first:pt-0 last:pb-0"
+                  >
+                    <Link href={`/vendas/notas/${document.id}`} className={linkClass}>
+                      {KINDS[document.kind].name}: {customerOf(document)}
+                    </Link>
+                    <span className="font-semibold">{formatReais(document.total)}</span>
+                    <DocumentStatus document={document} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>Nenhuma nota esperando.</p>
+            )}
+            {drafts.length > MAX_DRAFTS && <p>E mais {drafts.length - MAX_DRAFTS}.</p>}
+          </Panel>
+          <Tip>
+            Em um orçamento que já virou venda, use “Preparar nota fiscal”: o cliente, os itens e os
+            valores já vêm preenchidos.
+          </Tip>
+        </>
+      }
+    >
       <Stats
         items={[
           {
@@ -64,7 +103,7 @@ async function Documents({ company }: { company: Company }) {
           },
           {
             label: 'Rascunhos',
-            value: count(documents.filter(({ status }) => status === 'DRAFT')),
+            value: count(drafts),
             icon: FilePen,
             tone: 'warning',
           },
@@ -116,7 +155,7 @@ async function Documents({ company }: { company: Company }) {
           const { id, kind, status, contact, total, number, accessKey, items } = document;
           const date = document.issuedOn ?? document.competenceDate;
           const title = documentTitle(document);
-          const customer = contact?.name ?? 'Consumidor não identificado';
+          const customer = customerOf(document);
           return {
             id,
             search: [
@@ -161,6 +200,6 @@ async function Documents({ company }: { company: Company }) {
           };
         })}
       />
-    </>
+    </Columns>
   );
 }
