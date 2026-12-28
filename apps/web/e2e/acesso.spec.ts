@@ -614,11 +614,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Bolo de chocolate');
   await page.getByLabel('Vendido por').selectOption('Quilo (kg)');
   await page.getByLabel('Preço em reais').fill('10.5');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Informe o preço' })).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel('Preço em reais').fill('40');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   const cake = row('Bolo');
   await expect(cake).toContainText('R$ 40,00');
   await cake.getByRole('button', { name: 'Editar' }).click();
@@ -729,8 +729,18 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('group', { name: 'O que é?' }).getByText('Serviço').click();
   await page.getByLabel('Nome', { exact: true }).fill('Festa infantil');
   await expectAccessible(page);
+  // Salva e já segue para a ficha técnica; ao voltar, a lista tem o cadastro novo.
+  await page.getByRole('button', { name: 'Salvar e completar' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Festa infantil');
+  await page.goBack();
+  await expect(row('Festa infantil')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goForward();
+  await page.getByRole('button', { name: 'Editar cadastro' }).click();
+  await page.getByLabel('Preço em reais').fill('350');
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await page.getByRole('link', { name: 'Ficha técnica de Festa infantil' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Estoque' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
   await expect(page.getByLabel('Para quantos serviços?')).toHaveValue('1');
@@ -759,7 +769,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Cobrado por').selectOption('Quilômetro (km)');
   await page.getByLabel('Preço em reais por km, se tiver').fill('3,50');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   const trip = row('Viagem');
   await expect(trip).toContainText('R$ 3,50 por km');
   await trip.getByRole('link', { name: 'Ficha técnica' }).click();
@@ -951,7 +961,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('checkbox', { name: 'Controlar estoque' }).uncheck();
   await expect(page.getByLabel(/^Avisar/)).toHaveCount(0);
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await row('Gasolina').getByRole('link').first().click();
   await expect(page.getByRole('region', { name: 'Estoque', exact: true })).toContainText(
     'Você escolheu não controlar o estoque',
@@ -1098,7 +1108,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Leite condensado');
   await page.getByLabel('Quanto vem em cada unidade, se quiser').fill('300');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await page
     .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Leite condensado' })
     .click();
@@ -1160,10 +1170,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Gasolina comum');
   await page.getByLabel('Medido em').selectOption('Litro (L)');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
-  await page
-    .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Gasolina comum' })
-    .click();
+  await page.getByRole('button', { name: 'Salvar e completar' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gasolina comum');
   await expect(offers).toContainText('o estoque recebe em litros.');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
   await page.getByLabel('Fornecedor', { exact: true }).selectOption('Mercado 1');

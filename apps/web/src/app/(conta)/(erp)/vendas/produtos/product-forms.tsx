@@ -1,14 +1,16 @@
 'use client';
 
-import { Package, Wrench } from 'lucide-react';
+import { Package, Pencil, Wrench } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AddForm } from '../../../../../components/add-form';
 import { type Choice, ChoiceField } from '../../../../../components/choice-field';
 import { Checkbox } from '../../../../../components/checkbox';
 import { Dialog } from '../../../../../components/dialog';
 import { Field, Form, SelectField, text } from '../../../../../components/form';
+import { FormDialog } from '../../../../../components/form-dialog';
 import { RegistryActions } from '../../../../../components/registry-actions';
+import { secondaryButtonClass } from '../../../../../components/ui';
 import type { ActionResult } from '../../../../../lib/api-client';
 import { parseReais } from '../../../../../lib/money';
 import { formatQuantity, parseQuantity, typedAmount } from '../../../../../lib/quote';
@@ -115,15 +117,23 @@ interface SupplierOptions {
 }
 
 export function AddProduct({ companyId, contacts }: SupplierOptions) {
+  const router = useRouter();
   const withRequestId = useRequestId();
+  const created = useRef('');
   return (
     <AddForm
       label="Novo produto ou serviço"
       submit={(data) =>
-        withRequestId((id) =>
-          sendProduct(data, (product) => createProduct(companyId, { id, ...product })),
-        )
+        withRequestId((id) => {
+          created.current = id;
+          return sendProduct(data, (product) => createProduct(companyId, { id, ...product }));
+        })
       }
+      andContinue={{
+        label: 'Salvar e completar',
+        hint: 'Abre o cadastro para você montar a ficha técnica e informar o resto.',
+        onSuccess: () => router.push(`/vendas/produtos/${created.current}`),
+      }}
     >
       <ProductFields suppliers={{ companyId, contacts }} />
     </AddForm>
@@ -187,28 +197,67 @@ export function NewProductDialog({
   );
 }
 
+interface ProductEditProps {
+  companyId: string;
+  product: Product;
+}
+
 /** Os fornecedores mudam na tela do produto, onde cada um tem embalagem e preço. */
-export function ProductActions({ companyId, product }: { companyId: string; product: Product }) {
-  const { price, cost, minStock } = product;
+export function ProductActions({ companyId, product }: ProductEditProps) {
   return (
     <RegistryActions
       name={product.name}
       archived={product.archived}
       editLabel="Editar"
       submitLabel="Salvar"
-      submit={(data) => sendProduct(data, (change) => changeProduct(companyId, product.id, change))}
+      submit={(data) => saveProduct(data, { companyId, product })}
       archive={(archived) => changeProduct(companyId, product.id, { archived })}
     >
-      <ProductFields
-        initial={{
-          ...product,
-          price: price === null ? '' : typedAmount(price),
-          cost: cost === null ? '' : typedAmount(cost),
-          minStock: minStock === null ? '' : formatQuantity(minStock),
-        }}
-      />
+      <ProductFields initial={typedProduct(product)} />
     </RegistryActions>
   );
+}
+
+/** Muda o cadastro na tela do produto. */
+export function EditProduct({ companyId, product }: ProductEditProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className={`${secondaryButtonClass} self-start`}
+      >
+        <Pencil aria-hidden="true" className="size-5 shrink-0" />
+        Editar cadastro
+      </button>
+      {open && (
+        <FormDialog
+          title={`Editar ${product.name}`}
+          submitLabel="Salvar"
+          submit={(data) => saveProduct(data, { companyId, product })}
+          onClose={() => setOpen(false)}
+        >
+          <ProductFields initial={typedProduct(product)} />
+        </FormDialog>
+      )}
+    </>
+  );
+}
+
+const saveProduct = (data: FormData, { companyId, product }: ProductEditProps) =>
+  sendProduct(data, (change) => changeProduct(companyId, product.id, change));
+
+/** O cadastro com os números como a pessoa digita. */
+function typedProduct(product: Product): ProductFieldsProps['initial'] {
+  const { price, cost, minStock } = product;
+  return {
+    ...product,
+    price: price === null ? '' : typedAmount(price),
+    cost: cost === null ? '' : typedAmount(cost),
+    minStock: minStock === null ? '' : formatQuantity(minStock),
+  };
 }
 
 interface ProductFieldsProps {
