@@ -19,13 +19,16 @@ interface TotalBoxProps {
   value: string;
   /** Lê em voz alta quando o valor muda com o que a pessoa digita. */
   live?: boolean;
+  tone?: 'action' | 'success';
 }
 
 /** O valor que mais importa no resumo, em destaque. */
-export const TotalBox = ({ label, value, live = false }: TotalBoxProps) => (
+export const TotalBox = ({ label, value, live = false, tone = 'action' }: TotalBoxProps) => (
   <p
     role={live ? 'status' : undefined}
-    className="flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl bg-acao-claro px-4 py-3 font-bold wrap-anywhere text-acao"
+    className={`flex flex-wrap items-baseline justify-between gap-x-4 rounded-xl px-4 py-3 font-bold wrap-anywhere ${
+      tone === 'success' ? 'bg-sucesso-claro text-sucesso' : 'bg-acao-claro text-acao'
+    }`}
   >
     <span>{label}:</span> <span className="text-xl">{value}</span>
   </p>

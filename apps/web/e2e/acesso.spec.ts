@@ -74,7 +74,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
 
   await expect(page).toHaveURL('/painel');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Olá, Pessoa de Teste');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
+  await expect(page.getByText('Olá, Pessoa de Teste!')).toBeVisible();
   await expect(page.getByText('Seu painel ainda está vazio')).toBeVisible();
   await expectAccessible(page);
   expect(await page.evaluate(() => document.cookie)).toBe('');
@@ -271,9 +272,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(missing).toContainText('R$ 60,10');
   // O resultado conta a venda inteira, mesmo recebida só em parte.
   await page.goto('/financeiro/resultado');
-  await expect(
-    page.getByRole('main').getByText('Vendas', { exact: true }).locator('..'),
-  ).toContainText('R$ 100,10');
+  await expect(row('Vendas')).toContainText('R$ 100,10');
   await expectAccessible(page);
   await page.goto('/financeiro/resultado?mes=2024-01');
   await expect(page.getByText('Nenhuma receita ou despesa neste mês.')).toBeVisible();
@@ -316,11 +315,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   // O painel junta os mesmos números: 1.234,56 da conta mais 40,00 recebidos.
   await page.goto('/painel');
   const figure = (label: string) => page.getByText(label, { exact: true }).locator('..');
-  await expect(figure('Saldo das contas')).toContainText('R$ 1.274,56');
-  await expect(figure('Recebido')).toContainText('R$ 40,00');
-  await expect(figure('Resultado')).toContainText('R$ 100,10');
-  await expect(figure('Falta receber')).toContainText('R$ 60,10');
-  await expect(page.getByText('Venceu em 10/02/2025')).toBeVisible();
+  await expect(figure('Saldo de hoje')).toContainText('R$ 1.274,56');
+  await expect(figure('A receber')).toContainText('R$ 60,10');
+  await expect(figure('Saldo previsto:')).toContainText('R$ 1.334,66');
+  await expect(page.getByRole('region', { name: 'Resultado do mês' })).toContainText('R$ 100,10');
+  await expect(row('Encomenda')).toContainText('R$ 40,00');
+  await expect(page.getByRole('link', { name: '1 conta a receber em atraso' })).toBeVisible();
   await expectAccessible(page);
   // Para o imposto, a venda conta depois que a categoria é classificada.
   await nav.getByRole('link', { name: 'Fiscal' }).click();
@@ -472,8 +472,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(row('Bolo (1/3)')).toBeHidden();
   await expect(missing).toContainText('R$ 66,66');
   await page.goto('/financeiro/resultado');
-  await expect(page.getByText('Juros e multas recebidos').locator('..')).toContainText('R$ 2,00');
-  await expect(page.getByText('Descontos concedidos').locator('..')).toContainText('R$ 1,00');
+  await expect(row('Juros e multas recebidos')).toContainText('R$ 2,00');
+  await expect(row('Descontos concedidos')).toContainText('R$ 1,00');
   await expectAccessible(page);
   await page.goto('/financeiro/titulos?mes=2025-01');
   await page.getByRole('button', { name: 'Ver os pagamentos de Bolo (1/3)' }).click();
@@ -621,7 +621,10 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // O resultado mostra o total da categoria pai e, ao abrir, o que está dentro dela.
   await page.goto('/financeiro/resultado?mes=2025-12');
-  const fuel = page.getByRole('listitem').filter({ hasText: 'Combustível' });
+  const fuel = page
+    .getByRole('region', { name: 'Despesas por categoria' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Combustível' });
   await expect(fuel).toContainText('R$ 400,50');
   await expect(page.getByText('Etanol')).toBeHidden();
   await expectAccessible(page);
@@ -760,7 +763,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(stock).toContainText('4 kg');
   await expectAccessible(page);
   await page.goto('/painel');
-  await expect(page.getByRole('heading', { name: 'Hora de repor 1 item' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 produto em falta' })).toBeVisible();
   await expectAccessible(page);
   await page.goto('/vendas/estoque');
   await expect(page.getByRole('region', { name: 'Avisos do estoque' })).toContainText(
@@ -1114,7 +1117,13 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Ainda é cedo para calcular.')).toBeVisible();
   await expectAccessible(page);
   await page.goBack();
-  await page.getByRole('link', { name: 'Farinha', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Movimentações recentes' })).toContainText(
+    'Venda do orçamento 1',
+  );
+  await page
+    .getByRole('region', { name: 'Avisos do estoque' })
+    .getByRole('link', { name: 'Farinha', exact: true })
+    .click();
   await page.getByRole('link', { name: 'Venda do orçamento 1' }).click();
   await expect(paper).toBeVisible();
 
@@ -1174,7 +1183,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByText('Nada encontrado para “nadaparecido”.')).toBeVisible();
 
   await page.goto('/painel');
-  await page.getByRole('link', { name: 'Ver o que comprar' }).click();
+  await page.getByRole('link', { name: '1 compra para aprovar' }).click();
   await expect(page.getByRole('region', { name: 'Para comprar agora' })).toContainText(
     'Farinha0,2 kg',
   );
@@ -1334,7 +1343,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.goto('/painel');
   await expect(page.getByText('Saldo das contas')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Obrigações do MEI' })).toBeHidden();
+  await expect(page.getByText('Limite do MEI')).toBeHidden();
   setContract(email, '--recursos', 'nenhum', '--ate', '2090-12-31');
   await page.goto('/painel');
   await expect(page.getByText('não fazem parte do seu contrato')).toBeVisible();

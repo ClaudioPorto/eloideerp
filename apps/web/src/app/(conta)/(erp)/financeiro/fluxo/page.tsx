@@ -1,16 +1,23 @@
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
+import { AmountDonut } from '../../../../../components/donut-chart';
+import { LineChart } from '../../../../../components/line-chart';
+import { MonthChart } from '../../../../../components/month-chart';
 import { PageHeader } from '../../../../../components/page-header';
+import { Panel } from '../../../../../components/panel';
+import { PanelRow } from '../../../../../components/panel-row';
 import { Toolbar } from '../../../../../components/toolbar';
 import { Totals } from '../../../../../components/totals';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
-import { formatReais } from '../../../../../lib/money';
+import { formatReais, sumAmounts } from '../../../../../lib/money';
+import { lastMonths } from '../../../../../lib/period';
 import {
   type AccountBalance,
   type Balance,
   type Company,
   getCashFlow,
+  getMonthBalances,
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
@@ -40,8 +47,20 @@ export default async function CashFlowPage({ searchParams }: PageProps<'/finance
   );
 }
 
+/** Quantos meses os gráficos mostram, contando o da tela. */
+const CHART_MONTHS = 6;
+
 async function CashFlow({ company, month }: { company: Company; month: string }) {
-  const { accounts = [], total } = (await getCashFlow(company.id, month)) ?? {};
+  const [cashFlow, balances] = await Promise.all([
+    getCashFlow(company.id, month),
+    getMonthBalances(company.id, { from: lastMonths(month, CHART_MONTHS)[0]!, to: month }),
+  ]);
+  const { accounts = [], total } = cashFlow ?? {};
+  const months = balances.map((item) => item.month);
+  // Uma conta no negativo não tem fatia: ela aparece na lista, com o saldo dela.
+  const positive = accounts
+    .filter(({ closing }) => Number(closing) > 0)
+    .map(({ id, name, closing }) => ({ id, name, amount: closing }));
   return (
     <div className="flex flex-col gap-6">
       <Toolbar title={formatMonth(month)}>
@@ -49,6 +68,35 @@ async function CashFlow({ company, month }: { company: Company; month: string })
       </Toolbar>
       {accounts.length === 0 && <p>Nenhuma conta tinha saldo inicial até este mês.</p>}
       {total && accounts.length > 1 && <BalanceItem title="Todas as contas" balance={total} />}
+      {accounts.length > 0 && (
+        <PanelRow layout="charts">
+          <Panel icon={ChartColumn} title="Entradas x Saídas">
+            <MonthChart
+              months={months}
+              series={[
+                { label: 'Entradas', values: balances.map(({ income }) => income) },
+                { label: 'Saídas', values: balances.map(({ expense }) => expense) },
+              ]}
+            />
+          </Panel>
+          <Panel icon={ChartLine} title="Saldo no fim de cada mês">
+            <LineChart
+              months={months}
+              series={[{ label: 'Saldo', values: balances.map(({ closing }) => closing) }]}
+            />
+          </Panel>
+          <Panel icon={ChartPie} title="Onde está o dinheiro">
+            {positive.length > 0 ? (
+              <AmountDonut
+                items={positive}
+                total={sumAmounts(positive.map(({ amount }) => amount))}
+              />
+            ) : (
+              <p>Nenhuma conta com saldo no fim deste mês.</p>
+            )}
+          </Panel>
+        </PanelRow>
+      )}
       {accounts.map((account) => (
         <BalanceItem
           key={account.id}

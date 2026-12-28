@@ -1,12 +1,14 @@
-import { CalendarClock, Clock, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CalendarClock, ChartPie, Clock, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../components/area';
 import { Columns } from '../../../../components/columns';
 import { DataTable } from '../../../../components/data-table';
 import { periodFilter } from '../../../../components/filters';
 import { DateTile } from '../../../../components/date-tile';
+import { DonutChart } from '../../../../components/donut-chart';
 import { Chip } from '../../../../components/icon-tile';
 import { PageHeader } from '../../../../components/page-header';
+import { Panel } from '../../../../components/panel';
 import { SideList } from '../../../../components/side-list';
 import { Stats } from '../../../../components/stats';
 import { Tip } from '../../../../components/tip';
@@ -19,6 +21,7 @@ import {
   SITUATIONS,
   untilText,
 } from '../../../../lib/agreements';
+import { OTHERS } from '../../../../lib/chart';
 import { formatDate, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import {
@@ -223,34 +226,34 @@ function Renewals({ agreements, today }: { agreements: Agreement[]; today: strin
   );
 }
 
+/** Quantos tipos têm fatia própria. */
+const MAX_KINDS = 4;
+
 /** Só as que valem hoje. */
 function Warranties({ agreements }: { agreements: Agreement[] }) {
   const kinds = (Object.keys(AGREEMENT_KINDS) as AgreementKind[])
-    .map((kind) => ({ kind, count: agreements.filter((item) => item.kind === kind).length }))
-    .filter(({ count }) => count > 0)
-    .sort((a, b) => b.count - a.count);
+    .map((kind) => ({
+      id: kind as string,
+      name: AGREEMENT_KINDS[kind],
+      value: agreements.filter((item) => item.kind === kind).length,
+    }))
+    .filter(({ value }) => value > 0)
+    .sort((a, b) => b.value - a.value);
+  const rest = kinds.slice(MAX_KINDS).reduce((sum, { value }) => sum + value, 0);
+  const slices = [
+    ...kinds.slice(0, MAX_KINDS),
+    ...(rest > 0 ? [{ id: OTHERS, name: 'Outros', value: rest }] : []),
+  ].map((slice) => ({
+    ...slice,
+    text: `${slice.value} ${slice.value === 1 ? 'garantia' : 'garantias'}`,
+  }));
   return (
-    <SideList
-      title="Garantias em vigor por tipo"
-      icon={ShieldCheck}
-      empty="Nenhuma garantia em vigor."
-      items={kinds.map(({ kind, count }) => ({
-        id: kind,
-        content: (
-          <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-            <span>{AGREEMENT_KINDS[kind]}</span>
-            <span className="font-semibold">
-              {count} ({shareOf(count, agreements.length)})
-            </span>
-            <span aria-hidden="true" className="col-span-2 h-2 rounded-r bg-primaria-claro">
-              <span
-                className="block h-full rounded-r bg-primaria"
-                style={{ width: `${(count / agreements.length) * 100}%` }}
-              />
-            </span>
-          </div>
-        ),
-      }))}
-    />
+    <Panel icon={ChartPie} title="Garantias em vigor por tipo">
+      {slices.length > 0 ? (
+        <DonutChart slices={slices} total={String(agreements.length)} label="Em vigor" />
+      ) : (
+        <p>Nenhuma garantia em vigor.</p>
+      )}
+    </Panel>
   );
 }

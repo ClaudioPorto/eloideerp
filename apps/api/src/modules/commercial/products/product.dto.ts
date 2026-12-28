@@ -493,6 +493,30 @@ export class StockMovementResponse {
   createdAt!: string;
 }
 
+class MovedProduct {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ enum: ProductUnit, enumName: 'ProductUnit' })
+  unit!: ProductUnit;
+}
+
+class ProductMovementResponse extends StockMovementResponse {
+  @ApiProperty({ type: MovedProduct })
+  product!: MovedProduct;
+}
+
+export class StockMonthResponse {
+  @ApiProperty({ description: 'Quantos movimentos houve no mês' })
+  count!: number;
+
+  @ApiProperty({ type: [ProductMovementResponse], description: 'Os dez mais novos do mês' })
+  latest!: ProductMovementResponse[];
+}
+
 export class PackageData {
   @ApiProperty({ maxLength: MAX_PACKAGE, example: 'caixa' })
   name!: string;

@@ -94,11 +94,23 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   'GET /v1/companies/:companyId/financial-cash-flow': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-cash-flow?month=2025-01`,
   }),
+  'GET /v1/companies/:companyId/financial-cash-flow/months': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-cash-flow/months?from=2025-01&to=2025-02`,
+  }),
   'GET /v1/companies/:companyId/financial-search': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-search?text=aluguel`,
   }),
   'GET /v1/companies/:companyId/financial-result': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-result?month=2025-01`,
+  }),
+  'GET /v1/companies/:companyId/financial-result/months': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-result/months?from=2025-01&to=2025-02`,
+  }),
+  'GET /v1/companies/:companyId/financial-result/period': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/financial-result/period?from=2025-01&to=2025-02`,
+  }),
+  'GET /v1/companies/:companyId/stock-movements': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/stock-movements?month=2025-01`,
   }),
   'GET /v1/companies/:companyId/credit-cards': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/credit-cards`,

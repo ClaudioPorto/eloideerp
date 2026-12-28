@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { formatReais } from '../lib/money';
 import type { Tone } from './icon-tile';
-import { Stats } from './stats';
+import { type Stat, Stats } from './stats';
 
 const LOOKS = {
   in: [ArrowUpRight, 'success'],
@@ -29,6 +29,7 @@ export interface Total {
   /** Valor no formato da API. */
   value: string;
   note?: string | undefined;
+  trend?: Stat['trend'];
   look: keyof typeof LOOKS;
 }
 
@@ -36,9 +37,9 @@ export interface Total {
 export function Totals({ items }: { items: Total[] }) {
   return (
     <Stats
-      items={items.map(({ label, value, note, look }) => {
+      items={items.map(({ label, value, note, trend, look }) => {
         const [icon, tone] = LOOKS[look];
-        return { label, value: formatReais(value), note, icon, tone };
+        return { label, value: formatReais(value), note, trend, icon, tone };
       })}
     />
   );

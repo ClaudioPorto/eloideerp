@@ -49,7 +49,11 @@ export interface Area {
 
 /** Só entram aqui telas que existem. */
 const AREAS: Area[] = [
-  { label: 'Início', icon: House, screens: [{ href: '/painel', label: 'Início', icon: House }] },
+  {
+    label: 'Dashboard',
+    icon: House,
+    screens: [{ href: '/painel', label: 'Dashboard', icon: House }],
+  },
   {
     label: 'Cadastros',
     icon: Layers,

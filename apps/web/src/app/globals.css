@@ -24,6 +24,16 @@
   --color-sucesso-claro: #e4f0e1;
   --color-alerta: #7a4b00;
   --color-alerta-claro: #fcefcf;
+
+  /*
+   * Fatias e linhas dos gráficos, sempre nesta ordem: assim, as vizinhas se distinguem também para
+   * quem é daltônico. O nome e o valor ficam escritos ao lado.
+   */
+  --color-grafico-1: #5c6f7b;
+  --color-grafico-2: #c9725e;
+  --color-grafico-3: #dfa93a;
+  --color-grafico-4: #4f8a5b;
+  --color-grafico-outros: #c4bdb2;
 }
 
 @layer base {

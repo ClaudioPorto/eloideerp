@@ -1,5 +1,3 @@
-import { formatShortMonth } from './dates';
-import { formatReais } from './money';
 import type { CategoryKind, Result } from './session';
 
 const NAMES = {
@@ -20,7 +18,10 @@ export interface ResultItem {
  * Categorias principais do mês, da maior para a menor, com as subcategorias dentro. Os juros,
  * multas e descontos, que não têm categoria própria, entram como principais.
  */
-export function resultItems(result: Result | null | undefined, kind: CategoryKind): ResultItem[] {
+export function resultItems(
+  result: Pick<Result, 'categories' | 'adjustments'> | null | undefined,
+  kind: CategoryKind,
+): ResultItem[] {
   const { categories = [], adjustments = [] } = result ?? {};
   const inside = (parentId: string | null): ResultItem[] =>
     categories
@@ -48,7 +49,3 @@ export function resultItems(result: Result | null | undefined, kind: CategoryKin
 
 // O número só define a ordem; o valor exibido vem do texto da API.
 const byAmount = (a: ResultItem, b: ResultItem) => Number(b.amount) - Number(a.amount);
-
-/** "Em nov: R$ 5.900,00", para comparar com o mês da tela. */
-export const monthNote = (month: string, value: string | undefined): string | undefined =>
-  value && `Em ${formatShortMonth(month)}: ${formatReais(value)}`;
