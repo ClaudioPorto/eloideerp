@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
 import { PageHeader } from '../../../../components/page-header';
+import { Toolbar } from '../../../../components/toolbar';
 import { Totals } from '../../../../components/totals';
 import { cardClass, cardTitleClass, linkClass } from '../../../../components/ui';
 import { formatMonth, isYear, todayInBrazil } from '../../../../lib/dates';
@@ -22,7 +23,7 @@ export default async function GrossRevenuePage({ searchParams }: PageProps<'/fis
   const year = Number(isYear(ano) ? ano : todayInBrazil().slice(0, 4));
   return (
     <>
-      <PageHeader icon={Landmark} title="Receita bruta">
+      <PageHeader icon={Landmark} title="Receita bruta" parent={{ label: 'Fiscal' }}>
         Tudo o que a empresa vendeu, pela data da venda, mesmo que ainda não tenha recebido. Vendas
         canceladas e estornadas ficam de fora.
       </PageHeader>
@@ -43,11 +44,10 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
   const { commerce, industry, service, total, pending, meiLimit, months, categories } = revenue;
   return (
     <>
-      <section aria-labelledby="ano" className="flex flex-col gap-6">
-        <h2 id="ano" className="text-xl font-semibold">
-          {year}
-        </h2>
-        <YearNav path="/fiscal" year={year} />
+      <div className="flex flex-col gap-6">
+        <Toolbar title={String(year)}>
+          <YearNav path="/fiscal" year={year} />
+        </Toolbar>
         {pending !== '0.00' && (
           <p className="rounded-2xl bg-alerta-claro p-4">
             <strong>{formatReais(pending)} ainda não entraram na conta.</strong> Classifique abaixo
@@ -63,7 +63,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
           ]}
         />
         <Months months={months} />
-      </section>
+      </div>
       <LimitUse limit={meiLimit} revenue={total} year={year} />
       <section aria-labelledby="categorias" className="flex flex-col gap-4">
         <h2 id="categorias" className="text-xl font-semibold">

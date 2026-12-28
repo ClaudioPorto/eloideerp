@@ -1,27 +1,17 @@
-import {
-  ArrowLeftRight,
-  CalendarCheck,
-  ChartColumn,
-  HandCoins,
-  type LucideIcon,
-  Tags,
-  Target,
-} from 'lucide-react';
+import { ArrowLeftRight, CalendarCheck, ChartColumn, HandCoins, Tags, Target } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { AmountBars } from '../../../../components/amount-bars';
 import { BiometricsOffer } from '../../../../components/biometrics';
+import { DateTile } from '../../../../components/date-tile';
 import { LimitBar } from '../../../../components/limit-bar';
 import { MonthChart } from '../../../../components/month-chart';
 import { PageHeader } from '../../../../components/page-header';
+import { Panel } from '../../../../components/panel';
+import { SummaryList } from '../../../../components/summary';
 import { Totals } from '../../../../components/totals';
-import {
-  cardClass,
-  cardTitleClass,
-  linkClass,
-  secondaryButtonClass,
-} from '../../../../components/ui';
+import { secondaryButtonClass } from '../../../../components/ui';
 import {
   addDays,
   addMonths,
@@ -44,7 +34,7 @@ import {
   type Title,
 } from '../../../../lib/session';
 import { foldInvoices, foldPayments, type Invoice } from '../../../../lib/invoices';
-import { resultItems } from '../../../../lib/result';
+import { monthNote, resultItems } from '../../../../lib/result';
 import { limitHeadline } from '../../../../lib/mei-limit';
 import { obligationName } from '../../../../lib/obligations';
 import { replenish } from '../../../../lib/purchases';
@@ -106,6 +96,8 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
   const items = resultItems(result);
+  const last = months.at(-2)!;
+  const before = results.at(-2);
   const { orders, productions } = replenish(products, partNeeds(vehicles));
   const toBuy = orders.flatMap((order) => order.items);
   const lowStock = [...toBuy, ...productions].map(({ product }) => product);
@@ -157,9 +149,24 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
         </h2>
         <Totals
           items={[
-            { label: 'Receitas', value: result.income, look: 'in' },
-            { label: 'Despesas', value: result.expense, look: 'out' },
-            { label: 'Resultado', value: result.result, look: 'result' },
+            {
+              label: 'Receitas',
+              value: result.income,
+              note: monthNote(last, before?.income),
+              look: 'in',
+            },
+            {
+              label: 'Despesas',
+              value: result.expense,
+              note: monthNote(last, before?.expense),
+              look: 'out',
+            },
+            {
+              label: 'Resultado',
+              value: result.result,
+              note: monthNote(last, before?.result),
+              look: 'result',
+            },
             { label: 'Saldo das contas', value: cashFlow.total.closing, look: 'balance' },
           ]}
         />
@@ -169,11 +176,9 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
       </section>
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <Panel
-          id="evolucao"
           icon={ChartColumn}
           title="Receitas e despesas"
-          href="/financeiro/resultado"
-          action="Ver resultado"
+          link={{ href: '/financeiro/resultado', label: 'Ver resultado' }}
           className="xl:col-span-2"
         >
           <MonthChart
@@ -185,11 +190,9 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           />
         </Panel>
         <Panel
-          id="categorias"
           icon={Tags}
           title="Despesas por categoria"
-          href="/financeiro/resultado"
-          action="Ver todas"
+          link={{ href: '/financeiro/resultado', label: 'Ver todas' }}
         >
           {expenses.length > 0 ? (
             <AmountBars items={expenses} max={MAX_ITEMS} />
@@ -200,16 +203,14 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
       </div>
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Panel
-          id="aberto"
           icon={HandCoins}
           title="Em aberto"
-          href="/financeiro/titulos"
-          action="Ver tudo"
+          link={{ href: '/financeiro/titulos', label: 'Ver tudo' }}
         >
-          <Values
+          <SummaryList
             items={[
-              ['Falta receber', open.receivable],
-              ['Falta pagar', open.payable],
+              ['Falta receber', formatReais(open.receivable)],
+              ['Falta pagar', formatReais(open.payable)],
             ]}
           />
           {due.length > 0 ? (
@@ -227,16 +228,14 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
           )}
         </Panel>
         <Panel
-          id="caixa"
           icon={ArrowLeftRight}
           title="Dinheiro no mês"
-          href="/financeiro"
-          action="Ver entradas e saídas"
+          link={{ href: '/financeiro', label: 'Ver entradas e saídas' }}
         >
-          <Values
+          <SummaryList
             items={[
-              ['Recebido', cashFlow.total.income],
-              ['Pago', cashFlow.total.expense],
+              ['Recebido', formatReais(cashFlow.total.income)],
+              ['Pago', formatReais(cashFlow.total.expense)],
             ]}
           />
           {latest.length > 0 && (
@@ -264,22 +263,18 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
         <div className="flex flex-col gap-4 md:max-xl:col-span-2">
           {revenue && meiLimit && (
             <Panel
-              id="limite"
               icon={Target}
               title="Limite do MEI"
-              href="/fiscal"
-              action="Ver receita"
+              link={{ href: '/fiscal', label: 'Ver receita' }}
             >
               <LimitBar limit={meiLimit} revenue={revenue.total} />
             </Panel>
           )}
           {obligations.length > 0 && (
             <Panel
-              id="obrigacoes"
               icon={CalendarCheck}
               title="Obrigações do MEI"
-              href="/fiscal/obrigacoes"
-              action="Ver todas"
+              link={{ href: '/fiscal/obrigacoes', label: 'Ver todas' }}
             >
               <ul className="flex flex-col divide-y divide-areia">
                 {obligations.map((item) => (
@@ -317,8 +312,9 @@ async function getOpenObligations(companyId: string, today: string) {
 function DueItem({ title, today }: { title: Title | Invoice; today: string }) {
   const { kind, description, openAmount, dueDate } = title;
   return (
-    <li className="flex justify-between gap-4 py-3 wrap-anywhere first:pt-0 last:pb-0">
-      <div>
+    <li className="flex items-center gap-3 py-3 wrap-anywhere first:pt-0 last:pb-0">
+      <DateTile date={dueDate} />
+      <div className="min-w-0 flex-1">
         <p>{description}</p>
         <p className={dueDate < today ? 'text-sm font-medium text-acao' : 'text-sm'}>
           {dueDate < today ? 'Venceu' : 'Vence'} em {formatDate(dueDate)}
@@ -331,19 +327,6 @@ function DueItem({ title, today }: { title: Title | Invoice; today: string }) {
         </span>
       </p>
     </li>
-  );
-}
-
-function Values({ items }: { items: [label: string, value: string][] }) {
-  return (
-    <dl className="flex flex-col divide-y divide-areia">
-      {items.map(([label, value]) => (
-        <div key={label} className="flex flex-wrap justify-between gap-x-4 py-2">
-          <dt>{label}</dt>
-          <dd className="font-bold">{formatReais(value)}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -360,42 +343,18 @@ interface LinkedProps {
   children: ReactNode;
 }
 
-interface PanelProps extends LinkedProps {
-  id: string;
-  icon: LucideIcon;
-  className?: string;
-}
-
-function Panel({ id, icon: Icon, title, href, action, className = '', children }: PanelProps) {
-  return (
-    <section
-      aria-labelledby={id}
-      className={`${cardClass} flex min-w-0 flex-col gap-4 ${className}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id={id} className={`${cardTitleClass} flex items-center gap-2`}>
-          <Icon aria-hidden="true" className="size-5 text-acao" />
-          {title}
-        </h2>
-        <Link href={href} className={`${linkClass} text-sm`}>
-          {action}
-        </Link>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function Notice({ id = 'aviso', title, href, action, children }: LinkedProps & { id?: string }) {
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-areia p-5"
     >
-      <h2 id={id} className="text-xl font-semibold">
-        {title}
-      </h2>
-      <p>{children}</p>
+      <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 wrap-anywhere">
+        <h2 id={id} className="text-lg font-semibold">
+          {title}
+        </h2>
+        <p>{children}</p>
+      </div>
       <Link href={href} className={secondaryButtonClass}>
         {action}
       </Link>

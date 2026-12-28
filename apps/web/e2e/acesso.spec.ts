@@ -1019,11 +1019,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(notices.getByRole('link', { name: 'Ver a página de avisos' })).toBeInViewport({
     ratio: 1,
   });
-  await expectAccessible(page);
+  await expectAccessible(page, '[role="dialog"]');
   await page.keyboard.press('Escape');
   await expect(notices).toBeHidden();
   await expect(bell).toBeFocused();
   await page.setViewportSize(viewport);
+  await expectAccessible(page);
   await bell.click();
   await notices
     .getByRole('link', { name: /^Farinha/ })
