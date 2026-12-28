@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { ActionResult } from '../lib/api-client';
-import { primaryButtonClass } from './ui';
+import { primaryButtonClass, secondaryButtonClass } from './ui';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   name: string;
@@ -149,14 +149,23 @@ function Options({ options }: { options: Record<string, string> }) {
   ));
 }
 
+/** Segundo botão do formulário: grava do mesmo jeito e segue para outro lugar. */
+export interface SaveAndContinue {
+  label: string;
+  hint: string;
+  onSuccess: () => void;
+}
+
 interface FormProps {
   children: ReactNode;
   submitLabel: string;
   submit: (data: FormData) => Promise<ActionResult>;
   onSuccess: () => void;
+  andContinue?: SaveAndContinue;
 }
 
-export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
+export function Form({ children, submitLabel, submit, onSuccess, andContinue }: FormProps) {
+  const hintId = useId();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 
@@ -164,12 +173,14 @@ export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
     event.preventDefault();
     // Um formulário aberto sobre outro não envia o de baixo.
     event.stopPropagation();
+    const continues = event.nativeEvent.submitter?.hasAttribute('data-continue');
     setPending(true);
     setError(undefined);
     const result = await submit(new FormData(event.currentTarget));
     setPending(false);
-    if (result.ok) onSuccess();
-    else setError(result.message);
+    if (!result.ok) setError(result.message);
+    else if (continues) andContinue?.onSuccess();
+    else onSuccess();
   }
 
   return (
@@ -182,6 +193,22 @@ export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
       <button type="submit" disabled={pending} className={primaryButtonClass}>
         {pending ? 'Aguarde…' : submitLabel}
       </button>
+      {andContinue && (
+        <div className="flex flex-col gap-1">
+          <button
+            type="submit"
+            data-continue
+            disabled={pending}
+            aria-describedby={hintId}
+            className={secondaryButtonClass}
+          >
+            {andContinue.label}
+          </button>
+          <p id={hintId} className="text-sm">
+            {andContinue.hint}
+          </p>
+        </div>
+      )}
     </form>
   );
 }
