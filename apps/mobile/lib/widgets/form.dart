@@ -16,6 +16,7 @@ class FormBody extends StatefulWidget {
     required this.onSubmit,
     this.submitLabel = 'Salvar',
     this.enabled = true,
+    this.andContinue,
   });
 
   final List<Widget> children;
@@ -24,6 +25,9 @@ class FormBody extends StatefulWidget {
   final Future<String> Function() onSubmit;
   final String submitLabel;
   final bool enabled;
+
+  /// Segundo botão: grava do mesmo jeito e, antes de fechar, chama `onSaved`.
+  final ({String label, String hint, VoidCallback onSaved})? andContinue;
 
   @override
   State<FormBody> createState() => _FormBodyState();
@@ -41,7 +45,7 @@ class _FormBodyState extends State<FormBody> {
     route.isCurrent ? navigator.pop(message) : navigator.removeRoute(route, message);
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit([VoidCallback? onSaved]) async {
     if (_sending || !_form.currentState!.validate()) return;
     setState(() {
       _sending = true;
@@ -49,7 +53,9 @@ class _FormBodyState extends State<FormBody> {
     });
     try {
       final message = await widget.onSubmit();
-      if (mounted) _close(message);
+      if (!mounted) return;
+      onSaved?.call();
+      _close(message);
     } on Object catch (error) {
       if (mounted) {
         setState(() {
@@ -78,6 +84,13 @@ class _FormBodyState extends State<FormBody> {
                 onPressed: _sending || !widget.enabled ? null : _submit,
                 child: Text(_sending ? 'Salvando…' : widget.submitLabel),
               ),
+              if (widget.andContinue case (:final label, :final hint, :final onSaved)) ...[
+                OutlinedButton(
+                  onPressed: _sending || !widget.enabled ? null : () => _submit(onSaved),
+                  child: Text(label),
+                ),
+                Text(hint, style: const TextStyle(fontSize: 13)),
+              ],
             ],
           ),
         ),
