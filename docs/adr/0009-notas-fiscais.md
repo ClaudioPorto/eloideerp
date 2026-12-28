@@ -27,7 +27,11 @@ Nas imagens de referência, uma NFC-e traz um serviço e cada item da NFS-e tem 
 
 ## Certificado digital
 
-Fontes secundárias dizem que a API nacional exige certificado ICP-Brasil do emitente, na conexão e na assinatura do XML. Falta confirmar no manual oficial. Se a transmissão for direta:
+O manual integrado 1.00.02 e o Anexo I 1.02 confirmam: a API exige certificado ICP-Brasil na conexão e na assinatura da DPS. A assinatura pode ser de (regra E0718): a própria empresa; a pessoa física dona do MEI, com e-CPF; ou outra pessoa ou empresa com **procuração eletrônica** ativa.
+
+**Opção a avaliar:** cada cliente dá uma procuração ao EloideERP, e um certificado só assina por todos. Assim, não guardamos o certificado de ninguém. Falta confirmar qual procuração o sistema aceita e a responsabilidade jurídica.
+
+Sem procuração, guardamos o certificado de cada cliente:
 
 - O arquivo A1 e a senha dele permitem assinar em nome da empresa. São mais sensíveis que qualquer dado que o sistema guarda hoje.
 - Ficam cifrados com uma chave que não está no banco, em um serviço de chaves, com uso só pela API e registro de cada uso.
@@ -43,12 +47,23 @@ O Sistema Nacional tem a produção restrita, e as SEFAZ têm a homologação. A
 
 A pessoa prepara a nota, confere o que falta, copia os dados para o emissor do governo e registra a chave de acesso. O sistema lê na chave o tipo, o CNPJ, o número e o mês. **Nada é enviado, consultado nem cancelado no governo**, e as telas dizem isso. A nota não muda o Financeiro nem a receita bruta.
 
+## Estado da transmissão
+
+Pausada por Claudio em 28/12/2026: fica para depois das outras frentes. Prontos, sem uso na tela, em `apps/api/src/modules/fiscal/nfse`: a montagem da DPS do MEI (leiaute 1.02) e a assinatura. Três exemplos passaram no esquema oficial 20261208, com chave fictícia. Falta:
+
+- Decidir quem assina e onde fica o certificado.
+- Guardar o município da empresa e o do serviço (código do IBGE), a série e a sequência das DPS.
+- Endereço do cliente com CNPJ, obrigatório (regra E0235).
+- Confirmar o grupo IBSCBS: o leiaute o pede ao Simples Nacional a partir de 2027, e a resolução 190 dispensa o MEI do destaque.
+- Confirmar o algoritmo da assinatura: o manual 1.00.02 cita SHA-1, e usamos SHA-256.
+- Enviar, consultar e cancelar no ambiente de testes, o que já exige um certificado ICP-Brasil.
+
 ## Fontes, lidas em 27 e 28/12/2026
 
 - [Documentação técnica da NFS-e](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita): leiaute 1.02, esquemas XSD e NT 009. Oficial.
 - Resolução CGSN 190/2026, arts. 106 a 106-B (cópia no LegisWeb): o MEI emite documento fiscal nas vendas e nos serviços; a NFS-e nacional é obrigatória e gratuita para serviços; para produtos, de preferência a Nota Fiscal Fácil. A cláusula de vigência não foi lida; fontes secundárias dizem 01/01/2027.
 - Resolução CGSN 195/2026, art. 106-C (cópia, não oficial): a venda a consumidor pessoa física pode ter a DASN-Simei como documento fiscal. A resolução 196/2026 não foi lida.
 - [Preços da Focus NFe](https://focusnfe.com.br/precos/): a partir de R$ 94,90 por mês com 1 CNPJ e 100 notas; R$ 572,00 por mês com CNPJs ilimitados e 4.000 notas. Um provedor só, como referência.
-- Certificado na API nacional: blog da NotaGateway e projeto open-nfse. Secundárias.
+- [Manual integrado 1.00.02](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/leiaute-e-esquemas-antigos/manualintegradosnnfse_v1-00-02-producao.pdf/@@download/file), seção 6.1: certificado e assinatura. Oficial, mas antigo.
 
 As regras precisam de revisão de contador antes do primeiro cliente.
