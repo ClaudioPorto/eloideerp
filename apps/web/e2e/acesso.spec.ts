@@ -1404,6 +1404,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/busca',
     '/vendas/compras',
     '/vendas/compras/nova',
+    '/agenda',
+    '/contratos',
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',

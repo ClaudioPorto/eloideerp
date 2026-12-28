@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { CalendarDays, Search } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -32,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             <Brand negative />
           </Link>
           {/* Não cabem na barra do rodapé. */}
-          <div className="flex items-center gap-1 text-white lg:hidden">
+          <div className="flex items-center text-white sm:gap-1 lg:hidden">
             <Link
               href="/busca"
               aria-label="Buscar"
@@ -40,6 +40,15 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             >
               <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </Link>
+            {hasNotices && (
+              <Link
+                href="/agenda"
+                aria-label="Agenda"
+                className="flex size-11 items-center justify-center rounded-xl focus-visible:outline-white"
+              >
+                <CalendarDays aria-hidden="true" className="size-6" strokeWidth={1.75} />
+              </Link>
+            )}
             {hasNotices && (
               <NoticeBell companies={companies} className="focus-visible:outline-white" />
             )}

@@ -338,6 +338,28 @@ export class Person {
         .send({ id: randomUUID(), categoryId: ids.categoryId, saleDate: '2025-01-12', payment })
         .expect(200);
     }
+    const appointment = await this.http
+      .post(`${path}/appointments`)
+      .send({
+        id: randomUUID(),
+        contactId: contact.body.id,
+        title: 'Visita fictícia',
+        date: '2025-01-15',
+        start: '09:00',
+        end: '10:00',
+      })
+      .expect(201);
+    const agreement = await this.http
+      .post(`${path}/agreements`)
+      .send({
+        id: randomUUID(),
+        party: 'CUSTOMER',
+        contactId: contact.body.id,
+        kind: 'MAINTENANCE',
+        description: 'Manutenção fictícia',
+        startDate: '2025-01-15',
+      })
+      .expect(201);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -370,6 +392,8 @@ export class Person {
       vehicleId,
       partId,
       logId,
+      appointmentId: appointment.body.id as string,
+      agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

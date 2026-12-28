@@ -305,6 +305,49 @@ export interface VehicleLog {
   expense: { entryId: string | null; titleId: string | null } | null;
 }
 
+export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';
+
+/** Compromisso da agenda. Os horários são HH:MM, no relógio de quem marcou. */
+export interface Appointment {
+  id: string;
+  contact: { id: string; name: string } | null;
+  /** O que vai ser feito. */
+  title: string;
+  date: string;
+  start: string;
+  end: string;
+  /** Quem vai atender. */
+  assignee: string | null;
+  place: string | null;
+  notes: string | null;
+  status: AppointmentStatus;
+}
+
+export type AgreementKind =
+  'SERVICE' | 'MAINTENANCE' | 'SUPPLY' | 'RENTAL' | 'LICENSE' | 'WARRANTY' | 'OTHER';
+
+/** Contrato ou garantia com um cliente ou fornecedor. */
+export interface Agreement {
+  id: string;
+  /** Sequencial em cada empresa. */
+  number: number;
+  party: 'CUSTOMER' | 'SUPPLIER';
+  contact: { id: string; name: string };
+  kind: AgreementKind;
+  /** O que foi combinado. */
+  description: string;
+  startDate: string;
+  /** Último dia. Nulo se não tem prazo, e sempre nulo no tipo `WARRANTY`. */
+  endDate: string | null;
+  warrantyUntil: string | null;
+  /** Só informado: não cria nada no Financeiro. */
+  amount: string | null;
+  billing: 'TOTAL' | 'MONTHLY' | null;
+  notes: string | null;
+  /** Encerrado pela pessoa. Vencer não encerra. */
+  ended: boolean;
+}
+
 /** Pedido de compra. O estoque só sobe quando a compra chega. */
 export interface PurchaseOrder {
   id: string;
@@ -627,6 +670,20 @@ export const getVehicles = cache(
 /** Km, abastecimentos e trocas, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getVehicleLogs = async (companyId: string, id: string) =>
   (await read<VehicleLog[]>(`companies/${companyId}/vehicles/${id}/logs`)) ?? [];
+
+/**
+ * Agendamentos do primeiro ao último dia, com os cancelados, na ordem do relógio. Até 366 dias. Só
+ * para componentes de servidor.
+ */
+export const getAppointments = async (companyId: string, from: string, to: string) =>
+  (await read<Appointment[]>(
+    `companies/${companyId}/appointments?${new URLSearchParams({ from, to })}`,
+  )) ?? [];
+
+/** Contratos e garantias, do mais novo para o mais antigo. Só para componentes de servidor. */
+export const getAgreements = cache(
+  async (companyId: string) => (await read<Agreement[]>(`companies/${companyId}/agreements`)) ?? [],
+);
 
 /** Pedidos de compra, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getPurchaseOrders = cache(

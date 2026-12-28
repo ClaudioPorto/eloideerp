@@ -11,6 +11,22 @@ const SAO_PAULO = new Intl.DateTimeFormat('en-CA', {
 /** Dia corrente no horário de Brasília, como AAAA-MM-DD. */
 export const todayInBrazil = (now = new Date()): string => SAO_PAULO.format(now);
 
+const SAO_PAULO_TIME = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Hora corrente no horário de Brasília, como HH:MM. */
+export const timeInBrazil = (now = new Date()): string => SAO_PAULO_TIME.format(now);
+
+/** Aceita um dia que existe, AAAA-MM-DD, entre 2000 e 2099, os limites da API. */
+export const isDay = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^20\d{2}-\d{2}-\d{2}$/.test(value) &&
+  !Number.isNaN(Date.parse(value)) &&
+  addDays(value, 0) === value;
+
 /** Aceita um mês AAAA-MM entre 2000 e 2099, os limites da API. */
 export const isMonth = (value: unknown): value is string =>
   typeof value === 'string' && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value);

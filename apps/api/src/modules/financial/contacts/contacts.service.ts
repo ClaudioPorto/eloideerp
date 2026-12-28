@@ -74,20 +74,21 @@ export class ContactsService {
 
   /**
    * Confere se o cadastro pode receber registros novos. Quem passa a ser usado de outro jeito entra
-   * também na outra lista.
+   * também na outra lista. Sem `role`, continua só nas que já está.
    */
   async requireActive(
     tx: TenantTransaction,
     tenantId: string,
     companyId: string,
     id: string,
-    role: ContactRole,
+    role?: ContactRole,
   ) {
     const contact = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
     if (!contact) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
     if (contact.archivedAt) {
       throw new ConflictException('Este cliente ou fornecedor está arquivado. Reative-o antes.');
     }
+    if (!role) return;
     const field = role === 'customer' ? 'isCustomer' : 'isSupplier';
     if (!contact[field]) {
       await tx.contact.update({
