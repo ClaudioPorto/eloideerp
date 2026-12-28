@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import { z } from 'zod';
 import { ProductKind, ProductUnit, StockMovementKind } from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
@@ -9,7 +9,7 @@ import {
   quantitySchema,
   recipeQuantitySchema,
 } from '../quantity.ts';
-import type { ProductChange, ProductCreation } from './products.service.ts';
+import type { ProductChange, ProductCreation, PurchasedProduct } from './products.service.ts';
 import type { Recipe } from './recipes.service.ts';
 import type { SupplierTerms } from './product-suppliers.service.ts';
 import type { NewProduction, NewStockMovement } from './stock.service.ts';
@@ -86,6 +86,16 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
       ? { ...product, kind: ProductKind.PRODUCT, forSale: false }
       : { ...product, kind },
   );
+
+export const purchasedProductSchema: z.ZodType<PurchasedProduct> = z.object(
+  {
+    kind: z.enum(ProductKind, 'Escolha entre produto e serviço.'),
+    forSale: forSale.default(false),
+    name,
+    unit: unit.default('UNIT'),
+  },
+  'Informe o nome e o tipo do que vai ser cadastrado.',
+);
 
 export const productChangeSchema: z.ZodType<ProductChange> = z
   .object(
@@ -306,6 +316,13 @@ export class NewProductRequest {
   supplierId?: string | null;
 }
 
+export class PurchasedProductRequest extends PickType(NewProductRequest, [
+  'kind',
+  'forSale',
+  'name',
+  'unit',
+]) {}
+
 /** Só muda o que vier. Preço nulo apaga o que havia. */
 export class ProductChangeRequest {
   @ApiProperty({ ...KIND, required: false })
@@ -413,6 +430,14 @@ class MovementOrigin {
   number!: number;
 }
 
+class MovementInvoice {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  number!: string | null;
+}
+
 class MovementVehicle {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -449,6 +474,9 @@ export class StockMovementResponse {
     description: 'O pedido de compra que chegou',
   })
   purchaseOrder!: MovementOrigin | null;
+
+  @ApiProperty({ type: MovementInvoice, nullable: true, description: 'A nota de compra' })
+  purchaseInvoice!: MovementInvoice | null;
 
   @ApiProperty({ type: MovementVehicle, nullable: true, description: 'O veículo da troca' })
   vehicle!: MovementVehicle | null;

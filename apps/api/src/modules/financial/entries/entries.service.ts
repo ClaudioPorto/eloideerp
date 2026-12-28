@@ -224,29 +224,33 @@ export class EntriesService {
    * título, o valor volta a ficar em aberto.
    */
   reverse(target: CompanyTarget, id: string, reason: string) {
-    return retryOnDuplicate('FinancialEntryReversal', () => this.#reverseOnce(target, id, reason));
+    return retryOnDuplicate('FinancialEntryReversal', () =>
+      this.database.withTenant(target.tenantId, (tx) => this.reverseIn(tx, target, id, reason)),
+    );
   }
 
-  #reverseOnce({ tenantId, companyId, userId }: CompanyTarget, id: string, reason: string) {
-    return this.database.withTenant(tenantId, async (tx) => {
-      const entry = await requireEntry(tx, { tenantId, companyId }, id);
-      if (entry.invoicePayment) {
-        throw new ConflictException(
-          'Estorne o pagamento da fatura do cartão, e não só esta compra.',
-        );
-      }
-      if (entry.reversal) return toView(entry);
-      const reversal = await tx.financialEntryReversal.create({
-        data: { tenantId, entryId: id, reason, createdBy: userId },
-      });
-      await this.audit.record(tx, {
-        tenantId,
-        userId,
-        action: 'FINANCIAL_ENTRY_REVERSED',
-        subjectId: id,
-      });
-      return toView({ ...entry, reversal });
+  /** Como `reverse`, dentro de uma transação já aberta. */
+  async reverseIn(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    id: string,
+    reason: string,
+  ) {
+    const entry = await requireEntry(tx, { tenantId, companyId }, id);
+    if (entry.invoicePayment) {
+      throw new ConflictException('Estorne o pagamento da fatura do cartão, e não só esta compra.');
+    }
+    if (entry.reversal) return toView(entry);
+    const reversal = await tx.financialEntryReversal.create({
+      data: { tenantId, entryId: id, reason, createdBy: userId },
     });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_ENTRY_REVERSED',
+      subjectId: id,
+    });
+    return toView({ ...entry, reversal });
   }
 }
 
