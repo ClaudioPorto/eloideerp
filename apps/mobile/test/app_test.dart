@@ -1292,6 +1292,7 @@ Entrega no sábado.''');
         'kind': 'REFUEL',
         'date': day(0),
         'odometer': 50400,
+        'fuel': 'GASOLINE',
         'liters': '40',
         'amount': '280',
         'expense': {
@@ -1305,6 +1306,61 @@ Entrega no sábado.''');
       containsPair('partId', 'pneus'),
     ]);
     expect(body(api, 'POST', 'quotes')['vehicleId'], 'gol');
+  });
+
+  testWidgets('compara os combustíveis e abastece com o escolhido', (tester) async {
+    final api = FakeApi({
+      ...garage,
+      'GET companies/c1/vehicles': [
+        vehicle(
+          'gol',
+          'Gol',
+          isMain: true,
+          fuels: [
+            fuel('GASOLINE', consumption: '10', price: '6', costPerKm: '0.6', saving: '0'),
+            fuel('ETHANOL', consumption: '7', price: '4.55', costPerKm: '0.65', saving: '-0.05'),
+            fuel(
+              'GAS',
+              consumption: '12',
+              price: '4.8',
+              costPerKm: '0.4',
+              saving: '0.2',
+              yearlySaving: '4000.00',
+              isCheapest: true,
+            ),
+          ],
+        ),
+      ],
+    });
+    await open(tester, api);
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Veículos');
+    await tapText(tester, 'Gol');
+    expect(find.text('Gasolina, o mais usado'), findsOneWidget);
+    expect(
+      find.text(
+        'Gás (GNV) é o mais barato por km hoje. Em um ano, economiza cerca de R\$\u00A04.000,00.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Gasta mais R\$\u00A00,05 por km no lugar de gasolina.'),
+      findsOneWidget,
+    );
+    await expectAccessible(tester);
+    api.offline = true;
+    await tapText(tester, 'Registrar abastecimento, troca ou km');
+    await tapText(tester, 'Gás (GNV)');
+    await tester.enterText(field('Km do painel'), '50200');
+    await tester.enterText(field('Quantos metros cúbicos?'), '12');
+    await tester.enterText(field('Valor pago (R\$)'), '57,60');
+    await tapText(tester, 'Registrar o valor no Financeiro');
+    await expectAccessible(tester);
+    await tapText(tester, 'Salvar');
+    final path = 'companies/c1/vehicles/gol/logs';
+    api.routes['POST $path'] = <String, Object?>{};
+    await reconnect(tester, api);
+    expect(body(api, 'POST', 'vehicles/gol/logs'), containsPair('fuel', 'GAS'));
   });
 
   testWidgets('mostra o lucro da viagem, no total e por km', (tester) async {

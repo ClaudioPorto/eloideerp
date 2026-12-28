@@ -30,6 +30,7 @@ import { findVehicle } from '../find-vehicle';
 import { loadPurchaseOptions } from '../load-options';
 import { RecordLog } from '../record-log';
 import { FixedCostsActions } from './fixed-costs';
+import { FuelComparison, fuelSource } from './fuel-comparison';
 import { AddPart, CancelLog, PartActions } from './part-forms';
 
 // Título fixo: um que dependesse do veículo sumiria por um instante a cada atualização da tela.
@@ -67,11 +68,12 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} />
         <Mileage vehicle={vehicle} />
+        <FuelComparison vehicle={vehicle} />
         <FixedCostsCard company={company} vehicle={vehicle} />
         <Parts
           company={company}
           vehicle={vehicle}
-          products={active.filter(({ kind, tracksStock }) => kind === 'PRODUCT' && tracksStock)}
+          products={active.filter((product) => !isTrip(product))}
         />
       </div>
       <History company={company} vehicle={vehicle} logs={logs} />
@@ -83,9 +85,10 @@ const rowClass = 'flex justify-between gap-4 py-2';
 
 /** De onde vem o custo de cada km e quanto sobra dele nas viagens. */
 function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
-  const { costPerKm, variableCostPerKm, fixedCosts, fuelUse, fuel, parts } = vehicle;
-  const { consumption, price, isMeasured } = fuelUse;
-  const { label, one } = FUELS[fuel];
+  const { costPerKm, variableCostPerKm, fixedCosts, fuels, parts } = vehicle;
+  const [{ fuel, use: fuelUse }] = fuels;
+  const { consumption, price } = fuelUse;
+  const { name, label, one } = FUELS[fuel];
   return (
     <section aria-labelledby="custo" className={`${cardClass} flex min-w-0 flex-col gap-3`}>
       <h2 id="custo" className={cardTitleClass}>
@@ -109,11 +112,11 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
         {fuelUse.costPerKm && (
           <div className={rowClass}>
             <dt>
-              Combustível
+              {fuels.length > 1 ? `${name}, o mais usado` : 'Combustível'}
               {consumption && price && (
                 <span className="block text-sm">
                   {formatQuantity(consumption)} km/{label}, a {formatUnitCost(price)} o {one}.{' '}
-                  {isMeasured ? 'Medido nos abastecimentos.' : 'Pelo que você informou.'}
+                  {fuelSource(fuelUse)}
                 </span>
               )}
             </dt>
@@ -162,6 +165,10 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
 function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehicle }) {
   const costs = vehicle.fixedCosts;
   const rows = costs && [
+    ...costs.extras.map(({ name, amount, period, perYear }) => ({
+      label: period === 'MONTH' ? `${name} (${formatReais(amount)} por mês)` : name,
+      amount: perYear,
+    })),
     { label: 'Seguro', amount: costs.insurance },
     { label: 'IPVA', amount: costs.vehicleTax },
     { label: 'Licenciamento', amount: costs.licensing },
@@ -177,16 +184,17 @@ function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehic
         Custos do ano
       </h2>
       <p className="text-sm">
-        Servem só para calcular o custo de cada km. Quando pagar o seguro ou o IPVA, registre a
-        saída no Financeiro. A desvalorização é a perda de valor do veículo, não um pagamento.
+        Servem só para calcular o custo de cada km. Quando pagar o seguro, a parcela ou o salário,
+        registre a saída no Financeiro. A desvalorização é a perda de valor do veículo, não um
+        pagamento.
       </p>
       {rows && (
         <dl className="flex flex-col divide-y divide-areia">
           {rows.map(
-            ({ label, amount }) =>
+            ({ label, amount }, index) =>
               amount !== null && (
-                <div key={label} className={rowClass}>
-                  <dt>{label}</dt>
+                <div key={index} className={rowClass}>
+                  <dt className="wrap-anywhere">{label}</dt>
                   <dd className="font-medium">{formatReais(amount)}</dd>
                 </div>
               ),
@@ -269,8 +277,9 @@ function Parts({ company, vehicle, products }: PartsProps) {
             <Wear part={part} />
             <p className="text-sm">
               {part.quantity === '1' ? '' : `${formatQuantity(part.quantity)} × `}
-              {formatReais(part.unitCost)}, a cada {formatKm(part.lifespanKm)}. Última troca com{' '}
-              {formatKm(part.installedAtKm)}.
+              {formatReais(part.unitCost)}
+              {part.isCostFromProduct && ` (custo de ${part.product?.name})`}, a cada{' '}
+              {formatKm(part.lifespanKm)}. Última troca com {formatKm(part.installedAtKm)}.
             </p>
             <PartActions part={part} {...actions} />
           </li>
@@ -310,7 +319,6 @@ interface HistoryProps {
 }
 
 function History({ company, vehicle, logs }: HistoryProps) {
-  const { label } = FUELS[vehicle.fuel];
   return (
     <section aria-labelledby="historico" className="flex flex-col gap-3">
       <h2 id="historico" className="text-xl font-semibold">
@@ -330,8 +338,9 @@ function History({ company, vehicle, logs }: HistoryProps) {
         filters={[{ key: 'kind', label: 'Tipo', all: 'Todos', options: KINDS }]}
         empty="Nada registrado ainda."
         rows={logs.map((log) => {
-          const { id, kind, date, odometer, liters, amount, part } = log;
-          const what = part ? `Troca: ${part.name}` : KINDS[kind];
+          const { id, kind, date, odometer, fuel, liters, amount, part } = log;
+          const detail = part?.name ?? (fuel && FUELS[fuel].name);
+          const what = detail ? `${KINDS[kind]}: ${detail}` : KINDS[kind];
           return {
             id,
             search: `${what} ${formatDate(date)} ${odometer}`,
@@ -341,7 +350,8 @@ function History({ company, vehicle, logs }: HistoryProps) {
               what,
               date: formatDate(date),
               odometer: formatKm(odometer),
-              liters: liters && `${formatQuantity(liters)} ${label}`,
+              liters:
+                liters && `${formatQuantity(liters)} ${FUELS[fuel ?? vehicle.fuels[0].fuel].label}`,
               amount: amount && formatReais(amount),
             },
             actions: logs.length > 1 && (

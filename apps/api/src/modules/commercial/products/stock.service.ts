@@ -248,29 +248,12 @@ export class StockService {
   }
 
   /**
-   * Tira do estoque o que foi posto em um veículo, na transação da troca. Quem nunca teve movimento
-   * não é controlado e continua assim.
+   * Tira do estoque o que foi posto em um veículo, na transação da troca. Em um serviço, sai o que
+   * a ficha técnica pede.
    */
-  async install(
-    tx: TenantTransaction,
-    { tenantId, companyId, userId }: CompanyTarget,
-    vehicleLogId: string,
-    { productId, quantity }: Demand,
-  ) {
-    await lockStock(tx, tenantId, companyId);
-    if (!(await stockOf(tx, tenantId, [productId])).has(productId)) return;
-    await tx.stockMovement.create({
-      data: {
-        tenantId,
-        id: randomUUID(),
-        companyId,
-        productId,
-        vehicleLogId,
-        kind: 'LOSS',
-        quantity: quantity.negated(),
-        createdBy: userId,
-      },
-    });
+  async install(tx: TenantTransaction, target: CompanyTarget, vehicleLogId: string, used: Demand) {
+    await lockStock(tx, target.tenantId, target.companyId);
+    await this.#consume(tx, target, [used], { kind: 'LOSS', vehicleLogId });
   }
 
   /** Devolve o que a troca tirou. */
@@ -298,7 +281,10 @@ export class StockService {
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
     demands: Demand[],
-    origin: { kind: 'PRODUCTION'; productionId: string } | { kind: 'SALE'; quoteId: string },
+    origin:
+      | { kind: 'PRODUCTION'; productionId: string }
+      | { kind: 'SALE'; quoteId: string }
+      | { kind: 'LOSS'; vehicleLogId: string },
   ) {
     const products = await tx.product.findMany({
       where: { tenantId, companyId },
