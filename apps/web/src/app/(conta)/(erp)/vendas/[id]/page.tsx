@@ -1,8 +1,10 @@
-import { FileText } from 'lucide-react';
+import { ChartColumn, FileText, MessageCircleQuestion } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { Columns } from '../../../../../components/columns';
 import { PageHeader } from '../../../../../components/page-header';
+import { Panel } from '../../../../../components/panel';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatCnpj, formatDocument } from '../../../../../lib/document';
@@ -41,35 +43,43 @@ export default async function QuotePage({ params }: PageProps<'/vendas/[id]'>) {
   const today = todayInBrazil();
   return (
     <>
-      <div className="flex flex-col items-start gap-4 print:hidden">
+      <div className="print:hidden">
         <PageHeader
           icon={FileText}
           title={`Orçamento ${quote.number}`}
           parent={{ href: '/vendas', label: 'Orçamentos e vendas' }}
+          actions={<QuoteStatus quote={quote} today={today} />}
         />
-        <QuoteStatus quote={quote} today={today} />
       </div>
-      <Result quote={quote} />
-      <Answer company={company} quote={quote} today={today} />
-      {quote.sale && capabilities.includes('FISCAL') && (
-        <FiscalDocuments company={company} quote={quote} />
-      )}
-      <Paper company={company} quote={quote} />
-      <div className="flex flex-wrap items-start gap-3 print:hidden">
-        <ShareDocument
-          to="cliente"
-          title={`Orçamento ${quote.number}`}
-          text={quoteText(quote, companyName(company))}
-        />
-        {quote.status === 'OPEN' && (
-          <Link href={`/vendas/${quote.id}/editar`} className={secondaryButtonClass}>
-            Editar
+      <Columns
+        layout="form"
+        aside={
+          <>
+            <Answer company={company} quote={quote} today={today} />
+            <Result quote={quote} />
+            {quote.sale && capabilities.includes('FISCAL') && (
+              <FiscalDocuments company={company} quote={quote} />
+            )}
+          </>
+        }
+      >
+        <Paper company={company} quote={quote} />
+        <div className="flex flex-wrap items-start gap-3 print:hidden">
+          <ShareDocument
+            to="cliente"
+            title={`Orçamento ${quote.number}`}
+            text={quoteText(quote, companyName(company))}
+          />
+          {quote.status === 'OPEN' && (
+            <Link href={`/vendas/${quote.id}/editar`} className={secondaryButtonClass}>
+              Editar
+            </Link>
+          )}
+          <Link href={`/vendas/novo?de=${quote.id}`} className={secondaryButtonClass}>
+            Copiar para um novo
           </Link>
-        )}
-        <Link href={`/vendas/novo?de=${quote.id}`} className={secondaryButtonClass}>
-          Copiar para um novo
-        </Link>
-      </div>
+        </div>
+      </Columns>
     </>
   );
 }
@@ -117,13 +127,7 @@ async function Answer({ company, quote, today }: AnswerProps) {
     quote.items.flatMap(({ productId, quantity }) => (productId ? [{ productId, quantity }] : [])),
   );
   return (
-    <section
-      aria-labelledby="resposta"
-      className={`${cardClass} flex flex-col items-start gap-4 print:hidden`}
-    >
-      <h2 id="resposta" className="text-lg font-semibold">
-        O cliente respondeu?
-      </h2>
+    <Panel icon={MessageCircleQuestion} title="O cliente respondeu?" className="print:hidden">
       {missing.length > 0 && (
         <div className="w-full max-w-md rounded-xl bg-alerta-claro p-4">
           <p className="font-medium">Para atender este pedido, falta no estoque:</p>
@@ -139,7 +143,7 @@ async function Answer({ company, quote, today }: AnswerProps) {
         today={today}
       />
       <AnswerButton companyId={company.id} quoteId={id} answer="decline" />
-    </section>
+    </Panel>
   );
 }
 
@@ -191,20 +195,12 @@ function Result({ quote }: { quote: Quote }) {
   ];
   const cell = 'py-2 pl-4 text-right';
   return (
-    <section
-      aria-labelledby="lucro"
-      className={`${cardClass} flex max-w-3xl flex-col gap-3 print:hidden`}
-    >
-      <div>
-        <h2 id="lucro" className="text-lg font-semibold">
-          Custo e lucro
-        </h2>
-        <p className="text-sm">
-          Só você vê.{' '}
-          {sale ? 'Com os custos do dia da venda.' : 'Com os custos de hoje, até você vender.'}
-          {vehicle && ` Veículo: ${vehicle.name}.`}
-        </p>
-      </div>
+    <Panel icon={ChartColumn} title="Custo e lucro" className="print:hidden">
+      <p className="text-sm">
+        Só você vê.{' '}
+        {sale ? 'Com os custos do dia da venda.' : 'Com os custos de hoje, até você vender.'}
+        {vehicle && ` Veículo: ${vehicle.name}.`}
+      </p>
       <table className="w-full max-w-md">
         <thead className="border-b border-areia text-sm">
           <tr>
@@ -237,7 +233,7 @@ function Result({ quote }: { quote: Quote }) {
           Ainda sem custo, e por isso o lucro pode ser menor: {withoutCost.join(', ')}.
         </p>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -248,7 +244,7 @@ function Paper({ company, quote }: { company: Company; quote: Quote }) {
   return (
     <article
       aria-label="Orçamento para o cliente"
-      className={`${cardClass} flex max-w-3xl flex-col gap-6 wrap-anywhere print:max-w-none print:border-0 print:p-0 print:shadow-none`}
+      className={`${cardClass} flex flex-col gap-6 wrap-anywhere print:border-0 print:p-0 print:shadow-none`}
     >
       <header className="flex flex-wrap justify-between gap-x-8 gap-y-3">
         <div>

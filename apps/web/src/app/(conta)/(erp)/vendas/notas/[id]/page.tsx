@@ -47,16 +47,14 @@ export default async function DocumentPage({ params }: PageProps<'/vendas/notas/
   const { status, pending } = document;
   return (
     <>
-      <div className="flex flex-col items-start gap-4">
-        <PageHeader
-          icon={ReceiptText}
-          title={documentTitle(document)}
-          parent={{ href: '/vendas/notas', label: 'Notas fiscais' }}
-        >
-          {KINDS[document.kind].use}.
-        </PageHeader>
-        <DocumentStatus document={document} />
-      </div>
+      <PageHeader
+        icon={ReceiptText}
+        title={documentTitle(document)}
+        parent={{ href: '/vendas/notas', label: 'Notas fiscais' }}
+        actions={<DocumentStatus document={document} />}
+      >
+        {KINDS[document.kind].use}.
+      </PageHeader>
       <Columns
         layout="form"
         aside={

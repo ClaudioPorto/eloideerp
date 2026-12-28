@@ -6,3 +6,4 @@ apps/api/src/generated
 apps/mobile
 playwright-report
 test-results
+apps/web/public/leitor

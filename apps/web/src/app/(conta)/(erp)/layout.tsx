@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { CalendarDays, Search } from 'lucide-react';
 import { cookies } from 'next/headers';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -32,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             <Brand negative />
           </Link>
           {/* Não cabem na barra do rodapé. */}
-          <div className="flex items-center gap-1 text-white lg:hidden">
+          <div className="flex items-center text-white sm:gap-1 lg:hidden">
             <Link
               href="/busca"
               aria-label="Buscar"
@@ -40,6 +40,15 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             >
               <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </Link>
+            {hasNotices && (
+              <Link
+                href="/agenda"
+                aria-label="Agenda"
+                className="flex size-11 items-center justify-center rounded-xl focus-visible:outline-white"
+              >
+                <CalendarDays aria-hidden="true" className="size-6" strokeWidth={1.75} />
+              </Link>
+            )}
             {hasNotices && (
               <NoticeBell companies={companies} className="focus-visible:outline-white" />
             )}
@@ -58,17 +67,18 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
       <div className="flex min-w-0 flex-col">
         <div className="hidden items-center justify-between gap-6 border-b border-areia bg-white px-8 py-3 lg:flex print:hidden">
           <MenuToggle />
-          <div className="mr-auto min-w-0">
+          <div className="mr-auto max-w-56 shrink-0 xl:max-w-96">
             {companies.map(({ id, legalName, establishments }) =>
               establishments.map(({ id: establishmentId, cnpj, tradeName }) => (
                 <p key={`${id}-${establishmentId}`} className="text-sm wrap-anywhere">
                   <span className="block text-base font-semibold">{tradeName ?? legalName}</span>
-                  CNPJ {formatCnpj(cnpj)}
+                  <span className="whitespace-nowrap">CNPJ {formatCnpj(cnpj)}</span>
                 </p>
               )),
             )}
           </div>
-          <SearchForm shortcut className="w-full max-w-md" />
+          {/* A busca cede espaço antes do nome da empresa e do CNPJ. */}
+          <SearchForm shortcut className="max-w-md min-w-56 flex-1" />
           <div className="flex min-w-0 items-center gap-4">
             {hasNotices && <NoticeBell companies={companies} className="hover:bg-primaria-claro" />}
             <UserMenu name={me.name} avatar={<Avatar name={me.name} />} />

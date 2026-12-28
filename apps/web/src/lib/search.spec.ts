@@ -63,13 +63,8 @@ const movement: FoundMovement = {
 };
 
 const NOTHING = {
-  contacts: [],
-  products: [],
-  vehicles: [],
-  quotes: [],
-  orders: [],
-  documents: [],
-  movements: [],
+  ...{ contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] },
+  ...{ appointments: [], agreements: [], documents: [] },
 };
 
 const titles = (query: string, data: Partial<Parameters<typeof searchData>[0]>) =>

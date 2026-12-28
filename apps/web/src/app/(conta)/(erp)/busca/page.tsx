@@ -4,9 +4,12 @@ import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
 import { SearchForm } from '../../../../components/search-form';
 import { cardClass, cardTitleClass, linkClass } from '../../../../components/ui';
+import { addDays, todayInBrazil } from '../../../../lib/dates';
 import { MIN_QUERY, type ResultGroup, searchData, searchScreens } from '../../../../lib/search';
 import {
   type Company,
+  getAgreements,
+  getAppointments,
   getContacts,
   getFiscalDocuments,
   getProducts,
@@ -23,6 +26,9 @@ export const metadata: Metadata = { title: 'Busca' };
 const MAX_RESULTS = 8;
 
 const MAX_QUERY = 100;
+
+/** Quantos dias da agenda a busca olha, para trás e para a frente. */
+const AGENDA_REACH = 180;
 
 export default async function SearchPage({ searchParams }: PageProps<'/busca'>) {
   const { companies, isOwner, capabilities } = await requireWorkspace();
@@ -70,19 +76,30 @@ async function searchCompany(
   query: string,
   hasFiscal: boolean,
 ): Promise<ResultGroup[]> {
-  const [contacts, products, vehicles, orders, movements, documents, ...quotes] = await Promise.all(
-    [
-      getContacts(id),
-      getProducts(id),
-      getVehicles(id),
-      getPurchaseOrders(id),
-      searchMovements(id, query),
-      hasFiscal ? getFiscalDocuments(id) : [],
-      getQuotes(id, 'OPEN'),
-      getQuotes(id, 'APPROVED'),
-      getQuotes(id, 'DECLINED'),
-    ],
-  );
+  const today = todayInBrazil();
+  const [
+    contacts,
+    products,
+    vehicles,
+    orders,
+    movements,
+    documents,
+    appointments,
+    agreements,
+    ...quotes
+  ] = await Promise.all([
+    getContacts(id),
+    getProducts(id),
+    getVehicles(id),
+    getPurchaseOrders(id),
+    searchMovements(id, query),
+    hasFiscal ? getFiscalDocuments(id) : [],
+    getAppointments(id, addDays(today, -AGENDA_REACH), addDays(today, AGENDA_REACH)),
+    getAgreements(id),
+    getQuotes(id, 'OPEN'),
+    getQuotes(id, 'APPROVED'),
+    getQuotes(id, 'DECLINED'),
+  ]);
   return searchData(
     {
       contacts,
@@ -91,6 +108,8 @@ async function searchCompany(
       orders,
       movements,
       documents,
+      appointments,
+      agreements,
       quotes: quotes.flat().sort((a, b) => b.number - a.number),
     },
     query,

@@ -535,6 +535,35 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await dialog.getByLabel('Tipo').selectOption('Despesa');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(row('Combustível')).toContainText('Despesa');
+  // Uma subcategoria nasce dentro da categoria pai, e pode mudar de lugar.
+  await page.getByRole('button', { name: 'Criar subcategoria em Combustível' }).click();
+  await expectAccessible(page);
+  await dialog.getByLabel('Nome').fill('Etanol');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const ethanol = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'Etanol' }) });
+  await expect(ethanol).toContainText('Combustível');
+  await page.getByRole('button', { name: 'Editar Etanol' }).click();
+  await expect(dialog.getByLabel('Categoria pai').getByRole('option')).toHaveText([
+    'Nenhuma: é uma categoria principal',
+    'Combustível',
+    'Material',
+  ]);
+  await dialog.getByLabel('Categoria pai').selectOption('Material');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(ethanol).toContainText('Material');
+  await page.getByRole('button', { name: 'Editar Etanol' }).click();
+  await dialog.getByLabel('Categoria pai').selectOption('Combustível');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(ethanol).toContainText('Combustível');
+  await page.getByRole('button', { name: 'Arquivar Combustível' }).click();
+  await page.getByRole('button', { name: 'Confirmar arquivamento' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'tem subcategorias ativas' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await expectAccessible(page);
   await page.goto('/financeiro/cadastros');
   await page.getByRole('button', { name: 'Adicionar cartão' }).click();
   await page.getByLabel('Nome do cartão').fill('Cartão Azul');
@@ -556,6 +585,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
   await page.getByLabel('Descrição', { exact: true }).fill('Pneu');
+  await page.getByLabel('Categoria').selectOption('Combustível › Etanol');
   await page.getByLabel('Valor (R$)').fill('300,50');
   await page.getByLabel('Data da compra').fill('2025-12-26');
   await page.getByLabel('Em quantas vezes?').fill('2');
@@ -588,6 +618,21 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(payment).toContainText('Motivo: Outra conta');
   await page.goto('/financeiro/cartoes');
   await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
+
+  // O resultado mostra o total da categoria pai e, ao abrir, o que está dentro dela.
+  await page.goto('/financeiro/resultado?mes=2025-12');
+  const fuel = page.getByRole('listitem').filter({ hasText: 'Combustível' });
+  await expect(fuel).toContainText('R$ 400,50');
+  await expect(page.getByText('Etanol')).toBeHidden();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Combustível' }).click();
+  await expect(fuel.getByRole('listitem')).toContainText([
+    /Etanol.*R\$\s300,50/,
+    /Direto.*R\$\s100,00/,
+  ]);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Mostrar só os totais' }).click();
+  await expect(page.getByText('Etanol')).toBeHidden();
 
   // A conta fixa aparece sozinha; o valor muda num mês só ou dali em diante, e dá para parar.
   await page.goto('/financeiro/fixas');
@@ -634,11 +679,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Bolo de chocolate');
   await page.getByLabel('Vendido por').selectOption('Quilo (kg)');
   await page.getByLabel('Preço em reais').fill('10.5');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Informe o preço' })).toBeVisible();
   await expectAccessible(page);
   await page.getByLabel('Preço em reais').fill('40');
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   const cake = row('Bolo');
   await expect(cake).toContainText('R$ 40,00');
   await cake.getByRole('button', { name: 'Editar' }).click();
@@ -749,8 +794,18 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('group', { name: 'O que é?' }).getByText('Serviço').click();
   await page.getByLabel('Nome', { exact: true }).fill('Festa infantil');
   await expectAccessible(page);
+  // Salva e já segue para a ficha técnica; ao voltar, a lista tem o cadastro novo.
+  await page.getByRole('button', { name: 'Salvar e completar' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Festa infantil');
+  await page.goBack();
+  await expect(row('Festa infantil')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goForward();
+  await page.getByRole('button', { name: 'Editar cadastro' }).click();
+  await page.getByLabel('Preço em reais').fill('350');
+  await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await page.getByRole('link', { name: 'Ficha técnica de Festa infantil' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Estoque' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Montar a ficha técnica' }).click();
   await expect(page.getByLabel('Para quantos serviços?')).toHaveValue('1');
@@ -779,7 +834,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Cobrado por').selectOption('Quilômetro (km)');
   await page.getByLabel('Preço em reais por km, se tiver').fill('3,50');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   const trip = row('Viagem');
   await expect(trip).toContainText('R$ 3,50 por km');
   await trip.getByRole('link', { name: 'Ficha técnica' }).click();
@@ -1029,6 +1084,62 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(perKm).toContainText('R$ 6.000,00 por ano, em 20.000 km. Km que você informou.');
   await expectAccessible(page);
 
+  // Financiamento de R$ 100,00 e salário de R$ 400,00 por mês somam outros R$ 6.000,00.
+  await yearly.getByRole('button', { name: /^Editar/ }).click();
+  for (const [index, { kind, amount }] of [
+    { kind: 'Financiamento', amount: '100' },
+    { kind: 'Salário e encargos', amount: '' },
+  ].entries()) {
+    await page.getByRole('button', { name: 'Adicionar conta' }).click();
+    const extra = page.getByRole('group', { name: `Conta ${index + 1}` });
+    await extra.getByLabel('O que é?').selectOption(kind);
+    await extra.getByLabel('Valor').fill(amount || '0');
+  }
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Confira o valor de “Salário e encargos”' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('group', { name: 'Conta 2' }).getByLabel('Valor').fill('400');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(yearly).toContainText('Salário e encargos (R$ 400,00 por mês)R$ 4.800,00');
+  await expect(yearly).toContainText('Total por anoR$ 12.000,00');
+  await expect(perKm).toContainText('R$ 1,372');
+  await expectAccessible(page);
+
+  // Três combustíveis: o custo por km é o do mais usado, e a comparação mostra a economia.
+  await page.goto('/vendas/veiculos');
+  await car.getByRole('button', { name: /^Editar/ }).click();
+  await page.getByLabel('Etanol').check();
+  await page.getByLabel('Gás (GNV)').check();
+  const fuelFields = (name: string) =>
+    page.getByRole('dialog').getByRole('group', { name, exact: true });
+  await fuelFields('Etanol').getByLabel('Quantos km faz por litro').fill('7');
+  await fuelFields('Etanol').getByLabel('Preço do litro').fill('5,25');
+  await fuelFields('Gás (GNV)').getByLabel('Quantos km faz por metro cúbico').fill('12');
+  await fuelFields('Gás (GNV)').getByLabel('Preço do metro cúbico').fill('4,80');
+  await expect(page.getByLabel('Qual você mais usa?')).toHaveValue('GASOLINE');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expectAccessible(page);
+  await car.getByRole('link', { name: 'Custos, trocas e km' }).click();
+  const comparison = page.getByRole('region', { name: 'Qual combustível compensa' });
+  await expect(comparison).toContainText('Gás (GNV) é o mais barato por km hoje.');
+  await expect(comparison).toContainText('Em um ano, economiza cerca de R$ 6.000,00.');
+  await expect(comparison).toContainText('Gasta mais R$ 0,05 por km no lugar de gasolina');
+  await expect(perKm).toContainText('Gasolina, o mais usado');
+  await expectAccessible(page);
+  await record.click();
+  await page.getByLabel('Qual combustível?').selectOption('Gás (GNV)');
+  await page.getByLabel('Quantos metros cúbicos?').fill('10');
+  await page.getByLabel('Valor pago').fill('45');
+  await page.getByLabel('Km do painel').fill('50.200');
+  await page.getByText('Registrar o valor no Financeiro').click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(row('Abastecimento: Gás (GNV)')).toContainText('10 m³');
+
   // A gasolina tem custo, mas não saldo.
   await page.goto('/vendas/produtos');
   await page.getByRole('button', { name: 'Novo produto ou serviço' }).click();
@@ -1036,7 +1147,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('checkbox', { name: 'Controlar estoque' }).uncheck();
   await expect(page.getByLabel(/^Avisar/)).toHaveCount(0);
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await row('Gasolina').getByRole('link').first().click();
   await expect(page.getByRole('region', { name: 'Estoque', exact: true })).toContainText(
     'Você escolheu não controlar o estoque',
@@ -1053,8 +1164,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 107,20R$ 1,072');
-  await expect(profit).toContainText('LucroR$ 242,80R$ 2,428');
+  await expect(profit).toContainText('CustoR$ 137,20R$ 1,372');
+  await expect(profit).toContainText('LucroR$ 212,80R$ 2,128');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();
@@ -1084,11 +1195,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(notices.getByRole('link', { name: 'Ver a página de avisos' })).toBeInViewport({
     ratio: 1,
   });
-  await expectAccessible(page);
+  await expectAccessible(page, '[role="dialog"]');
   await page.keyboard.press('Escape');
   await expect(notices).toBeHidden();
   await expect(bell).toBeFocused();
   await page.setViewportSize(viewport);
+  await expectAccessible(page);
   await bell.click();
   await notices
     .getByRole('link', { name: /^Farinha/ })
@@ -1183,7 +1295,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Leite condensado');
   await page.getByLabel('Quanto vem em cada unidade, se quiser').fill('300');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Salvar', exact: true }).click();
   await page
     .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Leite condensado' })
     .click();
@@ -1245,10 +1357,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome', { exact: true }).fill('Gasolina comum');
   await page.getByLabel('Medido em').selectOption('Litro (L)');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Salvar' }).click();
-  await page
-    .getByRole('link', { name: 'Estoque, ficha técnica e fornecedores de Gasolina comum' })
-    .click();
+  await page.getByRole('button', { name: 'Salvar e completar' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gasolina comum');
   await expect(offers).toContainText('o estoque recebe em litros.');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
   await page.getByLabel('Fornecedor', { exact: true }).selectOption('Mercado 1');
@@ -1344,6 +1454,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/titulos',
     '/financeiro/cartoes',
     '/financeiro/fixas',
+    '/financeiro/notas',
+    '/financeiro/notas/importar',
     '/financeiro/clientes',
     '/financeiro/fornecedores',
     '/financeiro/categorias',
@@ -1361,6 +1473,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/busca',
     '/vendas/compras',
     '/vendas/compras/nova',
+    '/agenda',
+    '/contratos',
     '/fiscal',
     '/fiscal/obrigacoes',
     '/conta',

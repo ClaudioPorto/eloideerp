@@ -20,8 +20,19 @@ class CategoryAmountResponse extends NamedReference {
   @ApiProperty({ enum: FinancialCategoryKind })
   kind!: FinancialCategoryKind;
 
-  @ApiProperty({ example: '1234.56' })
+  @ApiProperty({
+    type: String,
+    format: 'uuid',
+    nullable: true,
+    description: 'Categoria pai, que também está na lista',
+  })
+  parentId!: string | null;
+
+  @ApiProperty({ example: '1234.56', description: 'Só o que foi registrado nela mesma' })
   amount!: string;
+
+  @ApiProperty({ example: '2345.67', description: 'Com tudo o que está nas subcategorias' })
+  total!: string;
 }
 
 class AdjustmentResponse {
@@ -50,7 +61,7 @@ class ResultResponse {
 
   @ApiProperty({
     type: [CategoryAmountResponse],
-    description: 'Só as categorias com valor no mês, arquivadas ou não',
+    description: 'Só as categorias com valor no mês, nelas ou nas subcategorias, arquivadas ou não',
   })
   categories!: CategoryAmountResponse[];
 

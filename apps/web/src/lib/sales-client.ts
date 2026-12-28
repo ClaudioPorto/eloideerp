@@ -1,5 +1,15 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
-import type { Product, Vehicle, VehiclePart, YearlyCosts } from './session';
+import type {
+  Agreement,
+  Appointment,
+  Fuel,
+  Product,
+  PurchaseInvoice,
+  Vehicle,
+  VehicleFuel,
+  VehiclePart,
+  YearlyCosts,
+} from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -149,9 +159,44 @@ export const receivePurchaseOrder = (
 export const cancelPurchaseOrder = (companyId: string, id: string) =>
   callApi(`${orders(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);
 
+const invoices = (companyId: string) => `companies/${companyId}/purchase-invoices`;
+
+export interface InvoiceData extends Pick<
+  PurchaseInvoice,
+  'id' | 'source' | 'accessKey' | 'number' | 'series' | 'issueDate' | 'total'
+> {
+  supplier:
+    | { id: string; document: string | null }
+    | { name: string; document: string | null; email: string | null; phone: string | null };
+  purchaseOrderId: string | null;
+  items: (Omit<PurchaseInvoice['items'][number], 'product'> & {
+    product: { id: string } | Pick<Product, 'kind' | 'forSale' | 'name' | 'unit'> | null;
+  })[];
+  expense:
+    | (Omit<PurchaseExpense, 'payment'> & {
+        payment:
+          | PurchaseExpense['payment']
+          | { when: 'SCHEDULE'; installments: { dueDate: string; amount: string }[] };
+      })
+    | null;
+}
+
+/** Cadastra o que falta, soma no estoque e, com `expense`, registra a despesa no Financeiro. */
+export const importInvoice = (companyId: string, data: InvoiceData) =>
+  callApi(invoices(companyId), jsonPost(data), apiErrorMessage);
+
+export const undoInvoice = (companyId: string, id: string) =>
+  callApi(`${invoices(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);
+
 const vehicles = (companyId: string) => `companies/${companyId}/vehicles`;
 
-export type VehicleData = Pick<Vehicle, 'name' | 'plate' | 'fuel' | 'consumption' | 'fuelPrice'>;
+export type FuelData = Pick<VehicleFuel, 'fuel' | 'consumption' | 'fuelPrice'> & {
+  /** Item do cadastro que diz o preço. */
+  productId: string | null;
+};
+
+/** Os combustíveis vão com o mais usado em primeiro. */
+export type VehicleData = Pick<Vehicle, 'name' | 'plate'> & { fuels: FuelData[] };
 
 /** O primeiro vira o principal. */
 export const createVehicle = (
@@ -166,7 +211,9 @@ export const changeVehicle = (
     VehicleData | { fixedCosts: YearlyCosts | null } | { isMain: true } | { archived: boolean },
 ) => callApi(`${vehicles(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
 
-export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'unitCost' | 'lifespanKm'> & {
+export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'lifespanKm'> & {
+  /** Só falta se o item do cadastro tem custo. */
+  unitCost?: string;
   productId: string | null;
   /** Sem ele, conta a partir de hoje. */
   installedAtKm?: number;
@@ -184,8 +231,8 @@ export const changePart = (
 
 export type LogData = { date: string; odometer: number } & (
   | { kind: 'READING' }
-  | { kind: 'REFUEL'; liters: string; amount: string }
-  | { kind: 'REPLACEMENT'; partId: string; unitCost: string }
+  | { kind: 'REFUEL'; fuel: Fuel; liters: string; amount: string }
+  | { kind: 'REPLACEMENT'; partId: string; unitCost?: string }
 );
 
 /** Com `expense`, já registra a despesa inteira no Financeiro. */
@@ -201,3 +248,34 @@ export const cancelLog = (companyId: string, vehicleId: string, id: string) =>
     jsonPost({}),
     apiErrorMessage,
   );
+
+const appointments = (companyId: string) => `companies/${companyId}/appointments`;
+
+export type AppointmentData = Omit<Appointment, 'id' | 'contact' | 'status'> & {
+  contactId: string | null;
+};
+
+export const createAppointment = (companyId: string, data: AppointmentData & { id: string }) =>
+  callApi(appointments(companyId), jsonPost(data), apiErrorMessage);
+
+export const changeAppointment = (
+  companyId: string,
+  id: string,
+  change: AppointmentData | Pick<Appointment, 'status'>,
+) => callApi(`${appointments(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
+
+const agreements = (companyId: string) => `companies/${companyId}/agreements`;
+
+export type AgreementData = Omit<Agreement, 'id' | 'number' | 'contact' | 'ended'> & {
+  contactId: string;
+};
+
+export const createAgreement = (companyId: string, data: AgreementData & { id: string }) =>
+  callApi(agreements(companyId), jsonPost(data), apiErrorMessage);
+
+/** Renovar é mudar o término ou, se é só garantia, o último dia dela. */
+export const changeAgreement = (
+  companyId: string,
+  id: string,
+  change: Partial<AgreementData> | { ended: boolean },
+) => callApi(`${agreements(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);

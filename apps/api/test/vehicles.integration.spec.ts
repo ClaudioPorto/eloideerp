@@ -28,6 +28,8 @@ interface Vehicle {
 const today = todayInBrazil();
 const daysAgo = (days: number) => addDays(today, -days);
 
+const GASOLINE = { fuel: 'GASOLINE', consumption: '10', fuelPrice: '6' };
+
 /** Motorista com carro, óleo a cada 10.000 km e quatro pneus que duram 50.000 km. */
 async function driver() {
   const person = await new Person(test).join();
@@ -46,12 +48,12 @@ async function driver() {
       'post',
       'vehicles',
       {
-        ...{ id: randomUUID(), name: 'Gol', fuel: 'FLEX', odometer: 50_000 },
+        ...{ id: randomUUID(), name: 'Gol', fuels: [{ fuel: 'GASOLINE' }], odometer: 50_000 },
         ...data,
       },
       status,
     );
-  const car = await vehicle({ consumption: '10', fuelPrice: '6' });
+  const car = await vehicle({ fuels: [GASOLINE] });
   const path = `vehicles/${car.id}`;
   const part = (data: object, status = 201) =>
     send<Vehicle>('post', `${path}/parts`, { id: randomUUID(), quantity: '1', ...data }, status);
@@ -98,7 +100,7 @@ describe('veículos', () => {
 
   it('repetir o cadastro não duplica', async () => {
     const { vehicle, get } = await driver();
-    const data = { id: randomUUID(), name: 'Moto', fuel: 'GASOLINE', odometer: 10 };
+    const data = { id: randomUUID(), name: 'Moto', fuels: [GASOLINE], odometer: 10 };
     await Promise.all([vehicle(data), vehicle(data)]);
     expect(await get<Vehicle[]>('vehicles')).toHaveLength(2);
   });
@@ -107,14 +109,139 @@ describe('veículos', () => {
     const { vehicle, part, send, path } = await driver();
     await vehicle({ plate: '123' }, 400);
     await vehicle({ odometer: 10.5 }, 400);
-    await vehicle({ consumption: '0' }, 400);
-    await vehicle({ fuel: 'ÁGUA' }, 400);
+    await vehicle({ fuels: [{ fuel: 'GASOLINE', consumption: '0' }] }, 400);
+    await vehicle({ fuels: [{ fuel: 'ÁGUA' }] }, 400);
+    await vehicle({ fuels: [] }, 400);
+    await vehicle({ fuels: [GASOLINE, GASOLINE] }, 400);
+    await vehicle({ fuels: [GASOLINE, { fuel: 'FLEX' }] }, 400);
+    await vehicle({ fuels: [{ ...GASOLINE, productId: randomUUID() }] }, 404);
     await part({ ...OIL, lifespanKm: 0 }, 400);
     await part({ ...OIL, installedAtKm: 50_001 }, 400);
     await part({ ...OIL, productId: randomUUID() }, 404);
     await send('patch', path, {}, 400);
     await send('patch', path, { isMain: false }, 400);
     await send('patch', `vehicles/${randomUUID()}`, { name: 'X' }, 404);
+  });
+});
+
+describe('combustíveis', () => {
+  const ETHANOL = { fuel: 'ETHANOL', consumption: '7', fuelPrice: '4.55' };
+  const GAS = { fuel: 'GAS', consumption: '12', fuelPrice: '4.8' };
+  const YEAR = { insurance: '1200', yearlyKm: 20_000 };
+
+  it('compara o custo por km e quanto se economiza com cada um', async () => {
+    const { send, path } = await driver();
+    const fuels = [GASOLINE, ETHANOL, GAS];
+    const car = await send<Vehicle>('patch', path, { fuels, fixedCosts: YEAR });
+    expect(car).toMatchObject({
+      ...{ fuel: 'GASOLINE', variableCostPerKm: '0.6' },
+      fuels: [
+        { fuel: 'GASOLINE', use: { costPerKm: '0.6' }, savingPerKm: '0', isCheapest: false },
+        { fuel: 'ETHANOL', use: { costPerKm: '0.65' }, savingPerKm: '-0.05' },
+        { fuel: 'GAS', savingPerKm: '0.2', yearlySaving: '4000.00', isCheapest: true },
+      ],
+    });
+    // Outro mais usado muda o custo por km. Repetir não muda nada.
+    for (let time = 0; time < 2; time++) {
+      expect(await send('patch', path, { fuels: [GAS, GASOLINE] })).toMatchObject({
+        ...{ fuel: 'GAS', variableCostPerKm: '0.4' },
+        fuels: [{ fuel: 'GAS' }, { fuel: 'GASOLINE', savingPerKm: '-0.2' }],
+      });
+    }
+    expect(await send('patch', path, { name: 'Gol branco' })).toMatchObject({
+      fuels: [{ fuel: 'GAS' }, { fuel: 'GASOLINE' }],
+    });
+  });
+
+  it('cada abastecimento conta para o seu combustível', async () => {
+    const { send, path, log, get } = await driver();
+    await send('patch', path, { fuels: [GASOLINE, ETHANOL] });
+    const refuel = { kind: 'REFUEL', liters: '40', amount: '160' };
+    await log({ ...refuel, fuel: 'ETHANOL', odometer: 50_000 });
+    await log({ ...refuel, fuel: 'ETHANOL', odometer: 50_300 });
+    const car = await log({ ...refuel, fuel: 'ETHANOL', odometer: 50_640 });
+    expect(car).toMatchObject({
+      fuelUse: { price: '6', priceSource: 'INFORMED' },
+      fuels: [
+        { fuel: 'GASOLINE' },
+        { use: { consumption: '8', price: '4', costPerKm: '0.5', isMeasured: true } },
+      ],
+    });
+    await log({ ...refuel, fuel: 'DIESEL', odometer: 50_700 }, 400);
+    // O app antigo não diz qual: é o mais usado.
+    await log({ ...refuel, odometer: 50_700 });
+    const logs = await get<object[]>(`${path}/logs`);
+    expect(logs.slice(0, 2)).toMatchObject([{ fuel: 'GASOLINE' }, { fuel: 'ETHANOL' }]);
+  });
+
+  it('usa o preço do produto do cadastro', async () => {
+    const { send, path, log } = await driver();
+    const product = await send(
+      'post',
+      'products',
+      { kind: 'PRODUCT', forSale: false, name: 'Gasolina', unit: 'LITER', cost: '6.50' },
+      201,
+    );
+    await send('patch', path, { fuels: [{ ...GASOLINE, productId: product.id }] });
+    const refuel = { kind: 'REFUEL', liters: '40', amount: '280', odometer: 50_100 };
+    expect(await log(refuel)).toMatchObject({
+      fuelUse: { price: '6.5', priceSource: 'PRODUCT', costPerKm: '0.65' },
+      fuels: [{ product: { id: product.id, name: 'Gasolina' } }],
+    });
+  });
+});
+
+describe('custo pelo cadastro', () => {
+  it('o item usa o custo do produto e acompanha quando ele muda', async () => {
+    const { send, part, read, path } = await driver();
+    const tire = { kind: 'PRODUCT', forSale: false, name: 'Pneu aro 14' };
+    const { id } = await send('post', 'products', { ...tire, cost: '500' }, 201);
+    expect(await part({ ...TIRES, productId: id })).toMatchObject({
+      parts: [{ unitCost: '500.00', isCostFromProduct: true, costPerKm: '0.04' }],
+    });
+    await send('patch', `products/${id}`, { cost: '600' });
+    const { parts } = await read();
+    expect(parts).toMatchObject([{ unitCost: '600.00', costPerKm: '0.048' }]);
+    // Quem escolhe um item com custo não precisa repetir o valor.
+    const bare = { name: 'Estepe', lifespanKm: 50_000 };
+    expect((await part({ ...bare, productId: id })).parts[1]).toMatchObject({
+      unitCost: '600.00',
+    });
+    await part(bare, 400);
+    // Sem o vínculo, volta o valor do próprio item.
+    expect(await send('patch', `${path}/parts/${parts[0]!.id}`, { productId: null })).toMatchObject(
+      { parts: [{ unitCost: '400.00', isCostFromProduct: false }, { isCostFromProduct: true }] },
+    );
+  });
+
+  it('a troca de um serviço tira do estoque o que a ficha técnica pede', async () => {
+    const { send, get, part, log, path } = await driver();
+    const oil = await send(
+      'post',
+      'products',
+      { kind: 'PRODUCT', forSale: false, name: 'Óleo 5W30', unit: 'LITER', cost: '50' },
+      201,
+    );
+    const movement = { id: randomUUID(), kind: 'ENTRY', quantity: '10' };
+    await send('post', `products/${oil.id}/stock-movements`, movement);
+    const service = await send(
+      'post',
+      'products',
+      { kind: 'SERVICE', forSale: false, name: 'Troca de óleo' },
+      201,
+    );
+    const recipe = { yield: '1', items: [{ productId: oil.id, quantity: '4' }] };
+    await send('put', `products/${service.id}/recipe`, recipe);
+    const { parts } = await part({ ...OIL, productId: service.id });
+    expect(parts).toMatchObject([
+      { unitCost: '200.00', costPerKm: '0.02', product: { tracksStock: false } },
+    ]);
+    const id = randomUUID();
+    await log({ id, kind: 'REPLACEMENT', partId: parts[0]!.id, odometer: 50_100 });
+    const stock = async () => (await get<{ stock: string }>(`products/${oil.id}`)).stock;
+    expect(await stock()).toBe('6');
+    await send('post', `${path}/logs/${id}/cancellation`);
+    expect(await stock()).toBe('10');
   });
 });
 
@@ -144,6 +271,37 @@ describe('custo fixo', () => {
     });
   });
 
+  it('aceita financiamento, salário e outras contas, por mês ou por ano', async () => {
+    const { send, path } = await driver();
+    const extras = [
+      { name: 'Financiamento', amount: '900', period: 'MONTH' },
+      { name: 'Garagem', amount: '1200', period: 'YEAR' },
+    ];
+    const only = { yearlyKm: 20_000, extras };
+    expect(await send('patch', path, { fixedCosts: only })).toMatchObject({
+      costPerKm: '1.2',
+      fixedCosts: {
+        ...{ insurance: null, perYear: '12000.00', costPerKm: '0.6' },
+        extras: [
+          { name: 'Financiamento', amount: '900.00', perYear: '10800.00' },
+          { name: 'Garagem', amount: '1200.00', perYear: '1200.00' },
+        ],
+      },
+    });
+    // Quem não conhece as contas extras não as apaga.
+    expect(await send('patch', path, { fixedCosts: YEARLY })).toMatchObject({
+      fixedCosts: { perYear: '18000.00' },
+    });
+    expect(await send('patch', path, { fixedCosts: { ...YEARLY, extras: [] } })).toMatchObject({
+      fixedCosts: { perYear: '6000.00', extras: [] },
+    });
+    await send('patch', path, { fixedCosts: { ...YEARLY, extras } });
+    expect(await send('patch', path, { fixedCosts: null })).toMatchObject({ fixedCosts: null });
+    expect(await send('patch', path, { fixedCosts: YEARLY })).toMatchObject({
+      fixedCosts: { extras: [] },
+    });
+  });
+
   it('usa os km de verdade quando há três meses anotados', async () => {
     const { send, path, log } = await driver();
     await send('patch', path, { fixedCosts: YEARLY });
@@ -160,6 +318,10 @@ describe('custo fixo', () => {
     [{ purchasePrice: '50000', yearlyKm: 20_000 }],
     [{ ...YEARLY, resalePrice: '50001' }],
     [{ ...YEARLY, yearsOfUse: 0 }],
+    [{ yearlyKm: 20_000, extras: [] }],
+    [{ ...YEARLY, extras: [{ name: ' ', amount: '10', period: 'MONTH' }] }],
+    [{ ...YEARLY, extras: [{ name: 'Garagem', amount: '0', period: 'MONTH' }] }],
+    [{ ...YEARLY, extras: [{ name: 'Garagem', amount: '10', period: 'DAY' }] }],
   ])('recusa %o', async (fixedCosts) => {
     const { send, path } = await driver();
     await send('patch', path, { fixedCosts }, 400);
@@ -335,7 +497,7 @@ describe('viagem', () => {
 
   it('o custo é o do veículo escolhido e não muda depois da venda', async () => {
     const { send, get, vehicle, quote, approve, read, log } = await withTrip();
-    const van = await vehicle({ name: 'Kombi', consumption: '5', fuelPrice: '6' });
+    const van = await vehicle({ name: 'Kombi', fuels: [{ ...GASOLINE, consumption: '5' }] });
     await send('post', 'quotes', quote, 201);
     const change = { ...quote, vehicleId: van.id };
     const changed = await send<Quote>('put', `quotes/${quote.id}`, change);
@@ -348,7 +510,9 @@ describe('viagem', () => {
     await send('put', `quotes/${quote.id}`, { ...quote, vehicleId: randomUUID() }, 404);
     await send('put', `quotes/${quote.id}`, change);
     await approve(quote.id);
-    await send('patch', `vehicles/${van.id}`, { fuelPrice: '9' });
+    await send('patch', `vehicles/${van.id}`, {
+      fuels: [{ ...GASOLINE, consumption: '5', fuelPrice: '9' }],
+    });
     expect(await get(`quotes/${quote.id}`)).toMatchObject({ result: { cost: '120.00' } });
     expect((await get<Vehicle>(`vehicles/${van.id}`)).odometer).toBe(50_100);
     expect((await read()).odometer).toBe(50_000);

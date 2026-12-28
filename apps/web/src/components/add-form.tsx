@@ -3,6 +3,7 @@
 import { Plus } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import type { ActionResult } from '../lib/api-client';
+import type { SaveAndContinue } from './form';
 import { FormDialog } from './form-dialog';
 import { primaryButtonClass } from './ui';
 
@@ -10,11 +11,18 @@ interface AddFormProps {
   label: string;
   submitLabel?: string;
   submit: (data: FormData) => Promise<ActionResult>;
+  andContinue?: SaveAndContinue;
   children: ReactNode;
 }
 
 /** Botão principal da tela, que abre o formulário em uma janela. */
-export function AddForm({ label, submitLabel = 'Salvar', submit, children }: AddFormProps) {
+export function AddForm({
+  label,
+  submitLabel = 'Salvar',
+  submit,
+  andContinue,
+  children,
+}: AddFormProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -33,6 +41,7 @@ export function AddForm({ label, submitLabel = 'Salvar', submit, children }: Add
           submitLabel={submitLabel}
           submit={submit}
           onClose={() => setOpen(false)}
+          andContinue={andContinue}
         >
           {children}
         </FormDialog>

@@ -29,7 +29,9 @@ export interface NewPurchase {
   payment:
     | { when: 'NOW'; accountId: string }
     /** `dueDate` é o primeiro vencimento. No cartão, o da fatura. */
-    | { when: 'LATER'; dueDate: string; installments: number; cardId: string | null };
+    | { when: 'LATER'; dueDate: string; installments: number; cardId: string | null }
+    /** Como na nota: cada parcela com o seu valor, em ordem de vencimento. A soma é o total. */
+    | { when: 'SCHEDULE'; installments: { dueDate: string; amount: Prisma.Decimal }[] };
 }
 
 interface Movement {
@@ -82,6 +84,17 @@ export class SalesService {
     return this.#record(tx, target, purchase, payment);
   }
 
+  /** Estorna ou cancela o que `recordPurchase` gravou. Com pagamento de parcela, recusa. */
+  async undoPurchase(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    { entryId, titleId }: { entryId: string | null; titleId: string | null },
+    reason: string,
+  ) {
+    if (entryId) await this.entries.reverseIn(tx, target, entryId, reason);
+    if (titleId) await this.titles.cancelPurchaseIn(tx, target, titleId, reason);
+  }
+
   async #requireKind(
     tx: TenantTransaction,
     { tenantId, companyId }: CompanyTarget,
@@ -110,6 +123,16 @@ export class SalesService {
         paymentDate: competenceDate,
       });
       return { entryId: id };
+    }
+    if (payment.when === 'SCHEDULE') {
+      const [first, ...others] = payment.installments;
+      const title = { ...movement, dueDate: first!.dueDate, cardId: null };
+      if (others.length > 0) {
+        await this.titles.createScheduleIn(tx, target, title, payment.installments);
+      } else {
+        await this.titles.createIn(tx, target, title);
+      }
+      return { titleId: id };
     }
     const { dueDate, installments, cardId } = payment;
     if (!fitsInstallments(amount, installments)) {

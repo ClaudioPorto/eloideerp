@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "next dev --port 3000",
-    "build": "next build",
+    "dev": "node scripts/copy-reader.ts && next dev --port 3000",
+    "build": "node scripts/copy-reader.ts && next build",
     "start": "next start --port 3000",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
@@ -15,10 +15,15 @@
   "dependencies": {
     "@fontsource-variable/figtree": "5.3.1",
     "@simplewebauthn/browser": "13.3.0",
+    "@tesseract.js-data/por": "1.0.0",
+    "jsqr": "1.4.0",
     "lucide-react": "1.96.0",
     "next": "16.5.3",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
@@ -29,6 +34,7 @@
     "@types/react-dom": "19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.5.3",
+    "jsdom": "31.3.0",
     "tailwindcss": "4.3.5",
     "typescript": "~6.0.3",
     "vitest": "5.1.2"

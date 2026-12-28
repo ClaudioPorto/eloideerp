@@ -204,3 +204,99 @@ it('receita e despesa podem ter categorias de mesmo nome', async () => {
     .send({ ...CATEGORY, kind: 'EXPENSE' })
     .expect(201);
 });
+
+describe('subcategorias', () => {
+  const path = (companyId: string) => url(companyId, 'financial-categories');
+  async function tree() {
+    const target = await owner();
+    const { person, companyId } = target;
+    const create = (name: string, parentId: string | null = null, kind = 'EXPENSE') =>
+      person.http.post(path(companyId)).send({ name, kind, parentId });
+    const created = async (name: string, parentId?: string) =>
+      (await create(name, parentId).expect(201)).body.id as string;
+    const change = (id: string, body: object) =>
+      person.http.patch(`${path(companyId)}/${id}`).send(body);
+    const parents = async () => {
+      const { body } = await person.http.get(path(companyId)).expect(200);
+      return Object.fromEntries(
+        (body as { name: string; parentId: string | null }[]).map((item) => [
+          item.name,
+          item.parentId,
+        ]),
+      );
+    };
+    return { ...target, create, created, change, parents };
+  }
+
+  it('cria dentro de outra, muda de lugar e volta a ser principal, com auditoria', async () => {
+    const { tenantId, created, change, parents } = await tree();
+    const care = await created('Manutenção');
+    const home = await created('Casa');
+    const oil = await created('Troca de óleo', care);
+    const filter = await created('Filtro', oil);
+    expect(await parents()).toEqual({
+      Manutenção: null,
+      Casa: null,
+      'Troca de óleo': care,
+      Filtro: oil,
+    });
+    await change(filter, { parentId: home }).expect(200);
+    await change(filter, { parentId: home }).expect(200);
+    await change(oil, { name: 'Óleo' }).expect(200);
+    await change(care, { parentId: null }).expect(200);
+    await change(oil, { parentId: null }).expect(200);
+    expect(await parents()).toEqual({ Manutenção: null, Casa: null, Óleo: null, Filtro: home });
+    expect((await actions(tenantId)).slice(5)).toEqual([
+      'FINANCIAL_CATEGORY_MOVED',
+      'FINANCIAL_CATEGORY_RENAMED',
+      'FINANCIAL_CATEGORY_MOVED',
+    ]);
+  });
+
+  it('nunca fica dentro dela mesma, nem com pedidos simultâneos', async () => {
+    const { created, change, parents } = await tree();
+    const [a, b] = [await created('A'), await created('B')];
+    const child = await created('Filha', a);
+    await change(a, { parentId: a }).expect(409);
+    await change(a, { parentId: child }).expect(409);
+    const statuses = await Promise.all([
+      change(a, { parentId: b }).then(({ status }) => status),
+      change(b, { parentId: a }).then(({ status }) => status),
+    ]);
+    expect(statuses.sort()).toEqual([200, 409]);
+    const { A, B } = await parents();
+    expect([A, B].filter((parent) => parent === null)).toHaveLength(1);
+  });
+
+  it('a categoria pai é do mesmo tipo e da mesma empresa', async () => {
+    const { tenantId, create, created, change } = await tree();
+    const other = await tree();
+    const [care, foreign] = [await created('Manutenção'), await other.created('Manutenção')];
+    const { body } = await create('Vendas', care, 'INCOME').expect(409);
+    expect(body.message).toMatch(/mesmo tipo/);
+    await create('Óleo', foreign).expect(404);
+    await create('Óleo', randomUUID()).expect(404);
+    await create('Óleo', 'errado').expect(400);
+    await change(care, { parentId: foreign }).expect(404);
+    // O banco também recusa, sem depender da API.
+    await expect(
+      test.database.withTenant(tenantId, (tx) =>
+        tx.financialCategory.updateMany({ data: { parentId: foreign } }),
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('uma categoria ativa não fica dentro de uma arquivada', async () => {
+    const { create, created, change } = await tree();
+    const care = await created('Manutenção');
+    const oil = await created('Óleo', care);
+    const { body } = await change(care, { archived: true }).expect(409);
+    expect(body.message).toMatch(/subcategorias ativas/);
+    await change(oil, { archived: true }).expect(200);
+    await change(care, { archived: true }).expect(200);
+    await create('Pneus', care).expect(409);
+    await change(oil, { archived: false }).expect(409);
+    // Reativar já fora da arquivada resolve num pedido só.
+    await change(oil, { archived: false, parentId: null }).expect(200);
+  });
+});

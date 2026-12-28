@@ -64,13 +64,18 @@ type Row = Record<string, unknown>;
 
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
 const UNIQUE_VALUES: Record<string, Row> = {
+  agreement: { number: 999 },
   establishment: { cnpj: '11222333000181' },
+  financial_category: { name: 'Outro nome' },
   fiscal_document_item: { position: 999 },
   product: { name: 'Outro nome' },
+  purchase_invoice_item: { position: 999 },
   purchase_order: { number: 999 },
   quote: { number: 999 },
   quote_item: { position: 999 },
   vehicle: { is_main: false },
+  vehicle_extra_cost: { position: 999 },
+  vehicle_other_fuel: { fuel: 'DIESEL' },
 };
 
 /** Executa como a aplicação, no escopo do tenant, e sempre desfaz. */

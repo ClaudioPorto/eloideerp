@@ -5,10 +5,12 @@ import {
   Building2,
   CalendarCheck,
   CalendarClock,
+  CalendarDays,
   ChartNoAxesColumn,
   CircleUserRound,
   Coins,
   CreditCard,
+  FileText,
   HandCoins,
   House,
   Landmark,
@@ -59,6 +61,7 @@ const AREAS: Area[] = [
       { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
       { href: '/vendas/veiculos', label: 'Veículos', icon: Car },
       { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
+      { href: '/contratos', label: 'Contratos e garantias', icon: FileText },
     ],
   },
   {
@@ -77,6 +80,7 @@ const AREAS: Area[] = [
     screens: [
       { href: '/financeiro', label: 'Entradas e saídas', icon: ArrowDownUp },
       { href: '/financeiro/titulos', label: 'A pagar e a receber', icon: HandCoins },
+      { href: '/financeiro/notas', label: 'Notas de compra', icon: ReceiptText },
       { href: '/financeiro/fixas', label: 'Contas fixas', icon: Repeat },
       { href: '/financeiro/cartoes', label: 'Faturas dos cartões', icon: CreditCard },
       { href: '/financeiro/transferencias', label: 'Transferências', icon: ArrowRightLeft },
@@ -94,6 +98,13 @@ const AREAS: Area[] = [
       { href: '/vendas/estoque/previsao', label: 'Previsão', icon: CalendarClock },
       { href: '/vendas/compras', label: 'Compras', icon: Truck },
     ],
+  },
+  {
+    label: 'Agenda',
+    icon: CalendarDays,
+    ownerNeeds: 'FINANCIAL',
+    sideOnly: true,
+    screens: [{ href: '/agenda', label: 'Agenda', icon: CalendarDays }],
   },
   {
     label: 'Fiscal',

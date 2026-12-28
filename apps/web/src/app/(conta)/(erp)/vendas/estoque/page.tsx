@@ -1,4 +1,12 @@
-import { CircleCheck, ClipboardList, PackageSearch, TriangleAlert, Truck } from 'lucide-react';
+import {
+  ChefHat,
+  CircleCheck,
+  ClipboardList,
+  PackageSearch,
+  ShoppingCart,
+  TriangleAlert,
+  Truck,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
@@ -6,6 +14,7 @@ import { DataTable } from '../../../../../components/data-table';
 import { choicesOf } from '../../../../../components/filters';
 import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
+import { Panel } from '../../../../../components/panel';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
 import { linkClass, secondaryButtonClass } from '../../../../../components/ui';
@@ -47,7 +56,20 @@ export default async function StockPage() {
   await requireWorkspace();
   return (
     <>
-      <PageHeader icon={PackageSearch} title="Estoque">
+      <PageHeader
+        icon={PackageSearch}
+        title="Estoque"
+        actions={
+          <>
+            <Link href="/vendas/compras" className={secondaryButtonClass}>
+              Ver pedidos de compra
+            </Link>
+            <Link href="/vendas/estoque/previsao" className={secondaryButtonClass}>
+              Ver a previsão
+            </Link>
+          </>
+        }
+      >
         Quanto você tem de cada produto. O estoque baixa sozinho quando você produz ou vende, e o
         sistema calcula quando repor.
       </PageHeader>
@@ -202,22 +224,22 @@ function Alerts({ products, vehicles }: { products: Product[]; vehicles: Vehicle
   });
   if (alerts.length === 0) return null;
   const groups = [
-    { title: 'O que comprar', items: alerts.filter(({ product }) => !product.recipe) },
-    { title: 'O que fazer', items: alerts.filter(({ product }) => product.recipe) },
+    {
+      title: 'O que comprar',
+      icon: ShoppingCart,
+      items: alerts.filter(({ product }) => !product.recipe),
+    },
+    { title: 'O que fazer', icon: ChefHat, items: alerts.filter(({ product }) => product.recipe) },
   ].filter(({ items }) => items.length > 0);
   return (
-    <section
-      aria-label="Avisos do estoque"
-      className="grid gap-6 rounded-2xl bg-alerta-claro p-5 md:grid-cols-2"
-    >
-      {groups.map(({ title, items }) => (
-        <div key={title} className="flex min-w-0 flex-col gap-1">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <ul>
+    <section aria-label="Avisos do estoque" className="grid items-start gap-4 lg:grid-cols-2">
+      {groups.map(({ title, icon, items }) => (
+        <Panel key={title} icon={icon} title={title}>
+          <ul className="flex flex-col divide-y divide-alerta/20">
             {items.map(({ product, alert, suggestion }) => (
               <li
                 key={product.id}
-                className="flex flex-wrap items-center justify-between gap-x-4 wrap-anywhere"
+                className="flex flex-wrap items-center justify-between gap-x-4 py-1 wrap-anywhere first:pt-0 last:pb-0"
               >
                 <Link
                   href={`/vendas/produtos/${product.id}`}
@@ -241,16 +263,8 @@ function Alerts({ products, vehicles }: { products: Product[]; vehicles: Vehicle
               </li>
             ))}
           </ul>
-        </div>
+        </Panel>
       ))}
-      <div className="flex flex-wrap gap-3 md:col-span-2">
-        <Link href="/vendas/compras" className={secondaryButtonClass}>
-          Ver pedidos de compra
-        </Link>
-        <Link href="/vendas/estoque/previsao" className={secondaryButtonClass}>
-          Ver a previsão
-        </Link>
-      </div>
     </section>
   );
 }

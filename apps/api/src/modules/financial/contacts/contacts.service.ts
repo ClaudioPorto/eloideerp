@@ -32,6 +32,11 @@ export interface NewContact {
   isSupplier: boolean;
 }
 
+/** O que um documento recebido diz do fornecedor. */
+export type SupplierData = Pick<NewContact, 'name' | 'document' | 'email' | 'phone'>;
+
+export const MAX_NAME = 120;
+
 /** De que lado de uma venda ou compra o cadastro está. */
 export type ContactRole = 'customer' | 'supplier';
 
@@ -74,20 +79,21 @@ export class ContactsService {
 
   /**
    * Confere se o cadastro pode receber registros novos. Quem passa a ser usado de outro jeito entra
-   * também na outra lista.
+   * também na outra lista. Sem `role`, continua só nas que já está.
    */
   async requireActive(
     tx: TenantTransaction,
     tenantId: string,
     companyId: string,
     id: string,
-    role: ContactRole,
+    role?: ContactRole,
   ) {
     const contact = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
     if (!contact) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
     if (contact.archivedAt) {
       throw new ConflictException('Este cliente ou fornecedor está arquivado. Reative-o antes.');
     }
+    if (!role) return;
     const field = role === 'customer' ? 'isCustomer' : 'isSupplier';
     if (!contact[field]) {
       await tx.contact.update({
@@ -126,6 +132,75 @@ export class ContactsService {
         }),
       ),
     );
+  }
+
+  /**
+   * Fornecedor de um documento recebido: o que já tem o CNPJ ou CPF; senão, o de mesmo nome sem
+   * documento, que passa a ter; senão, um novo. Uma filial com o nome de outra ganha o documento no
+   * nome, porque o nome não se repete.
+   */
+  async findOrCreateSupplier(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    { name, document, email, phone }: SupplierData,
+  ): Promise<string> {
+    if (document) {
+      const known = await tx.contact.findFirst({
+        where: { tenantId, companyId, document },
+        // Ativo primeiro.
+        orderBy: { archivedAt: { sort: 'asc', nulls: 'first' } },
+      });
+      if (known) {
+        await this.requireActive(tx, tenantId, companyId, known.id, 'supplier');
+        return known.id;
+      }
+    }
+    // A mesma comparação do índice que impede nomes repetidos.
+    const [namesake] = await tx.$queryRaw<{ id: string; document: string | null }[]>`
+      SELECT id, document FROM contact
+      WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
+        AND archived_at IS NULL AND lower(name) = lower(${name})`;
+    if (namesake && (!document || !namesake.document)) {
+      await this.requireActive(tx, tenantId, companyId, namesake.id, 'supplier');
+      if (document)
+        await this.completeDocument(tx, { tenantId, companyId, userId }, namesake.id, document);
+      return namesake.id;
+    }
+    const suffix = namesake ? ` (${document})` : '';
+    const contact = await tx.contact.create({
+      data: {
+        ...{ tenantId, id: randomUUID(), companyId, document, email, phone },
+        name: name.slice(0, MAX_NAME - suffix.length) + suffix,
+        ...{ isCustomer: false, isSupplier: true },
+      },
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'CONTACT_CREATED',
+      subjectId: contact.id,
+    });
+    return contact.id;
+  }
+
+  /** Guarda o documento de quem ainda não tem um, se nenhum outro cadastro ativo já o usa. */
+  async completeDocument(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    id: string,
+    document: string,
+  ) {
+    const used = await tx.contact.findFirst({
+      where: { tenantId, companyId, document, archivedAt: null },
+      select: { id: true },
+    });
+    if (used) return;
+    const { count } = await tx.contact.updateMany({
+      where: { tenantId, companyId, id, document: null },
+      data: { document },
+    });
+    if (count === 0) return;
+    await this.audit.record(tx, { tenantId, userId, action: 'CONTACT_CHANGED', subjectId: id });
   }
 
   /** Como outro módulo mostra cada cadastro, pelo `id`, também os arquivados. */

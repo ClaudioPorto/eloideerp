@@ -24,12 +24,14 @@ export interface Notice {
 
 /** Na ordem em que aparecem. */
 export const NOTICE_GROUPS = {
+  appointment: 'Agenda',
   missing: 'Em falta',
   low: 'Estoque acabando',
   vehicle: 'Trocas nos veículos',
   production: 'Produção sugerida',
   purchase: 'Compras para você aprovar',
   late: 'Compras atrasadas',
+  agreement: 'Contratos para renovar',
   registry: 'Cadastros para conferir',
 };
 export type NoticeGroup = keyof typeof NOTICE_GROUPS;

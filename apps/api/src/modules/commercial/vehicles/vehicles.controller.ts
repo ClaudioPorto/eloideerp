@@ -115,7 +115,7 @@ export class VehiclesController {
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
   @ApiBody({ type: NewPartRequest })
   @ApiCreatedResponse({ type: VehicleResponse })
-  @ApiConflictResponse({ description: 'Serviço no lugar de produto, ou `id` já usado' })
+  @ApiConflictResponse({ description: '`id` já usado com outros dados' })
   addPart(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,

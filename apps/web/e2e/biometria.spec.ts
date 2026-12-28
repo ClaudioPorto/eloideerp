@@ -1,9 +1,6 @@
-import { randomInt, randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { expectAccessible } from './accessible';
-import { mailLink } from './mail';
-
-const PASSWORD = 'primeira-senha-1';
+import { createAccount, PASSWORD } from './account';
 
 /** Leitor de digital de mentira: guarda a chave e confirma ou recusa como o teste mandar. */
 async function fingerprintReader(page: Page) {
@@ -26,23 +23,8 @@ async function fingerprintReader(page: Page) {
 }
 
 test('lembra o e-mail e entra com biometria', async ({ page, context }) => {
-  const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
-  await context.setExtraHTTPHeaders({ 'X-Forwarded-For': ip });
   const reader = await fingerprintReader(page);
-  const email = `e2e-${randomUUID()}@example.com`;
-  const post = async (path: string, data: object) => {
-    const headers = { Origin: 'http://localhost:3000' };
-    expect((await page.request.post(`/api/v1/${path}`, { data, headers })).ok()).toBe(true);
-  };
-  await post('auth/sign-up/email', { name: 'Pessoa de Teste', email, password: PASSWORD });
-  const token = new URL(await mailLink(page.request, email, '/confirmar-email')).searchParams;
-  await page.request.get(`/api/v1/auth/verify-email?${token}`);
-  await post('auth/sign-in/email', { email, password: PASSWORD });
-  await post('companies', {
-    cnpj: '12ABC34501DE35',
-    legalName: 'Empresa Fictícia',
-    meiSince: '2024-03-15',
-  });
+  const { email } = await createAccount(page);
   await context.clearCookies();
 
   const biometrics = page.getByRole('button', { name: 'Usar digital, rosto ou PIN' });

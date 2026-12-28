@@ -40,6 +40,9 @@ export interface NewProduct {
   supplierId: string | null;
 }
 
+/** O que se sabe de um produto ou serviço que chegou em uma nota. */
+export type PurchasedProduct = Pick<NewProduct, 'kind' | 'forSale' | 'name' | 'unit'>;
+
 /** Sem `id`, quem o cria é a API. */
 export type ProductCreation = NewProduct & { id?: string | undefined };
 
@@ -140,6 +143,55 @@ export class ProductsService {
         }),
       ),
     );
+  }
+
+  /**
+   * Cadastra o que veio em uma nota, com o fornecedor dela como principal, e devolve o `id` de cada
+   * um, na ordem. O mesmo nome em duas linhas é o mesmo cadastro.
+   */
+  async createPurchased(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    products: PurchasedProduct[],
+    contactId: string,
+  ): Promise<string[]> {
+    const created = new Map<string, PurchasedProduct & { id: string }>();
+    const ids = products.map((product) => {
+      const key = product.name.toLowerCase();
+      const same = created.get(key);
+      if (same && (same.kind !== product.kind || same.unit !== product.unit)) {
+        throw new ConflictException(
+          `“${product.name}” está em duas linhas com tipo ou unidade diferente. Use nomes diferentes.`,
+        );
+      }
+      const { id } = same ?? { id: randomUUID() };
+      if (!same) created.set(key, { ...product, id });
+      return id;
+    });
+    if (created.size === 0) return ids;
+    const [repeated] = await tx.$queryRaw<{ name: string }[]>`
+      SELECT name FROM product
+      WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
+        AND archived_at IS NULL
+        AND lower(name) IN (SELECT lower(n) FROM unnest(${[...created.values()].map(({ name }) => name)}::text[]) n)
+      LIMIT 1`;
+    if (repeated) {
+      throw new ConflictException(
+        `Já existe “${repeated.name}” no cadastro. Escolha-o na lista ou use outro nome.`,
+      );
+    }
+    await tx.product.createMany({
+      data: [...created.values()].map((product) => ({
+        ...product,
+        tenantId,
+        companyId,
+        supplierId: product.kind === 'SERVICE' ? null : contactId,
+      })),
+    });
+    for (const { id } of created.values()) {
+      await this.audit.record(tx, { tenantId, userId, action: 'PRODUCT_CREATED', subjectId: id });
+    }
+    return ids;
   }
 
   /** Pedido repetido não muda nada. */

@@ -25,6 +25,7 @@ import {
 import { UNITS } from '../../../../../../lib/units';
 import { formatUnitCost, isTrip, profitOf } from '../../../../../../lib/vehicles';
 import { findProduct } from '../find-product';
+import { EditProduct } from '../product-forms';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
 import { Forecast } from './forecast';
@@ -51,6 +52,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
         title={product.name}
         parent={{ href: '/vendas/produtos', label: 'Produtos e serviços' }}
       />
+      <EditProduct companyId={company.id} product={product} />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Cost product={product} />
@@ -322,7 +324,14 @@ function History({ companyId, product, movements }: HistoryProps) {
 }
 
 /** Venda, compra ou troca que mexeu no estoque. */
-function originOf({ quote, purchaseOrder, vehicle, quantity }: StockMovement) {
+function originOf({ quote, purchaseOrder, purchaseInvoice, vehicle, quantity }: StockMovement) {
+  if (purchaseInvoice) {
+    const what = quantity.startsWith('-') ? 'Importação desfeita: nota' : 'Chegou na nota';
+    return {
+      href: `/financeiro/notas/${purchaseInvoice.id}`,
+      label: `${what} ${purchaseInvoice.number ?? 'sem número'}`,
+    };
+  }
   if (vehicle) {
     const what = quantity.startsWith('-') ? 'Posto em' : 'Devolvido: a troca foi desfeita em';
     return { href: `/vendas/veiculos/${vehicle.id}`, label: `${what} ${vehicle.name}` };

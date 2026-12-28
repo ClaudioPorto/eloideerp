@@ -182,6 +182,8 @@ void main() {
       ]) {
         await workspace.createCategory(name: name, kind: kind);
       }
+      final parent = await workspace.createCategory(name: 'Casa', kind: Kind.expense);
+      await workspace.createCategory(name: 'Luz', kind: Kind.expense, parent: parent);
       await workspace.createCard(name: 'Azul', closingDay: 28, dueDay: 5);
     });
     expect(registered.balance, '100.00');
@@ -190,6 +192,7 @@ void main() {
     final income = start.categories.firstWhere((item) => item.kind == Kind.income).id;
     String category(String name) => start.categories.firstWhere((item) => item.name == name).id;
     final expense = category('Combustível');
+    expect(start.categories.map((item) => item.name), contains('Casa › Luz'));
     final card = start.cards.single;
 
     final sold = await offline((workspace) async {
@@ -785,9 +788,10 @@ void main() {
       'name': 'Gol',
       'plate': 'ABC1D23',
       'odometer': 50000,
-      'fuel': 'GASOLINE',
-      'consumption': '10',
-      'fuelPrice': '6',
+      'fuels': [
+        {'fuel': 'GASOLINE', 'consumption': '10', 'fuelPrice': '6'},
+        {'fuel': 'ETHANOL', 'consumption': '7', 'fuelPrice': '4.2'},
+      ],
     });
     await stockOffline((workspace) async {
       await workspace.createProduct(data('Pneu', unit: Unit.unit));
@@ -827,7 +831,7 @@ void main() {
             name: 'Registro',
             date: today,
             odometer: km,
-            refuel: kind == 'REFUEL' ? (liters: '40', amount: '280') : null,
+            refuel: kind == 'REFUEL' ? (fuel: 'GASOLINE', liters: '40', amount: '280') : null,
             replacement: part == null ? null : (partId: part.id, unitCost: '420'),
             expense: expense,
           );
@@ -856,6 +860,8 @@ void main() {
     expect(found('Pneu').stock, '2');
     // R$ 7,00 o litro, a 10 km por litro, mais 0,04 do óleo e 4 × 0,0084 dos pneus.
     expect(toParts(sync.workspace!.vehicles.single.costPerKm!), toParts('0.7736'));
+    final ethanol = sync.workspace!.vehicles.single.fuels.last;
+    expect(toParts(ethanol.savingPerKm!), toParts('0.1'));
     // O orçamento ganha o número no envio.
     final trip = found('Viagem');
     await sync.workspace!.saveQuote(

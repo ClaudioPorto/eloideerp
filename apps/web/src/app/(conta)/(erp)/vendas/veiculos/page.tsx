@@ -8,7 +8,7 @@ import { PageHeader } from '../../../../../components/page-header';
 import { RowLink } from '../../../../../components/row-button';
 import { todayInBrazil } from '../../../../../lib/dates';
 import { formatQuantity } from '../../../../../lib/quote';
-import { type Company, getVehicles, type Vehicle } from '../../../../../lib/session';
+import { type Company, getProducts, getVehicles, type Vehicle } from '../../../../../lib/session';
 import {
   dueParts,
   formatKm,
@@ -39,11 +39,13 @@ export default async function VehiclesPage() {
 }
 
 async function Vehicles({ company }: { company: Company }) {
-  const [vehicles, options] = await Promise.all([
+  const [vehicles, products, options] = await Promise.all([
     getVehicles(company.id),
+    getProducts(company.id),
     loadPurchaseOptions(company.id),
   ]);
   const [main, ...others] = vehicles.filter(({ archived }) => !archived);
+  const active = products.filter(({ archived }) => !archived);
   return (
     <>
       {main && (
@@ -68,11 +70,11 @@ async function Vehicles({ company }: { company: Company }) {
           { key: 'status', label: 'Status' },
         ]}
         filters={[STATUS_FILTER]}
-        action={<AddVehicle companyId={company.id} />}
+        action={<AddVehicle companyId={company.id} products={active} />}
         empty="Nenhum veículo ainda. Com ele, você sabe quanto custa e quanto sobra em cada km."
         rows={vehicles.map((vehicle) => {
-          const { id, name, plate, isMain, archived, odometer, costPerKm, fuel } = vehicle;
-          const { consumption } = vehicle.fuelUse;
+          const { id, name, plate, isMain, archived, odometer, costPerKm } = vehicle;
+          const [{ fuel, use }] = vehicle.fuels;
           return {
             id,
             search: [name, plate, plate && formatPlate(plate)].join(' '),
@@ -87,7 +89,8 @@ async function Vehicles({ company }: { company: Company }) {
               ),
               plate: plate && <span className="whitespace-nowrap">{formatPlate(plate)}</span>,
               odometer: formatKm(odometer),
-              consumption: consumption && `${formatQuantity(consumption)} km/${FUELS[fuel].label}`,
+              consumption:
+                use.consumption && `${formatQuantity(use.consumption)} km/${FUELS[fuel].label}`,
               cost: costPerKm === null ? 'Falta o combustível' : formatUnitCost(costPerKm),
               next: nextPart(vehicle),
               status: <ActiveChip archived={archived} />,
@@ -100,7 +103,7 @@ async function Vehicles({ company }: { company: Company }) {
                   item={`de ${name}`}
                   href={`/vendas/veiculos/${id}`}
                 />
-                <VehicleActions companyId={company.id} vehicle={vehicle} />
+                <VehicleActions companyId={company.id} vehicle={vehicle} products={active} />
               </>
             ),
           };

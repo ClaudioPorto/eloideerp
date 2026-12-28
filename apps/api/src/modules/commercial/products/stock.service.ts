@@ -33,6 +33,7 @@ const ORIGIN = {
   production: { include: { product: { select: { name: true } } } },
   quote: { select: { id: true, number: true } },
   purchaseOrder: { select: { id: true, number: true } },
+  purchaseInvoice: { select: { id: true, number: true } },
   vehicleLog: { select: { vehicle: { select: { id: true, name: true } } } },
 } satisfies Prisma.StockMovementInclude;
 
@@ -77,6 +78,7 @@ export class StockService {
             existing.productId === product.id &&
             existing.kind === kind &&
             existing.purchaseOrderId === null &&
+            existing.purchaseInvoiceId === null &&
             existing.vehicleLogId === null &&
             (existing.counted ?? existing.quantity.abs()).equals(quantity) &&
             existing.note === note;
@@ -219,11 +221,11 @@ export class StockService {
     await this.#consume(tx, target, demands, { kind: 'SALE', quoteId });
   }
 
-  /** Soma o que chegou de um pedido de compra, menos o que não é controlado, na transação do recebimento. */
+  /** Soma o que chegou de um pedido de compra ou de uma nota, menos o que não é controlado, na transação do recebimento. */
   async receive(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
-    purchaseOrderId: string,
+    origin: { purchaseOrderId: string } | { purchaseInvoiceId: string },
     items: Demand[],
   ) {
     await lockStock(tx, tenantId, companyId);
@@ -237,8 +239,8 @@ export class StockService {
         .filter(({ productId, quantity }) => quantity.gt(0) && !skipped.has(productId))
         .map((item) => ({
           ...item,
+          ...origin,
           kind: 'ENTRY',
-          purchaseOrderId,
           tenantId,
           id: randomUUID(),
           companyId,
@@ -247,30 +249,31 @@ export class StockService {
     });
   }
 
-  /**
-   * Tira do estoque o que foi posto em um veículo, na transação da troca. Quem nunca teve movimento
-   * não é controlado e continua assim.
-   */
-  async install(
+  /** Tira o que a nota pôs, na transação que a desfaz. */
+  async returnInvoice(
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
-    vehicleLogId: string,
-    { productId, quantity }: Demand,
+    purchaseInvoiceId: string,
   ) {
     await lockStock(tx, tenantId, companyId);
-    if (!(await stockOf(tx, tenantId, [productId])).has(productId)) return;
-    await tx.stockMovement.create({
-      data: {
-        tenantId,
-        id: randomUUID(),
-        companyId,
-        productId,
-        vehicleLogId,
+    const movements = await tx.stockMovement.findMany({ where: { tenantId, purchaseInvoiceId } });
+    await tx.stockMovement.createMany({
+      data: movements.map(({ productId, quantity }) => ({
+        ...{ tenantId, id: randomUUID(), companyId, productId, purchaseInvoiceId },
         kind: 'LOSS',
         quantity: quantity.negated(),
         createdBy: userId,
-      },
+      })),
     });
+  }
+
+  /**
+   * Tira do estoque o que foi posto em um veículo, na transação da troca. Em um serviço, sai o que
+   * a ficha técnica pede.
+   */
+  async install(tx: TenantTransaction, target: CompanyTarget, vehicleLogId: string, used: Demand) {
+    await lockStock(tx, target.tenantId, target.companyId);
+    await this.#consume(tx, target, [used], { kind: 'LOSS', vehicleLogId });
   }
 
   /** Devolve o que a troca tirou. */
@@ -298,7 +301,10 @@ export class StockService {
     tx: TenantTransaction,
     { tenantId, companyId, userId }: CompanyTarget,
     demands: Demand[],
-    origin: { kind: 'PRODUCTION'; productionId: string } | { kind: 'SALE'; quoteId: string },
+    origin:
+      | { kind: 'PRODUCTION'; productionId: string }
+      | { kind: 'SALE'; quoteId: string }
+      | { kind: 'LOSS'; vehicleLogId: string },
   ) {
     const products = await tx.product.findMany({
       where: { tenantId, companyId },
@@ -369,6 +375,7 @@ const toView = (movement: MovementWithOrigin) => ({
   },
   quote: movement.quote,
   purchaseOrder: movement.purchaseOrder,
+  purchaseInvoice: movement.purchaseInvoice,
   vehicle: movement.vehicleLog?.vehicle ?? null,
   createdAt: movement.createdAt.toISOString(),
 });

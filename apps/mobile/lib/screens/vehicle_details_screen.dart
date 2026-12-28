@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../format.dart';
 import '../offline/sync_service.dart';
+import '../stock.dart';
 import '../vehicles.dart';
 import '../widgets/cards.dart';
 import '../widgets/open_form.dart';
@@ -40,6 +41,7 @@ class VehicleDetailsScreen extends StatelessWidget {
                       child: const Text('Registrar abastecimento, troca ou km'),
                     ),
                     _cost(vehicle),
+                    if (vehicle.fuels.length > 1) _comparison(vehicle.fuels),
                     _yearly(vehicle.fixedCosts),
                     Section(
                       title: 'Quilometragem',
@@ -115,13 +117,12 @@ class VehicleDetailsScreen extends StatelessWidget {
         ),
       if (vehicle.variablePerKm case final variable?)
         ItemLine('Só quando roda (variável)', formatUnitCost(variable), strong: true),
-      if (vehicle case Vehicle(:final fuelPerKm?, :final consumption?, :final fuelPrice?)) ...[
-        ItemLine('Combustível', formatUnitCost(fuelPerKm)),
-        Text(
-          '${formatQuantity(consumption)} km/${vehicle.fuel.label}, a ${formatUnitCost(fuelPrice)} '
-          'por ${vehicle.fuel.label}.',
-          style: const TextStyle(fontSize: 13),
+      if (vehicle.fuels.first case VehicleFuel(:final fuel, :final costPerKm?) && final use) ...[
+        ItemLine(
+          vehicle.fuels.length > 1 ? '${fuel.title}, o mais usado' : 'Combustível',
+          formatUnitCost(costPerKm),
         ),
+        Text('${_use(use)}.', style: const TextStyle(fontSize: 13)),
       ],
       for (final part in vehicle.parts) ItemLine(part.name, formatUnitCost(part.costPerKm)),
       if (vehicle.fixedCosts case final fixed?) ...[
@@ -129,6 +130,45 @@ class VehicleDetailsScreen extends StatelessWidget {
         Text(
           '${formatReais(fixed.perYear)} por ano, em ${formatKm(fixed.kilometers)}. '
           '${fixed.isMeasured ? 'Km medidos nos registros.' : 'Km que você informou.'}',
+          style: const TextStyle(fontSize: 13),
+        ),
+      ],
+    ],
+  );
+
+  /// "10 km/L, a R$ 6,00 por L".
+  static String _use(VehicleFuel use) => switch (use) {
+    VehicleFuel(:final fuel, :final consumption?, :final price?) =>
+      '${formatQuantity(consumption)} km/${fuel.label}, a ${formatUnitCost(price)} '
+          'por ${fuel.label}',
+    VehicleFuel(consumption: null, :final fuel) => 'Falta quantos km faz por ${fuel.label}',
+    _ => 'Falta o preço',
+  };
+
+  static Widget _comparison(List<VehicleFuel> fuels) => Section(
+    title: 'Qual combustível compensa',
+    note: switch (fuels.where((item) => item.isCheapest).firstOrNull) {
+      final cheapest? =>
+        '${cheapest.fuel.title} é o mais barato por km hoje.'
+            '${switch (cheapest.yearlySaving) {
+              final saving? when toParts(saving) > BigInt.zero => ' Em um ano, economiza cerca de ${formatReais(saving)}.',
+              _ => '',
+            }}',
+      null => 'Informe no site quantos km faz e o preço de cada um para comparar.',
+    },
+    children: [
+      for (final item in fuels) ...[
+        ItemLine(
+          item.fuel.title,
+          item.costPerKm == null ? 'Sem custo ainda' : '${formatUnitCost(item.costPerKm!)} por km',
+          strong: item.isCheapest,
+        ),
+        Text(
+          [
+            '${_use(item)}.',
+            if (item != fuels.first)
+              if (item.savingText(fuels.first.fuel) case final saving?) '$saving.',
+          ].join('\n'),
           style: const TextStyle(fontSize: 13),
         ),
       ],

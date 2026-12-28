@@ -21,7 +21,7 @@ class ProductsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Produtos e estoque')),
     floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => openForm(context, sync, (workspace) => ProductScreen(workspace: workspace)),
+      onPressed: () => _add(context),
       icon: const Icon(Icons.add),
       label: const Text('Adicionar'),
     ),
@@ -79,6 +79,20 @@ class ProductsScreen extends StatelessWidget {
       },
     ),
   );
+
+  /// Cadastra e, se a pessoa quiser, já abre o cadastro para completar.
+  Future<void> _add(BuildContext context) async {
+    Product? toComplete;
+    await openForm(
+      context,
+      sync,
+      (workspace) =>
+          ProductScreen(workspace: workspace, onComplete: (product) => toComplete = product),
+    );
+    if (toComplete case Product(:final id) when context.mounted) {
+      await openScreen(context, ProductDetailsScreen(sync: sync, productId: id));
+    }
+  }
 
   Widget _item(BuildContext context, Product product, List<Product> catalog) => Item(
     title: product.name,

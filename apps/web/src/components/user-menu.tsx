@@ -26,7 +26,7 @@ export function UserMenu({ name, avatar }: UserMenuProps) {
       button={
         <>
           {avatar}
-          <span className="min-w-0 wrap-anywhere">{name}</span>
+          <span className="min-w-0 wrap-anywhere max-xl:sr-only">{name}</span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
         </>
       }

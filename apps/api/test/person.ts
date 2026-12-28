@@ -236,6 +236,44 @@ export class Person {
         })
         .expect(200);
     }
+    // Uma nota só com o fornecedor, uma já paga, uma a pagar e uma que entrega um pedido.
+    const invoiceId = randomUUID();
+    const invoiced = (payment: object) => ({
+      id: randomUUID(),
+      categoryId: expenseCategory.body.id,
+      amount: '15',
+      purchaseDate: '2025-01-12',
+      payment,
+    });
+    for (const invoice of [
+      { id: invoiceId },
+      { expense: invoiced({ when: 'NOW', accountId: account.body.id }) },
+      {
+        expense: invoiced({ when: 'LATER', dueDate: '2025-02-12', installments: 1 }),
+      },
+      { purchaseOrderId: await order() },
+    ]) {
+      await this.http
+        .post(`${path}/purchase-invoices`)
+        .send({
+          id: randomUUID(),
+          source: 'MANUAL',
+          issueDate: '2025-01-12',
+          total: '15',
+          supplier: { id: contact.body.id },
+          items: [
+            {
+              description: 'Farinha fictícia da nota',
+              quantity: '1',
+              unitsEach: '1',
+              total: '15',
+              product: { id: flour.body.id },
+            },
+          ],
+          ...invoice,
+        })
+        .expect(201);
+    }
     const productionId = randomUUID();
     await this.http
       .post(`${path}/products/${product.body.id}/productions`)
@@ -249,8 +287,22 @@ export class Person {
     const partId = randomUUID();
     await this.http
       .post(`${path}/vehicles`)
-      .send({ id: vehicleId, name: 'Carro fictício', fuel: 'FLEX', odometer: 1000 })
+      .send({
+        id: vehicleId,
+        name: 'Carro fictício',
+        fuels: [{ fuel: 'GASOLINE' }, { fuel: 'ETHANOL' }],
+        odometer: 1000,
+      })
       .expect(201);
+    await this.http
+      .patch(`${path}/vehicles/${vehicleId}`)
+      .send({
+        fixedCosts: {
+          yearlyKm: 20_000,
+          extras: [{ name: 'Financiamento', amount: '900', period: 'MONTH' }],
+        },
+      })
+      .expect(200);
     await this.http
       .post(`${path}/vehicles/${vehicleId}/parts`)
       .send({
@@ -344,6 +396,28 @@ export class Person {
         ],
       })
       .expect(201);
+    const appointment = await this.http
+      .post(`${path}/appointments`)
+      .send({
+        id: randomUUID(),
+        contactId: contact.body.id,
+        title: 'Visita fictícia',
+        date: '2025-01-15',
+        start: '09:00',
+        end: '10:00',
+      })
+      .expect(201);
+    const agreement = await this.http
+      .post(`${path}/agreements`)
+      .send({
+        id: randomUUID(),
+        party: 'CUSTOMER',
+        contactId: contact.body.id,
+        kind: 'MAINTENANCE',
+        description: 'Manutenção fictícia',
+        startDate: '2025-01-15',
+      })
+      .expect(201);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -373,10 +447,13 @@ export class Person {
       productId: product.body.id as string,
       productionId,
       orderId,
+      invoiceId,
       ingredientId: flour.body.id as string,
       vehicleId,
       partId,
       logId,
+      appointmentId: appointment.body.id as string,
+      agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

@@ -264,6 +264,37 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   }) => ({
     path: `/v1/companies/${companyId}/products/${productId}/productions/${productionId}/reversal`,
   }),
+  'GET /v1/companies/:companyId/purchase-invoices': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices`,
+  }),
+  'POST /v1/companies/:companyId/purchase-invoices': ({ companyId, contactId, productId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices`,
+    body: {
+      id: randomUUID(),
+      source: 'MANUAL',
+      issueDate: '2025-01-10',
+      total: '10',
+      supplier: { id: contactId },
+      items: [
+        {
+          description: 'Item fictício',
+          quantity: '1',
+          unitsEach: '1',
+          total: '10',
+          product: { id: productId },
+        },
+      ],
+    },
+  }),
+  'GET /v1/companies/:companyId/purchase-invoices/:invoiceId': ({ companyId, invoiceId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices/${invoiceId}`,
+  }),
+  'POST /v1/companies/:companyId/purchase-invoices/:invoiceId/cancellation': ({
+    companyId,
+    invoiceId,
+  }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices/${invoiceId}/cancellation`,
+  }),
   'GET /v1/companies/:companyId/purchase-orders': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/purchase-orders`,
   }),
@@ -322,12 +353,40 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
       payment: { when: 'NOW', accountId },
     },
   }),
+  'GET /v1/companies/:companyId/appointments': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/appointments?from=2025-01-01&to=2025-01-31`,
+  }),
+  'POST /v1/companies/:companyId/appointments': ({ companyId, contactId }) => ({
+    path: `/v1/companies/${companyId}/appointments`,
+    body: {
+      ...{ id: randomUUID(), contactId, title: 'Visita' },
+      ...{ date: '2025-01-15', start: '09:00', end: '10:00' },
+    },
+  }),
+  'PATCH /v1/companies/:companyId/appointments/:appointmentId': ({ companyId, appointmentId }) => ({
+    path: `/v1/companies/${companyId}/appointments/${appointmentId}`,
+    body: { status: 'CONFIRMED' },
+  }),
+  'GET /v1/companies/:companyId/agreements': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/agreements`,
+  }),
+  'POST /v1/companies/:companyId/agreements': ({ companyId, contactId }) => ({
+    path: `/v1/companies/${companyId}/agreements`,
+    body: {
+      ...{ id: randomUUID(), party: 'CUSTOMER', contactId, kind: 'SERVICE' },
+      ...{ description: 'Limpeza', startDate: '2025-01-15' },
+    },
+  }),
+  'PATCH /v1/companies/:companyId/agreements/:agreementId': ({ companyId, agreementId }) => ({
+    path: `/v1/companies/${companyId}/agreements/${agreementId}`,
+    body: { ended: true },
+  }),
   'GET /v1/companies/:companyId/vehicles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/vehicles`,
   }),
   'POST /v1/companies/:companyId/vehicles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/vehicles`,
-    body: { id: randomUUID(), name: 'Moto', fuel: 'FLEX', odometer: 1 },
+    body: { id: randomUUID(), name: 'Moto', fuels: [{ fuel: 'GASOLINE' }], odometer: 1 },
   }),
   'GET /v1/companies/:companyId/vehicles/:vehicleId': ({ companyId, vehicleId }) => ({
     path: `/v1/companies/${companyId}/vehicles/${vehicleId}`,
@@ -510,8 +569,11 @@ interface Target {
   vehicleId: string;
   partId: string;
   logId: string;
+  appointmentId: string;
+  agreementId: string;
   productionId: string;
   orderId: string;
+  invoiceId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -590,8 +652,11 @@ it.each(Object.entries(REQUESTS))(
       vehicleId: randomUUID(),
       partId: randomUUID(),
       logId: randomUUID(),
+      appointmentId: randomUUID(),
+      agreementId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),
+      invoiceId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),

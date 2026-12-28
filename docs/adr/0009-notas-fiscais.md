@@ -49,7 +49,7 @@ A pessoa prepara a nota, confere o que falta, copia os dados para o emissor do g
 
 ## Estado da transmissão
 
-Pausada por Claudio em 28/12/2026: fica para depois das outras frentes. Prontos, sem uso na tela, em `apps/api/src/modules/fiscal/nfse`: a montagem da DPS do MEI (leiaute 1.02) e a assinatura. Três exemplos passaram no esquema oficial 20261208, com chave fictícia. Falta:
+Desativada por Claudio em 28/12/2026, com toda a emissão de notas: só volta quando ele pedir. Prontos, sem uso na tela, em `apps/api/src/modules/fiscal/nfse`: a montagem da DPS do MEI (leiaute 1.02) e a assinatura. Três exemplos passaram no esquema oficial 20261208, com chave fictícia. Falta:
 
 - Decidir quem assina e onde fica o certificado.
 - Guardar o município da empresa e o do serviço (código do IBGE), a série e a sequência das DPS.
