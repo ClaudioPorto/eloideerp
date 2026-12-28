@@ -32,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             <Brand negative />
           </Link>
           {/* Não cabem na barra do rodapé. */}
-          <div className="flex items-center gap-1 text-white lg:hidden">
+          <div className="flex items-center text-white sm:gap-1 lg:hidden">
             <Link
               href="/busca"
               aria-label="Buscar"

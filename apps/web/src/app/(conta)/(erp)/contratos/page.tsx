@@ -213,7 +213,7 @@ function Renewals({ agreements, today }: { agreements: Agreement[]; today: strin
                 <span className="block font-semibold">{agreement.contact.name}</span>
                 {agreementCode(agreement)}
               </span>
-              <Chip tone={deadline < today ? 'action' : 'warning'}>
+              <Chip tone={SITUATIONS[situationOf(agreement, today)].tone}>
                 {untilText(deadline, today)}
               </Chip>
             </div>
