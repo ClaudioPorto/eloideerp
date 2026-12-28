@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Area } from '../../../../../components/area';
 import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
+import { Toolbar } from '../../../../../components/toolbar';
 import { Totals } from '../../../../../components/totals';
 import { cardClass, linkClass } from '../../../../../components/ui';
 import { formatDate, isYear, todayInBrazil } from '../../../../../lib/dates';
@@ -51,11 +52,10 @@ async function YearDue({ company, year }: { company: Company; year: number }) {
   const sources = new Map(items.map(({ sourceUrl, sourceName }) => [sourceUrl, sourceName]));
   return (
     <>
-      <section aria-labelledby="ano" className="flex flex-col gap-6">
-        <h2 id="ano" className="text-xl font-semibold">
-          Vencem em {year}
-        </h2>
-        <YearNav path={PATH} year={year} />
+      <div className="flex flex-col gap-6">
+        <Toolbar title={`Vencem em ${year}`}>
+          <YearNav path={PATH} year={year} />
+        </Toolbar>
         {items.length === 0 ? (
           <p>Nenhuma obrigação do MEI para mostrar neste ano.</p>
         ) : (
@@ -65,7 +65,7 @@ async function YearDue({ company, year }: { company: Company; year: number }) {
             ))}
           </ul>
         )}
-      </section>
+      </div>
       {hasDeclaration && <DeclarationSupport company={company} year={year - 1} />}
       <section aria-labelledby="regras" className="flex flex-col gap-2 text-sm">
         <h2 id="regras" className="font-semibold">

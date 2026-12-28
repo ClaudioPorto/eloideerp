@@ -67,17 +67,18 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
       <div className="flex min-w-0 flex-col">
         <div className="hidden items-center justify-between gap-6 border-b border-areia bg-white px-8 py-3 lg:flex print:hidden">
           <MenuToggle />
-          <div className="mr-auto min-w-0">
+          <div className="mr-auto max-w-56 shrink-0 xl:max-w-96">
             {companies.map(({ id, legalName, establishments }) =>
               establishments.map(({ id: establishmentId, cnpj, tradeName }) => (
                 <p key={`${id}-${establishmentId}`} className="text-sm wrap-anywhere">
                   <span className="block text-base font-semibold">{tradeName ?? legalName}</span>
-                  CNPJ {formatCnpj(cnpj)}
+                  <span className="whitespace-nowrap">CNPJ {formatCnpj(cnpj)}</span>
                 </p>
               )),
             )}
           </div>
-          <SearchForm shortcut className="w-full max-w-md" />
+          {/* A busca cede espaço antes do nome da empresa e do CNPJ. */}
+          <SearchForm shortcut className="max-w-md min-w-56 flex-1" />
           <div className="flex min-w-0 items-center gap-4">
             {hasNotices && <NoticeBell companies={companies} className="hover:bg-primaria-claro" />}
             <UserMenu name={me.name} avatar={<Avatar name={me.name} />} />

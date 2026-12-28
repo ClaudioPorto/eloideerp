@@ -22,28 +22,40 @@ import {
   SalesService,
 } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
-import { unitCostToJson } from '../products/costs.ts';
+import { costsOf as productCostsOf, unitCostToJson } from '../products/costs.ts';
 import { StockService } from '../products/stock.service.ts';
 import {
+  type ExtraCost,
   fixedCostOf,
   type FixedCosts,
+  type FuelUse,
   fuelUseOf,
+  measuredYearlyKm,
   mileageOf,
   partCostPerKm,
   type Refuel,
+  savingsOf,
   type Trip,
   variableCostOf,
   wearOf,
+  yearlyAmountOf,
 } from './vehicle-costs.ts';
 
-interface VehicleData {
-  name: string;
-  plate: string | null;
+export interface FuelData {
   fuel: VehicleFuel;
   /** Km por litro. */
   consumption: Prisma.Decimal | null;
   /** Do litro. */
   fuelPrice: Prisma.Decimal | null;
+  /** Item do cadastro que diz o preço, no lugar do que foi pago ou informado. */
+  productId: string | null;
+}
+
+interface VehicleData {
+  name: string;
+  plate: string | null;
+  /** O mais usado em primeiro: é ele que vale no custo por km. */
+  fuels: FuelData[];
 }
 
 export interface NewVehicle extends VehicleData {
@@ -52,25 +64,30 @@ export interface NewVehicle extends VehicleData {
   odometer: number;
 }
 
+export type FixedCostsChange = Omit<FixedCosts, 'extras'> & { extras?: ExtraCost[] | undefined };
+
 export type VehicleChange = { [Field in keyof VehicleData]?: VehicleData[Field] | undefined } & {
   /** O principal só deixa de ser quando outro passa a ser. */
   isMain?: true | undefined;
-  /** Substitui todos de uma vez. `null` os tira do custo por km. */
-  fixedCosts?: FixedCosts | null | undefined;
+  /** Substitui todos de uma vez. `null` os tira do custo por km. Sem `extras`, elas não mudam. */
+  fixedCosts?: FixedCostsChange | null | undefined;
   archived?: boolean | undefined;
 };
 
 interface PartData {
   name: string;
-  /** Produto que a troca tira do estoque. */
+  /** Item do cadastro que diz o custo e que a troca tira do estoque, se é controlado. */
   productId: string | null;
   quantity: Prisma.Decimal;
+  /** Vale enquanto o item do cadastro não tem custo. */
   unitCost: Prisma.Decimal;
   lifespanKm: number;
 }
 
-export interface NewPart extends PartData {
+export interface NewPart extends Omit<PartData, 'unitCost'> {
   id: string;
+  /** Só pode faltar se o item do cadastro tem custo. */
+  unitCost?: Prisma.Decimal | undefined;
   /** Km da última troca. Sem ele, conta a partir de hoje. */
   installedAtKm?: number | undefined;
 }
@@ -84,6 +101,8 @@ export type NewLog = { id: string; date: string; odometer: number } & (
   | { kind: 'READING' }
   | {
       kind: 'REFUEL';
+      /** Sem ele, é o mais usado do veículo. */
+      fuel?: VehicleFuel | undefined;
       liters: Prisma.Decimal;
       amount: Prisma.Decimal;
       /** Despesa no Financeiro. `null` se a pessoa não quer registrar agora. */
@@ -98,13 +117,18 @@ export type NewLog = { id: string; date: string; odometer: number } & (
     }
 );
 
+const PRODUCT = { select: { id: true, name: true, unit: true, kind: true, tracksStock: true } };
+
 const RELATED = {
+  fuelProduct: PRODUCT,
+  otherFuels: { orderBy: { position: 'asc' }, include: { product: PRODUCT } },
+  extraCosts: { orderBy: { position: 'asc' } },
   parts: {
     where: { archivedAt: null },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    include: { product: { select: { id: true, name: true, unit: true } } },
+    include: { product: PRODUCT },
   },
-  logs: { where: { cancelledAt: null } },
+  logs: { where: { cancelledAt: null }, orderBy: [{ odometer: 'asc' }, { createdAt: 'asc' }] },
 } satisfies Prisma.VehicleInclude;
 
 type VehicleWithRelated = Prisma.VehicleGetPayload<{ include: typeof RELATED }>;
@@ -122,7 +146,7 @@ const NO_FIXED_COSTS = {
   resalePrice: null,
   yearsOfUse: null,
   yearlyKm: null,
-} satisfies Record<keyof FixedCosts, null>;
+} satisfies Record<keyof Omit<FixedCosts, 'extras'>, null>;
 
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
 const LIST_LIMIT = 200;
@@ -150,7 +174,7 @@ export class VehiclesService {
   }
 
   /** O primeiro vira o principal. Repetir o pedido com o mesmo `id` devolve o já gravado. */
-  create(target: CompanyTarget, { id, odometer, ...data }: NewVehicle) {
+  create(target: CompanyTarget, { id, odometer, fuels, ...data }: NewVehicle) {
     const { tenantId, companyId, userId } = target;
     return retryOnDuplicate('Vehicle', () =>
       this.database.withTenant(tenantId, async (tx) => {
@@ -158,9 +182,13 @@ export class VehiclesService {
         await lockVehicles(tx, target);
         const existing = await tx.vehicle.findUnique({ where: { tenantId_id: { tenantId, id } } });
         if (existing) return readVehicle(tx, target, id);
+        await requireFuelProducts(tx, target, fuels);
         const isMain =
           (await tx.vehicle.count({ where: { tenantId, companyId, isMain: true } })) === 0;
-        await tx.vehicle.create({ data: { ...data, tenantId, id, companyId, isMain } });
+        await tx.vehicle.create({
+          data: { ...data, ...mainFuelOf(fuels), tenantId, id, companyId, isMain },
+        });
+        await saveOtherFuels(tx, target, id, fuels);
         // O mesmo `id`: é o único registro que nasce com o veículo.
         await tx.vehicleLog.create({
           data: {
@@ -179,17 +207,29 @@ export class VehiclesService {
     );
   }
 
-  change(target: CompanyTarget, id: string, { isMain, fixedCosts, ...change }: VehicleChange) {
+  change(
+    target: CompanyTarget,
+    id: string,
+    { isMain, fuels, fixedCosts, ...change }: VehicleChange,
+  ) {
     const { tenantId, companyId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
       await lockVehicles(tx, target);
       const current = await requireVehicle(tx, target, id);
+      const { extras, ...yearly } = fixedCosts ?? { ...NO_FIXED_COSTS, extras: [] };
       const { data, events } = registryUpdate(current, {
         ...change,
-        ...(fixedCosts === null ? NO_FIXED_COSTS : fixedCosts),
+        ...(fuels && mainFuelOf(fuels)),
+        ...(fixedCosts !== undefined && yearly),
       });
+      const newFuels = fuels && !sameList(fuels, fuelsOf(current)) ? fuels : null;
+      const newExtras =
+        fixedCosts !== undefined && extras && !sameList(extras, current.extraCosts) ? extras : null;
       const becomesMain = isMain === true && !current.isMain;
-      if (events.length === 0 && !becomesMain) return readVehicle(tx, target, id);
+      if (events.length === 0 && !newFuels && !newExtras && !becomesMain) {
+        return readVehicle(tx, target, id);
+      }
+      if (newFuels) await requireFuelProducts(tx, target, newFuels);
       if (becomesMain) {
         if (change.archived ?? current.archivedAt !== null) {
           throw new ConflictException('Este veículo está arquivado. Reative-o antes.');
@@ -207,6 +247,8 @@ export class VehiclesService {
           ...(change.archived && { isMain: false }),
         },
       });
+      if (newFuels) await saveOtherFuels(tx, target, id, newFuels);
+      if (newExtras) await saveExtraCosts(tx, target, id, newExtras);
       await keepOneMain(tx, target);
       const actions: AuditAction[] = events.map((event) => `VEHICLE_${event}` as const);
       for (const action of actions.length > 0 ? actions : (['VEHICLE_CHANGED'] as const)) {
@@ -232,8 +274,9 @@ export class VehiclesService {
         const { productId, installedAtKm = odometer } = data;
         if (productId) await requireProduct(tx, target, productId);
         requirePast(installedAtKm, odometer);
+        const unitCost = data.unitCost ?? (await productCostOf(tx, target, productId));
         await tx.vehiclePart.create({
-          data: { ...data, installedAtKm, tenantId, id, companyId, vehicleId },
+          data: { ...data, unitCost, installedAtKm, tenantId, id, companyId, vehicleId },
         });
         return this.#finish(tx, target, vehicleId, 'VEHICLE_PART_CHANGED');
       }),
@@ -301,6 +344,10 @@ export class VehiclesService {
           throw alreadyRecorded();
         }
         requireInOrder(vehicle, date, odometer);
+        const fuel = kind === 'REFUEL' ? (log.fuel ?? vehicle.fuel) : null;
+        if (fuel && !fuelsOf(vehicle).some((item) => item.fuel === fuel)) {
+          throw new BadRequestException('Este veículo não usa este combustível.');
+        }
         const part =
           kind === 'REPLACEMENT' ? await requirePart(tx, target, vehicleId, log.partId) : null;
         const expense = kind === 'READING' ? null : log.expense;
@@ -319,7 +366,7 @@ export class VehiclesService {
             kind,
             logDate: toDbDate(date),
             odometer,
-            ...(kind === 'REFUEL' && { liters: log.liters, amount: log.amount }),
+            ...(kind === 'REFUEL' && { fuel, liters: log.liters, amount: log.amount }),
             partId: part?.id ?? null,
             ...(recorded &&
               ('entryId' in recorded
@@ -420,12 +467,72 @@ async function requirePart(
   return part;
 }
 
+/** Produto ou serviço: a troca de óleo pode ser um serviço, com o custo pela ficha técnica. */
 async function requireProduct(tx: TenantTransaction, { tenantId, companyId }: Scope, id: string) {
   const product = await tx.product.findFirst({ where: { tenantId, companyId, id } });
   if (!product) throw new NotFoundException('Produto não encontrado.');
-  if (product.kind === 'SERVICE') {
-    throw new ConflictException(`“${product.name}” é um serviço e não tem estoque.`);
-  }
+}
+
+/** Fica guardado no item, para o caso de o cadastro perder o custo. */
+async function productCostOf(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Scope,
+  id: string | null,
+) {
+  const cost = id && (await productCostsOf(tx, tenantId, companyId)).get(id)?.unit;
+  if (!cost) throw new BadRequestException('Informe quanto custa cada um, em reais.');
+  return roundMoney(cost);
+}
+
+async function requireFuelProducts(tx: TenantTransaction, scope: Scope, fuels: FuelData[]) {
+  for (const { productId } of fuels) if (productId) await requireProduct(tx, scope, productId);
+}
+
+/** O mais usado fica no próprio veículo. */
+function mainFuelOf([main]: FuelData[]) {
+  const { fuel, consumption, fuelPrice, productId } = main!;
+  return { fuel, consumption, fuelPrice, fuelProductId: productId };
+}
+
+const fuelsOf = ({ fuel, consumption, fuelPrice, ...vehicle }: VehicleWithRelated) => [
+  {
+    ...{ fuel, consumption, fuelPrice },
+    ...{ productId: vehicle.fuelProductId, product: vehicle.fuelProduct },
+  },
+  ...vehicle.otherFuels,
+];
+
+/** Se cada item de `next` é igual ao de `current`, na mesma ordem. */
+const sameList = <Item extends object>(next: Item[], current: Item[]) =>
+  next.length === current.length &&
+  next.every((item, index) =>
+    Object.entries(item).every(
+      ([field, value]) => String(value) === String(current[index]![field as keyof Item]),
+    ),
+  );
+
+async function saveOtherFuels(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Scope,
+  vehicleId: string,
+  [, ...others]: FuelData[],
+) {
+  await tx.vehicleOtherFuel.deleteMany({ where: { tenantId, vehicleId } });
+  await tx.vehicleOtherFuel.createMany({
+    data: others.map((data, position) => ({ ...data, tenantId, companyId, vehicleId, position })),
+  });
+}
+
+async function saveExtraCosts(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Scope,
+  vehicleId: string,
+  extras: ExtraCost[],
+) {
+  await tx.vehicleExtraCost.deleteMany({ where: { tenantId, vehicleId } });
+  await tx.vehicleExtraCost.createMany({
+    data: extras.map((data, position) => ({ ...data, tenantId, companyId, vehicleId, position })),
+  });
 }
 
 function requirePast(installedAtKm: number, odometer: number) {
@@ -494,7 +601,22 @@ async function vehiclesOf(tx: TenantTransaction, { tenantId, companyId }: Scope,
     tenantId,
     vehicles.map(({ id }) => id),
   );
-  return vehicles.map((vehicle) => toView(vehicle, trips.get(vehicle.id) ?? []));
+  const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
+  return vehicles.map((vehicle) => toView(vehicle, trips.get(vehicle.id) ?? [], products));
+}
+
+type ProductCosts = Awaited<ReturnType<typeof productCostsOf>>;
+
+/** Custos do cadastro. O de um item pode depender de todos: só lê se algum veículo usa. */
+async function linkedCostsOf(
+  tx: TenantTransaction,
+  { tenantId, companyId }: Scope,
+  vehicles: VehicleWithRelated[],
+): Promise<ProductCosts> {
+  const isLinked = vehicles.some((vehicle) =>
+    [...fuelsOf(vehicle), ...vehicle.parts].some(({ productId }) => productId),
+  );
+  return isLinked ? productCostsOf(tx, tenantId, companyId) : new Map();
 }
 
 /** Quanto custa cada km de cada veículo. `null` se falta o consumo ou o preço do combustível. */
@@ -503,7 +625,8 @@ export async function vehicleCostsOf(
   { tenantId, companyId }: Scope,
 ): Promise<Map<string, Prisma.Decimal | null>> {
   const vehicles = await tx.vehicle.findMany({ where: { tenantId, companyId }, include: RELATED });
-  return new Map(vehicles.map((vehicle) => [vehicle.id, costsOf(vehicle).perKm]));
+  const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
+  return new Map(vehicles.map((vehicle) => [vehicle.id, costsOf(vehicle, products).perKm]));
 }
 
 const readingsOf = ({ logs }: VehicleWithRelated) =>
@@ -511,28 +634,60 @@ const readingsOf = ({ logs }: VehicleWithRelated) =>
 
 const isRefuel = (log: VehicleWithRelated['logs'][number]) => log.liters && log.amount;
 
-function costsOf(vehicle: VehicleWithRelated) {
+function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
+  const productCost = (id: string | null) => (id && products.get(id)?.unit) || null;
   const refuels = vehicle.logs.filter(isRefuel).map((log): Refuel => ({
     date: fromDbDate(log.logDate),
     odometer: log.odometer,
+    fuel: log.fuel ?? vehicle.fuel,
     liters: log.liters!,
     amount: log.amount!,
   }));
-  const fuel = fuelUseOf(refuels, vehicle);
-  const parts = new Map(vehicle.parts.map((part) => [part.id, partCostPerKm(part)]));
-  const variable = variableCostOf(fuel, [...parts.values()]);
-  const { yearlyKm } = vehicle;
-  const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm }, readingsOf(vehicle)) : null;
+  const uses = fuelsOf(vehicle).map((fuel) =>
+    fuelUseOf(refuels, { ...fuel, productCost: productCost(fuel.productId) }),
+  );
+  const parts = new Map(
+    vehicle.parts.map((part) => {
+      const fromProduct = productCost(part.productId);
+      const unitCost = fromProduct ?? part.unitCost;
+      const perKm = partCostPerKm({ ...part, unitCost });
+      return [part.id, { unitCost, perKm, isFromProduct: fromProduct !== null }];
+    }),
+  );
+  const variable = variableCostOf(
+    uses[0]!,
+    [...parts.values()].map(({ perKm }) => perKm),
+  );
+  const { yearlyKm, extraCosts: extras } = vehicle;
+  const readings = readingsOf(vehicle);
+  const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm, extras }, readings) : null;
+  const savings = savingsOf(uses, measuredYearlyKm(readings) ?? yearlyKm);
   return {
-    ...{ fuel, parts, variable, fixed },
+    ...{ uses, savings, parts, variable, fixed },
     perKm: variable && (fixed ? variable.plus(fixed.costPerKm) : variable),
   };
 }
 
 type SoldTrips = Awaited<ReturnType<typeof tripsOf>> extends Map<string, infer List> ? List : never;
 
-function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
-  const { fuel, parts, variable, fixed, perKm } = costsOf(vehicle);
+const productToView = (product: VehicleWithRelated['fuelProduct']) =>
+  product && {
+    id: product.id,
+    name: product.name,
+    unit: product.unit,
+    tracksStock: product.kind === 'PRODUCT' && product.tracksStock,
+  };
+
+const fuelUseToView = (use: FuelUse) => ({
+  consumption: use.consumption?.toDecimalPlaces(1).toFixed() ?? null,
+  price: unitCostToJson(use.price),
+  priceSource: use.priceSource,
+  costPerKm: unitCostToJson(use.costPerKm),
+  isMeasured: use.isMeasured,
+});
+
+function toView(vehicle: VehicleWithRelated, sold: SoldTrips, products: ProductCosts) {
+  const { uses, savings, parts, variable, fixed, perKm } = costsOf(vehicle, products);
   const last = vehicle.logs.reduce((a, b) =>
     b.odometer > a.odometer || (b.odometer === a.odometer && b.createdAt > a.createdAt) ? b : a,
   );
@@ -549,34 +704,42 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
     name: vehicle.name,
     plate: vehicle.plate,
     fuel: vehicle.fuel,
-    consumption: vehicle.consumption?.toFixed() ?? null,
-    fuelPrice: vehicle.fuelPrice?.toFixed() ?? null,
+    fuelUse: fuelUseToView(uses[0]!),
+    fuels: fuelsOf(vehicle).map(({ fuel, consumption, fuelPrice, product }, index) => {
+      const { perKm, perYear, isCheapest } = savings[index]!;
+      return {
+        fuel,
+        consumption: consumption?.toFixed() ?? null,
+        fuelPrice: fuelPrice?.toFixed() ?? null,
+        product: productToView(product),
+        use: fuelUseToView(uses[index]!),
+        savingPerKm: unitCostToJson(perKm),
+        yearlySaving: optionalMoney(perYear),
+        isCheapest,
+      };
+    }),
     isMain: vehicle.isMain,
     archived: vehicle.archivedAt !== null,
     createdAt: vehicle.createdAt.toISOString(),
     ...mileage,
     lastReading: { date: fromDbDate(last.logDate), odometer: last.odometer },
-    fuelUse: {
-      consumption: fuel.consumption?.toDecimalPlaces(1).toFixed() ?? null,
-      price: unitCostToJson(fuel.price),
-      costPerKm: unitCostToJson(fuel.costPerKm),
-      isMeasured: fuel.isMeasured,
-    },
     parts: vehicle.parts.map((part) => {
       const replaced = vehicle.logs.filter(({ partId }) => partId === part.id);
       const installedAtKm = replaced.length
         ? Math.max(...replaced.map(({ odometer }) => odometer))
         : part.installedAtKm;
+      const { unitCost, perKm, isFromProduct } = parts.get(part.id)!;
       return {
         id: part.id,
         name: part.name,
-        product: part.product,
+        product: productToView(part.product),
         quantity: part.quantity.toFixed(),
-        unitCost: moneyToJson(part.unitCost),
+        unitCost: moneyToJson(roundMoney(unitCost)),
+        isCostFromProduct: isFromProduct,
         lifespanKm: part.lifespanKm,
         installedAtKm,
         replaced: replaced.length > 0,
-        costPerKm: unitCostToJson(parts.get(part.id)!)!,
+        costPerKm: unitCostToJson(perKm)!,
         ...wearOf({ ...part, installedAtKm }, { odometer: mileage.odometer, dailyKm }),
       };
     }),
@@ -589,6 +752,12 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrips) {
       resalePrice: optionalMoney(vehicle.resalePrice),
       yearsOfUse: vehicle.yearsOfUse,
       yearlyKm: vehicle.yearlyKm!,
+      extras: vehicle.extraCosts.map((extra) => ({
+        name: extra.name,
+        amount: moneyToJson(extra.amount),
+        period: extra.period,
+        perYear: moneyToJson(yearlyAmountOf(extra)),
+      })),
       yearlyDepreciation: optionalMoney(fixed.depreciation),
       perYear: moneyToJson(roundMoney(fixed.perYear)),
       kilometers: fixed.kilometers,
@@ -609,6 +778,7 @@ const logToView = (log: LogWithRelated) => ({
   kind: log.kind,
   date: fromDbDate(log.logDate),
   odometer: log.odometer,
+  fuel: log.fuel,
   liters: log.liters?.toFixed() ?? null,
   amount: log.amount && moneyToJson(log.amount),
   part: log.part,

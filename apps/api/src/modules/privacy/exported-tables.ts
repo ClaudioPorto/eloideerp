@@ -35,6 +35,8 @@ export const EXPORTED_TABLES = {
   quote: 'Orçamentos feitos para os seus clientes.',
   quote_item: 'O que cada orçamento oferece, com quantidade e preço.',
   vehicle: 'Seus veículos, com placa, combustível e consumo.',
+  vehicle_other_fuel: 'Os outros combustíveis de cada veículo, com consumo e preço.',
+  vehicle_extra_cost: 'Contas de cada veículo, como financiamento e salário.',
   vehicle_part: 'O que se gasta em cada veículo, como pneus e óleo, com valor e duração.',
   vehicle_log: 'Km anotados, abastecimentos e trocas de cada veículo.',
   appointment: 'Compromissos da agenda, com cliente, horário e local.',

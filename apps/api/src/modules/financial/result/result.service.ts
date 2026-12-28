@@ -7,6 +7,7 @@ import {
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange, yearRange } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
+import { lineage } from '../categories/category-tree.ts';
 import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
 
 const ZERO = new Prisma.Decimal(0);
@@ -58,14 +59,22 @@ export class ResultService {
       const adjustments = await monthAdjustments(tx, tenantId, companyId, month);
 
       const categories = await tx.financialCategory.findMany({
-        where: { tenantId, companyId, id: { in: [...amounts.keys()] } },
-        select: { id: true, name: true, kind: true },
+        where: { tenantId, companyId },
+        select: { id: true, name: true, kind: true, parentId: true },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
       });
-      const lines = categories.map((category) => ({
-        ...category,
-        amount: amounts.get(category.id) ?? ZERO,
-      }));
+      const byId = new Map(categories.map((category) => [category.id, category]));
+      // Cada valor conta na categoria dele e em todas as que a reúnem.
+      const totals = new Map<string, Prisma.Decimal>();
+      for (const [categoryId, amount] of amounts) {
+        for (const { id } of lineage(byId, categoryId)) {
+          totals.set(id, (totals.get(id) ?? ZERO).plus(amount));
+        }
+      }
+      const lines = categories.flatMap((category) => {
+        const total = totals.get(category.id);
+        return total ? [{ ...category, amount: amounts.get(category.id) ?? ZERO, total }] : [];
+      });
       const total = (kind: 'INCOME' | 'EXPENSE') =>
         [...lines, ...adjustments]
           .filter((line) => line.kind === kind)
@@ -76,7 +85,11 @@ export class ResultService {
         income: moneyToJson(income),
         expense: moneyToJson(expense),
         result: moneyToJson(income.minus(expense)),
-        categories: lines.map((line) => ({ ...line, amount: moneyToJson(line.amount) })),
+        categories: lines.map((line) => ({
+          ...line,
+          amount: moneyToJson(line.amount),
+          total: moneyToJson(line.total),
+        })),
         adjustments: adjustments.map((item) => ({ ...item, amount: moneyToJson(item.amount) })),
       };
     });

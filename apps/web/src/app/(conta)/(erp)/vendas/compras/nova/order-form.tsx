@@ -1,10 +1,12 @@
 'use client';
 
-import { Plus, Trash2 } from 'lucide-react';
+import { MessageSquareText, Package, Plus, Trash2, Truck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { Field, Form, SelectField, text, TextAreaField } from '../../../../../../components/form';
-import { cardClass, linkClass, secondaryButtonClass } from '../../../../../../components/ui';
+import { Panel } from '../../../../../../components/panel';
+import { TotalBox } from '../../../../../../components/summary';
+import { linkClass, secondaryButtonClass } from '../../../../../../components/ui';
 import type { ActionResult } from '../../../../../../lib/api-client';
 import { formatReais, parseReais } from '../../../../../../lib/money';
 import {
@@ -160,24 +162,48 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
       ),
     );
   return (
-    <div className={`${cardClass} max-w-3xl`}>
-      <Form submitLabel="Salvar pedido" submit={submit} onSuccess={() => router.refresh()}>
-        <ContactPicker
-          companyId={companyId}
-          kind="EXPENSE"
-          contacts={contacts}
-          initial={supplierId}
-          supplierTerms
-          onChange={changeSupplier}
-        />
-        {!supplierId && (
-          <p className="text-sm">
-            O fornecedor que você escolher vira o principal destes itens, e os próximos pedidos já
-            vêm com ele.
-          </p>
-        )}
-        <fieldset className="flex min-w-0 flex-col gap-4">
-          <legend className="mb-2 text-lg font-semibold">O que comprar</legend>
+    <>
+      <Form
+        submitLabel="Salvar pedido"
+        submit={submit}
+        onSuccess={() => router.refresh()}
+        summary={
+          <>
+            <Field
+              label="Frete em reais, se tiver"
+              name="freight"
+              inputMode="decimal"
+              autoComplete="off"
+              required={false}
+              maxLength={24}
+              value={freight}
+              onChange={({ target }) => setFreight(target.value)}
+            />
+            <Summary
+              items={rows.map(read)}
+              freight={parseReais(freight)}
+              minOrder={contacts.find(({ id }) => id === contactId)?.minOrder ?? null}
+            />
+          </>
+        }
+      >
+        <Panel icon={Truck} title="De quem comprar">
+          <ContactPicker
+            companyId={companyId}
+            kind="EXPENSE"
+            contacts={contacts}
+            initial={supplierId}
+            supplierTerms
+            onChange={changeSupplier}
+          />
+          {!supplierId && (
+            <p className="text-sm">
+              O fornecedor que você escolher vira o principal destes itens, e os próximos pedidos já
+              vêm com ele.
+            </p>
+          )}
+        </Panel>
+        <Panel icon={Package} title="O que comprar">
           {rows.map((row, index) => {
             const item = read(row);
             return (
@@ -251,29 +277,16 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
               Mais um item
             </button>
           )}
-        </fieldset>
-        <Field
-          label="Frete em reais, se tiver"
-          name="freight"
-          inputMode="decimal"
-          autoComplete="off"
-          required={false}
-          maxLength={24}
-          value={freight}
-          onChange={({ target }) => setFreight(target.value)}
-        />
-        <Summary
-          items={rows.map(read)}
-          freight={parseReais(freight)}
-          minOrder={contacts.find(({ id }) => id === contactId)?.minOrder ?? null}
-        />
-        <TextAreaField
-          label="Observações, se quiser"
-          name="notes"
-          maxLength={1000}
-          required={false}
-          hint="Vão junto no pedido. Por exemplo, a marca ou o dia da entrega."
-        />
+        </Panel>
+        <Panel icon={MessageSquareText} title="Recado">
+          <TextAreaField
+            label="Observações, se quiser"
+            name="notes"
+            maxLength={1000}
+            required={false}
+            hint="Vão junto no pedido. Por exemplo, a marca ou o dia da entrega."
+          />
+        </Panel>
       </Form>
       {creating !== undefined && (
         <NewProductDialog
@@ -291,7 +304,7 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
           onClose={() => setCreating(undefined)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -334,11 +347,9 @@ function Summary({ items, freight, minOrder }: SummaryProps) {
   const subtotal = known.length > 0 && known.length === items.length ? itemsTotal(known) : null;
   const days = Math.max(...known.map(({ offer }) => offer?.deliveryDays ?? -1));
   return (
-    <div role="status" className="flex flex-col gap-1 empty:hidden">
+    <div role="status" className="flex flex-col gap-2 empty:hidden">
       {subtotal !== null && (
-        <p className="text-lg font-semibold">
-          Total previsto: {formatReais(withFreight(subtotal, freight))}
-        </p>
+        <TotalBox label="Total previsto" value={formatReais(withFreight(subtotal, freight))} />
       )}
       {days >= 0 && <p>Entrega prevista {formatDelivery(days)}.</p>}
       {subtotal !== null && isUnder(subtotal, minOrder) && (

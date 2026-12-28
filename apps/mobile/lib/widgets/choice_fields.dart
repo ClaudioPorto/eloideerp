@@ -137,8 +137,12 @@ class CategoryField extends StatelessWidget {
     value: value,
     onChanged: onChanged,
     addLabel: 'Nova categoria de ${kind.label.toLowerCase()}',
-    form: (onCreated) =>
-        CategoryScreen(workspace: choices.workspace, kind: kind, onCreated: onCreated),
+    form: (onCreated) => CategoryScreen(
+      workspace: choices.workspace,
+      kind: kind,
+      parents: choices.workspace.categories.where((category) => category.kind == kind).toList(),
+      onCreated: onCreated,
+    ),
     onCreated: choices.categories.add,
   );
 }

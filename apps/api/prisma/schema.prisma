@@ -123,6 +123,7 @@ enum AuditAction {
   FINANCIAL_ACCOUNT_RESTORED
   FINANCIAL_CATEGORY_CREATED
   FINANCIAL_CATEGORY_RENAMED
+  FINANCIAL_CATEGORY_MOVED
   FINANCIAL_CATEGORY_ARCHIVED
   FINANCIAL_CATEGORY_RESTORED
   FINANCIAL_ENTRY_CREATED
@@ -501,11 +502,15 @@ model FinancialCategory {
   tenantId               String                  @map("tenant_id") @db.Uuid
   id                     String                  @db.Uuid
   companyId              String                  @map("company_id") @db.Uuid
+  /// Categoria que reúne esta. Vazio na categoria principal.
+  parentId               String?                 @map("parent_id") @db.Uuid
   name                   String
   kind                   FinancialCategoryKind
   archivedAt             DateTime?               @map("archived_at") @db.Timestamptz(3)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   company                Company                 @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  parent                 FinancialCategory?      @relation("Subcategories", fields: [tenantId, companyId, parentId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_category_parent_fkey")
+  children               FinancialCategory[]     @relation("Subcategories")
   entries                FinancialEntry[]
   titles                 FinancialTitle[]
   revenueClassifications RevenueClassification[]
@@ -515,6 +520,7 @@ model FinancialCategory {
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, kind])
   @@index([tenantId, companyId])
+  @@index([tenantId, companyId, parentId])
   @@map("financial_category")
   @@schema("public")
 }
@@ -738,6 +744,8 @@ model Product {
   quoteItems      QuoteItem[]
   purchaseItems   PurchaseOrderItem[]
   vehicleParts    VehiclePart[]
+  mainFuelOf      Vehicle[]
+  otherFuelOf     VehicleOtherFuel[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1394,41 +1402,92 @@ enum VehicleLogKind {
 
 /// Veículo que roda para a empresa. Cada um tem o seu consumo e os seus itens de desgaste.
 model Vehicle {
-  tenantId      String        @map("tenant_id") @db.Uuid
+  tenantId      String             @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id            String        @db.Uuid
-  companyId     String        @map("company_id") @db.Uuid
+  id            String             @db.Uuid
+  companyId     String             @map("company_id") @db.Uuid
   name          String
   /// Sete letras e números, sem traço.
   plate         String?
+  /// O mais usado, que vale no custo por km. Os outros ficam em `otherFuels`.
   fuel          VehicleFuel
   /// Km por litro que a pessoa informou. Os abastecimentos mostram o real.
-  consumption   Decimal?      @db.Decimal(9, 3)
+  consumption   Decimal?           @db.Decimal(9, 3)
   /// Preço do litro que a pessoa informou. Vale até o primeiro abastecimento.
-  fuelPrice     Decimal?      @map("fuel_price") @db.Decimal(9, 3)
+  fuelPrice     Decimal?           @map("fuel_price") @db.Decimal(9, 3)
+  /// Produto do cadastro que diz o preço. Nulo usa o que foi pago ou informado.
+  fuelProductId String?            @map("fuel_product_id") @db.Uuid
   /// Já vem escolhido nas viagens. Só um em cada empresa.
-  isMain        Boolean       @map("is_main")
+  isMain        Boolean            @map("is_main")
   /// Seguro, IPVA, licenciamento e o que mais se paga por ano, rodando ou não.
-  insurance     Decimal?      @db.Decimal(15, 2)
-  vehicleTax    Decimal?      @map("vehicle_tax") @db.Decimal(15, 2)
-  licensing     Decimal?      @db.Decimal(15, 2)
-  otherYearly   Decimal?      @map("other_yearly") @db.Decimal(15, 2)
+  insurance     Decimal?           @db.Decimal(15, 2)
+  vehicleTax    Decimal?           @map("vehicle_tax") @db.Decimal(15, 2)
+  licensing     Decimal?           @db.Decimal(15, 2)
+  otherYearly   Decimal?           @map("other_yearly") @db.Decimal(15, 2)
   /// Desvalorização por ano: compra menos venda esperada, dividido pelos anos de uso.
-  purchasePrice Decimal?      @map("purchase_price") @db.Decimal(15, 2)
-  resalePrice   Decimal?      @map("resale_price") @db.Decimal(15, 2)
-  yearsOfUse    Int?          @map("years_of_use")
+  purchasePrice Decimal?           @map("purchase_price") @db.Decimal(15, 2)
+  resalePrice   Decimal?           @map("resale_price") @db.Decimal(15, 2)
+  yearsOfUse    Int?               @map("years_of_use")
   /// Estimativa da pessoa. O que os registros mostram substitui, com histórico suficiente.
-  yearlyKm      Int?          @map("yearly_km")
-  archivedAt    DateTime?     @map("archived_at") @db.Timestamptz(3)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  company       Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  yearlyKm      Int?               @map("yearly_km")
+  archivedAt    DateTime?          @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  company       Company            @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  fuelProduct   Product?           @relation(fields: [tenantId, companyId, fuelProductId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_fuel_product_fkey")
+  otherFuels    VehicleOtherFuel[]
+  extraCosts    VehicleExtraCost[]
   parts         VehiclePart[]
   logs          VehicleLog[]
   quotes        Quote[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
+  @@index([tenantId, fuelProductId])
   @@map("vehicle")
+  @@schema("public")
+}
+
+/// Outro combustível do veículo, além do mais usado, com o seu consumo e o seu preço.
+model VehicleOtherFuel {
+  tenantId    String      @map("tenant_id") @db.Uuid
+  vehicleId   String      @map("vehicle_id") @db.Uuid
+  fuel        VehicleFuel
+  companyId   String      @map("company_id") @db.Uuid
+  position    Int
+  consumption Decimal?    @db.Decimal(9, 3)
+  fuelPrice   Decimal?    @map("fuel_price") @db.Decimal(9, 3)
+  productId   String?     @map("product_id") @db.Uuid
+  vehicle     Vehicle     @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_other_fuel_vehicle_fkey")
+  product     Product?    @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_other_fuel_product_fkey")
+
+  @@id([tenantId, vehicleId, fuel])
+  @@index([tenantId, productId])
+  @@map("vehicle_other_fuel")
+  @@schema("public")
+}
+
+enum VehicleCostPeriod {
+  MONTH
+  YEAR
+
+  @@map("vehicle_cost_period")
+  @@schema("public")
+}
+
+/// Conta do veículo sem campo próprio: financiamento, salário e encargos, garagem.
+model VehicleExtraCost {
+  tenantId  String            @map("tenant_id") @db.Uuid
+  vehicleId String            @map("vehicle_id") @db.Uuid
+  position  Int
+  companyId String            @map("company_id") @db.Uuid
+  name      String
+  amount    Decimal           @db.Decimal(15, 2)
+  /// De quanto em quanto tempo se paga o valor.
+  period    VehicleCostPeriod
+  vehicle   Vehicle           @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_extra_cost_vehicle_fkey")
+
+  @@id([tenantId, vehicleId, position])
+  @@map("vehicle_extra_cost")
   @@schema("public")
 }
 
@@ -1440,7 +1499,8 @@ model VehiclePart {
   companyId     String       @map("company_id") @db.Uuid
   vehicleId     String       @map("vehicle_id") @db.Uuid
   name          String
-  /// Produto do cadastro que a troca tira do estoque. Nulo se não é controlado.
+  /// Produto ou serviço do cadastro. O custo dele vale no lugar de `unitCost`, e a troca o tira do
+  /// estoque, se é controlado.
   productId     String?      @map("product_id") @db.Uuid
   /// Quantos o veículo usa ao mesmo tempo: quatro pneus.
   quantity      Decimal      @db.Decimal(9, 3)
@@ -1476,6 +1536,8 @@ model VehicleLog {
   liters         Decimal?        @db.Decimal(9, 3)
   /// Só no abastecimento.
   amount         Decimal?        @db.Decimal(15, 2)
+  /// Só no abastecimento. Nulo é o mais usado do veículo.
+  fuel           VehicleFuel?
   /// Só na troca.
   partId         String?         @map("part_id") @db.Uuid
   /// A despesa, se já foi paga.

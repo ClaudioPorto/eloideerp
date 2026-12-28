@@ -249,8 +249,22 @@ export class Person {
     const partId = randomUUID();
     await this.http
       .post(`${path}/vehicles`)
-      .send({ id: vehicleId, name: 'Carro fictício', fuel: 'FLEX', odometer: 1000 })
+      .send({
+        id: vehicleId,
+        name: 'Carro fictício',
+        fuels: [{ fuel: 'GASOLINE' }, { fuel: 'ETHANOL' }],
+        odometer: 1000,
+      })
       .expect(201);
+    await this.http
+      .patch(`${path}/vehicles/${vehicleId}`)
+      .send({
+        fixedCosts: {
+          yearlyKm: 20_000,
+          extras: [{ name: 'Financiamento', amount: '900', period: 'MONTH' }],
+        },
+      })
+      .expect(200);
     await this.http
       .post(`${path}/vehicles/${vehicleId}/parts`)
       .send({

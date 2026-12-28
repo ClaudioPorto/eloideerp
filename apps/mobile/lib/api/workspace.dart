@@ -482,8 +482,8 @@ class Workspace {
     required String name,
     required DateTime date,
     required int odometer,
-    ({String liters, String amount})? refuel,
-    ({String partId, String unitCost})? replacement,
+    ({String fuel, String liters, String amount})? refuel,
+    ({String partId, String? unitCost})? replacement,
     PurchaseExpense? expense,
   }) => _submit(
     OperationType.vehicleLog,
@@ -493,8 +493,12 @@ class Workspace {
       'kind': kind,
       'date': toApiDate(date),
       'odometer': odometer,
-      if (refuel != null) ...{'liters': refuel.liters, 'amount': refuel.amount},
-      if (replacement != null) ...{'partId': replacement.partId, 'unitCost': replacement.unitCost},
+      if (refuel != null) ...{
+        'fuel': refuel.fuel,
+        'liters': refuel.liters,
+        'amount': refuel.amount,
+      },
+      if (replacement != null) ...{'partId': replacement.partId, 'unitCost': ?replacement.unitCost},
       if (expense != null) 'expense': _expenseJson(id, expense),
     },
     title: '$name, ${vehicle.name}',
@@ -513,14 +517,16 @@ class Workspace {
     for (final (:productId, :quantity) in items) {'productId': productId, 'quantity': quantity},
   ];
 
-  Future<Option> createCategory({required String name, required Kind kind}) async {
+  /// `parent` é a categoria que reúne a nova.
+  Future<Option> createCategory({required String name, required Kind kind, Option? parent}) async {
     final id = const Uuid().v4();
     await _submit(OperationType.category, 'financial-categories', {
       'id': id,
       'name': name,
       'kind': kind.code,
+      if (parent != null) 'parentId': parent.id,
     }, title: 'Categoria $name');
-    return Option(id: id, name: name, kind: kind);
+    return Option(id: id, name: Option.subcategoryName(parent, name), kind: kind);
   }
 
   /// Caixa ou banco. `kind` é o valor usado pela API.

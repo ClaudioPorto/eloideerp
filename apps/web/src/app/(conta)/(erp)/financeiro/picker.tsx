@@ -12,9 +12,11 @@ import {
   createCategory,
   createContact,
 } from '../../../../lib/financial-client';
+import { placeCategories } from '../../../../lib/categories';
 import type { Account, Card, Category, CategoryKind, Contact } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { AccountFields, INVALID_BALANCE, NameField, readAccount } from './cadastros/add-forms';
+import { ParentField, readCategory } from './cadastros/category-forms';
 import { CardFields, readCard } from './cadastros/card-fields';
 import { ContactFields, sendContact } from './clientes/contact-forms';
 import { byId } from './options';
@@ -136,19 +138,24 @@ export function CategoryPicker({
       label="Categoria"
       name="categoryId"
       items={withCurrent(
-        categories.filter((category) => category.kind === kind),
+        placeCategories(categories)
+          .filter((category) => category.kind === kind)
+          .map(({ id, path }) => ({ id, name: path })),
         current,
       )}
       initial={current?.id}
       addLabel={`Nova categoria de ${kind === 'EXPENSE' ? 'despesa' : 'receita'}`}
       fields={
-        <NameField
-          hint={
-            kind === 'EXPENSE' ? 'Por exemplo, Aluguel ou Combustível.' : 'Por exemplo, Vendas.'
-          }
-        />
+        <>
+          <NameField
+            hint={
+              kind === 'EXPENSE' ? 'Por exemplo, Aluguel ou Combustível.' : 'Por exemplo, Vendas.'
+            }
+          />
+          <ParentField categories={categories} kind={kind} />
+        </>
       }
-      create={(id, data) => createCategory(companyId, { id, name: text(data, 'name'), kind })}
+      create={(id, data) => createCategory(companyId, { id, kind, ...readCategory(data) })}
     />
   );
 }

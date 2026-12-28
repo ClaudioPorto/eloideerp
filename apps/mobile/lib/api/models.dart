@@ -30,8 +30,30 @@ class Option {
   final String name;
   final Kind? kind;
 
-  static List<Option> categories(Object? json) =>
-      _active(json, (item) => Option.fromJson(item, kind: Kind.parse(item['kind'])));
+  /// Cada categoria seguida das suas subcategorias, com o nome das que a reúnem, como em
+  /// "Manutenção › Troca de óleo".
+  static List<Option> categories(Object? json) {
+    final items = _active(json, (item) => item);
+    final ids = {for (final item in items) item['id']};
+    // Sem a categoria pai na lista, aparece como principal.
+    String? parentOf(Json item) => ids.contains(item['parentId']) ? item['parentId'] : null;
+    List<Option> inside(Option? parent) => [
+      for (final item in items)
+        if (parentOf(item) == parent?.id)
+          ...() {
+            final option = Option(
+              id: item['id'],
+              name: subcategoryName(parent, item['name']),
+              kind: Kind.parse(item['kind']),
+            );
+            return [option, ...inside(option)];
+          }(),
+    ];
+    return inside(null);
+  }
+
+  static String subcategoryName(Option? parent, String name) =>
+      parent == null ? name : '${parent.name} › $name';
 
   static Option? maybe(Json? json) => json == null ? null : Option.fromJson(json);
 }

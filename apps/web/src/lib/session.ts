@@ -58,6 +58,8 @@ export type CategoryKind = 'INCOME' | 'EXPENSE';
 
 export interface Category {
   id: string;
+  /** Categoria que reúne esta. Nulo na principal. */
+  parentId: string | null;
   name: string;
   kind: CategoryKind;
   archived: boolean;
@@ -171,16 +173,51 @@ export interface StockMovement {
 
 export type Fuel = 'FLEX' | 'GASOLINE' | 'ETHANOL' | 'DIESEL' | 'GAS' | 'ELECTRIC';
 
+/** Item do cadastro que diz o custo no veículo. */
+export interface LinkedProduct {
+  id: string;
+  name: string;
+  unit: Unit;
+  /** Se a troca o tira do estoque. */
+  tracksStock: boolean;
+}
+
+/** O que vale na conta de um combustível. */
+export interface FuelUse {
+  /** Km por litro: o medido nos abastecimentos ou o informado. */
+  consumption: string | null;
+  price: string | null;
+  /** Do cadastro de produtos, do último abastecimento ou do que a pessoa informou. */
+  priceSource: 'PRODUCT' | 'REFUEL' | 'INFORMED' | null;
+  costPerKm: string | null;
+  isMeasured: boolean;
+}
+
+export interface VehicleFuel {
+  fuel: Fuel;
+  /** Km por litro e preço do litro que a pessoa informou. */
+  consumption: string | null;
+  fuelPrice: string | null;
+  product: LinkedProduct | null;
+  use: FuelUse;
+  /** No lugar do mais usado. Negativo se custa mais. Nulo se falta algum custo. */
+  savingPerKm: string | null;
+  /** Nos km de um ano. Nulo se não se sabe quantos são. */
+  yearlySaving: string | null;
+  isCheapest: boolean;
+}
+
 /** O que se gasta com os quilômetros: pneu, óleo, correia. */
 export interface VehiclePart {
   id: string;
   name: string;
-  /** Produto que a troca tira do estoque. */
-  product: { id: string; name: string; unit: Unit } | null;
+  product: LinkedProduct | null;
   /** Quantos o veículo usa ao mesmo tempo. */
   quantity: string;
   /** De cada um. */
   unitCost: string;
+  /** Se `unitCost` é o do cadastro. */
+  isCostFromProduct: boolean;
   lifespanKm: number;
   installedAtKm: number;
   /** Se o km da última troca veio de uma troca registrada. */
@@ -191,6 +228,14 @@ export interface VehiclePart {
   /** No ritmo atual. */
   daysLeft: number | null;
   status: 'OK' | 'SOON' | 'DUE';
+}
+
+/** Conta sem campo próprio: financiamento, salário e encargos, garagem. */
+export interface ExtraCost {
+  name: string;
+  amount: string;
+  /** De quanto em quanto tempo se paga o valor. */
+  period: 'MONTH' | 'YEAR';
 }
 
 /** O que o veículo custa por ano, rodando ou não. Nulo é o que não foi informado. */
@@ -206,9 +251,11 @@ export interface YearlyCosts {
   yearsOfUse: number | null;
   /** Quanto a pessoa acha que roda por ano. */
   yearlyKm: number;
+  extras: ExtraCost[];
 }
 
 export interface FixedCosts extends YearlyCosts {
+  extras: (ExtraCost & { perYear: string })[];
   yearlyDepreciation: string | null;
   /** Tudo somado. */
   perYear: string;
@@ -224,10 +271,8 @@ export interface Vehicle {
   name: string;
   /** Sem traço. */
   plate: string | null;
-  fuel: Fuel;
-  /** Km por litro e preço do litro que a pessoa informou. */
-  consumption: string | null;
-  fuelPrice: string | null;
+  /** O mais usado em primeiro: é ele que vale no custo por km. */
+  fuels: [VehicleFuel, ...VehicleFuel[]];
   /** Já vem escolhido. Só um em cada empresa. */
   isMain: boolean;
   archived: boolean;
@@ -239,13 +284,6 @@ export interface Vehicle {
   since: string;
   kilometers: number;
   soldKilometers: number;
-  /** Em uso na conta: o medido nos abastecimentos ou o informado. */
-  fuelUse: {
-    consumption: string | null;
-    price: string | null;
-    costPerKm: string | null;
-    isMeasured: boolean;
-  };
   parts: VehiclePart[];
   fixedCosts: FixedCosts | null;
   /** Combustível e desgaste. Nulo se falta o combustível. */
@@ -259,6 +297,8 @@ export interface VehicleLog {
   kind: 'READING' | 'REFUEL' | 'REPLACEMENT';
   date: string;
   odometer: number;
+  /** Só no abastecimento. */
+  fuel: Fuel | null;
   liters: string | null;
   amount: string | null;
   part: { id: string; name: string } | null;
@@ -494,7 +534,17 @@ export interface Result {
   income: string;
   expense: string;
   result: string;
-  categories: { id: string; name: string; kind: CategoryKind; amount: string }[];
+  categories: {
+    id: string;
+    name: string;
+    kind: CategoryKind;
+    /** A categoria pai também está na lista. */
+    parentId: string | null;
+    /** Só o que foi registrado nela mesma. */
+    amount: string;
+    /** Com tudo o que está nas subcategorias. */
+    total: string;
+  }[];
   /** Juros, multas e descontos dos pagamentos do mês, já somados nos totais. */
   adjustments: { type: 'LATE_FEE' | 'DISCOUNT'; kind: CategoryKind; amount: string }[];
 }

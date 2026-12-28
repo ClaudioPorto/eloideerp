@@ -14,7 +14,14 @@ interface Result {
   income: string;
   expense: string;
   result: string;
-  categories: { id: string; name: string; kind: string; amount: string }[];
+  categories: {
+    id: string;
+    name: string;
+    kind: string;
+    parentId: string | null;
+    amount: string;
+    total: string;
+  }[];
   adjustments: { type: string; kind: string; amount: string }[];
 }
 
@@ -33,8 +40,8 @@ async function owner() {
   const base = `/v1/companies/${companyId}`;
   const post = async (path: string, body: object, status = 201) =>
     (await person.http.post(`${base}/${path}`).send(body).expect(status)).body as { id: string };
-  const category = async (name: string, kind: string) =>
-    (await post('financial-categories', { name, kind })).id;
+  const category = async (name: string, kind: string, parentId: string | null = null) =>
+    (await post('financial-categories', { name, kind, parentId })).id;
   const { id: accountId } = await post('financial-accounts', {
     name: 'Banco',
     kind: 'CHECKING',
@@ -51,6 +58,7 @@ async function owner() {
     sales,
     services,
     rent,
+    category,
     entry: async (categoryId: string, amount: string, competenceDate: string) =>
       (
         await post('financial-entries', {
@@ -102,15 +110,56 @@ it('soma por categoria no mês da venda ou da compra, e não no do pagamento', a
     expense: '80.40',
     result: '-30.10',
     categories: [
-      { id: rent, name: 'Aluguel', kind: 'EXPENSE', amount: '80.40' },
-      { id: services, name: 'Serviços', kind: 'INCOME', amount: '50.00' },
-      { id: sales, name: 'Vendas', kind: 'INCOME', amount: '0.30' },
+      {
+        id: rent,
+        name: 'Aluguel',
+        kind: 'EXPENSE',
+        parentId: null,
+        amount: '80.40',
+        total: '80.40',
+      },
+      {
+        id: services,
+        name: 'Serviços',
+        kind: 'INCOME',
+        parentId: null,
+        amount: '50.00',
+        total: '50.00',
+      },
+      { id: sales, name: 'Vendas', kind: 'INCOME', parentId: null, amount: '0.30', total: '0.30' },
     ],
     adjustments: [],
   });
   expect(await result('2025-02')).toMatchObject({ income: '7.00', result: '7.00' });
   // Nem o pagamento nem o saldo inicial da conta são receita.
   expect(await result('2025-03')).toEqual(EMPTY);
+});
+
+it('soma as subcategorias na categoria pai, em todos os níveis, sem contar duas vezes', async () => {
+  const { rent, category, entry, title, result } = await owner();
+  const care = await category('Manutenção', 'EXPENSE');
+  const oil = await category('Troca de óleo', 'EXPENSE', care);
+  const filter = await category('Filtro', 'EXPENSE', oil);
+  await category('Rodízio de pneus', 'EXPENSE', care);
+  await entry(care, '10', '2025-01-05');
+  await entry(filter, '0.10', '2025-01-06');
+  await title(filter, '0.20', '2025-01-07');
+  await entry(rent, '5', '2025-01-08');
+  const line = (name: string, parentId: string | null, amount: string, total: string) => ({
+    name,
+    parentId,
+    amount,
+    total,
+  });
+  expect(await result('2025-01')).toMatchObject({
+    expense: '15.30',
+    categories: [
+      line('Aluguel', null, '5.00', '5.00'),
+      line('Filtro', oil, '0.30', '0.30'),
+      line('Manutenção', null, '10.00', '10.30'),
+      line('Troca de óleo', care, '0.00', '0.30'),
+    ],
+  });
 });
 
 it('o título conta uma vez, pelo valor inteiro, esteja em aberto, pago em parte ou liquidado', async () => {

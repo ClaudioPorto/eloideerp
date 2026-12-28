@@ -354,7 +354,7 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   }),
   'POST /v1/companies/:companyId/vehicles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/vehicles`,
-    body: { id: randomUUID(), name: 'Moto', fuel: 'FLEX', odometer: 1 },
+    body: { id: randomUUID(), name: 'Moto', fuels: [{ fuel: 'GASOLINE' }], odometer: 1 },
   }),
   'GET /v1/companies/:companyId/vehicles/:vehicleId': ({ companyId, vehicleId }) => ({
     path: `/v1/companies/${companyId}/vehicles/${vehicleId}`,

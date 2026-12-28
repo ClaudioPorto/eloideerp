@@ -7,6 +7,7 @@ import {
   parseKm,
   partNeeds,
   profitOf,
+  savingText,
   wearText,
 } from './vehicles';
 import { vehicle } from './vehicles.spec-data';
@@ -28,6 +29,15 @@ describe('números', () => {
   it('subtrai o custo do preço sem passar por ponto flutuante', () => {
     expect(profitOf('2.50', '0.672')).toBe('1.828');
     expect(profitOf('0.50', '0.672')).toBe('-0.172');
+  });
+
+  it('diz se o combustível economiza ou gasta mais', () => {
+    expect(['0.2', '-0.05', '0'].map((saving) => savingText(saving, 'GASOLINE'))).toEqual([
+      'Economiza R$\u00A00,20 por km no lugar de gasolina',
+      'Gasta mais R$\u00A00,05 por km no lugar de gasolina',
+      'Custa o mesmo por km no lugar de gasolina',
+    ]);
+    expect(savingText('0.2', 'GAS')).toContain('no lugar de gás (GNV)');
   });
 
   it('põe o traço só na placa antiga', () => {
@@ -52,7 +62,7 @@ describe('trocas', () => {
   });
 
   it('põe a mais atrasada primeiro e só leva às compras o que sai do estoque', () => {
-    const tire = { id: 'pneu', name: 'Pneu', unit: 'UNIT' as const };
+    const tire = { id: 'pneu', name: 'Pneu', unit: 'UNIT' as const, tracksStock: true };
     const gol = vehicle([
       { name: 'Pneus', product: tire, quantity: '4', remainingKm: 500 },
       { name: 'Óleo', remainingKm: -10, status: 'DUE' },
