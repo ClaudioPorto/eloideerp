@@ -1,4 +1,4 @@
-import { Eye, Plus, ShoppingCart } from 'lucide-react';
+import { Eye, Plus, Scale, ShoppingCart } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
@@ -6,16 +6,26 @@ import { DataTable } from '../../../../../components/data-table';
 import { periodFilter } from '../../../../../components/filters';
 import { PageHeader } from '../../../../../components/page-header';
 import { RowLink } from '../../../../../components/row-button';
-import { cardClass, linkClass, primaryButtonClass } from '../../../../../components/ui';
+import { Quality } from '../../../../../components/quality';
+import {
+  cardClass,
+  linkClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
+import { FOCUS_IN_URL, formatUnitPrice, readFocus } from '../../../../../lib/offers';
 import {
   difference,
+  type Focus,
   formatOrdered,
   isUnder,
+  type Offer,
   replenish,
   suggestedTotal,
   type SuggestedOrder,
+  withActiveOffers,
   withFreight,
 } from '../../../../../lib/purchases';
 import {
@@ -25,6 +35,7 @@ import {
   getProducts,
   getPurchaseOrders,
   getVehicles,
+  type Product,
   type PurchaseOrder,
 } from '../../../../../lib/session';
 import { formatStock } from '../../../../../lib/stock';
@@ -64,20 +75,32 @@ async function Purchases({ company, search }: { company: Company; search: Search
     getVehicles(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const { orders: suggested, productions } = replenish(products, [
-    ...(demand?.needs ?? []),
-    ...partNeeds(vehicles),
-  ]);
+  const focus = readFocus(search.foco);
+  const { orders: suggested, productions } = replenish(
+    focus ? withActiveOffers(products, contacts) : products,
+    [...(demand?.needs ?? []), ...partNeeds(vehicles)],
+    focus,
+  );
   return (
     <>
       <section aria-labelledby="comprar" className="flex flex-col gap-3">
-        <h2 id="comprar" className="text-xl font-semibold">
-          Para comprar agora
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="comprar" className="text-xl font-semibold">
+            Para comprar agora
+          </h2>
+          <Link href="/vendas/compras/comparar" className={secondaryButtonClass}>
+            <Scale aria-hidden="true" className="size-5" />
+            Comparar fornecedores
+          </Link>
+        </div>
+        {suggested.length > 0 && <FocusLinks focus={focus} search={demand?.search ?? {}} />}
         {demand && (
           <p>
             Já conta o que você precisa para {demand.reason}.{' '}
-            <Link href="/vendas/compras" className={linkClass}>
+            <Link
+              href={focus ? `?foco=${FOCUS_IN_URL[focus]}` : '/vendas/compras'}
+              className={linkClass}
+            >
               Ver sem isso
             </Link>
           </p>
@@ -100,6 +123,7 @@ async function Purchases({ company, search }: { company: Company; search: Search
                 key={order.supplier?.id ?? ''}
                 order={order}
                 contact={contacts.find(({ id }) => id === order.supplier?.id)}
+                focus={focus}
                 search={demand?.search ?? {}}
               />
             ))}
@@ -119,23 +143,73 @@ async function Purchases({ company, search }: { company: Company; search: Search
   );
 }
 
+const FOCUSES: { focus: Focus | null; label: string; explanation: string }[] = [
+  {
+    focus: null,
+    label: 'Fornecedor principal',
+    explanation: 'Cada item vai para o fornecedor principal dele.',
+  },
+  {
+    focus: 'PRICE',
+    label: 'Menor preço',
+    explanation:
+      'Cada item vai para quem vende mais barato, sem contar o frete. Sem preço informado, fica com o principal.',
+  },
+  {
+    focus: 'QUALITY',
+    label: 'Melhor qualidade',
+    explanation:
+      'Cada item vai para quem tem a melhor nota. Sem nota de qualidade, fica com o principal.',
+  },
+];
+
+/** De quem comprar: muda só a sugestão, e não o fornecedor principal. */
+function FocusLinks({ focus, search }: { focus: Focus | null; search: Record<string, string> }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <nav aria-label="O que pesa mais nesta compra?" className="flex flex-wrap gap-2">
+        {FOCUSES.map(({ focus: option, label }) => (
+          <Link
+            key={label}
+            href={`/vendas/compras?${new URLSearchParams({ ...search, ...(option && { foco: FOCUS_IN_URL[option] }) })}`}
+            aria-current={option === focus ? 'true' : undefined}
+            scroll={false}
+            className="inline-flex min-h-11 items-center rounded-xl border border-primaria/60 bg-white px-4 font-medium transition-colors hover:bg-primaria-claro aria-[current]:border-acao aria-[current]:bg-acao-claro aria-[current]:text-acao"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      <p>{FOCUSES.find((option) => option.focus === focus)!.explanation}</p>
+    </div>
+  );
+}
+
 interface SuggestedCardProps {
+  focus: Focus | null;
   order: SuggestedOrder;
   contact: Contact | undefined;
   search: Record<string, string>;
 }
 
-function SuggestedCard({ order: { supplier, items }, contact, search }: SuggestedCardProps) {
+function SuggestedCard({ focus, order: { supplier, items }, contact, search }: SuggestedCardProps) {
   const total = suggestedTotal(items);
   const minOrder = contact?.minOrder ?? null;
-  const query = new URLSearchParams({ ...search, fornecedor: supplier?.id ?? 'nenhum' });
+  const query = new URLSearchParams({
+    ...search,
+    ...(focus && { foco: FOCUS_IN_URL[focus] }),
+    fornecedor: supplier?.id ?? 'nenhum',
+  });
   return (
     <li className={`${cardClass} flex flex-col items-start gap-3 wrap-anywhere`}>
       <h3 className="text-lg font-semibold">{supplier?.name ?? 'Sem fornecedor definido'}</h3>
       <ul className="flex w-full flex-col divide-y divide-areia">
         {items.map(({ product, offer, quantity }) => (
           <li key={product.id} className="flex flex-wrap justify-between gap-x-4 py-2">
-            <span>{product.name}</span>
+            <span className="flex min-w-0 flex-col">
+              {product.name}
+              {offer && <OfferNotes offer={offer} unit={product.unit} />}
+            </span>
             <span className="font-medium">
               {quantity
                 ? formatOrdered(quantity, product.unit, offer?.package ?? null)
@@ -166,6 +240,18 @@ function SuggestedCard({ order: { supplier, items }, contact, search }: Suggeste
         Conferir o pedido
       </Link>
     </li>
+  );
+}
+
+/** Por que este fornecedor: o preço por unidade e a nota. */
+function OfferNotes({ offer, unit }: { offer: Offer; unit: Product['unit'] }) {
+  const price = formatUnitPrice(offer, unit);
+  if (!price && !offer.quality) return null;
+  return (
+    <span className="flex flex-wrap gap-x-3 text-sm">
+      {price}
+      {offer.quality && <Quality value={offer.quality} />}
+    </span>
   );
 }
 

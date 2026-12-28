@@ -1,6 +1,6 @@
 import { formatDate, todayInBrazil } from './dates';
 import { toAmount, toCents } from './money';
-import type { Product, PurchaseOrder } from './session';
+import type { Contact, Product, PurchaseOrder } from './session';
 import {
   divideToEven,
   formatStock,
@@ -26,7 +26,7 @@ export type Terms = Pick<Offer, 'package' | 'price'>;
 
 export interface SuggestedItem {
   product: Product;
-  /** Como o fornecedor principal vende. */
+  /** Como vende o fornecedor escolhido para o pedido. */
   offer: Offer | undefined;
   /** `null` quando acabou e não há quanto costuma ter: a pessoa decide. */
   quantity: string | null;
@@ -44,7 +44,7 @@ export interface SuggestedProduction {
 }
 
 export interface Replenishment {
-  /** Um pedido por fornecedor principal. */
+  /** Um pedido por fornecedor. */
   orders: SuggestedOrder[];
   /** O que se faz, com quem usa outro item antes dele. */
   productions: SuggestedProduction[];
@@ -54,9 +54,14 @@ export interface Replenishment {
  * O que precisa ser comprado e feito: o que falta, acabou ou chegou à hora de repor, já contando o
  * que está a caminho e o que `demands` vai gastar. A quantidade volta ao estoque ideal. O que tem
  * receita se faz, e o que essa produção gasta também entra na conta do que comprar. A compra sobe
- * até fechar as embalagens.
+ * até fechar as embalagens. Cada item vai para o fornecedor principal ou, com `focus`, para o melhor
+ * no que pesa mais; se ninguém tem preço ou nota, continua com o principal.
  */
-export function replenish(products: Product[], demands: Need[] = []): Replenishment {
+export function replenish(
+  products: Product[],
+  demands: Need[] = [],
+  focus: Focus | null = null,
+): Replenishment {
   const spent = new Map<string, bigint>();
   const spend = (id: string, parts: bigint) => spent.set(id, (spent.get(id) ?? 0n) + parts);
   for (const { productId, quantity } of demands) spend(productId, toParts(quantity));
@@ -64,12 +69,14 @@ export function replenish(products: Product[], demands: Need[] = []): Replenishm
   const orders = new Map<string, SuggestedOrder>();
   const productions: SuggestedProduction[] = [];
   for (const product of usersFirst(products)) {
-    const { id, kind, unit, stock, onOrder, recipe, archived, supplier } = product;
+    const { id, kind, unit, stock, onOrder, recipe, archived } = product;
     const asked = spent.get(id) ?? 0n;
     const used = isWhole(unit) && kind !== 'SERVICE' ? wholeUnits(asked) : asked;
     const left = toParts(stock ?? '0') + toParts(onOrder) - used;
     const refill = refillOf(product, left);
     if (refill === null) continue;
+    const best = focus && bestOffer(product.suppliers, focus);
+    const supplier = best ? { id: best.id, name: best.name } : product.supplier;
     const offer = recipe ? undefined : offerOf(product, supplier?.id);
     const quantity = refill > 0n ? toBuy(fromParts(refill), unit, offer) : null;
     const isStocked = stock !== null && !archived;
@@ -229,14 +236,56 @@ export const difference = (more: string, less: string): string =>
 /** Quanto sai cada unidade do estoque, para comparar embalagens diferentes. */
 export const unitPrice = (terms: Terms): string | null => itemTotal('1', terms);
 
-/** Quem vende mais barato por unidade do estoque, se dois ou mais têm preço. */
-export function cheapest(offers: Offer[]): Offer | null {
-  const priced = offers.filter(({ price }) => price !== null);
-  if (priced.length < 2) return null;
-  const size = ({ package: pack }: Offer) => (pack ? toParts(pack.quantity) : ONE);
-  return priced.reduce((best, offer) =>
-    toCents(offer.price!) * size(best) < toCents(best.price!) * size(offer) ? offer : best,
+/** O que pesa mais na hora de escolher o fornecedor. */
+export type Focus = 'PRICE' | 'QUALITY';
+
+const sizeOf = ({ package: pack }: Offer) => (pack ? toParts(pack.quantity) : ONE);
+
+/** O mais barato por unidade do estoque vem antes, e quem não tem preço, por último. */
+function byPrice(a: Offer, b: Offer): number {
+  if (a.price === null || b.price === null) return Number(!a.price) - Number(!b.price);
+  const [one, other] = [toCents(a.price) * sizeOf(b), toCents(b.price) * sizeOf(a)];
+  return one < other ? -1 : one > other ? 1 : 0;
+}
+
+/** A melhor nota vem antes, e quem não tem nota, por último. */
+const byQuality = (a: Offer, b: Offer) => (b.quality ?? 0) - (a.quality ?? 0);
+
+/** Do melhor para o pior no que pesa mais. O outro critério desempata. */
+export const rankOffers = (offers: Offer[], focus: Focus): Offer[] =>
+  offers.toSorted((a, b) =>
+    focus === 'PRICE' ? byPrice(a, b) || byQuality(a, b) : byQuality(a, b) || byPrice(a, b),
   );
+
+const isKnown = ({ price, quality }: Offer, focus: Focus) =>
+  (focus === 'PRICE' ? price : quality) !== null;
+
+/** O melhor no que pesa mais, ou `null` se ninguém tem preço ou nota. */
+export function bestOffer(offers: Offer[], focus: Focus): Offer | null {
+  const [first] = rankOffers(offers, focus);
+  return first && isKnown(first, focus) ? first : null;
+}
+
+/** O melhor entre dois ou mais que dá para comparar. */
+export const winner = (offers: Offer[], focus: Focus): Offer | null =>
+  offers.filter((offer) => isKnown(offer, focus)).length < 2 ? null : bestOffer(offers, focus);
+
+/** Quanto `offer` cobra a mais que `other` por unidade do estoque, ou `null` se não é mais caro. */
+export function extraPrice(offer: Offer, other: Offer): string | null {
+  const [more, less] = [unitPrice(offer), unitPrice(other)];
+  return more && less && toCents(more) > toCents(less) ? difference(more, less) : null;
+}
+
+/**
+ * Os produtos só com quem ainda está ativo, para o sistema não escolher um fornecedor arquivado. Se
+ * nenhum está, fica como era.
+ */
+export function withActiveOffers(products: Product[], contacts: Contact[]): Product[] {
+  const active = new Set(contacts.flatMap(({ id, archived }) => (archived ? [] : [id])));
+  return products.map((product) => {
+    const suppliers = product.suppliers.filter(({ id }) => active.has(id));
+    return suppliers.length > 0 ? { ...product, suppliers } : product;
+  });
 }
 
 /** "2 × caixa (12 un cada)" ou, sem embalagem, "24 un". */

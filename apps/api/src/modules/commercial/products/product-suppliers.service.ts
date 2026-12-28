@@ -18,6 +18,8 @@ export interface SupplierTerms {
   /** O mínimo que ele vende, em embalagens ou, sem elas, na unidade do estoque. */
   minQuantity: Prisma.Decimal | null;
   deliveryDays: number | null;
+  /** Nota do produto dele, de 1 a 5. Sem ela, fica a que já estava: o app antigo não a envia. */
+  quality?: number | null | undefined;
 }
 
 /** O que uma nota diz da compra de um produto. */
@@ -43,9 +45,10 @@ export class ProductSuppliersService {
   /** Repetir o pedido não muda nada. */
   save(target: CompanyTarget, productId: string, contactId: string, terms: SupplierTerms) {
     const { tenantId, companyId } = target;
-    const { package: pack, ...others } = terms;
+    const { package: pack, quality, ...others } = terms;
     const data = {
       ...others,
+      ...(quality !== undefined && { quality }),
       packageName: pack?.name ?? null,
       packageQuantity: pack?.quantity ?? null,
     };
@@ -77,7 +80,7 @@ export class ProductSuppliersService {
 
   /**
    * Guarda o preço pago em uma nota. Quem comprou em embalagem passa a ter essa embalagem; quem
-   * comprou solto mantém a que já estava, com o preço dela refeito. O mínimo e o prazo não mudam.
+   * comprou solto mantém a que já estava, com o preço dela refeito. O mínimo, o prazo e a nota não mudam.
    */
   async recordPrices(
     tx: TenantTransaction,

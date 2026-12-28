@@ -46,7 +46,13 @@ typedef ProductData = ({
 });
 
 /// Como um fornecedor vende um produto. O que não se sabe fica nulo.
-typedef SupplierTerms = ({Package? package, String? price, String? minQuantity, int? deliveryDays});
+typedef SupplierTerms = ({
+  Package? package,
+  String? price,
+  String? minQuantity,
+  int? deliveryDays,
+  int? quality,
+});
 
 /// O que aconteceu com o estoque. `code` é o valor usado pela API.
 enum StockChange {
@@ -354,6 +360,7 @@ class Workspace {
       'price': terms.price,
       'minQuantity': terms.minQuantity,
       'deliveryDays': terms.deliveryDays,
+      'quality': terms.quality,
     },
     id: const Uuid().v4(),
     title: 'Fornecedor: ${supplier.name}, ${product.name}',

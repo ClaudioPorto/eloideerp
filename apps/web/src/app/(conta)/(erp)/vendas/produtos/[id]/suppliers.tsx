@@ -1,7 +1,28 @@
+'use client';
+
+import { Award, BadgeDollarSign } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
+import { ChoiceField } from '../../../../../../components/choice-field';
 import { Chip } from '../../../../../../components/icon-tile';
-import { cardClass, cardTitleClass } from '../../../../../../components/ui';
+import { Quality } from '../../../../../../components/quality';
+import {
+  cardClass,
+  cardTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../../../../../../components/ui';
 import { formatReais } from '../../../../../../lib/money';
-import { cheapest, formatDelivery, type Offer, unitPrice } from '../../../../../../lib/purchases';
+import { buyFrom, formatUnitPrice } from '../../../../../../lib/offers';
+import {
+  bestOffer,
+  extraPrice,
+  type Focus,
+  formatDelivery,
+  type Offer,
+  rankOffers,
+  winner,
+} from '../../../../../../lib/purchases';
 import type { Contact, Product } from '../../../../../../lib/session';
 import { formatStock } from '../../../../../../lib/stock';
 import { UNITS } from '../../../../../../lib/units';
@@ -13,49 +34,101 @@ interface SuppliersProps {
   contacts: Contact[];
 }
 
-/** Quem vende este item e como: embalagem, preço, mínimo e prazo de cada um. */
+/** Quem vende este item, por quanto e com que qualidade, do melhor para o pior no que pesa mais. */
 export function Suppliers({ companyId, product, contacts }: SuppliersProps) {
-  const { suppliers, supplier: main } = product;
-  const best = cheapest(suppliers);
+  const [focus, setFocus] = useState<Focus>('PRICE');
+  const { suppliers, unit, archived } = product;
+  const contactOf = ({ id }: Offer) => contacts.find((contact) => contact.id === id);
+  const isActive = (offer: Offer) => contactOf(offer)?.archived === false;
+  const active = rankOffers(suppliers.filter(isActive), focus);
+  const cheapest = winner(active, 'PRICE');
+  const finest = winner(active, 'QUALITY');
+  const chosen = focus === 'PRICE' ? cheapest : finest;
+  const reference = bestOffer(active, 'PRICE');
   return (
     <section
-      aria-labelledby="fornecedores"
-      className={`${cardClass} flex min-w-0 flex-col items-start gap-3 lg:col-span-2`}
+      id="fornecedores"
+      aria-labelledby="titulo-fornecedores"
+      className={`${cardClass} flex min-w-0 scroll-mt-4 flex-col items-start gap-4 lg:col-span-2`}
     >
-      <h2 id="fornecedores" className={cardTitleClass}>
+      <h2 id="titulo-fornecedores" className={cardTitleClass}>
         Fornecedores
       </h2>
       <p>
-        Diga como cada um vende. Você compra na embalagem dele, e o estoque recebe em{' '}
-        {UNITS[product.unit].many}.
+        Diga por quanto cada um vende e que nota você dá ao produto dele. O estoque recebe em{' '}
+        {UNITS[unit].many}.
       </p>
+      {active.length > 1 && (
+        <div className="w-full sm:max-w-md">
+          <ChoiceField
+            label="O que pesa mais para você?"
+            name="focus"
+            choices={[
+              { value: 'PRICE', label: 'Menor preço', icon: BadgeDollarSign },
+              { value: 'QUALITY', label: 'Melhor qualidade', icon: Award },
+            ]}
+            value={focus}
+            onChange={setFocus}
+          />
+        </div>
+      )}
+      {active.length > 1 && !chosen && (
+        <p role="status">
+          {focus === 'PRICE'
+            ? 'Informe o preço de pelo menos dois fornecedores para comparar.'
+            : 'Dê nota a pelo menos dois fornecedores para comparar. Toque em “Editar”.'}
+        </p>
+      )}
       {suppliers.length > 0 && (
-        <ul className="grid w-full gap-4 md:grid-cols-2">
-          {suppliers.map((offer) => (
+        <ol className="flex w-full flex-col gap-3">
+          {[...active, ...suppliers.filter((offer) => !isActive(offer))].map((offer) => (
             <li
               key={offer.id}
-              className="flex min-w-0 flex-col gap-1 rounded-xl border border-areia p-4 wrap-anywhere"
+              className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 wrap-anywhere ${offer === chosen ? 'border-sucesso bg-sucesso-claro/40' : 'border-areia'}`}
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold">{offer.name}</h3>
-                {offer.id === main?.id && <Chip tone="neutral">Principal</Chip>}
-                {offer === best && <Chip tone="success">Menor preço</Chip>}
+              <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-semibold">{offer.name}</h3>
+                    {offer === cheapest && <Chip tone="success">Menor preço</Chip>}
+                    {offer === finest && <Chip tone="success">Melhor qualidade</Chip>}
+                    {offer.id === product.supplier?.id && <Chip tone="neutral">Principal</Chip>}
+                    {!isActive(offer) && <Chip tone="warning">Inativo</Chip>}
+                  </div>
+                  {offer.quality === null ? (
+                    <p className="text-sm">Sem nota de qualidade</p>
+                  ) : (
+                    <p>
+                      <Quality value={offer.quality} />
+                    </p>
+                  )}
+                </div>
+                <Price
+                  offer={offer}
+                  unit={unit}
+                  extra={reference && extraPrice(offer, reference)}
+                />
               </div>
-              <Terms
-                offer={offer}
-                unit={product.unit}
-                contact={contacts.find(({ id }) => id === offer.id)}
-              />
-              <div className="mt-1 flex flex-wrap gap-x-6">
+              <Terms offer={offer} unit={unit} contact={contactOf(offer)} />
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                {isActive(offer) && !archived && (
+                  <Link
+                    href={buyFrom(product, offer)}
+                    aria-label={`Comprar dele: ${offer.name}`}
+                    className={offer === chosen ? primaryButtonClass : secondaryButtonClass}
+                  >
+                    Comprar dele
+                  </Link>
+                )}
                 <EditSupplier companyId={companyId} product={product} offer={offer} />
-                {offer.id !== main?.id && (
+                {offer.id !== product.supplier?.id && isActive(offer) && (
                   <MakeMain companyId={companyId} productId={product.id} offer={offer} />
                 )}
                 <RemoveSupplier companyId={companyId} productId={product.id} offer={offer} />
               </div>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
       <AddSupplier
         companyId={companyId}
@@ -68,42 +141,48 @@ export function Suppliers({ companyId, product, contacts }: SuppliersProps) {
   );
 }
 
-interface TermsProps {
+interface OfferProps {
   offer: Offer;
   unit: Product['unit'];
-  contact: Contact | undefined;
 }
 
-function Terms({ offer, unit, contact }: TermsProps) {
-  const { package: pack, price, minQuantity, deliveryDays } = offer;
-  const each = unitPrice(offer);
-  const { label } = UNITS[unit];
+/** O preço na unidade do estoque, que é o que dá para comparar. */
+function Price({ offer, unit, extra }: OfferProps & { extra: string | null }) {
+  const price = formatUnitPrice(offer, unit);
+  if (!price) return <p className="text-sm">Sem preço</p>;
   return (
-    <>
-      <p>
-        {pack
-          ? `Vende em ${pack.name} (${formatStock(pack.quantity, unit)})`
-          : `Vende por ${label}`}
-      </p>
-      {price !== null && (
-        <p>
-          <strong>{formatReais(price)}</strong>
-          {pack && each ? `, ou ${formatReais(each)} por ${label}` : ` por ${label}`}
-        </p>
-      )}
-      {minQuantity !== null && (
+    <div className="sm:text-right">
+      <p className="text-xl font-bold">{price}</p>
+      {extra && (
         <p className="text-sm">
-          Mínimo:{' '}
-          {pack
-            ? `${formatStock(minQuantity, 'UNIT').replace(' un', '')} × ${pack.name}`
-            : formatStock(minQuantity, unit)}
+          {formatReais(extra)} a mais por {UNITS[unit].label}
         </p>
       )}
-      {deliveryDays !== null && <p className="text-sm">Entrega {formatDelivery(deliveryDays)}</p>}
-      {contact?.minOrder && (
-        <p className="text-sm">Pedido mínimo: {formatReais(contact.minOrder)}</p>
-      )}
-      {contact?.freight && <p className="text-sm">Frete: {formatReais(contact.freight)}</p>}
-    </>
+    </div>
+  );
+}
+
+function Terms({ offer, unit, contact }: OfferProps & { contact: Contact | undefined }) {
+  const { package: pack, price, minQuantity, deliveryDays } = offer;
+  const terms = [
+    pack
+      ? `Vende em ${pack.name} (${formatStock(pack.quantity, unit)})${price === null ? '' : `, por ${formatReais(price)}`}`
+      : `Vende por ${UNITS[unit].label}`,
+    minQuantity !== null &&
+      `Mínimo: ${
+        pack
+          ? `${formatStock(minQuantity, 'UNIT').replace(' un', '')} × ${pack.name}`
+          : formatStock(minQuantity, unit)
+      }`,
+    deliveryDays !== null && `Entrega ${formatDelivery(deliveryDays)}`,
+    contact?.minOrder && `Pedido mínimo: ${formatReais(contact.minOrder)}`,
+    contact?.freight && `Frete: ${formatReais(contact.freight)}, à parte`,
+  ].filter((term) => term);
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {terms.map((term) => (
+        <p key={term as string}>{term}</p>
+      ))}
+    </div>
   );
 }

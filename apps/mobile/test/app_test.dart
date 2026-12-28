@@ -38,7 +38,12 @@ void main() {
   Finder field(String label) => find.widgetWithText(TextFormField, label);
 
   Future<void> choose(WidgetTester tester, String label, String option) async {
-    final dropdown = find.widgetWithText(DropdownButtonFormField<String>, label).last;
+    final dropdown = find
+        .ancestor(
+          of: find.text(label),
+          matching: find.byWidgetPredicate((widget) => widget is DropdownButtonFormField),
+        )
+        .last;
     await tester.ensureVisible(dropdown);
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
@@ -958,6 +963,7 @@ Entrega no sábado.''');
     expect(find.text('Cada caixa que chegar soma 12\u00A0un no estoque.'), findsOneWidget);
     await tester.enterText(field('Preço da embalagem, se souber'), '72');
     await tester.enterText(field('Quantidade mínima, se tiver'), '2');
+    await choose(tester, 'Qualidade do produto dele', '5, Ótima');
     await tester.enterText(field('Dias para entregar, se souber'), '3');
     await expectAccessible(tester);
     await tapText(tester, 'Salvar');
@@ -974,12 +980,19 @@ Entrega no sábado.''');
     expect(find.text('Mercado 1, principal, menor preço'), findsOneWidget);
     await expectAccessible(tester);
 
+    // A mais cara também pode ser a melhor: a pessoa escolhe o que pesa mais.
+    expect(find.textContaining('R\$\u00A00,50 a mais por un'), findsOneWidget);
+    await choose(tester, 'O que pesa mais para você?', 'Melhor qualidade');
+    expect(find.textContaining('Qualidade: ótima (5 de 5)'), findsOneWidget);
+
     // 3. Tem 1 e avisa com 3: faltam 5, mas o mínimo são 2 caixas.
     await back(tester);
     await tapText(tester, 'Ver compras');
     expect(find.text('2 × caixa (12\u00A0un cada)'), findsOneWidget);
     expect(find.textContaining('164,00'), findsOneWidget);
     expect(find.textContaining('Faltam R\$\u00A06,00.'), findsOneWidget);
+    await choose(tester, 'De quem comprar cada item?', 'Menor preço');
+    expect(find.text('2 × caixa (12\u00A0un cada)'), findsOneWidget);
     await expectAccessible(tester);
     await tapText(tester, 'Conferir o pedido');
     expect(find.text('Entrega prevista em 3 dias.'), findsOneWidget);
@@ -1038,6 +1051,7 @@ Entrega no sábado.''');
       'price': '72',
       'minQuantity': '2',
       'deliveryDays': 3,
+      'quality': 5,
     });
     expect(body(api, 'POST', 'purchase-orders'), {
       'id': order,

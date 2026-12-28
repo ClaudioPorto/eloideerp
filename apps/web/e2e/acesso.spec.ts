@@ -1260,7 +1260,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Salvar' }).click();
   const offers = page.getByRole('region', { name: 'Fornecedores' });
   await expect(offers).toContainText('Vende em caixa (12 un)');
-  await expect(offers).toContainText('R$ 72,00, ou R$ 6,00 por un');
+  await expect(offers).toContainText('R$ 6,00 por un');
+  await expect(offers).toContainText('por R$ 72,00');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
   await page.getByLabel('Fornecedor', { exact: true }).selectOption('Atacado Fictício');
   await page.getByText('Por unidade').click();
@@ -1303,7 +1304,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar e completar' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gasolina comum');
-  await expect(offers).toContainText('o estoque recebe em litros.');
+  await expect(offers).toContainText('O estoque recebe em litros.');
   await page.getByRole('button', { name: 'Adicionar fornecedor' }).click();
   await page.getByLabel('Fornecedor', { exact: true }).selectOption('Mercado 1');
   await page.getByLabel('Qual embalagem?').fill('galão');
@@ -1415,6 +1416,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/busca',
     '/vendas/compras',
     '/vendas/compras/nova',
+    '/vendas/compras/comparar',
     '/agenda',
     '/contratos',
     '/fiscal',

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../api/workspace.dart';
 import '../format.dart';
+import '../purchases.dart';
 import '../stock.dart';
 import '../widgets/choice_fields.dart';
 import '../widgets/choice_list.dart';
@@ -11,7 +12,7 @@ import '../widgets/measure_field.dart';
 import '../widgets/message.dart';
 import '../widgets/record_actions.dart';
 
-/// Como um fornecedor vende um produto: embalagem, preço, mínimo e prazo.
+/// Como um fornecedor vende um produto: embalagem, preço, qualidade, mínimo e prazo.
 class SupplierScreen extends StatefulWidget {
   const SupplierScreen({super.key, required this.workspace, required this.product, this.offer});
 
@@ -66,6 +67,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
     },
   );
   late final _days = TextEditingController(text: _offer?.deliveryDays?.toString());
+  late int? _quality = _offer?.quality;
   bool _main = false;
 
   @override
@@ -109,6 +111,7 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
       price: parsePrice(_price.text),
       minQuantity: parseQuantity(_minimum.text),
       deliveryDays: int.tryParse(_days.text.trim()),
+      quality: _quality,
     ));
     if (_main) sent = await widget.workspace.makeMainSupplier(widget.product, supplier) && sent;
     return savedMessage('Fornecedor salvo.', sent: sent);
@@ -164,6 +167,17 @@ class _SupplierScreenState extends State<SupplierScreen> with RecordActions {
           controller: _price,
           label: _packed ? 'Preço da embalagem, se souber' : 'Preço por $_each, se souber',
           hint: 'Em reais.',
+        ),
+        DropdownButtonFormField<int?>(
+          initialValue: _quality,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Qualidade do produto dele'),
+          items: [
+            for (final MapEntry(:key, :value) in qualities.entries)
+              DropdownMenuItem(value: key, child: Text('$key, $value')),
+            const DropdownMenuItem(child: Text('Ainda não sei')),
+          ],
+          onChanged: (quality) => setState(() => _quality = quality),
         ),
         TextFormField(
           controller: _minimum,

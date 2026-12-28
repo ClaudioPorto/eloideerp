@@ -144,6 +144,8 @@ export interface Product {
     /** O mínimo que vende, em embalagens ou, sem elas, na unidade do estoque. */
     minQuantity: string | null;
     deliveryDays: number | null;
+    /** Nota da empresa para o produto dele, de 1 a 5. */
+    quality: number | null;
   }[];
   createdAt: string;
   archived: boolean;

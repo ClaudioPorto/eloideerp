@@ -88,6 +88,7 @@ class Offer extends Option {
     this.price,
     this.minQuantity,
     this.deliveryDays,
+    this.quality,
   });
 
   Offer.fromJson(super.json)
@@ -95,6 +96,7 @@ class Offer extends Option {
       price = _money(json['price']),
       minQuantity = json['minQuantity'],
       deliveryDays = json['deliveryDays'],
+      quality = json['quality'],
       super.fromJson();
 
   /// `null` se vende na unidade do estoque.
@@ -106,6 +108,9 @@ class Offer extends Option {
   /// O mínimo que vende, em embalagens ou, sem elas, na unidade do estoque.
   final String? minQuantity;
   final int? deliveryDays;
+
+  /// Nota da empresa para o produto dele, de 1 a 5.
+  final int? quality;
 }
 
 Package? _package(Object? json) => switch (json) {

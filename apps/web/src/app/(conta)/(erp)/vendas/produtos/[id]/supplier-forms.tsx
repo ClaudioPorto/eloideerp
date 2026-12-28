@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AddForm } from '../../../../../../components/add-form';
 import { ChoiceField } from '../../../../../../components/choice-field';
-import { Field, text } from '../../../../../../components/form';
+import { Field, SelectField, text } from '../../../../../../components/form';
 import { InlineForm } from '../../../../../../components/inline-form';
 import { linkClass } from '../../../../../../components/ui';
 import type { ActionResult } from '../../../../../../lib/api-client';
 import { parseReais } from '../../../../../../lib/money';
+import { QUALITIES } from '../../../../../../lib/offers';
 import type { Offer } from '../../../../../../lib/purchases';
 import { formatQuantity, parseQuantity, typedAmount } from '../../../../../../lib/quote';
 import {
@@ -200,8 +201,18 @@ async function sendTerms(
     price,
     minQuantity,
     deliveryDays: days === null ? null : Number(days),
+    quality: Number(text(data, 'quality').replace('nota-', '')) || null,
   });
 }
+
+/** Uma chave só com número iria para o começo da lista, em ordem crescente. */
+const qualityKey = (quality: number) => `nota-${quality}`;
+const QUALITY_OPTIONS = {
+  '': 'Ainda não sei',
+  ...Object.fromEntries(
+    [5, 4, 3, 2, 1].map((quality) => [qualityKey(quality), `${quality}, ${QUALITIES[quality]}`]),
+  ),
+};
 
 interface TermsFieldsProps {
   product: Product;
@@ -284,6 +295,13 @@ function TermsFields({ product, offer, draft, onChange }: TermsFieldsProps) {
         maxLength={24}
         defaultValue={offer?.price ? typedAmount(offer.price) : ''}
         {...optional}
+      />
+      <SelectField
+        label="Que nota você dá à qualidade do produto dele?"
+        name="quality"
+        required={false}
+        options={QUALITY_OPTIONS}
+        defaultValue={offer?.quality ? qualityKey(offer.quality) : ''}
       />
       <Field
         label={`Mínimo que ele vende, em ${packed ? 'embalagens' : plural}, se tiver`}

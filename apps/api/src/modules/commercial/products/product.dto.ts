@@ -132,6 +132,8 @@ const MAX_NOTE = 140;
 
 const MAX_PACKAGE = 60;
 const MAX_DELIVERY_DAYS = 365;
+const MAX_QUALITY = 5;
+const QUALITY_MESSAGE = `Informe a qualidade, de 1 a ${MAX_QUALITY}, ou deixe em branco.`;
 const DAYS_MESSAGE = `Informe o prazo em dias, até ${MAX_DELIVERY_DAYS}, ou deixe em branco.`;
 
 export const packageSchema = z
@@ -163,6 +165,12 @@ export const supplierTermsSchema: z.ZodType<SupplierTerms> = z.object(
       .max(MAX_DELIVERY_DAYS, DAYS_MESSAGE)
       .nullable()
       .default(null),
+    quality: z
+      .int(QUALITY_MESSAGE)
+      .min(1, QUALITY_MESSAGE)
+      .max(MAX_QUALITY, QUALITY_MESSAGE)
+      .nullable()
+      .optional(),
   },
   'Dados inválidos.',
 );
@@ -542,7 +550,15 @@ const DELIVERY_DAYS = {
   description: 'Dias entre o pedido e a entrega',
 } as const;
 
-/** O que não vier fica em branco. */
+const QUALITY = {
+  type: 'integer',
+  nullable: true,
+  minimum: 1,
+  maximum: MAX_QUALITY,
+  description: 'Nota da empresa para o produto deste fornecedor',
+} as const;
+
+/** O que não vier fica em branco, menos a qualidade, que fica como estava. */
 export class SupplierTermsRequest {
   @ApiProperty({ ...PACKAGE, required: false })
   package?: PackageData | null;
@@ -555,6 +571,9 @@ export class SupplierTermsRequest {
 
   @ApiProperty({ ...DELIVERY_DAYS, required: false })
   deliveryDays?: number | null;
+
+  @ApiProperty({ ...QUALITY, required: false })
+  quality?: number | null;
 }
 
 class MainSupplier {
@@ -577,6 +596,9 @@ class ProductSupplier extends MainSupplier {
 
   @ApiProperty(DELIVERY_DAYS)
   deliveryDays!: number | null;
+
+  @ApiProperty(QUALITY)
+  quality!: number | null;
 }
 
 const UNIT_COST = {

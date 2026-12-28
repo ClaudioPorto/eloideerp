@@ -261,11 +261,13 @@ void main() {
       price: '90',
       minQuantity: null,
       deliveryDays: null,
+      quality: 4,
     );
     await workspace(api).saveSupplier(flour(), supplier, terms);
     await workspace(api).makeMainSupplier(flour(), supplier);
     expect(flour().supplier!.name, 'Mercado 1');
     expect(flour().suppliers.single.price, '90.00');
+    expect(flour().suppliers.single.quality, 4);
     await workspace(api).createPurchaseOrder(
       id: const Uuid().v4(),
       supplierId: supplier.id,

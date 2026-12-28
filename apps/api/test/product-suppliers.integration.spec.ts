@@ -57,10 +57,10 @@ it('guarda como cada fornecedor vende, com o primeiro de principal', async () =>
   const both = await saveSupplier(shopTwo.id, { price: '6.5' });
   expect(both.supplier).toEqual({ id: market.id, name: 'Mercado 1' });
   expect(both.suppliers).toEqual([
-    { id: market.id, name: 'Mercado 1', ...box, price: '72.00' },
+    { id: market.id, name: 'Mercado 1', ...box, price: '72.00', quality: null },
     {
       ...{ id: shopTwo.id, name: 'Mercado 2', package: null, price: '6.50' },
-      ...{ minQuantity: null, deliveryDays: null },
+      ...{ minQuantity: null, deliveryDays: null, quality: null },
     },
   ]);
 
@@ -190,4 +190,16 @@ it('guarda o pedido mínimo e o frete do fornecedor', async () => {
   const changed = await send('patch', `contacts/${market.id}`, { minOrder: null, freight: '12.5' });
   expect(changed).toMatchObject({ minOrder: null, freight: '12.50' });
   await send('patch', `contacts/${market.id}`, { freight: '-1' }, 400);
+});
+
+it('guarda a nota de qualidade, que só muda quando é enviada', async () => {
+  const { market, box, saveSupplier } = await shop();
+  const qualityAfter = async (terms: object) =>
+    ((await saveSupplier(market.id, terms)).suppliers as { quality: number | null }[])[0]!.quality;
+  expect(await qualityAfter({ ...box, quality: 4 })).toBe(4);
+  // O app instalado antes da nota não a envia, e ela não pode sumir.
+  expect(await qualityAfter({ ...box, price: '70' })).toBe(4);
+  expect(await qualityAfter({ ...box, quality: 2 })).toBe(2);
+  expect(await qualityAfter({ ...box, quality: null })).toBeNull();
+  for (const quality of [0, 6, 3.5, '5']) await saveSupplier(market.id, { ...box, quality }, 400);
 });

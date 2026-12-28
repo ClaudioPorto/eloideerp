@@ -6,7 +6,7 @@ import 'stock.dart';
 /// no dia.
 typedef OrderLine = ({String productId, String quantity, Package? package, String? price});
 
-/// Item de um pedido sugerido, com a oferta do fornecedor principal. Sem quantidade, a pessoa é quem
+/// Item de um pedido sugerido, com a oferta do fornecedor escolhido. Sem quantidade, a pessoa é quem
 /// diz quanto.
 typedef SuggestedItem = ({Product product, Offer? offer, String? quantity});
 
@@ -16,14 +16,20 @@ typedef SuggestedOrder = ({Option? supplier, List<SuggestedItem> items});
 /// O que o sistema sugere fazer. Sem quantidade, a pessoa é quem diz quanto.
 typedef SuggestedProduction = ({Product product, String? quantity});
 
-/// O que comprar, um pedido por fornecedor principal, e o que fazer.
+/// O que comprar, um pedido por fornecedor, e o que fazer.
 typedef Replenishment = ({List<SuggestedOrder> orders, List<SuggestedProduction> productions});
 
 /// A mesma regra da web: entra o que falta, acabou ou chegou à hora de repor, contando o que está a
 /// caminho e o que `demands` vai gastar. A quantidade volta ao estoque ideal. O que tem receita se
 /// faz, e o que essa produção gasta também entra na conta do que comprar. A compra sobe até fechar as
-/// embalagens.
-Replenishment replenish(Iterable<Product> products, [List<Need> demands = const []]) {
+/// embalagens. Cada item vai para o fornecedor principal ou, com `focus`, para o melhor no que pesa
+/// mais entre os de `active`; se ninguém tem preço ou nota, continua com o principal.
+Replenishment replenish(
+  Iterable<Product> products, [
+  List<Need> demands = const [],
+  Focus? focus,
+  Set<String>? active,
+]) {
   final spent = <String, BigInt>{};
   void spend(String id, BigInt parts) => spent[id] = (spent[id] ?? BigInt.zero) + parts;
   for (final (:productId, :quantity) in demands) {
@@ -33,12 +39,20 @@ Replenishment replenish(Iterable<Product> products, [List<Need> demands = const 
   final orders = <String?, SuggestedOrder>{};
   final productions = <SuggestedProduction>[];
   for (final product in _usersFirst(products)) {
-    final Product(:id, :unit, :stock, :recipe, :supplier) = product;
+    final Product(:id, :unit, :stock, :recipe) = product;
     final asked = spent[id] ?? BigInt.zero;
     final used = unit.isWhole && !product.isService ? wholeUnits(asked) : asked;
     final left = toParts(stock ?? '0') + toParts(product.onOrder) - used;
     final refill = _refillOf(product, left);
     if (refill == null) continue;
+    final Option? supplier =
+        (focus == null
+            ? null
+            : bestOffer(
+                product.suppliers.where((offer) => active?.contains(offer.id) ?? true),
+                focus,
+              )) ??
+        product.supplier;
     final offer = recipe == null ? offerOf(product, supplier?.id) : null;
     final quantity = refill > BigInt.zero ? toBuy(fromParts(refill), unit, offer) : null;
     final isStocked = stock != null && !product.archived;
@@ -189,18 +203,63 @@ String? missingToMinimum(String subtotal, String? minOrder) {
   return missing > BigInt.zero ? fromCents(missing) : null;
 }
 
-/// Quem vende mais barato por unidade do estoque, se dois ou mais têm preço.
-Offer? cheapest(Iterable<Offer> offers) {
-  final priced = offers.where((offer) => offer.price != null).toList();
-  if (priced.length < 2) return null;
-  return priced.reduce(
-    (best, offer) =>
-        toCents(offer.price!) * _sizeOf(best.package) <
-            toCents(best.price!) * _sizeOf(offer.package)
-        ? offer
-        : best,
-  );
+/// O que pesa mais na hora de escolher o fornecedor.
+enum Focus {
+  price('Menor preço'),
+  quality('Melhor qualidade');
+
+  const Focus(this.label);
+
+  final String label;
+
+  bool _isKnown(Offer offer) => switch (this) {
+    price => offer.price != null,
+    quality => offer.quality != null,
+  };
 }
+
+/// O que cada nota quer dizer, da melhor para a pior.
+const qualities = {5: 'Ótima', 4: 'Muito boa', 3: 'Boa', 2: 'Regular', 1: 'Ruim'};
+
+/// O mais barato por unidade do estoque vem antes, e quem não tem preço, por último.
+int _byPrice(Offer a, Offer b) => switch ((a.price, b.price)) {
+  (final one?, final other?) => (toCents(one) * _sizeOf(b.package)).compareTo(
+    toCents(other) * _sizeOf(a.package),
+  ),
+  (null, null) => 0,
+  (null, _) => 1,
+  _ => -1,
+};
+
+/// A melhor nota vem antes, e quem não tem nota, por último.
+int _byQuality(Offer a, Offer b) => (b.quality ?? 0).compareTo(a.quality ?? 0);
+
+/// Do melhor para o pior no que pesa mais. O outro critério desempata e, depois dele, o nome.
+List<Offer> rankOffers(Iterable<Offer> offers, Focus focus) {
+  final [first, second] = focus == Focus.price ? [_byPrice, _byQuality] : [_byQuality, _byPrice];
+  return offers.toList()..sort((a, b) {
+    for (final compare in [first, second]) {
+      if (compare(a, b) case final order when order != 0) return order;
+    }
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+}
+
+/// O melhor no que pesa mais, ou `null` se ninguém tem preço ou nota.
+Offer? bestOffer(Iterable<Offer> offers, Focus focus) =>
+    rankOffers(offers.where(focus._isKnown), focus).firstOrNull;
+
+/// O melhor entre dois ou mais que dá para comparar.
+Offer? winner(Iterable<Offer> offers, Focus focus) =>
+    offers.where(focus._isKnown).length < 2 ? null : bestOffer(offers, focus);
+
+/// Quanto `offer` cobra a mais que `other` por unidade do estoque, ou `null` se não é mais caro.
+String? extraPrice(Offer offer, Offer other) => switch ((unitPrice(offer), unitPrice(other))) {
+  (final more?, final less?) when toCents(more) > toCents(less) => fromCents(
+    toCents(more) - toCents(less),
+  ),
+  _ => null,
+};
 
 /// "2 × caixa (12 un cada)" ou, sem embalagem, "24 un".
 String formatOrdered(String quantity, Unit unit, Package? pack) {

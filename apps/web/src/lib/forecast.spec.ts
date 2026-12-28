@@ -62,8 +62,21 @@ it('explica a sugestão', () => {
     `O sistema avisa para repor quando chegar a 12 un.`,
   ]);
   const main = { id: 'a', name: 'Atacado' };
-  const forecast = { ...product().forecast!, deliveryDays: 1, historyDays: 1, isInitial: true };
-  const offer = { ...main, package: null, price: null, minQuantity: null, deliveryDays: 0 };
+  const forecast = {
+    ...product().forecast!,
+    deliveryDays: 1,
+    quality: null,
+    historyDays: 1,
+    isInitial: true,
+  };
+  const offer = {
+    ...main,
+    package: null,
+    price: null,
+    minQuantity: null,
+    deliveryDays: 0,
+    quality: null,
+  };
   expect(
     reasonsOf(product({ forecast, minStock: '5', supplier: main, suppliers: [offer] })),
   ).toEqual([
