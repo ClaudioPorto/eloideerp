@@ -245,6 +245,42 @@ void main() {
     expect([entry['accountId'], entry['contactId']], everyElement(isNotNull));
   });
 
+  testWidgets('cria uma subcategoria sem internet, e ela já fica escolhida', (tester) async {
+    final api = FakeApi({
+      'POST companies/c1/financial-categories': json({}, 201),
+      'GET companies/c1/financial-categories': [
+        {'id': 'g5', 'name': 'Filtro', 'kind': 'EXPENSE', 'parentId': 'g4', 'archived': false},
+        {'id': 'g3', 'name': 'Manutenção', 'kind': 'EXPENSE', 'parentId': null, 'archived': false},
+        {'id': 'g4', 'name': 'Óleo', 'kind': 'EXPENSE', 'parentId': 'g3', 'archived': false},
+        {'id': 'g1', 'name': 'Vendas', 'kind': 'INCOME', 'parentId': null, 'archived': false},
+      ],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Categoria', 'Manutenção › Óleo › Filtro');
+    await tester.ensureVisible(find.text('Nova categoria de despesa'));
+    await tester.tap(find.text('Nova categoria de despesa'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Nome'), 'Rodízio');
+    await tester.tap(
+      find.widgetWithText(DropdownButtonFormField<Option>, 'Categoria pai, se quiser'),
+    );
+    await tester.pumpAndSettle();
+    // A categoria de receita não pode ser a pai de uma despesa.
+    expect(find.text('Vendas'), findsNothing);
+    await tester.tap(find.text('Manutenção').last);
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manutenção › Rodízio'), findsOneWidget);
+    await reconnect(tester, api);
+    final body = jsonDecode(api.sent('POST', 'companies/c1/financial-categories').single.body);
+    expect(body..remove('id'), {'name': 'Rodízio', 'kind': 'EXPENSE', 'parentId': 'g3'});
+  });
+
   testWidgets('cadastra um cartão sem sair do formulário', (tester) async {
     final api = FakeApi({
       'GET companies/c1/credit-cards': <Object>[],

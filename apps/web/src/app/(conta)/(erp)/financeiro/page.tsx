@@ -6,6 +6,7 @@ import { Details } from '../../../../components/details';
 import { choicesOf } from '../../../../components/filters';
 import { PageHeader } from '../../../../components/page-header';
 import { Totals } from '../../../../components/totals';
+import { type CategoryFilter, categoryFilter } from '../../../../lib/categories';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { foldPayments, type InvoicePayment, isInvoicePayment } from '../../../../lib/invoices';
 import { formatReais } from '../../../../lib/money';
@@ -61,6 +62,10 @@ async function Month({ company, month }: { company: Company; month: string }) {
     today,
   };
   const { income = '0.00', expense = '0.00', entries = [] } = data ?? {};
+  const byCategory = categoryFilter(
+    categories,
+    entries.map(({ category }) => category),
+  );
 
   return (
     <>
@@ -103,7 +108,7 @@ async function Month({ company, month }: { company: Company; month: string }) {
               key: 'category',
               label: 'Categoria',
               all: 'Todas',
-              options: choicesOf(entries.map(({ category }) => category)),
+              options: byCategory.options,
             },
             {
               key: 'account',
@@ -114,7 +119,9 @@ async function Month({ company, month }: { company: Company; month: string }) {
           ]}
           empty="Nenhuma entrada ou saída neste mês."
           rows={foldPayments(entries).map((item) =>
-            isInvoicePayment(item) ? paymentRow(registry, item) : entryRow(registry, item),
+            isInvoicePayment(item)
+              ? paymentRow(registry, item, byCategory)
+              : entryRow(registry, item, byCategory),
           )}
         />
       </section>
@@ -131,7 +138,7 @@ const reversedNote = (reversal: Entry['reversal']) =>
   reversal && <Note>{`Estornado, fora dos totais. Motivo: ${reversal.reason}`}</Note>;
 
 /** A fatura é uma saída só. As compras ficam dentro, porque já contaram no dia de cada uma. */
-function paymentRow(registry: Registry, payment: InvoicePayment): Row {
+function paymentRow(registry: Registry, payment: InvoicePayment, byCategory: CategoryFilter): Row {
   const { id, card, amount, description, paymentDate, account, reversal, purchases } = payment;
   return {
     id,
@@ -139,7 +146,11 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
       description,
       account.name,
       formatReais(amount),
-      ...purchases.flatMap((item) => [item.description, item.category.name, item.contact?.name]),
+      ...purchases.flatMap((item) => [
+        item.description,
+        byCategory.pathOf(item.category),
+        item.contact?.name,
+      ]),
     ].join(' '),
     sort: {
       date: paymentDate,
@@ -150,7 +161,7 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
     },
     filters: {
       kind: ['EXPENSE'],
-      category: purchases.map(({ category }) => category.id),
+      category: purchases.flatMap(({ category }) => byCategory.lineageOf(category.id)),
       account: [account.id],
     },
     cells: {
@@ -205,16 +216,20 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
   };
 }
 
-function entryRow(registry: Registry, entry: Entry): Row {
+function entryRow(registry: Registry, entry: Entry, byCategory: CategoryFilter): Row {
   const { id, kind, amount, description, category, contact, account } = entry;
   const { competenceDate, paymentDate, titleId, reversal } = entry;
   const isExpense = kind === 'EXPENSE';
   const signed = isExpense ? `-${amount}` : amount;
   return {
     id,
-    search: [description, category.name, contact?.name, account.name, formatReais(amount)].join(
-      ' ',
-    ),
+    search: [
+      description,
+      byCategory.pathOf(category),
+      contact?.name,
+      account.name,
+      formatReais(amount),
+    ].join(' '),
     sort: {
       date: paymentDate,
       description,
@@ -224,7 +239,7 @@ function entryRow(registry: Registry, entry: Entry): Row {
       account: account.name,
       amount: Number(signed),
     },
-    filters: { kind: [kind], category: [category.id], account: [account.id] },
+    filters: { kind: [kind], category: byCategory.lineageOf(category.id), account: [account.id] },
     cells: {
       date: formatDate(paymentDate),
       description: (

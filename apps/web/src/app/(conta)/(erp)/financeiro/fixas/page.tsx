@@ -3,11 +3,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
 import { DataTable } from '../../../../../components/data-table';
-import { choicesOf } from '../../../../../components/filters';
 import { PageHeader } from '../../../../../components/page-header';
 import { linkClass } from '../../../../../components/ui';
+import { categoryFilter } from '../../../../../lib/categories';
 import { formatReais } from '../../../../../lib/money';
-import { type Company, getRecurringTitles } from '../../../../../lib/session';
+import { type Company, getCategories, getRecurringTitles } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { KindChip, TITLE_KINDS } from '../labels';
 import { RecurringActions } from './recurring-actions';
@@ -31,7 +31,14 @@ export default async function RecurringPage() {
 }
 
 async function Recurring({ company }: { company: Company }) {
-  const items = await getRecurringTitles(company.id);
+  const [items, categories] = await Promise.all([
+    getRecurringTitles(company.id),
+    getCategories(company.id),
+  ]);
+  const byCategory = categoryFilter(
+    categories,
+    items.map(({ category }) => category),
+  );
   return (
     <>
       <p>
@@ -59,7 +66,7 @@ async function Recurring({ company }: { company: Company }) {
             key: 'category',
             label: 'Categoria',
             all: 'Todas',
-            options: choicesOf(items.map(({ category }) => category)),
+            options: byCategory.options,
           },
         ]}
         empty="Nenhuma conta fixa ainda. Para criar, use “Registrar entrada ou saída”, escolha “Ainda não paguei”, “Ainda não recebi” ou o cartão, e marque “Repete todo mês”."
@@ -68,7 +75,7 @@ async function Recurring({ company }: { company: Company }) {
           const day = Number(startDate.slice(8));
           return {
             id,
-            search: [description, category.name, contact?.name, card?.name].join(' '),
+            search: [description, byCategory.pathOf(category), contact?.name, card?.name].join(' '),
             sort: {
               description,
               kind: TITLE_KINDS[kind],
@@ -77,7 +84,7 @@ async function Recurring({ company }: { company: Company }) {
               day,
               amount: Number(amount),
             },
-            filters: { kind: [kind], category: [category.id] },
+            filters: { kind: [kind], category: byCategory.lineageOf(category.id) },
             cells: {
               description,
               kind: <KindChip kind={kind}>{TITLE_KINDS[kind]}</KindChip>,

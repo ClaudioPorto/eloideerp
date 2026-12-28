@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { Area } from '../../../../../components/area';
 import { DataTable, type Row } from '../../../../../components/data-table';
 import { Details } from '../../../../../components/details';
-import { choicesOf } from '../../../../../components/filters';
 import { Chip } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Totals } from '../../../../../components/totals';
 import { linkClass, rowActionClass } from '../../../../../components/ui';
+import { type CategoryFilter, categoryFilter } from '../../../../../lib/categories';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
@@ -74,6 +74,10 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
   const { receivable = '0.00', payable = '0.00', titles = [] } = data ?? {};
+  const byCategory = categoryFilter(
+    categories,
+    titles.map(({ category }) => category),
+  );
   const activeContacts = contacts.filter(({ archived }) => !archived);
   const today = todayInBrazil();
   const registry = {
@@ -148,12 +152,14 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
               key: 'category',
               label: 'Categoria',
               all: 'Todas',
-              options: choicesOf(titles.map(({ category }) => category)),
+              options: byCategory.options,
             },
           ]}
           empty={month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}
           rows={foldInvoices(titles).map((item) =>
-            isInvoice(item) ? invoiceRow(item, today) : titleRow(registry, item),
+            isInvoice(item)
+              ? invoiceRow(item, today, byCategory)
+              : titleRow(registry, item, byCategory),
           )}
         />
       </section>
@@ -183,7 +189,7 @@ const SituationChip = ({ situation }: { situation: Situation }) => (
 );
 
 /** As compras no cartão aparecem juntas, como na fatura do banco. */
-function invoiceRow(invoice: Invoice, today: string): Row {
+function invoiceRow(invoice: Invoice, today: string, byCategory: CategoryFilter): Row {
   const { id, description, dueDate, amount, openAmount, purchases } = invoice;
   const paid = Number(openAmount) === 0;
   const situation = paid ? 'quitado' : dueDate < today ? 'vencido' : 'aberto';
@@ -192,7 +198,11 @@ function invoiceRow(invoice: Invoice, today: string): Row {
     search: [
       description,
       formatReais(amount),
-      ...purchases.flatMap((item) => [item.description, item.category.name, item.contact?.name]),
+      ...purchases.flatMap((item) => [
+        item.description,
+        byCategory.pathOf(item.category),
+        item.contact?.name,
+      ]),
     ].join(' '),
     sort: {
       dueDate,
@@ -204,7 +214,7 @@ function invoiceRow(invoice: Invoice, today: string): Row {
     filters: {
       kind: ['EXPENSE'],
       situation: [situation],
-      category: purchases.map(({ category }) => category.id),
+      category: purchases.flatMap(({ category }) => byCategory.lineageOf(category.id)),
     },
     cells: {
       dueDate: formatDate(dueDate),
@@ -235,14 +245,16 @@ function situationOf({ status, dueDate }: Title, today: string): Situation {
   return dueDate < today ? 'vencido' : 'aberto';
 }
 
-function titleRow(registry: Registry, title: Title): Row {
+function titleRow(registry: Registry, title: Title, byCategory: CategoryFilter): Row {
   const { id, kind, status, amount, openAmount, description, category, contact, dueDate } = title;
   const { settlements, cancellation } = title;
   const situation = situationOf(title, registry.today);
   const hasPayments = settlements.some(({ reversal }) => !reversal);
   return {
     id,
-    search: [description, category.name, contact?.name, formatReais(amount)].join(' '),
+    search: [description, byCategory.pathOf(category), contact?.name, formatReais(amount)].join(
+      ' ',
+    ),
     sort: {
       dueDate,
       description,
@@ -252,7 +264,7 @@ function titleRow(registry: Registry, title: Title): Row {
       amount: Number(amount),
       situation: SITUATIONS[situation],
     },
-    filters: { kind: [kind], situation: [situation], category: [category.id] },
+    filters: { kind: [kind], situation: [situation], category: byCategory.lineageOf(category.id) },
     cells: {
       dueDate: formatDate(dueDate),
       description: (

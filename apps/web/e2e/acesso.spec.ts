@@ -515,6 +515,35 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await dialog.getByLabel('Tipo').selectOption('Despesa');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(row('Combustível')).toContainText('Despesa');
+  // Uma subcategoria nasce dentro da categoria pai, e pode mudar de lugar.
+  await page.getByRole('button', { name: 'Criar subcategoria em Combustível' }).click();
+  await expectAccessible(page);
+  await dialog.getByLabel('Nome').fill('Etanol');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const ethanol = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('rowheader', { name: 'Etanol' }) });
+  await expect(ethanol).toContainText('Combustível');
+  await page.getByRole('button', { name: 'Editar Etanol' }).click();
+  await expect(dialog.getByLabel('Categoria pai').getByRole('option')).toHaveText([
+    'Nenhuma: é uma categoria principal',
+    'Combustível',
+    'Material',
+  ]);
+  await dialog.getByLabel('Categoria pai').selectOption('Material');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(ethanol).toContainText('Material');
+  await page.getByRole('button', { name: 'Editar Etanol' }).click();
+  await dialog.getByLabel('Categoria pai').selectOption('Combustível');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(ethanol).toContainText('Combustível');
+  await page.getByRole('button', { name: 'Arquivar Combustível' }).click();
+  await page.getByRole('button', { name: 'Confirmar arquivamento' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'tem subcategorias ativas' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await expectAccessible(page);
   await page.goto('/financeiro/cadastros');
   await page.getByRole('button', { name: 'Adicionar cartão' }).click();
   await page.getByLabel('Nome do cartão').fill('Cartão Azul');
@@ -536,6 +565,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
   await page.getByRole('button', { name: 'Registrar entrada ou saída' }).click();
   await page.getByLabel('Descrição', { exact: true }).fill('Pneu');
+  await page.getByLabel('Categoria').selectOption('Combustível › Etanol');
   await page.getByLabel('Valor (R$)').fill('300,50');
   await page.getByLabel('Data da compra').fill('2025-12-26');
   await page.getByLabel('Em quantas vezes?').fill('2');
@@ -568,6 +598,21 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(payment).toContainText('Motivo: Outra conta');
   await page.goto('/financeiro/cartoes');
   await expect(page.getByRole('heading', { name: 'Fatura de 05/01/2026' })).toBeVisible();
+
+  // O resultado mostra o total da categoria pai e, ao abrir, o que está dentro dela.
+  await page.goto('/financeiro/resultado?mes=2025-12');
+  const fuel = page.getByRole('listitem').filter({ hasText: 'Combustível' });
+  await expect(fuel).toContainText('R$ 400,50');
+  await expect(page.getByText('Etanol')).toBeHidden();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Combustível' }).click();
+  await expect(fuel.getByRole('listitem')).toContainText([
+    /Etanol.*R\$\s300,50/,
+    /Direto.*R\$\s100,00/,
+  ]);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Mostrar só os totais' }).click();
+  await expect(page.getByText('Etanol')).toBeHidden();
 
   // A conta fixa aparece sozinha; o valor muda num mês só ou dali em diante, e dá para parar.
   await page.goto('/financeiro/fixas');

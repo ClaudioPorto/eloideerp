@@ -180,7 +180,7 @@ export const changeContact = (
   change: ContactData | Pick<Contact, 'archived'>,
 ) => callApi(`companies/${companyId}/contacts/${id}`, jsonPatch(change), apiErrorMessage);
 
-export type Resource = 'financial-accounts' | 'financial-categories';
+type Resource = 'financial-accounts' | 'financial-categories';
 
 const path = (companyId: string, resource: Resource) => `companies/${companyId}/${resource}`;
 
@@ -196,12 +196,18 @@ export const createAccount = (
 
 export const createCategory = (
   companyId: string,
-  data: Creation<{ name: string; kind: CategoryKind }>,
+  data: Creation<{ name: string; kind: CategoryKind; parentId: string | null }>,
 ) => callApi(path(companyId, 'financial-categories'), jsonPost(data), apiErrorMessage);
 
-export const changeItem = (
+export const changeCategory = (
   companyId: string,
-  resource: Resource,
+  id: string,
+  change: { name: string; parentId: string | null } | { archived: boolean },
+) =>
+  callApi(`${path(companyId, 'financial-categories')}/${id}`, jsonPatch(change), apiErrorMessage);
+
+export const changeAccount = (
+  companyId: string,
   id: string,
   change: { name?: string; archived?: boolean },
-) => callApi(`${path(companyId, resource)}/${id}`, jsonPatch(change), apiErrorMessage);
+) => callApi(`${path(companyId, 'financial-accounts')}/${id}`, jsonPatch(change), apiErrorMessage);
