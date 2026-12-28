@@ -21,6 +21,7 @@ class ProductScreen extends StatefulWidget {
     this.name = '',
     this.price = '',
     this.onCreated,
+    this.onComplete,
   });
 
   final Workspace workspace;
@@ -39,6 +40,9 @@ class ProductScreen extends StatefulWidget {
   final String name;
   final String price;
   final ValueChanged<Product>? onCreated;
+
+  /// Oferece "Salvar e completar" em um cadastro novo, e avisa se a pessoa escolheu isso.
+  final ValueChanged<Product>? onComplete;
 
   @override
   State<ProductScreen> createState() => _ProductScreenState();
@@ -98,6 +102,7 @@ class _ProductScreenState extends State<ProductScreen> {
   late bool _tracksStock = widget.product?.tracksStock ?? true;
   String? _supplierId;
   bool _archived = false;
+  Product? _created;
 
   @override
   void dispose() {
@@ -146,6 +151,7 @@ class _ProductScreenState extends State<ProductScreen> {
       data,
       supplierId: _isService ? null : _supplierId,
     );
+    _created = product;
     widget.onCreated?.call(product);
     return savedMessage('Cadastro salvo.', sent: sent);
   }
@@ -161,6 +167,14 @@ class _ProductScreenState extends State<ProductScreen> {
     ),
     body: FormBody(
       onSubmit: _save,
+      andContinue: switch (widget.onComplete) {
+        final onComplete? => (
+          label: 'Salvar e completar',
+          hint: 'Abre o cadastro para você montar a ficha técnica e informar o resto.',
+          onSaved: () => onComplete(_created!),
+        ),
+        null => null,
+      },
       children: [
         if (widget.type == null)
           ChoiceList(

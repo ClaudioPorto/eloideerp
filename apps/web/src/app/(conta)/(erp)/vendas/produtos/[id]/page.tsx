@@ -25,6 +25,7 @@ import {
 import { UNITS } from '../../../../../../lib/units';
 import { formatUnitCost, isTrip, profitOf } from '../../../../../../lib/vehicles';
 import { findProduct } from '../find-product';
+import { EditProduct } from '../product-forms';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
 import { Forecast } from './forecast';
@@ -51,6 +52,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
         title={product.name}
         parent={{ href: '/vendas/produtos', label: 'Produtos e serviços' }}
       />
+      <EditProduct companyId={company.id} product={product} />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Cost product={product} />
