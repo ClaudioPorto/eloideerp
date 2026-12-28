@@ -8,14 +8,21 @@ const TONES = {
 };
 export type Tone = keyof typeof TONES;
 
+interface IconTileProps {
+  icon: LucideIcon;
+  tone?: Tone;
+  /** O do título da tela, maior quando há espaço. */
+  large?: boolean;
+}
+
 /** Ícone sobre um quadrado colorido. É só decorativo: o texto ao lado diz o mesmo. */
-export function IconTile({ icon: Icon, tone = 'neutral' }: { icon: LucideIcon; tone?: Tone }) {
+export function IconTile({ icon: Icon, tone = 'neutral', large = false }: IconTileProps) {
   return (
     <span
       aria-hidden="true"
-      className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${TONES[tone]}`}
+      className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${large ? 'sm:size-16 sm:rounded-2xl' : ''} ${TONES[tone]}`}
     >
-      <Icon className="size-6" strokeWidth={1.75} />
+      <Icon className={`size-6 ${large ? 'sm:size-8' : ''}`} strokeWidth={1.75} />
     </span>
   );
 }

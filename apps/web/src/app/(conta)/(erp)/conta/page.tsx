@@ -1,10 +1,11 @@
-import { CircleUserRound } from 'lucide-react';
+import { CircleUserRound, Database, FileText, Fingerprint } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnableBiometrics, RemoveDevice } from '../../../../components/biometrics';
 import { PageHeader } from '../../../../components/page-header';
+import { Panel } from '../../../../components/panel';
 import { SignOutButtons } from '../../../../components/sign-out-buttons';
-import { cardClass, linkClass } from '../../../../components/ui';
+import { linkClass } from '../../../../components/ui';
 import { contractTerm } from '../../../../lib/contract';
 import { formatDate, todayInBrazil } from '../../../../lib/dates';
 import { type Capability, getTrustedDevices } from '../../../../lib/session';
@@ -23,13 +24,10 @@ export default async function AccountPage() {
   const devices = await getTrustedDevices();
   return (
     <>
-      <PageHeader icon={CircleUserRound} title="Conta">
+      <PageHeader icon={CircleUserRound} title="Conta" parent={{ label: 'Configurações' }}>
         Você entrou como {me.name} ({me.email}).
       </PageHeader>
-      <section aria-labelledby="contrato" className={`${cardClass} flex flex-col gap-2`}>
-        <h2 id="contrato" className="text-xl font-semibold">
-          Contrato
-        </h2>
+      <Panel icon={FileText} title="Contrato">
         <p>{contractTerm(contract)}</p>
         <p>Recursos disponíveis:</p>
         <ul className="list-inside list-disc">
@@ -37,11 +35,8 @@ export default async function AccountPage() {
             <li key={capability}>{RESOURCES[capability]}</li>
           ))}
         </ul>
-      </section>
-      <section aria-labelledby="biometria" className={`${cardClass} flex flex-col gap-3`}>
-        <h2 id="biometria" className="text-xl font-semibold">
-          Entrar com digital, rosto ou PIN
-        </h2>
+      </Panel>
+      <Panel icon={Fingerprint} title="Entrar com digital, rosto ou PIN">
         <p>
           Entre no site sem digitar a senha, com o mesmo que desbloqueia o seu aparelho. A digital e
           o rosto nunca saem dele.
@@ -60,16 +55,13 @@ export default async function AccountPage() {
           </ul>
         )}
         <EnableBiometrics />
-      </section>
-      <section aria-labelledby="dados" className={`${cardClass} flex flex-col gap-2`}>
-        <h2 id="dados" className="text-xl font-semibold">
-          Seus dados
-        </h2>
+      </Panel>
+      <Panel icon={Database} title="Seus dados">
         <p>Baixe uma cópia de tudo o que está guardado ou peça a exclusão.</p>
         <Link href="/conta/dados" className={`${linkClass} self-start py-2`}>
           Baixar ou excluir meus dados
         </Link>
-      </section>
+      </Panel>
       <SignOutButtons />
     </>
   );

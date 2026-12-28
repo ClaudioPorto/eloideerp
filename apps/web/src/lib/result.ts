@@ -1,3 +1,5 @@
+import { formatShortMonth } from './dates';
+import { formatReais } from './money';
 import type { Result } from './session';
 
 const NAMES = {
@@ -18,3 +20,7 @@ export function resultItems(result: Result | null | undefined): Result['categori
     })),
   ];
 }
+
+/** "Em nov: R$ 5.900,00", para comparar com o mês da tela. */
+export const monthNote = (month: string, value: string | undefined): string | undefined =>
+  value && `Em ${formatShortMonth(month)}: ${formatReais(value)}`;

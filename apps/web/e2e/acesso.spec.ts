@@ -105,6 +105,26 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   await nav.getByRole('link', { name: 'Financeiro' }).click();
   await expect(page).toHaveURL('/financeiro');
+  if (!isPhone) {
+    // Recolhido, o menu mostra só os ícones, e as telas da área vão para o alto. A escolha fica.
+    await page.getByRole('button', { name: 'Recolher o menu lateral' }).click();
+    const areaNav = page.getByRole('navigation', { name: 'Telas de Financeiro' });
+    await expect(areaNav.getByRole('link', { name: 'Fluxo de caixa' })).toBeVisible();
+    await page.reload();
+    await expect(nav.getByRole('link', { name: 'Fluxo de caixa' })).toBeHidden();
+    await expect(nav.getByRole('link', { name: 'Financeiro' })).toBeVisible();
+    await expectAccessible(page);
+    await page.getByRole('button', { name: 'Abrir o menu lateral' }).click();
+    await expect(nav.getByRole('link', { name: 'Fluxo de caixa' })).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('searchbox', { name: 'Buscar em todo o sistema' })).toBeFocused();
+    await page.getByRole('button', { name: 'Pessoa de Teste' }).click();
+    await expect(
+      page.getByRole('dialog', { name: 'Sua conta' }).getByRole('button', { name: 'Sair' }),
+    ).toBeVisible();
+    await expectAccessible(page);
+    await page.keyboard.press('Escape');
+  }
   await expect(page.getByText('Nenhuma entrada ou saída neste mês.')).toBeVisible();
   await expectAccessible(page);
   await nav.getByRole('link', { name: 'Cadastros' }).click();
@@ -227,7 +247,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await pick('Entrada');
   await page.getByLabel('Descrição', { exact: true }).fill('Encomenda');
   await page.getByLabel('Valor (R$)').fill('100,10');
-  await page.getByLabel('Vencimento').fill('2025-02-10');
+  await page.getByLabel('Vencimento', { exact: true }).fill('2025-02-10');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(row('Encomenda')).toContainText('10/02/2025');
@@ -324,7 +344,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Descrição', { exact: true }).fill('Venda grande');
   await page.getByLabel('Valor (R$)').fill('81.000,01');
   await page.getByLabel('Data da venda').fill('2025-03-10');
-  await page.getByLabel('Vencimento').fill('2025-03-10');
+  await page.getByLabel('Vencimento', { exact: true }).fill('2025-03-10');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(row('Venda grande')).toBeVisible();
   await page.goto('/fiscal?ano=2025');
@@ -426,7 +446,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Valor (R$)').fill('100');
   await page.getByLabel('Cliente, se quiser').selectOption('Maria Fictícia');
   await page.getByLabel('Número de parcelas').fill('3');
-  await page.getByLabel('Vencimento').fill('2025-01-31');
+  await page.getByLabel('Vencimento', { exact: true }).fill('2025-01-31');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('rowheader')).toHaveText(['Bolo (1/3)', 'Bolo (2/3)', 'Bolo (3/3)']);
   await expect(row('Bolo (2/3)')).toContainText('28/02/2025');
@@ -493,7 +513,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await pick('Ainda não recebi');
   await expect(page.getByLabel('Valor (R$)')).toHaveValue('90');
   await page.getByLabel('Número de parcelas').fill('2');
-  await page.getByLabel('Vencimento').fill('2025-03-10');
+  await page.getByLabel('Vencimento', { exact: true }).fill('2025-03-10');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page).toHaveURL('/financeiro/titulos');
@@ -847,7 +867,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Cliente aprovou' }).click();
   await expectAccessible(page);
   await page.getByText('Ainda não', { exact: true }).click();
-  await expect(page.getByLabel('Vencimento')).toBeVisible();
+  await expect(page.getByLabel('Vencimento', { exact: true })).toBeVisible();
   await expectAccessible(page);
   await page.getByText('Sim, já recebi').click();
   await page.getByRole('button', { name: 'Registrar venda' }).click();
@@ -1009,11 +1029,12 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(notices.getByRole('link', { name: 'Ver a página de avisos' })).toBeInViewport({
     ratio: 1,
   });
-  await expectAccessible(page);
+  await expectAccessible(page, '[role="dialog"]');
   await page.keyboard.press('Escape');
   await expect(notices).toBeHidden();
   await expect(bell).toBeFocused();
   await page.setViewportSize(viewport);
+  await expectAccessible(page);
   await bell.click();
   await notices
     .getByRole('link', { name: /^Farinha/ })
@@ -1082,7 +1103,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Valor da compra (R$)').fill('31,40');
   await page.getByText('Ainda não paguei').click();
   await expectAccessible(page);
-  await page.getByLabel('Vencimento').fill('2090-01-10');
+  await page.getByLabel('Vencimento', { exact: true }).fill('2090-01-10');
   await page.getByRole('button', { name: 'Colocar no estoque' }).click();
   await expect(page.getByText('já está no estoque')).toBeVisible();
   await expect(order).toContainText('(chegou 4,5 kg)');

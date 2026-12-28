@@ -9,8 +9,10 @@ import {
   useId,
   useState,
 } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, ReceiptText } from 'lucide-react';
 import type { ActionResult } from '../lib/api-client';
+import { Columns } from './columns';
+import { Panel } from './panel';
 import { primaryButtonClass, secondaryButtonClass } from './ui';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -161,10 +163,19 @@ interface FormProps {
   submitLabel: string;
   submit: (data: FormData) => Promise<ActionResult>;
   onSuccess: () => void;
+  /** Formulário de página inteira: o resumo fica ao lado, junto do botão que envia. */
+  summary?: ReactNode;
   andContinue?: SaveAndContinue;
 }
 
-export function Form({ children, submitLabel, submit, onSuccess, andContinue }: FormProps) {
+export function Form({
+  children,
+  submitLabel,
+  submit,
+  onSuccess,
+  summary,
+  andContinue,
+}: FormProps) {
   const hintId = useId();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -183,10 +194,8 @@ export function Form({ children, submitLabel, submit, onSuccess, andContinue }: 
     else onSuccess();
   }
 
-  return (
-    // `method="post"`: se o envio ocorrer antes do JavaScript, a senha não vai para a URL.
-    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-5">
-      {children}
+  const footer = (
+    <>
       <p role="alert" className="font-medium text-acao empty:hidden">
         {error}
       </p>
@@ -208,6 +217,30 @@ export function Form({ children, submitLabel, submit, onSuccess, andContinue }: 
             {andContinue.hint}
           </p>
         </div>
+      )}
+    </>
+  );
+
+  return (
+    // `method="post"`: se o envio ocorrer antes do JavaScript, a senha não vai para a URL.
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-5">
+      {summary ? (
+        <Columns
+          layout="form"
+          aside={
+            <Panel icon={ReceiptText} title="Resumo">
+              {summary}
+              {footer}
+            </Panel>
+          }
+        >
+          {children}
+        </Columns>
+      ) : (
+        <>
+          {children}
+          {footer}
+        </>
       )}
     </form>
   );
