@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   Package,
   PackageSearch,
+  ReceiptText,
   Repeat,
   Scale,
   Settings,
@@ -31,6 +32,8 @@ export interface Screen {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Recurso que esta tela usa além do da área. */
+  needs?: Capability;
 }
 
 export interface Area {
@@ -62,7 +65,10 @@ const AREAS: Area[] = [
     label: 'Vendas',
     icon: ShoppingCart,
     ownerNeeds: 'FINANCIAL',
-    screens: [{ href: '/vendas', label: 'Orçamentos', icon: ShoppingCart }],
+    screens: [
+      { href: '/vendas', label: 'Orçamentos', icon: ShoppingCart },
+      { href: '/vendas/notas', label: 'Notas fiscais', icon: ReceiptText, needs: 'FISCAL' },
+    ],
   },
   {
     label: 'Financeiro',
@@ -116,4 +122,11 @@ export interface Access {
 
 /** As que a pessoa pode abrir. Só decide o que mostrar: quem autoriza é a API. */
 export const areasFor = ({ isOwner, capabilities }: Access): Area[] =>
-  AREAS.filter(({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)));
+  AREAS.filter(
+    ({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)),
+  ).map((area) => {
+    // A primeira tela de cada área só depende do recurso da própria área.
+    const [first, ...others] = area.screens;
+    const allowed = others.filter(({ needs }) => !needs || capabilities.includes(needs));
+    return { ...area, screens: [first, ...allowed] };
+  });

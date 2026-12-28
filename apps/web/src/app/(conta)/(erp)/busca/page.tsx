@@ -8,6 +8,7 @@ import { MIN_QUERY, type ResultGroup, searchData, searchScreens } from '../../..
 import {
   type Company,
   getContacts,
+  getFiscalDocuments,
   getProducts,
   getPurchaseOrders,
   getQuotes,
@@ -30,7 +31,11 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
   const canSearch = query.length >= MIN_QUERY;
   const found =
     canSearch && isOwner && capabilities.includes('FINANCIAL')
-      ? await Promise.all(companies.map((company) => searchCompany(company, query)))
+      ? await Promise.all(
+          companies.map((company) =>
+            searchCompany(company, query, capabilities.includes('FISCAL')),
+          ),
+        )
       : [];
   const groups = canSearch
     ? [searchScreens({ isOwner, capabilities }, query), ...found.flat()].filter(
@@ -40,7 +45,8 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
   return (
     <>
       <PageHeader icon={Search} title="Busca">
-        Procure por nome, documento, telefone, produto, número de orçamento, descrição ou valor.
+        Procure por nome, documento, telefone, produto, número de orçamento ou de nota, descrição ou
+        valor.
       </PageHeader>
       <SearchForm query={query} className="w-full max-w-xl" />
       <p role="status">
@@ -59,17 +65,24 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
   );
 }
 
-async function searchCompany({ id }: Company, query: string): Promise<ResultGroup[]> {
-  const [contacts, products, vehicles, orders, movements, ...quotes] = await Promise.all([
-    getContacts(id),
-    getProducts(id),
-    getVehicles(id),
-    getPurchaseOrders(id),
-    searchMovements(id, query),
-    getQuotes(id, 'OPEN'),
-    getQuotes(id, 'APPROVED'),
-    getQuotes(id, 'DECLINED'),
-  ]);
+async function searchCompany(
+  { id }: Company,
+  query: string,
+  hasFiscal: boolean,
+): Promise<ResultGroup[]> {
+  const [contacts, products, vehicles, orders, movements, documents, ...quotes] = await Promise.all(
+    [
+      getContacts(id),
+      getProducts(id),
+      getVehicles(id),
+      getPurchaseOrders(id),
+      searchMovements(id, query),
+      hasFiscal ? getFiscalDocuments(id) : [],
+      getQuotes(id, 'OPEN'),
+      getQuotes(id, 'APPROVED'),
+      getQuotes(id, 'DECLINED'),
+    ],
+  );
   return searchData(
     {
       contacts,
@@ -77,6 +90,7 @@ async function searchCompany({ id }: Company, query: string): Promise<ResultGrou
       vehicles,
       orders,
       movements,
+      documents,
       quotes: quotes.flat().sort((a, b) => b.number - a.number),
     },
     query,

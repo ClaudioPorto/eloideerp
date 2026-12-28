@@ -324,6 +324,26 @@ export class Person {
         .send({ id: randomUUID(), categoryId: ids.categoryId, saleDate: '2025-01-12', payment })
         .expect(200);
     }
+    const { body: sold } = await this.http.get(`${path}/quotes?status=APPROVED`).expect(200);
+    const documentId = randomUUID();
+    await this.http
+      .post(`${path}/fiscal-documents`)
+      .send({
+        id: documentId,
+        kind: 'NFCE',
+        contactId: contact.body.id,
+        quoteId: sold[0].id,
+        competenceDate: '2025-01-12',
+        items: [
+          {
+            description: 'Bolo fictício',
+            productId: product.body.id,
+            quantity: '1.5',
+            unitPrice: '40.00',
+          },
+        ],
+      })
+      .expect(201);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -349,6 +369,7 @@ export class Person {
       titleId: title.body.id as string,
       recurringTitleId: recurring.body.id as string,
       quoteId,
+      documentId,
       productId: product.body.id as string,
       productionId,
       orderId,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { checkDigit } from '../src/modules/fiscal/documents/access-key.ts';
 import { todayInBrazil } from '../src/shared/time/civil-date.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
@@ -439,6 +440,37 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/gross-revenue/categories/${categoryId}`,
     body: { fromYear: 2025, activity: 'COMMERCE' },
   }),
+  'GET /v1/companies/:companyId/fiscal-documents': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents`,
+  }),
+  'POST /v1/companies/:companyId/fiscal-documents': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents`,
+    body: { id: randomUUID(), ...documentBody },
+  }),
+  'GET /v1/companies/:companyId/fiscal-documents/:documentId': ({ companyId, documentId }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents/${documentId}`,
+  }),
+  'PUT /v1/companies/:companyId/fiscal-documents/:documentId': ({ companyId, documentId }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents/${documentId}`,
+    body: documentBody,
+  }),
+  'DELETE /v1/companies/:companyId/fiscal-documents/:documentId': ({ companyId, documentId }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents/${documentId}`,
+  }),
+  'PUT /v1/companies/:companyId/fiscal-documents/:documentId/issue': ({
+    companyId,
+    documentId,
+  }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents/${documentId}/issue`,
+    body: { accessKey: ACCESS_KEY + checkDigit(ACCESS_KEY), issuedOn: '2025-01-12' },
+  }),
+  'PUT /v1/companies/:companyId/fiscal-documents/:documentId/cancellation': ({
+    companyId,
+    documentId,
+  }) => ({
+    path: `/v1/companies/${companyId}/fiscal-documents/${documentId}/cancellation`,
+    body: { cancelledOn: null },
+  }),
   'GET /v1/companies/:companyId/mei-obligations': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/mei-obligations?year=2025`,
   }),
@@ -454,6 +486,15 @@ const quoteBody = (contactId: string) => ({
   items: [{ description: 'Bolo', quantity: '1', unitPrice: '10' }],
 });
 
+/** De uma NFC-e do CNPJ fictício, sem o dígito verificador. */
+const ACCESS_KEY = '43250112ABC34501DE3565001000000001100000123';
+
+const documentBody = {
+  kind: 'NFSE',
+  competenceDate: '2025-01-12',
+  items: [{ description: 'Conserto', quantity: '1', unitPrice: '10' }],
+};
+
 interface Target {
   companyId: string;
   accountId: string;
@@ -463,6 +504,7 @@ interface Target {
   titleId: string;
   recurringTitleId: string;
   quoteId: string;
+  documentId: string;
   productId: string;
   ingredientId: string;
   vehicleId: string;
@@ -542,6 +584,7 @@ it.each(Object.entries(REQUESTS))(
       titleId: randomUUID(),
       recurringTitleId: randomUUID(),
       quoteId: randomUUID(),
+      documentId: randomUUID(),
       productId: randomUUID(),
       ingredientId: randomUUID(),
       vehicleId: randomUUID(),

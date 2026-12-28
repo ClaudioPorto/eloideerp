@@ -39,6 +39,8 @@ export const EXPORTED_TABLES = {
   vehicle_log: 'Km anotados, abastecimentos e trocas de cada veículo.',
   revenue_classification: 'Atividade de cada categoria na receita bruta do MEI.',
   mei_obligation_record: 'DAS e declarações que você informou ter pago ou entregue.',
+  fiscal_document: 'Notas fiscais que você preparou, com a chave das emitidas.',
+  fiscal_document_item: 'O que cada nota fiscal leva, com quantidade e preço.',
   deletion_request: 'Pedidos de exclusão dos dados.',
   audit_event: 'Registro das ações importantes: quem fez, o quê e quando.',
 } as const;

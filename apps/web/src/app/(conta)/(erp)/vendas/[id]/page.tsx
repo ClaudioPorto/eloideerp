@@ -6,18 +6,22 @@ import { PageHeader } from '../../../../../components/page-header';
 import { cardClass, linkClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatCnpj, formatDocument } from '../../../../../lib/document';
+import { documentTitle } from '../../../../../lib/fiscal-documents';
 import { formatReais } from '../../../../../lib/money';
 import { formatQuantity, quoteText } from '../../../../../lib/quote';
 import {
   type Company,
   getAccounts,
   getCategories,
+  getFiscalDocuments,
   getProducts,
   type Quote,
 } from '../../../../../lib/session';
 import { shortages } from '../../../../../lib/stock';
 import { formatKm, formatUnitCost } from '../../../../../lib/vehicles';
+import { requireWorkspace } from '../../../../../lib/workspace';
 import { findQuote } from '../find-quote';
+import { DocumentStatus } from '../notas/status';
 import { ShareDocument } from '../share-document';
 import { ShortageList } from '../shortage-list';
 import { QuoteStatus } from '../status';
@@ -33,6 +37,7 @@ export default async function QuotePage({ params }: PageProps<'/vendas/[id]'>) {
   const found = await findQuote((await params).id);
   if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
   const { company, quote } = found;
+  const { capabilities } = await requireWorkspace();
   const today = todayInBrazil();
   return (
     <>
@@ -46,6 +51,9 @@ export default async function QuotePage({ params }: PageProps<'/vendas/[id]'>) {
       </div>
       <Result quote={quote} />
       <Answer company={company} quote={quote} today={today} />
+      {quote.sale && capabilities.includes('FISCAL') && (
+        <FiscalDocuments company={company} quote={quote} />
+      )}
       <Paper company={company} quote={quote} />
       <div className="flex flex-wrap items-start gap-3 print:hidden">
         <ShareDocument
@@ -131,6 +139,41 @@ async function Answer({ company, quote, today }: AnswerProps) {
         today={today}
       />
       <AnswerButton companyId={company.id} quoteId={id} answer="decline" />
+    </section>
+  );
+}
+
+/** Notas feitas desta venda. Com produtos e serviços, são duas. */
+async function FiscalDocuments({ company, quote }: { company: Company; quote: Quote }) {
+  const documents = (await getFiscalDocuments(company.id)).filter(
+    ({ quoteId }) => quoteId === quote.id,
+  );
+  return (
+    <section
+      aria-labelledby="notas"
+      className={`${cardClass} flex max-w-3xl flex-col items-start gap-3 print:hidden`}
+    >
+      <h2 id="notas" className="text-lg font-semibold">
+        Notas fiscais
+      </h2>
+      {documents.length > 0 && (
+        <ul className="flex flex-col">
+          {documents.map((document) => (
+            <li key={document.id} className="flex flex-wrap items-center gap-x-3">
+              <Link
+                href={`/vendas/notas/${document.id}`}
+                className={`${linkClass} flex min-h-11 items-center`}
+              >
+                {documentTitle(document)}
+              </Link>
+              <DocumentStatus document={document} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <Link href={`/vendas/notas/nova?orcamento=${quote.id}`} className={secondaryButtonClass}>
+        {documents.length > 0 ? 'Preparar outra nota' : 'Preparar nota fiscal'}
+      </Link>
     </section>
   );
 }

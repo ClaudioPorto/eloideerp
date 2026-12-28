@@ -71,6 +71,11 @@ export class CompaniesService {
     if (count === 0) throw new NotFoundException('Empresa não encontrada.');
   }
 
+  /** Se o CNPJ, sem pontuação, é de um estabelecimento da empresa. */
+  async hasCnpj(tx: TenantTransaction, tenantId: string, companyId: string, cnpj: string) {
+    return (await tx.establishment.count({ where: { tenantId, companyId, cnpj } })) > 0;
+  }
+
   async list(tenantId: string) {
     const companies = await this.database.withTenant(tenantId, (tx) =>
       tx.company.findMany({

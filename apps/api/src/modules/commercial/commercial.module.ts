@@ -26,5 +26,6 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     StockService,
     VehiclesService,
   ],
+  exports: [ProductsService, QuotesService],
 })
 export class CommercialModule {}

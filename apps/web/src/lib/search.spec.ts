@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
 import { searchData, searchScreens } from './search';
-import type { Contact, FoundMovement, Product, PurchaseOrder, Quote, Vehicle } from './session';
+import type {
+  Contact,
+  FiscalDocument,
+  FoundMovement,
+  Product,
+  PurchaseOrder,
+  Quote,
+  Vehicle,
+} from './session';
 
 const contact = (name: string, data: Partial<Contact> = {}): Contact => ({
   id: name,
@@ -54,7 +62,15 @@ const movement: FoundMovement = {
   cancelled: true,
 };
 
-const NOTHING = { contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] };
+const NOTHING = {
+  contacts: [],
+  products: [],
+  vehicles: [],
+  quotes: [],
+  orders: [],
+  documents: [],
+  movements: [],
+};
 
 const titles = (query: string, data: Partial<Parameters<typeof searchData>[0]>) =>
   searchData({ ...NOTHING, ...data }, query).map(({ title, results }) => [
@@ -117,4 +133,21 @@ it('acha as telas que a pessoa pode abrir', () => {
   expect(screens('fluxo')).toEqual(['Fluxo de caixa']);
   expect(screens('fluxo', false)).toEqual([]);
   expect(screens('obrigacoes')).toEqual([]);
+});
+
+it('acha a nota fiscal pelo número, pelo cliente e pela chave', () => {
+  const document = {
+    id: 'nota',
+    kind: 'NFSE',
+    number: '42',
+    accessKey: '4319900',
+    contact: { id: 'joao', name: 'João Fictício', document: null },
+    items: [{ description: 'Conserto' }],
+    total: '60.00',
+    competenceDate: '2026-12-20',
+    issuedOn: '2026-12-21',
+  } as FiscalDocument;
+  for (const query of ['nfs-e 42', 'joao conserto', '4319900']) {
+    expect(titles(query, { documents: [document] })).toEqual([['Notas fiscais', 'NFS-e 42']]);
+  }
 });
