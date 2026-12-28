@@ -55,6 +55,11 @@ export function categoryFilter(categories: Category[], used: { id: string; name:
       ...used.filter(({ id }) => !byId.has(id)).map(({ id, name }) => [id, name]),
     ]) as Record<string, string>,
     lineageOf,
+    /** Categoria principal em que os valores desta somam. */
+    rootOf: ({ id, name }: { id: string; name: string }) => {
+      const { id: rootId, name: rootName } = byId.get(lineageOf(id)[0]!) ?? { id, name };
+      return { id: rootId, name: rootName };
+    },
     /** Nome com o das categorias que a reúnem, para a busca achar por qualquer um. */
     pathOf: ({ id, name }: { id: string; name: string }) => byId.get(id)?.path ?? name,
   };

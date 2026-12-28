@@ -25,3 +25,9 @@ export function toAmount(cents: bigint): string {
 /** Soma valores da API, sem passar por ponto flutuante. */
 export const sumAmounts = (amounts: string[]): string =>
   toAmount(amounts.reduce((total, amount) => total + toCents(amount), 0n));
+
+/** `a` menos `b`, com sinal. */
+export function subtractAmounts(a: string, b: string): string {
+  const cents = toCents(a) - toCents(b);
+  return cents < 0n ? `-${toAmount(-cents)}` : toAmount(cents);
+}

@@ -21,7 +21,8 @@ export function Brand({ negative = false }: { negative?: boolean }) {
       className={`inline-flex items-center gap-2 text-2xl font-bold ${negative ? 'text-white' : 'text-primaria'}`}
     >
       <Symbol negative={negative} />
-      <span>
+      {/* Com o menu lateral recolhido, só o símbolo aparece. */}
+      <span className="lg:group-data-collapsed/frame:sr-only">
         Eloide<span className={negative ? 'text-areia' : 'text-acao'}>ERP</span>
       </span>
     </span>

@@ -8,6 +8,8 @@ interface DropdownProps {
   className?: string;
   /** Nome do painel para leitores de tela. */
   label: string;
+  /** Largura máxima, em pixels. */
+  width?: number;
   children: ReactNode;
 }
 
@@ -15,7 +17,13 @@ interface DropdownProps {
 const GAP = 8;
 
 /** Painel logo abaixo do botão. O navegador fecha com Esc ou com um toque fora. */
-export function Dropdown({ button, className = '', label, children }: DropdownProps) {
+export function Dropdown({
+  button,
+  className = '',
+  label,
+  width: maxWidth = 400,
+  children,
+}: DropdownProps) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -25,7 +33,7 @@ export function Dropdown({ button, className = '', label, children }: DropdownPr
     const { bottom, right } = trigger.current.getBoundingClientRect();
     const { clientWidth, clientHeight } = document.documentElement;
     const { style } = event.currentTarget;
-    const width = Math.min(PANEL_WIDTH, clientWidth - 2 * GAP);
+    const width = Math.min(maxWidth, clientWidth - 2 * GAP);
     style.width = `${width}px`;
     style.left = `${Math.max(GAP, right - width)}px`;
     style.top = `${bottom + GAP + window.scrollY}px`;
@@ -56,5 +64,3 @@ export function Dropdown({ button, className = '', label, children }: DropdownPr
     </>
   );
 }
-
-const PANEL_WIDTH = 400;

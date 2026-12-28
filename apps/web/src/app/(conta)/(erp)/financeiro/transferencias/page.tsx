@@ -5,6 +5,7 @@ import { Area } from '../../../../../components/area';
 import { DataTable, type Row } from '../../../../../components/data-table';
 import { choicesOf } from '../../../../../components/filters';
 import { Chip } from '../../../../../components/icon-tile';
+import { Toolbar } from '../../../../../components/toolbar';
 import { PageHeader } from '../../../../../components/page-header';
 import { secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
@@ -53,9 +54,7 @@ async function Transfers({ company, month }: { company: Company; month: string }
   const active = accounts.filter(({ archived }) => !archived);
   return (
     <>
-      {active.length > 1 ? (
-        <AddTransfer companyId={company.id} accounts={active} today={todayInBrazil()} />
-      ) : (
+      {active.length < 2 && (
         <div className="flex flex-col items-start gap-4 rounded-2xl bg-areia p-6">
           <p>Para transferir, tenha pelo menos duas contas ativas.</p>
           <Link href="/financeiro/cadastros" className={secondaryButtonClass}>
@@ -63,34 +62,34 @@ async function Transfers({ company, month }: { company: Company; month: string }
           </Link>
         </div>
       )}
-      <section aria-labelledby="mes" className="flex flex-col gap-4">
-        <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
-          {formatMonth(month)}
-        </h2>
+      <Toolbar title={formatMonth(month)}>
         <MonthNav path={PATH} month={month} />
-        <DataTable
-          key={month}
-          label="Transferências"
-          searchLabel="Buscar por conta ou valor"
-          title="accounts"
-          columns={[
-            { key: 'date', label: 'Data', sorts: true },
-            { key: 'accounts', label: 'De onde para onde', sorts: true },
-            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
-            { key: 'status', label: 'Situação' },
-          ]}
-          filters={[
-            {
-              key: 'account',
-              label: 'Conta',
-              all: 'Todas',
-              options: choicesOf(transfers.flatMap(({ from, to }) => [from, to])),
-            },
-          ]}
-          empty="Nenhuma transferência neste mês."
-          rows={transfers.map((transfer) => transferRow(company.id, transfer))}
-        />
-      </section>
+        {active.length > 1 && (
+          <AddTransfer companyId={company.id} accounts={active} today={todayInBrazil()} />
+        )}
+      </Toolbar>
+      <DataTable
+        key={month}
+        label="Transferências"
+        searchLabel="Buscar por conta ou valor"
+        title="accounts"
+        columns={[
+          { key: 'date', label: 'Data', sorts: true },
+          { key: 'accounts', label: 'De onde para onde', sorts: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+          { key: 'status', label: 'Situação' },
+        ]}
+        filters={[
+          {
+            key: 'account',
+            label: 'Conta',
+            all: 'Todas',
+            options: choicesOf(transfers.flatMap(({ from, to }) => [from, to])),
+          },
+        ]}
+        empty="Nenhuma transferência neste mês."
+        rows={transfers.map((transfer) => transferRow(company.id, transfer))}
+      />
     </>
   );
 }

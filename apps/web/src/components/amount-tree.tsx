@@ -5,10 +5,9 @@ import { useState } from 'react';
 import { formatReais } from '../lib/money';
 import type { ResultItem } from '../lib/result';
 import { shareOf } from '../lib/table';
-import { cardClass, cardTitleClass, linkClass } from './ui';
+import { linkClass } from './ui';
 
 interface AmountTreeProps {
-  title: string;
   /** Do maior para o menor. */
   items: ResultItem[];
   /** Base das porcentagens. */
@@ -16,24 +15,21 @@ interface AmountTreeProps {
 }
 
 /** Total de cada categoria principal. Abrir uma mostra o que está dentro dela. */
-export function AmountTree({ title, items, total }: AmountTreeProps) {
+export function AmountTree({ items, total }: AmountTreeProps) {
   const [open, setOpen] = useState<string[]>([]);
   const groups = groupsOf(items);
   const allOpen = groups.every((id) => open.includes(id));
   return (
-    <div className={`${cardClass} flex flex-col gap-4`}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4">
-        <h3 className={cardTitleClass}>{title}</h3>
-        {groups.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setOpen(allOpen ? [] : groups)}
-            className={`${linkClass} min-h-11 text-sm`}
-          >
-            {allOpen ? 'Mostrar só os totais' : 'Mostrar as subcategorias'}
-          </button>
-        )}
-      </div>
+    <div className="flex flex-col gap-2">
+      {groups.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen(allOpen ? [] : groups)}
+          className={`${linkClass} min-h-11 self-start text-sm`}
+        >
+          {allOpen ? 'Mostrar só os totais' : 'Mostrar as subcategorias'}
+        </button>
+      )}
       <Level
         items={items}
         total={Number(total)}

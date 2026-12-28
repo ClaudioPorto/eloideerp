@@ -1,3 +1,5 @@
+import { formatShortMonth } from './dates';
+import { formatReais } from './money';
 import type { CategoryKind, Result } from './session';
 
 const NAMES = {
@@ -46,3 +48,7 @@ export function resultItems(result: Result | null | undefined, kind: CategoryKin
 
 // O número só define a ordem; o valor exibido vem do texto da API.
 const byAmount = (a: ResultItem, b: ResultItem) => Number(b.amount) - Number(a.amount);
+
+/** "Em nov: R$ 5.900,00", para comparar com o mês da tela. */
+export const monthNote = (month: string, value: string | undefined): string | undefined =>
+  value && `Em ${formatShortMonth(month)}: ${formatReais(value)}`;

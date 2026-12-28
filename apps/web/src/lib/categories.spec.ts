@@ -58,6 +58,11 @@ it('o filtro oferece a categoria pai do que está na lista e traz as subcategori
     nova: 'Nova',
   });
   expect(filter.lineageOf('filtro')).toEqual(['manutencao', 'oleo', 'filtro']);
+  expect(filter.rootOf({ id: 'filtro', name: 'Filtro' })).toEqual({
+    id: 'manutencao',
+    name: 'Manutenção',
+  });
+  expect(filter.rootOf({ id: 'nova', name: 'Nova' })).toEqual({ id: 'nova', name: 'Nova' });
   expect(filter.lineageOf('nova')).toEqual(['nova']);
   expect(filter.pathOf({ id: 'luz', name: 'Luz' })).toBe('Casa › Luz');
 });

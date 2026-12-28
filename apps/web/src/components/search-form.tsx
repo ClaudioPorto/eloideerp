@@ -1,8 +1,16 @@
 import { Search } from 'lucide-react';
 import Form from 'next/form';
+import { SearchShortcut } from './search-shortcut';
+
+interface SearchFormProps {
+  query?: string;
+  /** Aceita Ctrl + K. Só um campo por tela. */
+  shortcut?: boolean;
+  className?: string;
+}
 
 /** Busca geral. Sem JavaScript, continua funcionando como um formulário comum. */
-export function SearchForm({ query, className = '' }: { query?: string; className?: string }) {
+export function SearchForm({ query, shortcut = false, className = '' }: SearchFormProps) {
   return (
     <Form action="/busca" role="search" className={`relative ${className}`}>
       <Search
@@ -20,8 +28,10 @@ export function SearchForm({ query, className = '' }: { query?: string; classNam
         defaultValue={query}
         aria-label="Buscar em todo o sistema"
         placeholder="Buscar em todo o sistema"
+        aria-keyshortcuts={shortcut ? 'Control+K Meta+K' : undefined}
         className="min-h-11 w-full rounded-xl border border-primaria/60 bg-white pr-3 pl-10 text-base text-ellipsis placeholder:text-primaria"
       />
+      {shortcut && <SearchShortcut />}
     </Form>
   );
 }

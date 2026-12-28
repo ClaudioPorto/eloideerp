@@ -28,6 +28,7 @@ export interface Total {
   label: string;
   /** Valor no formato da API. */
   value: string;
+  note?: string | undefined;
   look: keyof typeof LOOKS;
 }
 
@@ -35,9 +36,9 @@ export interface Total {
 export function Totals({ items }: { items: Total[] }) {
   return (
     <Stats
-      items={items.map(({ label, value, look }) => {
+      items={items.map(({ label, value, note, look }) => {
         const [icon, tone] = LOOKS[look];
-        return { label, value: formatReais(value), icon, tone };
+        return { label, value: formatReais(value), note, icon, tone };
       })}
     />
   );

@@ -44,7 +44,7 @@ export function ProductPicker({ companyId, products, item, onPick, onCreate }: P
             label="Escolher da sua lista"
             name="product"
             required={false}
-            options={{ '': 'Escolha, ou digite abaixo' }}
+            options={{ '': 'Escolha ou digite o nome' }}
             groups={{ Produtos: ofKind('PRODUCT'), Serviços: ofKind('SERVICE') }}
             value={item.productId ?? ''}
             onChange={(event) => pick(products.find(({ id }) => id === event.target.value))}

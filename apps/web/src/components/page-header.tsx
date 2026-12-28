@@ -11,9 +11,11 @@ interface PageHeaderProps {
   parent?: { href?: string; label: string };
   /** Uma frase sobre a tela. */
   children?: ReactNode;
+  /** Botões da tela, à direita quando cabem. */
+  actions?: ReactNode;
 }
 
-export function PageHeader({ icon, title, parent, children }: PageHeaderProps) {
+export function PageHeader({ icon, title, parent, children, actions }: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-4">
       {parent && (
@@ -43,12 +45,15 @@ export function PageHeader({ icon, title, parent, children }: PageHeaderProps) {
           </ol>
         </nav>
       )}
-      <div className="flex items-start gap-4">
-        <IconTile icon={icon} tone="action" />
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-3xl font-bold wrap-anywhere">{title}</h1>
-          {children && <p className="max-w-3xl wrap-anywhere">{children}</p>}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="flex min-w-0 flex-1 basis-80 items-start gap-4 sm:items-center">
+          <IconTile icon={icon} tone="action" large />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="text-3xl font-bold wrap-anywhere">{title}</h1>
+            {children && <p className="max-w-3xl wrap-anywhere">{children}</p>}
+          </div>
         </div>
+        {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       </div>
     </div>
   );

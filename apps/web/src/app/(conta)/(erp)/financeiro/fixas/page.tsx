@@ -22,7 +22,13 @@ export default async function RecurringPage() {
         icon={Repeat}
         title="Contas fixas"
         parent={{ href: '/financeiro', label: 'Financeiro' }}
-      />
+      >
+        O que você paga ou recebe todo mês. Cada mês aparece sozinho em{' '}
+        <Link href="/financeiro/titulos" className={linkClass}>
+          A pagar e a receber
+        </Link>
+        , 30 dias antes, e você confirma o pagamento lá.
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <Recurring key={company.id} company={company} />}
       </Area>
@@ -41,13 +47,6 @@ async function Recurring({ company }: { company: Company }) {
   );
   return (
     <>
-      <p>
-        O que você paga ou recebe todo mês. Cada mês aparece sozinho em{' '}
-        <Link href="/financeiro/titulos" className={linkClass}>
-          A pagar e a receber
-        </Link>
-        , 30 dias antes, e você confirma o pagamento lá.
-      </p>
       <DataTable
         label="Contas fixas"
         searchLabel="Buscar por descrição, categoria ou nome"

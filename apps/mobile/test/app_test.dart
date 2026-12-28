@@ -1081,6 +1081,34 @@ Entrega no sábado.''');
     expect(find.textContaining('Estoque: 0\u00A0kg'), findsOneWidget);
   });
 
+  testWidgets('sem internet, salva um produto e já abre o cadastro para completar', (tester) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Adicionar');
+    // Sem o nome, não grava nem sai do formulário.
+    await tapText(tester, 'Salvar e completar');
+    expect(find.text('Informe o nome.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Nome'), 'Torta de limão');
+    await tapText(tester, 'Salvar e completar');
+    expect(find.text('Torta de limão'), findsOneWidget);
+    expect(find.text('Montar ficha técnica'), findsOneWidget);
+    expect(find.text('Atualizar estoque'), findsOneWidget);
+    expect(find.text('Adicionar fornecedor'), findsOneWidget);
+    await expectAccessible(tester);
+    // Voltar leva à lista, não ao formulário.
+    await back(tester);
+    expect(find.text('Produtos e estoque'), findsOneWidget);
+    expect(find.text('Torta de limão'), findsOneWidget);
+
+    api.routes['POST companies/c1/products'] = <String, Object?>{};
+    await reconnect(tester, api);
+    expect(body(api, 'POST', 'products')['name'], 'Torta de limão');
+  });
+
   testWidgets('monta a ficha técnica com um insumo novo, conta o estoque e apaga', (tester) async {
     final api = FakeApi();
     await open(tester, api);
