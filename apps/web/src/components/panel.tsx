@@ -8,12 +8,14 @@ interface PanelProps {
   title: string;
   /** Atalho para a tela com tudo, à direita do título. */
   link?: { href: string; label: string };
+  /** Quantos itens pedem atenção, em destaque. */
+  badge?: number;
   className?: string;
   children: ReactNode;
 }
 
 /** Bloco com ícone e título: painel lateral, parte de um formulário ou resumo. */
-export function Panel({ icon: Icon, title, link, className = '', children }: PanelProps) {
+export function Panel({ icon: Icon, title, link, badge, className = '', children }: PanelProps) {
   const id = useId();
   return (
     <section
@@ -25,6 +27,14 @@ export function Panel({ icon: Icon, title, link, className = '', children }: Pan
           <Icon aria-hidden="true" className="size-6 shrink-0 text-acao" strokeWidth={1.75} />
           {title}
         </h2>
+        {badge !== undefined && badge > 0 && (
+          <span
+            aria-hidden="true"
+            className="flex min-h-7 min-w-7 items-center justify-center rounded-full bg-acao px-2 text-sm font-semibold text-white"
+          >
+            {badge}
+          </span>
+        )}
         {link && (
           <Link href={link.href} className={`${linkClass} text-sm`}>
             {link.label}

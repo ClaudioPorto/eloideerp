@@ -230,6 +230,61 @@ it('categoria arquivada continua no resultado', async () => {
   expect(await result('2025-01')).toMatchObject({ income: '10.00' });
 });
 
+it('soma um período e separa por mês, com os mesmos totais de cada mês', async () => {
+  const { sales, rent, entry, title, settle, reverse, result, person, companyId } = await owner();
+  await entry(sales, '0.10', '2024-12-31');
+  await entry(sales, '0.20', '2025-01-31');
+  await entry(sales, '7', '2025-04-01');
+  await reverse(await entry(sales, '90', '2025-01-10'));
+  await settle(await title(rent, '50', '2025-02-10'), '51.50', { lateFee: '1.50' });
+  const get = async (path: string, query: object) =>
+    (
+      await person.http
+        .get(`/v1/companies/${companyId}/financial-result/${path}`)
+        .query(query)
+        .expect(200)
+    ).body as unknown;
+  const period = { from: '2024-12', to: '2025-03' };
+  const months = await get('months', period);
+  expect(months).toEqual([
+    { month: '2024-12', income: '0.10', expense: '0.00', result: '0.10' },
+    { month: '2025-01', income: '0.20', expense: '0.00', result: '0.20' },
+    { month: '2025-02', income: '0.00', expense: '50.00', result: '-50.00' },
+    { month: '2025-03', income: '0.00', expense: '1.50', result: '-1.50' },
+  ]);
+  for (const { month, ...totals } of months as { month: string }[]) {
+    expect(await result(month)).toMatchObject(totals);
+  }
+  expect(await get('period', period)).toMatchObject({
+    income: '0.30',
+    expense: '51.50',
+    result: '-51.20',
+    categories: [
+      { name: 'Aluguel', total: '50.00' },
+      { name: 'Vendas', total: '0.30' },
+    ],
+    adjustments: [{ type: 'LATE_FEE', kind: 'EXPENSE', amount: '1.50' }],
+  });
+});
+
+it('recusa período inválido', async () => {
+  const { person, companyId } = await owner();
+  for (const path of [
+    'financial-result/period',
+    'financial-result/months',
+    'financial-cash-flow/months',
+  ]) {
+    for (const query of [
+      {},
+      { from: '2025-01' },
+      { from: '2025-02', to: '2025-01' },
+      { from: '2023-01', to: '2025-01' },
+    ]) {
+      await person.http.get(`/v1/companies/${companyId}/${path}`).query(query).expect(400);
+    }
+  }
+});
+
 it('recusa mês inválido e quem não tem permissão', async () => {
   const { person, companyId, tenantId } = await owner();
   const path = `/v1/companies/${companyId}/financial-result`;

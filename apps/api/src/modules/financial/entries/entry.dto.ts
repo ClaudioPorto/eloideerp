@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { moneySchema } from '../../../shared/money/money.ts';
-import { todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { monthsOf, type Period, todayInBrazil } from '../../../shared/time/civil-date.ts';
 import type { Classification } from '../titles/title-edits.service.ts';
 import type { EntryEdit, NewEntry } from './entries.service.ts';
 
@@ -58,6 +58,17 @@ export const reasonSchema: z.ZodType<{ reason: string }> = z.object(
 export const monthSchema: z.ZodType<string> = z
   .string('Informe o mês no formato AAAA-MM.')
   .regex(/^20\d{2}-(0[1-9]|1[0-2])$/, 'Informe o mês no formato AAAA-MM.');
+
+/** Quantos meses cabem em uma consulta. */
+const MAX_MONTHS = 24;
+
+export const periodSchema: z.ZodType<Period> = z
+  .object({ from: monthSchema, to: monthSchema }, 'Informe o período.')
+  .refine(({ from, to }) => from <= to, 'O período termina antes de começar.')
+  .refine(
+    (period) => monthsOf(period).length <= MAX_MONTHS,
+    `Informe um período de até ${MAX_MONTHS} meses.`,
+  );
 
 export class ClassificationRequest {
   @ApiProperty({ format: 'uuid', description: 'Do mesmo tipo da atual: receita ou despesa' })

@@ -136,7 +136,7 @@ test('contratos: cadastra, avisa, renova e encerra', async ({ page }) => {
     .getByRole('link', { name: /CT-0002/ })
     .click();
   await expect(page.getByRole('region', { name: 'Garantias em vigor por tipo' })).toContainText(
-    'Só garantia1 (100%)',
+    'Só garantia1 garantia100%',
   );
   await page.getByRole('button', { name: 'Editar CT-0002' }).click();
   await expect(page.getByLabel('Garantia até')).toHaveAttribute('required');

@@ -1,13 +1,14 @@
-import { ArrowDownUp, Tags } from 'lucide-react';
+import { ArrowDownUp, ChartPie, Landmark } from 'lucide-react';
 import type { Metadata } from 'next';
-import { AmountBars } from '../../../../components/amount-bars';
 import { Area } from '../../../../components/area';
 import { Columns } from '../../../../components/columns';
 import { DataTable, type Row } from '../../../../components/data-table';
 import { Details } from '../../../../components/details';
+import { AmountDonut } from '../../../../components/donut-chart';
 import { choicesOf } from '../../../../components/filters';
 import { PageHeader } from '../../../../components/page-header';
 import { Panel } from '../../../../components/panel';
+import { Ranking } from '../../../../components/ranking';
 import { Tip } from '../../../../components/tip';
 import { Toolbar } from '../../../../components/toolbar';
 import { Totals } from '../../../../components/totals';
@@ -15,16 +16,21 @@ import { spentByCategory } from '../../../../lib/by-category';
 import { type CategoryFilter, categoryFilter } from '../../../../lib/categories';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { foldPayments, type InvoicePayment, isInvoicePayment } from '../../../../lib/invoices';
-import { formatReais, subtractAmounts } from '../../../../lib/money';
+import { formatReais, subtractAmounts, sumAmounts } from '../../../../lib/money';
+import { monthView } from '../../../../lib/period';
 import {
   type Company,
   type Entry,
   getAccounts,
   getCards,
+  getCashFlow,
   getCategories,
   getContacts,
   getEntries,
+  getMonthBalances,
 } from '../../../../lib/session';
+import { shareOf } from '../../../../lib/table';
+import { trendOf } from '../../../../lib/trend';
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddMovement } from './add-movement';
 import { EditEntry, EditInvoicePayment, type Registry } from './edit-record';
@@ -50,16 +56,16 @@ export default async function FinancialPage({ searchParams }: PageProps<'/financ
   );
 }
 
-/** Quantas categorias cabem na lateral. */
-const MAX_CATEGORIES = 6;
-
 async function Month({ company, month }: { company: Company; month: string }) {
-  const [accounts, cards, categories, contacts, data] = await Promise.all([
+  const view = monthView(month);
+  const [accounts, cards, categories, contacts, data, cashFlow, [before]] = await Promise.all([
     getAccounts(company.id),
     getCards(company.id),
     getCategories(company.id),
     getContacts(company.id),
     getEntries(company.id, month),
+    getCashFlow(company.id, month),
+    getMonthBalances(company.id, view.previous),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
@@ -80,6 +86,9 @@ async function Month({ company, month }: { company: Company; month: string }) {
   const spent = spentByCategory(
     entries.map((entry) => ({ ...entry, category: byCategory.rootOf(entry.category) })),
   );
+  const paidFrom = (cashFlow?.accounts ?? [])
+    .filter((account) => Number(account.expense) > 0)
+    .sort((a, b) => Number(b.expense) - Number(a.expense));
 
   return (
     <Columns
@@ -88,11 +97,24 @@ async function Month({ company, month }: { company: Company; month: string }) {
         <>
           {spent.length > 0 && (
             <Panel
-              icon={Tags}
+              icon={ChartPie}
               title="Saídas por categoria"
               link={{ href: `/financeiro/resultado?mes=${month}`, label: 'Ver resultado' }}
             >
-              <AmountBars items={spent} max={MAX_CATEGORIES} />
+              <AmountDonut items={spent} total={sumAmounts(spent.map(({ amount }) => amount))} />
+            </Panel>
+          )}
+          {paidFrom.length > 1 && (
+            <Panel icon={Landmark} title="De onde o dinheiro saiu">
+              <Ranking
+                items={paidFrom.map(({ id, name, expense: paid }) => ({
+                  id,
+                  name,
+                  note: shareOf(Number(paid), Number(expense)),
+                  value: formatReais(paid),
+                  size: Number(paid),
+                }))}
+              />
             </Panel>
           )}
           <Tip>
@@ -115,8 +137,18 @@ async function Month({ company, month }: { company: Company; month: string }) {
       </Toolbar>
       <Totals
         items={[
-          { label: 'Recebido', value: income, look: 'in' },
-          { label: 'Pago', value: expense, look: 'out' },
+          {
+            label: 'Recebido',
+            value: income,
+            trend: { ...view, change: trendOf(income, before?.income) },
+            look: 'in',
+          },
+          {
+            label: 'Pago',
+            value: expense,
+            trend: { ...view, change: trendOf(expense, before?.expense, 'down') },
+            look: 'out',
+          },
           { label: 'Diferença', value: subtractAmounts(income, expense), look: 'balance' },
         ]}
       />

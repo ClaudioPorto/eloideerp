@@ -24,7 +24,7 @@ export function PageHeader({ icon, title, parent, children, actions }: PageHeade
             <li>
               <Link
                 href="/painel"
-                aria-label="Início"
+                aria-label="Dashboard"
                 className="-ml-1 flex size-6 items-center justify-center"
               >
                 <House aria-hidden="true" className="size-4 text-primaria" />

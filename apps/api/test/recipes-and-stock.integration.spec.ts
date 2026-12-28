@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { todayInBrazil } from '../src/shared/time/civil-date.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
@@ -192,6 +193,28 @@ describe('estoque', () => {
       { kind: 'ENTRY', quantity: '5', counted: null, note: null },
     ]);
     expect(await actions()).toEqual(Array(4).fill('STOCK_MOVED'));
+  });
+
+  it('o resumo do mês junta todos os produtos e não traz os de outro mês', async () => {
+    const { flour, move, person, companyId } = await bakery();
+    const path = `/v1/companies/${companyId}/stock-movements`;
+    const month = todayInBrazil().slice(0, 7);
+    const before = (await person.http.get(path).query({ month }).expect(200)).body as {
+      count: number;
+    };
+    await move(flour.id, 'ENTRY', '5');
+    await move(flour.id, 'LOSS', '0.25');
+    const { body } = await person.http.get(path).query({ month }).expect(200);
+    expect(body).toMatchObject({
+      count: before.count + 2,
+      latest: [
+        { kind: 'LOSS', quantity: '-0.25', product: { id: flour.id, name: 'Farinha' } },
+        { kind: 'ENTRY', quantity: '5' },
+      ],
+    });
+    const other = await person.http.get(path).query({ month: '2025-01' }).expect(200);
+    expect(other.body).toEqual({ count: 0, latest: [] });
+    await person.http.get(path).expect(400);
   });
 
   it('repetir o pedido não conta duas vezes, nem com pedidos juntos', async () => {

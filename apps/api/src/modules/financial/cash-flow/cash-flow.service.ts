@@ -5,7 +5,13 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { fromDbDate, monthRange } from '../../../shared/time/civil-date.ts';
+import {
+  fromDbDate,
+  monthRange,
+  monthsOf,
+  type Period,
+  periodRange,
+} from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 
 /** O que mudou o saldo de uma conta em um período. */
@@ -70,6 +76,51 @@ export class CashFlowService {
           closing: moneyToJson(closing),
         })),
       };
+    });
+  }
+
+  /**
+   * O total de `month` em cada mês do período. O saldo inicial de uma conta aberta em um mês já faz
+   * parte do saldo de partida dele, como em `month`.
+   */
+  months(tenantId: string, companyId: string, period: Period) {
+    const range = periodRange(period);
+    return this.database.withTenant(tenantId, async (tx) => {
+      await this.companies.requireCompany(tx, tenantId, companyId);
+      const accounts = await tx.financialAccount.findMany({
+        where: { tenantId, companyId, openingDate: { lt: range.lt } },
+        select: { openingBalance: true, openingDate: true },
+      });
+      const sums = await tx.financialEntry.groupBy({
+        by: ['kind', 'paymentDate'],
+        where: { tenantId, companyId, paymentDate: { lt: range.lt }, reversal: null },
+        _sum: { amount: true },
+      });
+      const entries = sums.map(({ kind, paymentDate, _sum }) => ({
+        kind,
+        month: fromDbDate(paymentDate).slice(0, 7),
+        amount: _sum.amount ?? ZERO,
+      }));
+      const total = (kind: 'INCOME' | 'EXPENSE', isIn: (month: string) => boolean) =>
+        entries
+          .filter((entry) => entry.kind === kind && isIn(entry.month))
+          .reduce((sum, { amount }) => sum.plus(amount), ZERO);
+      return monthsOf(period).map((month) => {
+        const opening = accounts
+          .filter(({ openingDate }) => fromDbDate(openingDate).slice(0, 7) <= month)
+          .reduce((sum, { openingBalance }) => sum.plus(openingBalance), ZERO)
+          .plus(total('INCOME', (other) => other < month))
+          .minus(total('EXPENSE', (other) => other < month));
+        const income = total('INCOME', (other) => other === month);
+        const expense = total('EXPENSE', (other) => other === month);
+        return {
+          month,
+          opening: moneyToJson(opening),
+          income: moneyToJson(income),
+          expense: moneyToJson(expense),
+          closing: moneyToJson(opening.plus(income).minus(expense)),
+        };
+      });
     });
   }
 }

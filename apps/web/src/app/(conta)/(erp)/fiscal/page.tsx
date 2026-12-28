@@ -1,12 +1,16 @@
-import { Landmark } from 'lucide-react';
+import { ChartColumn, ChartPie, Landmark } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
+import { AmountDonut } from '../../../../components/donut-chart';
+import { MonthChart } from '../../../../components/month-chart';
 import { PageHeader } from '../../../../components/page-header';
+import { Panel } from '../../../../components/panel';
+import { PanelRow } from '../../../../components/panel-row';
 import { Toolbar } from '../../../../components/toolbar';
 import { Totals } from '../../../../components/totals';
-import { cardClass, cardTitleClass, linkClass } from '../../../../components/ui';
-import { formatMonth, isYear, todayInBrazil } from '../../../../lib/dates';
+import { cardClass, linkClass } from '../../../../components/ui';
+import { isYear, todayInBrazil } from '../../../../lib/dates';
 import { formatReais } from '../../../../lib/money';
 import { type Company, getGrossRevenue, type GrossRevenue } from '../../../../lib/session';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -41,7 +45,7 @@ export default async function GrossRevenuePage({ searchParams }: PageProps<'/fis
 async function YearRevenue({ company, year }: { company: Company; year: number }) {
   const revenue = await getGrossRevenue(company.id, year);
   if (!revenue) return null;
-  const { commerce, industry, service, total, pending, meiLimit, months, categories } = revenue;
+  const { commerce, industry, service, total, pending, meiLimit, categories } = revenue;
   return (
     <>
       <div className="flex flex-col gap-6">
@@ -62,7 +66,7 @@ async function YearRevenue({ company, year }: { company: Company; year: number }
             { label: 'Serviços', value: service, look: 'service' },
           ]}
         />
-        <Months months={months} />
+        <Charts revenue={revenue} />
       </div>
       <LimitUse limit={meiLimit} revenue={total} year={year} />
       <section aria-labelledby="categorias" className="flex flex-col gap-4">
@@ -109,23 +113,34 @@ const lateFees = (year: number) =>
     ? 'Até 2026, juros e multas por atraso do cliente também não são.'
     : 'A partir de 2027, juros e multas por atraso do cliente passam a contar.';
 
-function Months({ months }: { months: GrossRevenue['months'] }) {
-  const filled = months.filter(({ total, pending }) => total !== '0.00' || pending !== '0.00');
-  if (filled.length === 0) return <p>Nenhuma receita neste ano.</p>;
+function Charts({ revenue }: { revenue: GrossRevenue }) {
+  const { commerce, industry, service, total, pending, months } = revenue;
+  if (total === '0.00' && pending === '0.00') return <p>Nenhuma receita neste ano.</p>;
   return (
-    <div className={`${cardClass} flex flex-col gap-2`}>
-      <h3 className={cardTitleClass}>Por mês</h3>
-      <dl className="flex flex-col divide-y divide-areia">
-        {filled.map(({ month, total, pending }) => (
-          <div key={month} className="flex flex-wrap justify-between gap-x-4 py-2">
-            <dt className="first-letter:uppercase">{formatMonth(month)}</dt>
-            <dd>
-              {formatReais(total)}
-              {pending !== '0.00' && ` (mais ${formatReais(pending)} sem classificação)`}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <PanelRow layout="pair">
+      <Panel icon={ChartColumn} title="Receita bruta por mês">
+        <MonthChart
+          months={months.map(({ month }) => month)}
+          series={[
+            { label: 'Receita bruta', values: months.map((item) => item.total) },
+            ...(pending === '0.00'
+              ? []
+              : [{ label: 'Sem classificação', values: months.map((item) => item.pending) }]),
+          ]}
+        />
+      </Panel>
+      {total !== '0.00' && (
+        <Panel icon={ChartPie} title="De onde vem a receita">
+          <AmountDonut
+            items={[
+              { id: 'comercio', name: 'Comércio', amount: commerce },
+              { id: 'industria', name: 'Indústria', amount: industry },
+              { id: 'servicos', name: 'Serviços', amount: service },
+            ]}
+            total={total}
+          />
+        </Panel>
+      )}
+    </PanelRow>
   );
 }

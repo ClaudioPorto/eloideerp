@@ -6,6 +6,7 @@ export {
   type SupplierData,
 } from './contacts/contacts.service.ts';
 export { newSupplierSchema, NewSupplierRequest } from './contacts/contact.dto.ts';
+export { monthSchema } from './entries/entry.dto.ts';
 export { FinancialModule } from './financial.module.ts';
 export { type CompanyTarget, registryUpdate } from './registry.ts';
 export { ResultService } from './result/result.service.ts';

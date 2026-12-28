@@ -12,8 +12,9 @@ import {
 import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
+import type { Period } from '../../../shared/time/civil-date.ts';
 import { CurrentScope, type MembershipSummary } from '../../platform/index.ts';
-import { monthSchema, NamedReference } from '../entries/entry.dto.ts';
+import { monthSchema, NamedReference, periodSchema } from '../entries/entry.dto.ts';
 import { ResultService } from './result.service.ts';
 
 class CategoryAmountResponse extends NamedReference {
@@ -72,7 +73,26 @@ class ResultResponse {
   adjustments!: AdjustmentResponse[];
 }
 
+class MonthResultResponse {
+  @ApiProperty({ example: '2026-12' })
+  month!: string;
+
+  @ApiProperty({ example: '1000.00' })
+  income!: string;
+
+  @ApiProperty({ example: '400.00' })
+  expense!: string;
+
+  @ApiProperty({ example: '600.00', description: 'Receitas menos despesas; pode ser negativo' })
+  result!: string;
+}
+
 @ApiTags('financeiro')
+@ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
+@ApiForbiddenResponse({
+  description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
+})
+@ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
 @Controller('companies/:companyId/financial-result')
 export class ResultController {
   constructor(@Inject(ResultService) private readonly result: ResultService) {}
@@ -87,16 +107,40 @@ export class ResultController {
   @ApiQuery({ name: 'month', example: '2026-12' })
   @ApiOkResponse({ type: ResultResponse })
   @ApiBadRequestResponse({ description: 'Mês inválido' })
-  @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
-  @ApiForbiddenResponse({
-    description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
-  })
-  @ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
   month(
     @CurrentScope() scope: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Query('month', new ZodBodyPipe(monthSchema)) month: string,
   ): Promise<ResultResponse> {
     return this.result.month(scope.tenantId, companyId, month);
+  }
+  /** O mesmo resultado, somado em vários meses. */
+  @Get('period')
+  @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({ name: 'from', example: '2026-01' })
+  @ApiQuery({ name: 'to', example: '2026-12' })
+  @ApiOkResponse({ type: ResultResponse })
+  @ApiBadRequestResponse({ description: 'Período inválido ou com mais de 24 meses' })
+  period(
+    @CurrentScope() scope: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query(new ZodBodyPipe(periodSchema)) period: Period,
+  ): Promise<ResultResponse> {
+    return this.result.period(scope.tenantId, companyId, period);
+  }
+
+  /** Totais de cada mês do período, em ordem, com os meses sem movimento. */
+  @Get('months')
+  @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({ name: 'from', example: '2026-01' })
+  @ApiQuery({ name: 'to', example: '2026-12' })
+  @ApiOkResponse({ type: [MonthResultResponse] })
+  @ApiBadRequestResponse({ description: 'Período inválido ou com mais de 24 meses' })
+  months(
+    @CurrentScope() scope: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query(new ZodBodyPipe(periodSchema)) period: Period,
+  ): Promise<MonthResultResponse[]> {
+    return this.result.months(scope.tenantId, companyId, period);
   }
 }
