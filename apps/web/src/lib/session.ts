@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { cache } from 'react';
 import { API_URL } from './api-url';
+import type { Months } from './period';
 import type { Unit } from './units';
 
 export interface Me {
@@ -743,6 +744,16 @@ export const getStockMovements = async (companyId: string, productId: string) =>
   (await read<StockMovement[]>(`companies/${companyId}/products/${productId}/stock-movements`)) ??
   [];
 
+/** Quantos movimentos o estoque teve no mês e os mais novos dele, de todos os produtos. */
+export interface StockMonth {
+  count: number;
+  latest: (StockMovement & { product: Pick<Product, 'id' | 'name' | 'unit'> })[];
+}
+
+/** Movimentos do mês (AAAA-MM). Só para componentes de servidor. */
+export const getStockMonth = (companyId: string, month: string) =>
+  read<StockMonth>(`companies/${companyId}/stock-movements?month=${month}`);
+
 /** Entrada, saída ou valor a pagar ou a receber achado pela busca geral. */
 export interface FoundMovement {
   id: string;
@@ -787,6 +798,32 @@ export const getTitles = (companyId: string, filter: { month?: string; contactId
 /** Transferências do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getTransfers = (companyId: string, month: string) =>
   read<Transfer[]>(`companies/${companyId}/financial-transfers?month=${month}`);
+
+/** Totais de um mês: o que entrou, o que saiu e a diferença. */
+export interface MonthResult {
+  month: string;
+  income: string;
+  expense: string;
+  result: string;
+}
+
+/** O mesmo resultado, somado do primeiro ao último mês. Só para componentes de servidor. */
+export const getPeriodResult = (companyId: string, { from, to }: Months) =>
+  read<Result>(
+    `companies/${companyId}/financial-result/period?${new URLSearchParams({ from, to })}`,
+  );
+
+/** Resultado de cada mês, em ordem. Só para componentes de servidor. */
+export const getMonthResults = async (companyId: string, { from, to }: Months) =>
+  (await read<MonthResult[]>(
+    `companies/${companyId}/financial-result/months?${new URLSearchParams({ from, to })}`,
+  )) ?? [];
+
+/** Saldo de todas as contas em cada mês, em ordem. Só para componentes de servidor. */
+export const getMonthBalances = async (companyId: string, { from, to }: Months) =>
+  (await read<(Balance & { month: string })[]>(
+    `companies/${companyId}/financial-cash-flow/months?${new URLSearchParams({ from, to })}`,
+  )) ?? [];
 
 /** Fluxo de caixa do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getCashFlow = (companyId: string, month: string) =>

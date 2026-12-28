@@ -5,7 +5,13 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { fromDbDate, monthRange, yearRange } from '../../../shared/time/civil-date.ts';
+import {
+  fromDbDate,
+  monthsOf,
+  type Period,
+  periodRange,
+  yearRange,
+} from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { lineage } from '../categories/category-tree.ts';
 import { RecurringTitlesService } from '../recurring/recurring-titles.service.ts';
@@ -37,10 +43,16 @@ export class ResultService {
    * multa e o desconto só existem quando o pagamento acontece, e contam no mês dele.
    */
   month(tenantId: string, companyId: string, month: string) {
+    return this.period(tenantId, companyId, { from: month, to: month });
+  }
+
+  /** O mesmo, somado em todos os meses do período. */
+  period(tenantId: string, companyId: string, period: Period) {
+    const range = periodRange(period);
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
       await this.recurring.createDue(tx, tenantId, companyId);
-      const where = { tenantId, companyId, competenceDate: monthRange(month) };
+      const where = { tenantId, companyId, competenceDate: range };
       const entries = await tx.financialEntry.groupBy({
         by: ['categoryId'],
         where: { ...where, ...COUNTED_ENTRY },
@@ -56,7 +68,7 @@ export class ResultService {
         amounts.set(categoryId, (amounts.get(categoryId) ?? ZERO).plus(_sum.amount ?? ZERO));
       }
 
-      const adjustments = await monthAdjustments(tx, tenantId, companyId, month);
+      const adjustments = await adjustmentsIn(tx, tenantId, companyId, range);
 
       const categories = await tx.financialCategory.findMany({
         where: { tenantId, companyId },
@@ -92,6 +104,50 @@ export class ResultService {
         })),
         adjustments: adjustments.map((item) => ({ ...item, amount: moneyToJson(item.amount) })),
       };
+    });
+  }
+
+  /** Totais de cada mês do período, com o mesmo critério. */
+  months(tenantId: string, companyId: string, period: Period) {
+    const range = periodRange(period);
+    return this.database.withTenant(tenantId, async (tx) => {
+      await this.companies.requireCompany(tx, tenantId, companyId);
+      await this.recurring.createDue(tx, tenantId, companyId);
+      const where = { tenantId, companyId, competenceDate: range };
+      const entries = await tx.financialEntry.groupBy({
+        by: ['kind', 'competenceDate'],
+        where: { ...where, ...COUNTED_ENTRY },
+        _sum: { amount: true },
+      });
+      const titles = await tx.financialTitle.groupBy({
+        by: ['kind', 'competenceDate'],
+        where: { ...where, ...COUNTED_TITLE },
+        _sum: { amount: true },
+      });
+      const payments = await tx.financialEntry.groupBy({
+        by: ['kind', 'paymentDate'],
+        where: { tenantId, companyId, paymentDate: range, reversal: null },
+        _sum: { lateFee: true, discount: true },
+      });
+      const months = new Map(
+        monthsOf(period).map((month) => [month, { INCOME: ZERO, EXPENSE: ZERO }]),
+      );
+      const add = (date: Date, kind: 'INCOME' | 'EXPENSE', amount: Prisma.Decimal | null) => {
+        const totals = months.get(fromDbDate(date).slice(0, 7))!;
+        totals[kind] = totals[kind].plus(amount ?? ZERO);
+      };
+      for (const { kind, competenceDate, _sum } of [...entries, ...titles]) {
+        add(competenceDate, kind, _sum.amount);
+      }
+      for (const { kind, paymentDate, _sum } of payments) {
+        for (const item of toAdjustments({ kind, _sum })) add(paymentDate, item.kind, item.amount);
+      }
+      return [...months].map(([month, { INCOME, EXPENSE }]) => ({
+        month,
+        income: moneyToJson(INCOME),
+        expense: moneyToJson(EXPENSE),
+        result: moneyToJson(INCOME.minus(EXPENSE)),
+      }));
     });
   }
 
@@ -156,27 +212,34 @@ export class ResultService {
   }
 }
 
-/** Juros e descontos dos pagamentos do mês. O desconto tem o efeito contrário ao do título. */
-async function monthAdjustments(
+/** Juros e descontos dos pagamentos do período. */
+async function adjustmentsIn(
   tx: TenantTransaction,
   tenantId: string,
   companyId: string,
-  month: string,
+  range: { gte: Date; lt: Date },
 ) {
   const sums = await tx.financialEntry.groupBy({
     by: ['kind'],
-    where: { tenantId, companyId, paymentDate: monthRange(month), reversal: null },
+    where: { tenantId, companyId, paymentDate: range, reversal: null },
     _sum: { lateFee: true, discount: true },
     orderBy: { kind: 'asc' },
   });
-  return sums
-    .flatMap(({ kind, _sum }) => [
-      { type: 'LATE_FEE' as const, kind, amount: _sum.lateFee ?? ZERO },
-      {
-        type: 'DISCOUNT' as const,
-        kind: kind === 'INCOME' ? ('EXPENSE' as const) : ('INCOME' as const),
-        amount: _sum.discount ?? ZERO,
-      },
-    ])
-    .filter(({ amount }) => !amount.isZero());
+  return sums.flatMap(toAdjustments);
 }
+
+interface PaymentSum {
+  kind: 'INCOME' | 'EXPENSE';
+  _sum: { lateFee: Prisma.Decimal | null; discount: Prisma.Decimal | null };
+}
+
+/** O desconto tem o efeito contrário ao do título. */
+const toAdjustments = ({ kind, _sum }: PaymentSum) =>
+  [
+    { type: 'LATE_FEE' as const, kind, amount: _sum.lateFee ?? ZERO },
+    {
+      type: 'DISCOUNT' as const,
+      kind: kind === 'INCOME' ? ('EXPENSE' as const) : ('INCOME' as const),
+      amount: _sum.discount ?? ZERO,
+    },
+  ].filter(({ amount }) => !amount.isZero());

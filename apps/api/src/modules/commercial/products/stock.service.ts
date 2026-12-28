@@ -6,6 +6,8 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
+import { monthInstants } from '../../../shared/time/civil-date.ts';
+import { CompaniesService } from '../../enterprise/index.ts';
 import type { CompanyTarget } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { lockProduct, lockStock, readProduct, stockOf } from './products.service.ts';
@@ -29,6 +31,9 @@ export interface NewProduction {
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
 const LIST_LIMIT = 100;
 
+/** Quantos o resumo do estoque mostra. */
+const LATEST_LIMIT = 10;
+
 const ORIGIN = {
   production: { include: { product: { select: { name: true } } } },
   quote: { select: { id: true, number: true } },
@@ -45,6 +50,7 @@ export class StockService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(CompaniesService) private readonly companies: CompaniesService,
   ) {}
 
   list(tenantId: string, companyId: string, productId: string) {
@@ -57,6 +63,25 @@ export class StockService {
         take: LIST_LIMIT,
       });
       return movements.map(toView);
+    });
+  }
+
+  /** De todos os produtos: quantos houve no mês (AAAA-MM) e os mais novos dele. */
+  month(tenantId: string, companyId: string, month: string) {
+    const where = { tenantId, companyId, createdAt: monthInstants(month) };
+    return this.database.withTenant(tenantId, async (tx) => {
+      await this.companies.requireCompany(tx, tenantId, companyId);
+      const count = await tx.stockMovement.count({ where });
+      const latest = await tx.stockMovement.findMany({
+        where,
+        include: { ...ORIGIN, product: { select: { id: true, name: true, unit: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: LATEST_LIMIT,
+      });
+      return {
+        count,
+        latest: latest.map(({ product, ...movement }) => ({ ...toView(movement), product })),
+      };
     });
   }
 

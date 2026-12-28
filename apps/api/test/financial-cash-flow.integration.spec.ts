@@ -178,3 +178,24 @@ it('recusa mês inválido e quem não tem permissão', async () => {
   await member.ownTenant('MEMBER', tenantId);
   await member.http.get(path).query({ month: '2025-01' }).expect(403);
 });
+
+it('mês a mês, traz os mesmos totais de cada mês', async () => {
+  const { account, entry, flow, get, post, incomeId, expenseId } = await owner();
+  const bank = await account('Banco', '100.10', '2025-01-10');
+  await account('Caixa', '-5.00', '2025-03-05');
+  await entry(bank, incomeId, '0.20', '2025-01-10');
+  await entry(bank, expenseId, '30', '2025-03-31');
+  const wrong = await entry(bank, expenseId, '999', '2025-02-01');
+  await post(`financial-entries/${wrong}/reversal`, { reason: 'Valor errado' }, 200);
+  const months = await get<(Balance & { month: string })[]>(
+    'financial-cash-flow/months?from=2024-12&to=2025-04',
+  );
+  expect(months.map(({ month, closing }) => [month, closing])).toEqual([
+    ['2024-12', '0.00'],
+    ['2025-01', '100.30'],
+    ['2025-02', '100.30'],
+    ['2025-03', '65.30'],
+    ['2025-04', '65.30'],
+  ]);
+  for (const { month, ...total } of months) expect((await flow(month)).total).toEqual(total);
+});

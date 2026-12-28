@@ -22,6 +22,7 @@ import {
   stockAlert,
   usersOf,
 } from '../../../../../../lib/stock';
+import { describeMovement, originOf, signedStock } from '../../../../../../lib/stock-movements';
 import { UNITS } from '../../../../../../lib/units';
 import { formatUnitCost, isTrip, profitOf } from '../../../../../../lib/vehicles';
 import { findProduct } from '../find-product';
@@ -295,7 +296,7 @@ function History({ companyId, product, movements }: HistoryProps) {
                       {origin.label}
                     </Link>
                   ) : (
-                    describe(movement, product)
+                    describeMovement(movement, product)
                   )}
                 </p>
                 <p className="text-sm">
@@ -311,51 +312,11 @@ function History({ companyId, product, movements }: HistoryProps) {
                   />
                 )}
               </div>
-              <p className="shrink-0 font-medium">
-                {quantity.startsWith('-') || quantity === '0' ? '' : '+'}
-                {formatStock(quantity, product.unit)}
-              </p>
+              <p className="shrink-0 font-medium">{signedStock(quantity, product.unit)}</p>
             </li>
           );
         })}
       </ul>
     </section>
   );
-}
-
-/** Venda, compra ou troca que mexeu no estoque. */
-function originOf({ quote, purchaseOrder, purchaseInvoice, vehicle, quantity }: StockMovement) {
-  if (purchaseInvoice) {
-    const what = quantity.startsWith('-') ? 'Importação desfeita: nota' : 'Chegou na nota';
-    return {
-      href: `/financeiro/notas/${purchaseInvoice.id}`,
-      label: `${what} ${purchaseInvoice.number ?? 'sem número'}`,
-    };
-  }
-  if (vehicle) {
-    const what = quantity.startsWith('-') ? 'Posto em' : 'Devolvido: a troca foi desfeita em';
-    return { href: `/vendas/veiculos/${vehicle.id}`, label: `${what} ${vehicle.name}` };
-  }
-  if (quote) return { href: `/vendas/${quote.id}`, label: `Venda do orçamento ${quote.number}` };
-  return (
-    purchaseOrder && {
-      href: `/vendas/compras/${purchaseOrder.id}`,
-      label: `Chegou do pedido de compra ${purchaseOrder.number}`,
-    }
-  );
-}
-
-function describe({ kind, quantity, counted, production }: StockMovement, product: Product) {
-  if (production) {
-    const out = quantity.startsWith('-');
-    if (production.productId === product.id) {
-      if (out) return 'Produção desfeita';
-      return production.reversed ? 'Produzido (desfeito depois)' : 'Produzido';
-    }
-    return out
-      ? `Usado para fazer ${production.productName}`
-      : `Devolvido: ${production.productName} não foi feito`;
-  }
-  if (kind === 'COUNT') return `Contagem: tinha ${formatStock(counted ?? '0', product.unit)}`;
-  return kind === 'ENTRY' ? 'Chegou' : 'Saiu ou perdeu';
 }

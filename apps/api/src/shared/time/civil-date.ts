@@ -30,6 +30,39 @@ export const addDays = (date: string, days: number): string =>
 export const daysBetween = (from: string, to: string): number =>
   (toDbDate(to).getTime() - toDbDate(from).getTime()) / DAY;
 
+/** Meses AAAA-MM, do primeiro ao último, com os dois. */
+export interface Period {
+  from: string;
+  to: string;
+}
+
+/** Os meses de um período, em ordem. */
+export function monthsOf({ from, to }: Period): string[] {
+  const [year, number] = from.split('-').map(Number) as [number, number];
+  const months: string[] = [];
+  for (let index = 0; ; index++) {
+    const month = fromDbDate(new Date(Date.UTC(year, number - 1 + index, 1))).slice(0, 7);
+    if (month > to) return months;
+    months.push(month);
+  }
+}
+
+/** Do primeiro dia do período até antes do primeiro dia depois dele, para filtrar datas. */
+export const periodRange = ({ from, to }: Period): { gte: Date; lt: Date } => ({
+  gte: monthRange(from).gte,
+  lt: monthRange(to).lt,
+});
+
+/**
+ * O mês no horário de Brasília, para filtrar instantes. O Brasil não tem horário de verão desde
+ * 2019, antes do primeiro registro do sistema.
+ */
+export function monthInstants(month: string): { gte: Date; lt: Date } {
+  const OFFSET = 3 * 60 * 60 * 1000;
+  const { gte, lt } = monthRange(month);
+  return { gte: new Date(gte.getTime() + OFFSET), lt: new Date(lt.getTime() + OFFSET) };
+}
+
 /** Do primeiro dia do mês (AAAA-MM) até antes do primeiro dia do seguinte, para filtrar datas. */
 export function monthRange(month: string): { gte: Date; lt: Date } {
   const [year, number] = month.split('-').map(Number) as [number, number];

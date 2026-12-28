@@ -5,7 +5,8 @@ import {
   ChartColumn,
   Clock,
   HandCoins,
-  TriangleAlert,
+  Landmark,
+  Wallet,
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -18,6 +19,7 @@ import { Chip } from '../../../../../components/icon-tile';
 import { MonthChart } from '../../../../../components/month-chart';
 import { PageHeader } from '../../../../../components/page-header';
 import { Panel } from '../../../../../components/panel';
+import { Ranking } from '../../../../../components/ranking';
 import { Stats } from '../../../../../components/stats';
 import { Tip } from '../../../../../components/tip';
 import { Toolbar } from '../../../../../components/toolbar';
@@ -26,17 +28,21 @@ import { type CategoryFilter, categoryFilter } from '../../../../../lib/categori
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { countByKind, openByMonth } from '../../../../../lib/due';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
-import { formatReais } from '../../../../../lib/money';
+import { formatReais, sumAmounts } from '../../../../../lib/money';
+import { FORECAST_DAYS, forecastCash } from '../../../../../lib/panel';
 import {
+  type AccountBalance,
   type Company,
   getAccounts,
   getCards,
+  getCashFlow,
   getCategories,
   getContacts,
   getTitles,
   type Settlement,
   type Title,
 } from '../../../../../lib/session';
+import { shareOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { AddMovement } from '../add-movement';
 import { EditTitle, type Registry } from '../edit-record';
@@ -85,12 +91,14 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const filter = { ...(month && { month }), ...(contact && { contactId: contact.id }) };
   // A lateral mostra sempre o que está em aberto, de todos.
   const allOpen = getTitles(company.id);
-  const [accounts, cards, categories, open, data] = await Promise.all([
+  const today = todayInBrazil();
+  const [accounts, cards, categories, open, data, cashFlow] = await Promise.all([
     getAccounts(company.id),
     getCards(company.id),
     getCategories(company.id),
     allOpen,
     month || contact ? getTitles(company.id, filter) : allOpen,
+    getCashFlow(company.id, today.slice(0, 7)),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
@@ -100,7 +108,6 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
     titles.map(({ category }) => category),
   );
   const activeContacts = contacts.filter(({ archived }) => !archived);
-  const today = todayInBrazil();
   const registry = {
     companyId: company.id,
     accounts: activeAccounts,
@@ -112,10 +119,22 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const items = foldInvoices(titles);
   const unpaid = items.filter(({ openAmount }) => Number(openAmount) > 0);
   const dueToday = unpaid.filter(({ dueDate }) => dueDate === today);
-  const late = unpaid.filter(({ dueDate }) => dueDate < today);
+  /** "R$ 640,00 em atraso". */
+  const lateNote = (wanted: Title['kind']) => {
+    const late = unpaid.filter(({ kind, dueDate }) => kind === wanted && dueDate < today);
+    const total = sumAmounts(late.map(({ openAmount }) => openAmount));
+    return late.length > 0 ? `${formatReais(total)} em atraso` : 'Nada em atraso';
+  };
+  const forecast =
+    cashFlow && open ? forecastCash(open.titles, cashFlow.total.closing, today) : null;
 
   return (
-    <Columns layout="list" aside={<Upcoming titles={open?.titles ?? []} today={today} />}>
+    <Columns
+      layout="list"
+      aside={
+        <Upcoming titles={open?.titles ?? []} accounts={cashFlow?.accounts ?? []} today={today} />
+      }
+    >
       <Toolbar
         title={
           month
@@ -149,28 +168,30 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
           {
             label: 'Falta receber',
             value: formatReais(receivable),
+            note: lateNote('INCOME'),
             icon: ArrowUpRight,
             tone: 'success',
           },
           {
             label: 'Falta pagar',
             value: formatReais(payable),
+            note: lateNote('EXPENSE'),
             icon: ArrowDownRight,
             tone: 'action',
           },
           {
             label: 'Vence hoje',
-            value: String(dueToday.length),
-            note: countByKind(dueToday),
+            value: formatReais(sumAmounts(dueToday.map(({ openAmount }) => openAmount))),
+            note: countByKind(dueToday) ?? 'Nenhuma conta',
             icon: Clock,
             tone: 'warning',
           },
           {
-            label: 'Vencidos',
-            value: String(late.length),
-            note: countByKind(late),
-            icon: TriangleAlert,
-            tone: 'action',
+            label: `Saldo previsto em ${FORECAST_DAYS} dias`,
+            value: formatReais(forecast?.projected ?? '0.00'),
+            note: `Hoje: ${formatReais(cashFlow?.total.closing ?? '0.00')}`,
+            icon: Wallet,
+            tone: 'neutral',
           },
         ]}
       />
@@ -213,11 +234,24 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
 const MAX_UPCOMING = 5;
 const CHART_MONTHS = 4;
 
-/** O que vence a partir de hoje, um a um e somado por mês. */
-function Upcoming({ titles, today }: { titles: Title[]; today: string }) {
+interface UpcomingProps {
+  /** Tudo o que está em aberto. */
+  titles: Title[];
+  /** Com o que cada conta pagou neste mês. */
+  accounts: AccountBalance[];
+  today: string;
+}
+
+/** O que vence a partir de hoje, um a um e somado por mês, e de onde saíram os pagamentos. */
+function Upcoming({ titles, accounts, today }: UpcomingProps) {
   const items = foldInvoices(titles)
     .filter(({ dueDate }) => dueDate >= today)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  const paid = accounts
+    .filter(({ expense }) => Number(expense) > 0)
+    .sort((a, b) => Number(b.expense) - Number(a.expense));
+  const paidTotal = paid.reduce((total, { expense }) => total + Number(expense), 0);
+  const byMonth = openByMonth(items, today.slice(0, 7), CHART_MONTHS);
   return (
     <>
       <Panel icon={CalendarDays} title="Próximos vencimentos">
@@ -242,8 +276,24 @@ function Upcoming({ titles, today }: { titles: Title[]; today: string }) {
       {items.length > 0 && (
         <Panel icon={ChartColumn} title="A vencer por mês">
           <MonthChart
-            months={openByMonth(items, today.slice(0, 7), CHART_MONTHS)}
-            labels={{ income: 'A receber', expense: 'A pagar' }}
+            months={byMonth.map(({ month }) => month)}
+            series={[
+              { label: 'A receber', values: byMonth.map(({ income }) => income) },
+              { label: 'A pagar', values: byMonth.map(({ expense }) => expense) },
+            ]}
+          />
+        </Panel>
+      )}
+      {paid.length > 1 && (
+        <Panel icon={Landmark} title="Pagamentos do mês por conta">
+          <Ranking
+            items={paid.map(({ id, name, expense }) => ({
+              id,
+              name,
+              note: shareOf(Number(expense), paidTotal),
+              value: formatReais(expense),
+              size: Number(expense),
+            }))}
           />
         </Panel>
       )}

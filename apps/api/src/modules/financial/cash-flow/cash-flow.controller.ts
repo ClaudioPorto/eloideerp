@@ -11,8 +11,9 @@ import {
 } from '@nestjs/swagger';
 import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
+import type { Period } from '../../../shared/time/civil-date.ts';
 import { CurrentScope, type MembershipSummary } from '../../platform/index.ts';
-import { monthSchema } from '../entries/entry.dto.ts';
+import { monthSchema, periodSchema } from '../entries/entry.dto.ts';
 import { CashFlowService } from './cash-flow.service.ts';
 
 class BalanceResponse {
@@ -60,7 +61,17 @@ class CashFlowResponse {
   accounts!: AccountBalanceResponse[];
 }
 
+class MonthCashFlowResponse extends BalanceResponse {
+  @ApiProperty({ example: '2026-12' })
+  month!: string;
+}
+
 @ApiTags('financeiro')
+@ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
+@ApiForbiddenResponse({
+  description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
+})
+@ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
 @Controller('companies/:companyId/financial-cash-flow')
 export class CashFlowController {
   constructor(@Inject(CashFlowService) private readonly cashFlow: CashFlowService) {}
@@ -71,16 +82,25 @@ export class CashFlowController {
   @ApiQuery({ name: 'month', example: '2026-12' })
   @ApiOkResponse({ type: CashFlowResponse })
   @ApiBadRequestResponse({ description: 'Mês inválido' })
-  @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
-  @ApiForbiddenResponse({
-    description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
-  })
-  @ApiNotFoundResponse({ description: 'A empresa não existe neste tenant' })
   month(
     @CurrentScope() scope: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Query('month', new ZodBodyPipe(monthSchema)) month: string,
   ): Promise<CashFlowResponse> {
     return this.cashFlow.month(scope.tenantId, companyId, month);
+  }
+  /** Saldos de todas as contas juntas, mês a mês, em ordem. */
+  @Get('months')
+  @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({ name: 'from', example: '2026-01' })
+  @ApiQuery({ name: 'to', example: '2026-12' })
+  @ApiOkResponse({ type: [MonthCashFlowResponse] })
+  @ApiBadRequestResponse({ description: 'Período inválido ou com mais de 24 meses' })
+  months(
+    @CurrentScope() scope: MembershipSummary,
+    @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query(new ZodBodyPipe(periodSchema)) period: Period,
+  ): Promise<MonthCashFlowResponse[]> {
+    return this.cashFlow.months(scope.tenantId, companyId, period);
   }
 }
