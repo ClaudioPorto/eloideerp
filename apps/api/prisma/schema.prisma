@@ -175,6 +175,12 @@ enum AuditAction {
   VEHICLE_PART_CHANGED
   VEHICLE_LOG_RECORDED
   VEHICLE_LOG_CANCELLED
+  APPOINTMENT_CREATED
+  APPOINTMENT_CHANGED
+  AGREEMENT_CREATED
+  AGREEMENT_CHANGED
+  AGREEMENT_ENDED
+  AGREEMENT_REOPENED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
@@ -258,6 +264,8 @@ model Company {
   quotes               Quote[]
   purchaseOrders       PurchaseOrder[]
   vehicles             Vehicle[]
+  appointments         Appointment[]
+  agreements           Agreement[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -478,6 +486,8 @@ model Contact {
   suppliedProducts Product[]
   offers           ProductSupplier[]
   purchaseOrders   PurchaseOrder[]
+  appointments     Appointment[]
+  agreements       Agreement[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1086,6 +1096,8 @@ model User {
   productions            Production[]
   purchaseOrders         PurchaseOrder[]
   vehicleLogs            VehicleLog[]
+  appointments           Appointment[]
+  agreements             Agreement[]
 
   @@map("user")
   @@schema("identity")
@@ -1486,5 +1498,119 @@ model VehicleLog {
   @@index([tenantId, vehicleId, logDate])
   @@index([tenantId, vehicleId, partId])
   @@map("vehicle_log")
+  @@schema("public")
+}
+
+/// Situação de um compromisso da agenda.
+enum AppointmentStatus {
+  /// Marcado, e o cliente ainda não confirmou.
+  PENDING
+  CONFIRMED
+  DONE
+  /// O cliente não apareceu ou não estava.
+  MISSED
+  CANCELLED
+
+  @@map("appointment_status")
+  @@schema("public")
+}
+
+/// Compromisso da agenda. Não é apagado, só cancelado.
+model Appointment {
+  tenantId    String            @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não marque duas vezes.
+  id          String            @db.Uuid
+  companyId   String            @map("company_id") @db.Uuid
+  contactId   String?           @map("contact_id") @db.Uuid
+  /// O que vai ser feito, como "Visita técnica".
+  title       String
+  date        DateTime          @db.Date
+  /// Minutos desde a meia-noite, no relógio de quem marcou: não muda com o fuso.
+  startMinute Int               @map("start_minute")
+  endMinute   Int               @map("end_minute")
+  /// Quem vai atender.
+  assignee    String?
+  place       String?
+  notes       String?
+  status      AppointmentStatus @default(PENDING)
+  createdBy   String            @map("created_by") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact     Contact?          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
+  author      User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, companyId, date])
+  @@index([tenantId, contactId])
+  @@map("appointment")
+  @@schema("public")
+}
+
+/// Com quem é o contrato: um cliente da empresa ou alguém de quem ela compra.
+enum AgreementParty {
+  CUSTOMER
+  SUPPLIER
+
+  @@map("agreement_party")
+  @@schema("public")
+}
+
+enum AgreementKind {
+  SERVICE
+  MAINTENANCE
+  SUPPLY
+  RENTAL
+  LICENSE
+  /// Só a garantia, sem um contrato com término.
+  WARRANTY
+  OTHER
+
+  @@map("agreement_kind")
+  @@schema("public")
+}
+
+/// Se o valor é do contrato inteiro ou de cada mês.
+enum AgreementBilling {
+  TOTAL
+  MONTHLY
+
+  @@map("agreement_billing")
+  @@schema("public")
+}
+
+/// Contrato ou garantia com um cliente ou fornecedor. `Contract` é o do cliente com o EloideERP.
+/// O valor é só informado: não cria nada no Financeiro.
+model Agreement {
+  tenantId      String            @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique o contrato.
+  id            String            @db.Uuid
+  companyId     String            @map("company_id") @db.Uuid
+  /// Sequencial em cada empresa.
+  number        Int
+  party         AgreementParty
+  contactId     String            @map("contact_id") @db.Uuid
+  kind          AgreementKind
+  /// O que foi combinado.
+  description   String
+  startDate     DateTime          @map("start_date") @db.Date
+  /// Último dia. Nulo se não tem prazo, e sempre nulo na garantia.
+  endDate       DateTime?         @map("end_date") @db.Date
+  /// Último dia da garantia.
+  warrantyUntil DateTime?         @map("warranty_until") @db.Date
+  amount        Decimal?          @db.Decimal(15, 2)
+  billing       AgreementBilling?
+  notes         String?
+  /// Encerrado pela pessoa. Vencer não encerra.
+  endedAt       DateTime?         @map("ended_at") @db.Timestamptz(3)
+  createdBy     String            @map("created_by") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  company       Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact       Contact           @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "agreement_contact_fkey")
+  author        User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, number])
+  @@index([tenantId, contactId])
+  @@map("agreement")
   @@schema("public")
 }

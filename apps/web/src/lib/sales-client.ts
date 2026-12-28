@@ -1,5 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
-import type { Product, Vehicle, VehiclePart, YearlyCosts } from './session';
+import type { Agreement, Appointment, Product, Vehicle, VehiclePart, YearlyCosts } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -201,3 +201,34 @@ export const cancelLog = (companyId: string, vehicleId: string, id: string) =>
     jsonPost({}),
     apiErrorMessage,
   );
+
+const appointments = (companyId: string) => `companies/${companyId}/appointments`;
+
+export type AppointmentData = Omit<Appointment, 'id' | 'contact' | 'status'> & {
+  contactId: string | null;
+};
+
+export const createAppointment = (companyId: string, data: AppointmentData & { id: string }) =>
+  callApi(appointments(companyId), jsonPost(data), apiErrorMessage);
+
+export const changeAppointment = (
+  companyId: string,
+  id: string,
+  change: AppointmentData | Pick<Appointment, 'status'>,
+) => callApi(`${appointments(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
+
+const agreements = (companyId: string) => `companies/${companyId}/agreements`;
+
+export type AgreementData = Omit<Agreement, 'id' | 'number' | 'contact' | 'ended'> & {
+  contactId: string;
+};
+
+export const createAgreement = (companyId: string, data: AgreementData & { id: string }) =>
+  callApi(agreements(companyId), jsonPost(data), apiErrorMessage);
+
+/** Renovar é mudar o término ou, se é só garantia, o último dia dela. */
+export const changeAgreement = (
+  companyId: string,
+  id: string,
+  change: Partial<AgreementData> | { ended: boolean },
+) => callApi(`${agreements(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);

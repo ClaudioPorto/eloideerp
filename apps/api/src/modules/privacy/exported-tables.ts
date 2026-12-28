@@ -37,6 +37,8 @@ export const EXPORTED_TABLES = {
   vehicle: 'Seus veículos, com placa, combustível e consumo.',
   vehicle_part: 'O que se gasta em cada veículo, como pneus e óleo, com valor e duração.',
   vehicle_log: 'Km anotados, abastecimentos e trocas de cada veículo.',
+  appointment: 'Compromissos da agenda, com cliente, horário e local.',
+  agreement: 'Contratos e garantias com os seus clientes e fornecedores.',
   revenue_classification: 'Atividade de cada categoria na receita bruta do MEI.',
   mei_obligation_record: 'DAS e declarações que você informou ter pago ou entregue.',
   deletion_request: 'Pedidos de exclusão dos dados.',

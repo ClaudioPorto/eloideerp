@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { CalendarDays, Search } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -35,6 +35,15 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             >
               <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </Link>
+            {hasNotices && (
+              <Link
+                href="/agenda"
+                aria-label="Agenda"
+                className="flex size-11 items-center justify-center rounded-xl focus-visible:outline-white"
+              >
+                <CalendarDays aria-hidden="true" className="size-6" strokeWidth={1.75} />
+              </Link>
+            )}
             {hasNotices && (
               <NoticeBell companies={companies} className="focus-visible:outline-white" />
             )}
