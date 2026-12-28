@@ -777,6 +777,8 @@ model ProductSupplier {
   minQuantity     Decimal? @map("min_quantity") @db.Decimal(9, 3)
   /// Dias entre o pedido e a entrega.
   deliveryDays    Int?     @map("delivery_days")
+  /// Nota da empresa para o produto deste fornecedor, de 1 a 5.
+  quality         Int?     @db.SmallInt
   product         Product  @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_product_fkey")
   contact         Contact  @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_contact_fkey")
 

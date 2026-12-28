@@ -2,7 +2,8 @@ import { ShoppingCart } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../../components/area';
 import { PageHeader } from '../../../../../../components/page-header';
-import { replenish } from '../../../../../../lib/purchases';
+import { readFocus } from '../../../../../../lib/offers';
+import { replenish, withActiveOffers } from '../../../../../../lib/purchases';
 import { type Company, getContacts, getProducts, getVehicles } from '../../../../../../lib/session';
 import { partNeeds } from '../../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../../lib/workspace';
@@ -30,7 +31,10 @@ export default async function NewOrderPage({ searchParams }: PageProps<'/vendas/
   );
 }
 
-/** Com `fornecedor`, começa com o que o sistema sugere comprar dele. */
+/**
+ * Com `fornecedor`, começa com o que o sistema sugere comprar dele. Com `produto`, só com esse item,
+ * escolhido na comparação dos fornecedores.
+ */
 async function NewOrder({ company, search }: { company: Company; search: Search }) {
   const [products, contacts, vehicles] = await Promise.all([
     getProducts(company.id),
@@ -38,20 +42,35 @@ async function NewOrder({ company, search }: { company: Company; search: Search 
     getVehicles(company.id),
   ]);
   const demand = await readDemand(company.id, products, search);
-  const suggested = replenish(products, [
-    ...(demand?.needs ?? []),
-    ...partNeeds(vehicles),
-  ]).orders.find(({ supplier }) => (supplier?.id ?? 'nenhum') === search.fornecedor);
+  const focus = readFocus(search.foco);
   const active = contacts.filter(({ archived }) => !archived);
+  const seller = active.find(({ id }) => id === search.fornecedor);
+  const bought = products.filter(({ kind, archived }) => kind !== 'SERVICE' && !archived);
+  const compared = bought.find(({ id }) => id === search.produto);
+  // Comparado e escolhido, o item é sugerido como se este já fosse o fornecedor principal.
+  const considered = focus ? withActiveOffers(products, contacts) : products;
+  const suggested = replenish(
+    seller && compared
+      ? considered.map((product) =>
+          product.id === compared.id ? { ...product, supplier: seller } : product,
+        )
+      : considered,
+    [...(demand?.needs ?? []), ...partNeeds(vehicles)],
+    focus,
+  )
+    .orders.find(({ supplier }) => (supplier?.id ?? 'nenhum') === search.fornecedor)
+    ?.items.map(({ product, quantity }) => ({ productId: product.id, quantity }));
+  const only = compared && {
+    productId: compared.id,
+    quantity: suggested?.find(({ productId }) => productId === compared.id)?.quantity ?? null,
+  };
   return (
     <OrderForm
       companyId={company.id}
       contacts={active}
-      supplierId={active.find(({ id }) => id === search.fornecedor)?.id}
-      products={products.filter(({ kind, archived }) => kind !== 'SERVICE' && !archived)}
-      initial={
-        suggested?.items.map(({ product, quantity }) => ({ productId: product.id, quantity })) ?? []
-      }
+      supplierId={seller?.id}
+      products={bought}
+      initial={only ? [only] : (suggested ?? [])}
     />
   );
 }

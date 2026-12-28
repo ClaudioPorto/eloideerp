@@ -9,8 +9,11 @@ import { TotalBox } from '../../../../../../components/summary';
 import { linkClass, secondaryButtonClass } from '../../../../../../components/ui';
 import type { ActionResult } from '../../../../../../lib/api-client';
 import { formatReais, parseReais } from '../../../../../../lib/money';
+import { formatUnitPrice, QUALITIES } from '../../../../../../lib/offers';
 import {
+  bestOffer,
   difference,
+  extraPrice,
   formatDelivery,
   formatOrdered,
   isBelowMinimum,
@@ -237,6 +240,13 @@ export function OrderForm({ companyId, contacts, supplierId, products, initial }
                       onChange={({ quantity, measure }) => change(row.key, { quantity, measure })}
                     />
                     <RowNotes {...item} />
+                    {item.offer && (
+                      <OtherSuppliers
+                        product={item.product}
+                        offer={item.offer}
+                        contacts={contacts}
+                      />
+                    )}
                   </>
                 ) : (
                   <button
@@ -327,6 +337,43 @@ function RowNotes({ product, offer, quantity, package: pack, price }: OrderedIte
         <p className="rounded-xl bg-alerta-claro px-4 py-2 font-medium">
           O mínimo deste fornecedor é{' '}
           {formatOrdered(toBuy('0', product.unit, offer), product.unit, offer.package)}.
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface OtherSuppliersProps {
+  product: Product;
+  offer: Offer;
+  /** Só os ativos. */
+  contacts: Contact[];
+}
+
+/** Quem vende o mesmo item mais barato ou melhor, para decidir antes de salvar. */
+function OtherSuppliers({ product: { suppliers, unit }, offer, contacts }: OtherSuppliersProps) {
+  const active = suppliers.filter(({ id }) => contacts.some((contact) => contact.id === id));
+  const cheapest = bestOffer(active, 'PRICE');
+  const saving = cheapest && extraPrice(offer, cheapest);
+  const finest = bestOffer(active, 'QUALITY');
+  const isFiner = offer.quality !== null && (finest?.quality ?? 0) > offer.quality;
+  const describe = (other: Offer) =>
+    [
+      formatUnitPrice(other, unit),
+      other.quality && `qualidade ${QUALITIES[other.quality]!.toLowerCase()}`,
+    ]
+      .filter((part) => part)
+      .join(', ');
+  return (
+    <div className="flex flex-col gap-1 text-sm empty:hidden">
+      {saving && (
+        <p>
+          <strong>{cheapest.name}</strong> vende mais barato: {describe(cheapest)}.
+        </p>
+      )}
+      {isFiner && (
+        <p>
+          <strong>{finest!.name}</strong> tem qualidade melhor: {describe(finest!)}.
         </p>
       )}
     </div>

@@ -455,9 +455,9 @@ void main() {
           product.supplier?.name,
           '${product.content}',
           product.literWeight,
-          for (final Offer(:name, :package, :price, :minQuantity, :deliveryDays)
+          for (final Offer(:name, :package, :price, :minQuantity, :deliveryDays, :quality)
               in product.suppliers)
-            '$name, $package, $price, $minQuantity, $deliveryDays',
+            '$name, $package, $price, $minQuantity, $deliveryDays, $quality',
           product.archived,
           product.recipe?.makes,
           '${product.recipe?.items}',
@@ -729,12 +729,14 @@ void main() {
         price: '6.5',
         minQuantity: null,
         deliveryDays: 0,
+        quality: null,
       ));
       await sync.workspace!.saveSupplier(found('Leite condensado'), seller('Mercado 1'), (
         package: (name: 'caixa', quantity: '12'),
         price: '72',
         minQuantity: '2',
         deliveryDays: 3,
+        quality: 5,
       ));
       await sync.workspace!.makeMainSupplier(found('Leite condensado'), seller('Mercado 1'));
       await sync.workspace!.saveRecipe(found('Pudim'), (

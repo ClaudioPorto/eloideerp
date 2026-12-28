@@ -25,7 +25,9 @@ const product = (id: string, data: Partial<Product> = {}): Product => ({
   forecast: null,
   createdAt: '2026-12-01T12:00:00.000Z',
   supplier: market,
-  suppliers: [{ ...market, package: null, price: '2.00', minQuantity: null, deliveryDays: 3 }],
+  suppliers: [
+    { ...market, package: null, price: '2.00', minQuantity: null, deliveryDays: 3, quality: null },
+  ],
   archived: false,
   recipe: null,
   ...data,

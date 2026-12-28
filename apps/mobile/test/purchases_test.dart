@@ -79,6 +79,59 @@ void main() {
     });
   });
 
+  group('preço ou qualidade', () {
+    const first = Offer(id: '1', name: 'Posto 1', price: '6.49', quality: 5);
+    const second = Offer(id: '2', name: 'Posto 2', price: '6.26', quality: 4);
+    const third = Offer(id: '3', name: 'Posto 3', price: '6.19', quality: 2);
+    const unknown = Offer(id: '4', name: 'Posto 4');
+
+    test('ordena pelo que pesa mais, com quem não tem preço ou nota por último', () {
+      const offers = [unknown, first, second, third];
+      expect(rankOffers(offers, Focus.price), [third, second, first, unknown]);
+      expect(rankOffers(offers, Focus.quality), [first, second, third, unknown]);
+      expect(bestOffer([unknown], Focus.price), isNull);
+      expect(winner([first, unknown], Focus.quality), isNull);
+    });
+
+    test('desempata pelo outro critério', () {
+      const better = Offer(id: '5', name: 'Posto 5', price: '6.19', quality: 3);
+      expect(bestOffer([third, better], Focus.price), better);
+      const cheaper = Offer(id: '6', name: 'Posto 6', price: '6.40', quality: 5);
+      expect(bestOffer([first, cheaper], Focus.quality), cheaper);
+    });
+
+    test('diz quanto custa a mais por unidade', () {
+      expect(extraPrice(first, third), '0.30');
+      expect(extraPrice(third, first), isNull);
+      expect(extraPrice(loose, box), '0.50');
+    });
+
+    test('manda cada item para o melhor entre os ativos', () {
+      final products = [
+        product(
+          'gasolina',
+          '-5',
+          supplier: second,
+          suppliers: [first, second, third],
+          unit: Unit.liter,
+        ),
+        product(
+          'sal',
+          '-1',
+          supplier: const Option(id: 'z', name: 'Zeta'),
+        ),
+      ];
+      List<String?> sellers(Focus? focus, [Set<String>? active]) => [
+        for (final order in replenish(products, const [], focus, active).orders)
+          order.supplier?.name,
+      ];
+      expect(sellers(null), ['Posto 2', 'Zeta']);
+      expect(sellers(Focus.price), ['Posto 3', 'Zeta']);
+      expect(sellers(Focus.quality), ['Posto 1', 'Zeta']);
+      expect(sellers(Focus.price, {'1', '2'}), ['Posto 2', 'Zeta']);
+    });
+  });
+
   group('reposição pela previsão', () {
     Forecast forecast(String reorderAt, String ideal) => Forecast(
       daily: '1',
@@ -228,8 +281,8 @@ void main() {
       expect(missingToMinimum('163.50', '163.5'), isNull);
       expect(missingToMinimum('163.50', null), isNull);
       expect(unitPrice(box), '6.00');
-      expect(cheapest([loose, box]), box);
-      expect(cheapest([box]), isNull);
+      expect(winner([loose, box], Focus.price), box);
+      expect(winner([box], Focus.price), isNull);
     });
   });
 }

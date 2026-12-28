@@ -408,6 +408,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
       ...termsToJson(supplier),
       minQuantity: supplier.minQuantity?.toFixed() ?? null,
       deliveryDays: supplier.deliveryDays,
+      quality: supplier.quality,
     })),
     createdAt: product.createdAt.toISOString(),
     archived: product.archivedAt !== null,

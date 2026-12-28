@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Focus;
 
 import '../api/models.dart';
 import '../forecast.dart';
@@ -9,6 +9,7 @@ import '../stock.dart';
 import '../theme.dart';
 import '../vehicles.dart';
 import '../widgets/cards.dart';
+import '../widgets/focus_field.dart';
 import '../widgets/open_form.dart';
 import 'product_screen.dart';
 import 'production_screen.dart';
@@ -182,59 +183,8 @@ class ProductDetailsScreen extends StatelessWidget {
     );
   }
 
-  Widget _suppliers(BuildContext context, Product product) {
-    final Product(:suppliers, :unit) = product;
-    final best = cheapest(suppliers);
-    void open([Offer? offer]) => openForm(
-      context,
-      sync,
-      (workspace) => SupplierScreen(workspace: workspace, product: product, offer: offer),
-    );
-    return Section(
-      title: 'Fornecedores',
-      note: suppliers.isEmpty ? null : 'Toque em um para mudar a embalagem ou o preço.',
-      children: [
-        Text(
-          'Diga como cada um vende. Você compra na embalagem dele, e o estoque recebe em '
-          '${unit.plural}.',
-        ),
-        for (final offer in suppliers)
-          Item(
-            title: [
-              offer.name,
-              if (offer.id == product.supplier?.id) 'principal',
-              if (offer == best) 'menor preço',
-            ].join(', '),
-            detail: _terms(offer, unit).join('\n'),
-            onTap: () => open(offer),
-          ),
-        OutlinedButton.icon(
-          onPressed: open,
-          icon: const Icon(Icons.add),
-          label: const Text('Adicionar fornecedor'),
-        ),
-      ],
-    );
-  }
-
-  List<String> _terms(Offer offer, Unit unit) {
-    final Offer(:package, :price, :deliveryDays) = offer;
-    final contact = sync.workspace?.contacts.where((contact) => contact.id == offer.id).firstOrNull;
-    final measure = unit.label;
-    return [
-      package == null
-          ? 'Vende por $measure'
-          : 'Vende em ${package.name} (${formatStock(package.quantity, unit)})',
-      if (price != null)
-        package == null
-            ? '${formatReais(price)} por $measure'
-            : '${formatReais(price)}, ou ${formatReais(unitPrice(offer)!)} por $measure',
-      if (formatMinimum(offer, unit) case final minimum?) 'Mínimo: $minimum',
-      if (deliveryDays != null) 'Entrega ${formatDelivery(deliveryDays)}',
-      if (contact?.minOrder case final minOrder?) 'Pedido mínimo: ${formatReais(minOrder)}',
-      if (contact?.freight case final freight?) 'Frete: ${formatReais(freight)}',
-    ];
-  }
+  Widget _suppliers(BuildContext context, Product product) =>
+      _Suppliers(sync: sync, product: product);
 
   Widget _recipe(BuildContext context, Product product, List<Product> catalog) {
     final recipe = product.recipe;
@@ -293,5 +243,96 @@ class ProductDetailsScreen extends StatelessWidget {
         yield* _ingredients(recipeNeeds(recipe, need.quantity), catalog, depth + 1);
       }
     }
+  }
+}
+
+/// Quem vende o item, do melhor para o pior no que pesa mais.
+class _Suppliers extends StatefulWidget {
+  const _Suppliers({required this.sync, required this.product});
+
+  final SyncService sync;
+  final Product product;
+
+  @override
+  State<_Suppliers> createState() => _SuppliersState();
+}
+
+class _SuppliersState extends State<_Suppliers> {
+  Focus _focus = Focus.price;
+
+  /// Só os ativos.
+  Contact? _contactOf(Offer offer) =>
+      widget.sync.workspace?.contacts.where((contact) => contact.id == offer.id).firstOrNull;
+
+  @override
+  Widget build(BuildContext context) {
+    final Product(:suppliers, :unit) = widget.product;
+    void open([Offer? offer]) => openForm(
+      context,
+      widget.sync,
+      (workspace) => SupplierScreen(workspace: workspace, product: widget.product, offer: offer),
+    );
+    final active = suppliers.where((offer) => _contactOf(offer) != null).toList();
+    final reference = bestOffer(active, Focus.price);
+    final cheapest = winner(active, Focus.price);
+    final finest = winner(active, Focus.quality);
+    return Section(
+      title: 'Fornecedores',
+      note: suppliers.isEmpty ? null : 'Toque em um para mudar o preço, a nota ou a embalagem.',
+      children: [
+        Text(
+          'Diga por quanto cada um vende e que nota você dá ao produto dele. O estoque recebe em '
+          '${unit.plural}.',
+        ),
+        if (active.length > 1)
+          FocusField(
+            label: 'O que pesa mais para você?',
+            value: _focus,
+            onChanged: (focus) => setState(() => _focus = focus!),
+          ),
+        for (final offer in [
+          ...rankOffers(active, _focus),
+          ...suppliers.where((offer) => !active.contains(offer)),
+        ])
+          Item(
+            title: [
+              offer.name,
+              if (offer.id == widget.product.supplier?.id) 'principal',
+              if (offer == cheapest) 'menor preço',
+              if (offer == finest) 'melhor qualidade',
+              if (!active.contains(offer)) 'inativo',
+            ].join(', '),
+            detail: _terms(offer, unit, reference).join('\n'),
+            onTap: () => open(offer),
+          ),
+        OutlinedButton.icon(
+          onPressed: open,
+          icon: const Icon(Icons.add),
+          label: const Text('Adicionar fornecedor'),
+        ),
+      ],
+    );
+  }
+
+  List<String> _terms(Offer offer, Unit unit, Offer? cheapest) {
+    final Offer(:package, :price, :quality, :deliveryDays) = offer;
+    final contact = _contactOf(offer);
+    final measure = unit.label;
+    final extra = cheapest == null ? null : extraPrice(offer, cheapest);
+    return [
+      package == null
+          ? 'Vende por $measure'
+          : 'Vende em ${package.name} (${formatStock(package.quantity, unit)})',
+      if (price != null)
+        package == null
+            ? '${formatReais(price)} por $measure'
+            : '${formatReais(price)}, ou ${formatReais(unitPrice(offer)!)} por $measure',
+      if (extra != null) '${formatReais(extra)} a mais por $measure',
+      if (quality != null) 'Qualidade: ${qualities[quality]!.toLowerCase()} ($quality de 5)',
+      if (formatMinimum(offer, unit) case final minimum?) 'Mínimo: $minimum',
+      if (deliveryDays != null) 'Entrega ${formatDelivery(deliveryDays)}',
+      if (contact?.minOrder case final minOrder?) 'Pedido mínimo: ${formatReais(minOrder)}',
+      if (contact?.freight case final freight?) 'Frete: ${formatReais(freight)}',
+    ];
   }
 }

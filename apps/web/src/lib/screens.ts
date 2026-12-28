@@ -2,6 +2,7 @@ import {
   Car,
   ArrowDownUp,
   ArrowRightLeft,
+  BadgeDollarSign,
   Building2,
   CalendarCheck,
   CalendarClock,
@@ -92,6 +93,7 @@ const AREAS: Area[] = [
       { href: '/vendas/estoque', label: 'Estoque atual', icon: PackageSearch },
       { href: '/vendas/estoque/previsao', label: 'Previsão', icon: CalendarClock },
       { href: '/vendas/compras', label: 'Compras', icon: Truck },
+      { href: '/vendas/compras/comparar', label: 'Comparar fornecedores', icon: BadgeDollarSign },
     ],
   },
   {

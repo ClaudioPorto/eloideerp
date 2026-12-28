@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cheapest,
+  bestOffer,
+  extraPrice,
   formatOrdered,
   isUnder,
   isWholePackages,
   itemsTotal,
   type Offer,
   orderText,
+  rankOffers,
   replenish,
   toBuy,
   toOrdered,
   unitPrice,
+  winner,
+  withActiveOffers,
   withFreight,
 } from './purchases';
-import type { Product } from './session';
+import type { Contact, Product } from './session';
 
 const product = (id: string, change: Partial<Product> = {}): Product => ({
   id,
@@ -113,7 +117,14 @@ describe('pedidos sugeridos', () => {
 });
 
 const forecast = (reorderAt: string, ideal: string): Product['forecast'] => ({
-  ...{ daily: '1', historyDays: 60, isInitial: false, deliveryDays: 3, coverDays: 10 },
+  ...{
+    daily: '1',
+    historyDays: 60,
+    isInitial: false,
+    deliveryDays: 3,
+    quality: null,
+    coverDays: 10,
+  },
   ...{ reorderAt, ideal },
 });
 
@@ -191,6 +202,7 @@ const box: Offer = {
   price: '72.00',
   minQuantity: '2',
   deliveryDays: 3,
+  quality: null,
 };
 const loose: Offer = { ...box, id: 'n', package: null, price: '6.50', minQuantity: null };
 
@@ -236,8 +248,78 @@ describe('embalagem do fornecedor', () => {
     expect(isUnder('163.50', '163.51')).toBe(true);
     expect(isUnder('163.50', null)).toBe(false);
     expect(unitPrice(box)).toBe('6.00');
-    expect(cheapest([loose, box])).toBe(box);
-    expect(cheapest([box])).toBeNull();
+    expect(winner([loose, box], 'PRICE')).toBe(box);
+    expect(winner([box], 'PRICE')).toBeNull();
+  });
+});
+
+describe('preço ou qualidade', () => {
+  const station = (id: string, price: string | null, quality: number | null): Offer => ({
+    ...{ id, name: id, package: null, minQuantity: null, deliveryDays: null, quality: null },
+    ...{ price, quality },
+  });
+  const first = station('Posto 1', '6.49', 5);
+  const second = station('Posto 2', '6.26', 4);
+  const third = station('Posto 3', '6.19', 2);
+  const unknown = station('Posto 4', null, null);
+  const names = (offers: Offer[]) => offers.map(({ name }) => name);
+
+  it('ordena pelo que pesa mais, com quem não tem preço ou nota por último', () => {
+    const offers = [unknown, first, second, third];
+    expect(names(rankOffers(offers, 'PRICE'))).toEqual([
+      ...['Posto 3', 'Posto 2', 'Posto 1', 'Posto 4'],
+    ]);
+    expect(names(rankOffers(offers, 'QUALITY'))).toEqual([
+      ...['Posto 1', 'Posto 2', 'Posto 3', 'Posto 4'],
+    ]);
+  });
+
+  it('desempata pelo outro critério', () => {
+    const better = station('Posto 5', '6.19', 3);
+    expect(bestOffer([third, better], 'PRICE')).toBe(better);
+    const cheaper = station('Posto 6', '6.40', 5);
+    expect(bestOffer([first, cheaper], 'QUALITY')).toBe(cheaper);
+  });
+
+  it('não escolhe quando ninguém tem preço ou nota', () => {
+    expect(bestOffer([unknown], 'PRICE')).toBeNull();
+    expect(bestOffer([{ ...first, quality: null }], 'QUALITY')).toBeNull();
+    expect(winner([first, unknown], 'QUALITY')).toBeNull();
+  });
+
+  it('diz quanto custa a mais por unidade', () => {
+    expect(extraPrice(first, third)).toBe('0.30');
+    expect(extraPrice(third, first)).toBeNull();
+    expect(extraPrice(unknown, first)).toBeNull();
+    expect(extraPrice(loose, box)).toBe('0.50');
+  });
+
+  it('manda cada item para o melhor, e fica com o principal se não dá para comparar', () => {
+    const gas = product('gasolina', {
+      ...{ unit: 'LITER', stock: '-5', supplier: { id: 'Posto 2', name: 'Posto 2' } },
+      suppliers: [first, second, third],
+    });
+    const salt = product('sal', { stock: '-1', supplier: { id: 'z', name: 'Zeta' } });
+    expect(names(replenish([gas, salt]).orders.map(({ supplier }) => supplier as Offer))).toEqual([
+      ...['Posto 2', 'Zeta'],
+    ]);
+    const [cheap, main] = replenish([gas, salt], [], 'PRICE').orders;
+    expect(cheap).toMatchObject({ supplier: { id: 'Posto 3' }, items: [{ offer: third }] });
+    expect(main!.supplier).toEqual({ id: 'z', name: 'Zeta' });
+    expect(replenish([gas], [], 'QUALITY').orders[0]!.supplier!.id).toBe('Posto 1');
+  });
+
+  it('deixa de fora quem foi arquivado, menos se só há ele', () => {
+    const contacts = [
+      { id: 'Posto 1', archived: false },
+      { id: 'Posto 3', archived: true },
+    ] as Contact[];
+    const [both, alone] = withActiveOffers(
+      [product('gasolina', { suppliers: [first, third] }), product('gás', { suppliers: [third] })],
+      contacts,
+    );
+    expect(both!.suppliers).toEqual([first]);
+    expect(alone!.suppliers).toEqual([third]);
   });
 });
 

@@ -186,7 +186,14 @@ it('o que chega pode ser contado em caixas', () => {
     unit: 'UNIT',
     suppliers: [
       {
-        ...{ id: 'm', name: 'Mercado', price: null, minQuantity: null, deliveryDays: null },
+        ...{
+          id: 'm',
+          name: 'Mercado',
+          price: null,
+          minQuantity: null,
+          deliveryDays: null,
+          quality: null,
+        },
         package: { name: 'caixa', quantity: '12' },
       },
     ],
