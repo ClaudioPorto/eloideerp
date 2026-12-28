@@ -121,13 +121,20 @@ function Expected({ order: { items, freight } }: { order: PurchaseOrder }) {
 
 /** O que aconteceu com a compra, ou os botões para dizer. */
 async function Arrival({ company, order }: { company: Company; order: PurchaseOrder }) {
-  const { status, expense, receivedAt } = order;
+  const { status, expense, receivedAt, invoice } = order;
   if (status === 'CANCELLED') return <p className="print:hidden">Este pedido foi cancelado.</p>;
   if (receivedAt) {
     return (
       <div className="flex flex-col items-start gap-1 rounded-2xl bg-sucesso-claro p-5 print:hidden">
         <p className="font-medium">Chegou em {day(receivedAt)} e já está no estoque.</p>
-        {expense ? (
+        {invoice ? (
+          <Link
+            href={`/financeiro/notas/${invoice.id}`}
+            className={`${linkClass} flex min-h-11 items-center`}
+          >
+            Ver a nota {invoice.number ?? 'de compra'}
+          </Link>
+        ) : expense ? (
           <Link
             href={expense.entryId ? '/financeiro' : '/financeiro/titulos'}
             className={`${linkClass} flex min-h-11 items-center`}

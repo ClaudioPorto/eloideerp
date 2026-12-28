@@ -10,4 +10,5 @@ allowBuilds:
   '@scarf/scarf': false
   '@swc/core': false
   sharp: false
+  tesseract.js: false
   unrs-resolver: false

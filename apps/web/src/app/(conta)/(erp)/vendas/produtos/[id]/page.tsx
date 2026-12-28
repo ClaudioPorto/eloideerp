@@ -322,7 +322,14 @@ function History({ companyId, product, movements }: HistoryProps) {
 }
 
 /** Venda, compra ou troca que mexeu no estoque. */
-function originOf({ quote, purchaseOrder, vehicle, quantity }: StockMovement) {
+function originOf({ quote, purchaseOrder, purchaseInvoice, vehicle, quantity }: StockMovement) {
+  if (purchaseInvoice) {
+    const what = quantity.startsWith('-') ? 'Importação desfeita: nota' : 'Chegou na nota';
+    return {
+      href: `/financeiro/notas/${purchaseInvoice.id}`,
+      label: `${what} ${purchaseInvoice.number ?? 'sem número'}`,
+    };
+  }
   if (vehicle) {
     const what = quantity.startsWith('-') ? 'Posto em' : 'Devolvido: a troca foi desfeita em';
     return { href: `/vendas/veiculos/${vehicle.id}`, label: `${what} ${vehicle.name}` };

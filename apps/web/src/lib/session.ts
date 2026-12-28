@@ -164,6 +164,8 @@ export interface StockMovement {
   } | null;
   quote: { id: string; number: number } | null;
   purchaseOrder: { id: string; number: number } | null;
+  /** Nota de compra importada ou desfeita. */
+  purchaseInvoice: { id: string; number: string | null } | null;
   /** Troca de um item de um veículo. */
   vehicle: { id: string; name: string } | null;
   createdAt: string;
@@ -289,6 +291,39 @@ export interface PurchaseOrder {
   expense: { entryId: string | null; titleId: string | null } | null;
   createdAt: string;
   receivedAt: string | null;
+  /** Nota de compra que entregou o pedido. */
+  invoice: { id: string; number: string | null } | null;
+}
+
+/** Nota recebida de um fornecedor. O arquivo não fica guardado. */
+export interface PurchaseInvoice {
+  id: string;
+  source: 'XML' | 'PDF' | 'PHOTO' | 'MANUAL';
+  accessKey: string | null;
+  number: string | null;
+  series: string | null;
+  issueDate: string;
+  total: string;
+  supplier: { id: string; name: string };
+  purchaseOrder: { id: string; number: number } | null;
+  items: {
+    /** Código do fornecedor. */
+    code: string | null;
+    description: string;
+    /** Como está na nota: "CX". */
+    unit: string | null;
+    quantity: string;
+    /** Quanto entrou no estoque a cada unidade da nota. */
+    unitsEach: string;
+    total: string;
+    /** Nulo no que só contou no valor. */
+    product: Pick<Product, 'id' | 'name' | 'kind' | 'unit'> | null;
+  }[];
+  /** Nula se a pessoa não registrou. */
+  expense: { entryId: string | null; titleId: string | null } | null;
+  createdAt: string;
+  /** Desfeita: o estoque e a despesa voltaram atrás. */
+  cancelled: boolean;
 }
 
 /** Cartão de crédito. Não guarda o número. */
@@ -587,6 +622,14 @@ export const getPurchaseOrders = cache(
 /** `null` se o pedido não é desta empresa. Só para componentes de servidor. */
 export const getPurchaseOrder = (companyId: string, id: string) =>
   read<PurchaseOrder>(`companies/${companyId}/purchase-orders/${encodeURIComponent(id)}`, 404);
+
+/** Notas de compra, com as desfeitas, da mais nova para a mais antiga. Só para o servidor. */
+export const getPurchaseInvoices = async (companyId: string) =>
+  (await read<PurchaseInvoice[]>(`companies/${companyId}/purchase-invoices`)) ?? [];
+
+/** `null` se a nota não é desta empresa. Só para componentes de servidor. */
+export const getPurchaseInvoice = (companyId: string, id: string) =>
+  read<PurchaseInvoice>(`companies/${companyId}/purchase-invoices/${encodeURIComponent(id)}`, 404);
 
 /** O que entrou e saiu do estoque, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getStockMovements = async (companyId: string, productId: string) =>

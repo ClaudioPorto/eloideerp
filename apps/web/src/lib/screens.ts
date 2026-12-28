@@ -16,6 +16,7 @@ import {
   type LucideIcon,
   Package,
   PackageSearch,
+  ReceiptText,
   Repeat,
   Scale,
   Settings,
@@ -71,6 +72,7 @@ const AREAS: Area[] = [
     screens: [
       { href: '/financeiro', label: 'Entradas e saídas', icon: ArrowDownUp },
       { href: '/financeiro/titulos', label: 'A pagar e a receber', icon: HandCoins },
+      { href: '/financeiro/notas', label: 'Notas de compra', icon: ReceiptText },
       { href: '/financeiro/fixas', label: 'Contas fixas', icon: Repeat },
       { href: '/financeiro/cartoes', label: 'Faturas dos cartões', icon: CreditCard },
       { href: '/financeiro/transferencias', label: 'Transferências', icon: ArrowRightLeft },

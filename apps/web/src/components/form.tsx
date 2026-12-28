@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import type { ActionResult } from '../lib/api-client';
-import { primaryButtonClass } from './ui';
+import { cardClass, primaryButtonClass } from './ui';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   name: string;
@@ -154,9 +154,11 @@ interface FormProps {
   submitLabel: string;
   submit: (data: FormData) => Promise<ActionResult>;
   onSuccess: () => void;
+  /** Resumo em um cartão com o botão. Em telas largas, fica à direita do formulário. */
+  summary?: ReactNode;
 }
 
-export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
+export function Form({ children, submitLabel, submit, onSuccess, summary }: FormProps) {
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
 
@@ -172,16 +174,41 @@ export function Form({ children, submitLabel, submit, onSuccess }: FormProps) {
     else setError(result.message);
   }
 
-  return (
-    // `method="post"`: se o envio ocorrer antes do JavaScript, a senha não vai para a URL.
-    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-5">
-      {children}
+  const end = (
+    <>
       <p role="alert" className="font-medium text-acao empty:hidden">
         {error}
       </p>
       <button type="submit" disabled={pending} className={primaryButtonClass}>
         {pending ? 'Aguarde…' : submitLabel}
       </button>
+    </>
+  );
+  return (
+    // `method="post"`: se o envio ocorrer antes do JavaScript, a senha não vai para a URL.
+    <form
+      method="post"
+      onSubmit={handleSubmit}
+      className={
+        summary
+          ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'
+          : 'flex flex-col gap-5'
+      }
+    >
+      {summary ? (
+        <>
+          <div className="flex min-w-0 flex-col gap-6">{children}</div>
+          <div className={`${cardClass} flex min-w-0 flex-col gap-4 xl:sticky xl:top-6`}>
+            {summary}
+            {end}
+          </div>
+        </>
+      ) : (
+        <>
+          {children}
+          {end}
+        </>
+      )}
     </form>
   );
 }

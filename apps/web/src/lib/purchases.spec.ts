@@ -273,6 +273,7 @@ it('escreve o pedido para mandar por mensagem', () => {
       expense: null,
       createdAt: '2026-12-27T01:00:00.000Z',
       receivedAt: null,
+      invoice: null,
     },
     'Doces da Ana',
   );
