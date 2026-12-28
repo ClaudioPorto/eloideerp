@@ -6,7 +6,8 @@ import { secondaryButtonClass } from './ui';
 import type { ActionResult } from '../lib/api-client';
 import { signOut, signOutEverywhere } from '../lib/auth-client';
 
-export function SignOutButtons() {
+/** Sai e volta à entrada. `error` diz por que não deu. */
+export function useSignOut() {
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -25,6 +26,11 @@ export function SignOutButtons() {
     setError(result.message);
   }
 
+  return { run, pending, error };
+}
+
+export function SignOutButtons() {
+  const { run, pending, error } = useSignOut();
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-3">
