@@ -65,6 +65,7 @@ const order = (createdAt: string, data: Partial<PurchaseOrder> = {}): PurchaseOr
   expense: null,
   createdAt,
   receivedAt: null,
+  invoice: null,
   ...data,
 });
 

@@ -32,6 +32,8 @@ export const EXPORTED_TABLES = {
   stock_movement: 'O que entrou e saiu do estoque, com as contagens.',
   purchase_order: 'Pedidos de compra aos seus fornecedores.',
   purchase_order_item: 'O que cada pedido de compra leva e quanto chegou.',
+  purchase_invoice: 'Notas de compra que você importou.',
+  purchase_invoice_item: 'O que cada nota de compra trouxe, com quantidade e valor.',
   quote: 'Orçamentos feitos para os seus clientes.',
   quote_item: 'O que cada orçamento oferece, com quantidade e preço.',
   vehicle: 'Seus veículos, com placa, combustível e consumo.',

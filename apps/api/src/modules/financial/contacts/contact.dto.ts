@@ -1,11 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PickType } from '@nestjs/swagger';
 import { z } from 'zod';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
-import type { ContactChange, ContactCreation } from './contacts.service.ts';
+import {
+  type ContactChange,
+  type ContactCreation,
+  MAX_NAME,
+  type SupplierData,
+} from './contacts.service.ts';
 import { parseDocument } from './document.ts';
 
-const MAX_NAME = 120;
 const MAX_EMAIL = 254;
 
 /** Texto que pode ficar vazio. `parse` devolve o que gravar, ou `null` se for inválido. */
@@ -56,6 +60,17 @@ export const newContactSchema: z.ZodType<ContactCreation> = z.object(
     isSupplier: role.default(true),
   },
   'Dados inválidos.',
+);
+
+/** Só o que uma nota traz do fornecedor. */
+export const newSupplierSchema: z.ZodType<SupplierData> = z.object(
+  {
+    name,
+    document: document.default(null),
+    email: email.default(null),
+    phone: phone.default(null),
+  },
+  'Informe o nome do fornecedor.',
 );
 
 export const contactChangeSchema: z.ZodType<ContactChange> = z
@@ -143,6 +158,13 @@ export class NewContactRequest {
   @ApiProperty(IS_SUPPLIER)
   isSupplier?: boolean;
 }
+
+export class NewSupplierRequest extends PickType(NewContactRequest, [
+  'name',
+  'document',
+  'email',
+  'phone',
+]) {}
 
 /** Só muda o que vier. Texto vazio ou nulo apaga o documento, o e-mail ou o telefone. */
 export class ContactChangeRequest {

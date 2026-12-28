@@ -11,3 +11,6 @@ backups/
 .env
 .env.*
 !.env.example
+
+# Copiado dos pacotes por apps/web/scripts/copy-reader.ts.
+apps/web/public/leitor/

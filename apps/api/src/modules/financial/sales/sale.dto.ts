@@ -36,16 +36,14 @@ const toReceiveSchema = z.object({
 });
 
 /** O momento do pagamento decide o que mais é pedido. */
-export function byPayment<T>(message: string, now: z.ZodType, later: z.ZodType): z.ZodType<T> {
+export function byPayment<T>(message: string, schemas: Record<string, z.ZodType>): z.ZodType<T> {
   const paymentSchema = z.object(
-    { payment: z.object({ when: z.enum(['NOW', 'LATER'], message) }, message) },
+    { payment: z.object({ when: z.enum(Object.keys(schemas), message) }, message) },
     'Dados inválidos.',
   );
   return z.unknown().transform((data, context) => {
     const kind = paymentSchema.safeParse(data);
-    const result = kind.success
-      ? (kind.data.payment.when === 'NOW' ? now : later).safeParse(data)
-      : kind;
+    const result = kind.success ? schemas[kind.data.payment.when]!.safeParse(data) : kind;
     if (result.success) return result.data as T;
     for (const { message, path } of result.error.issues) {
       context.addIssue({ code: 'custom', message, path });
@@ -56,8 +54,7 @@ export function byPayment<T>(message: string, now: z.ZodType, later: z.ZodType):
 
 export const newSaleSchema: z.ZodType<NewSale> = byPayment(
   'Diga se já recebeu ou se vai receber depois.',
-  receivedSchema,
-  toReceiveSchema,
+  { NOW: receivedSchema, LATER: toReceiveSchema },
 );
 
 class SalePaymentRequest {

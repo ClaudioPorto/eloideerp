@@ -236,6 +236,44 @@ export class Person {
         })
         .expect(200);
     }
+    // Uma nota só com o fornecedor, uma já paga, uma a pagar e uma que entrega um pedido.
+    const invoiceId = randomUUID();
+    const invoiced = (payment: object) => ({
+      id: randomUUID(),
+      categoryId: expenseCategory.body.id,
+      amount: '15',
+      purchaseDate: '2025-01-12',
+      payment,
+    });
+    for (const invoice of [
+      { id: invoiceId },
+      { expense: invoiced({ when: 'NOW', accountId: account.body.id }) },
+      {
+        expense: invoiced({ when: 'LATER', dueDate: '2025-02-12', installments: 1 }),
+      },
+      { purchaseOrderId: await order() },
+    ]) {
+      await this.http
+        .post(`${path}/purchase-invoices`)
+        .send({
+          id: randomUUID(),
+          source: 'MANUAL',
+          issueDate: '2025-01-12',
+          total: '15',
+          supplier: { id: contact.body.id },
+          items: [
+            {
+              description: 'Farinha fictícia da nota',
+              quantity: '1',
+              unitsEach: '1',
+              total: '15',
+              product: { id: flour.body.id },
+            },
+          ],
+          ...invoice,
+        })
+        .expect(201);
+    }
     const productionId = randomUUID();
     await this.http
       .post(`${path}/products/${product.body.id}/productions`)
@@ -388,6 +426,7 @@ export class Person {
       productId: product.body.id as string,
       productionId,
       orderId,
+      invoiceId,
       ingredientId: flour.body.id as string,
       vehicleId,
       partId,

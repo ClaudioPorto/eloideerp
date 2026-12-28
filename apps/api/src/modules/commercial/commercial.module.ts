@@ -6,6 +6,8 @@ import { AgreementsController } from './agreements/agreements.controller.ts';
 import { AgreementsService } from './agreements/agreements.service.ts';
 import { AppointmentsController } from './appointments/appointments.controller.ts';
 import { AppointmentsService } from './appointments/appointments.service.ts';
+import { PurchaseInvoicesController } from './invoices/purchase-invoices.controller.ts';
+import { PurchaseInvoicesService } from './invoices/purchase-invoices.service.ts';
 import { ProductSuppliersService } from './products/product-suppliers.service.ts';
 import { ProductsController } from './products/products.controller.ts';
 import { ProductsService } from './products/products.service.ts';
@@ -24,6 +26,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     AgreementsController,
     AppointmentsController,
     ProductsController,
+    PurchaseInvoicesController,
     PurchaseOrdersController,
     QuotesController,
     VehiclesController,
@@ -33,6 +36,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     AppointmentsService,
     ProductSuppliersService,
     ProductsService,
+    PurchaseInvoicesService,
     PurchaseOrdersService,
     QuotesService,
     RecipesService,

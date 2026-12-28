@@ -4,6 +4,7 @@ import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
+import { roundMoney } from '../../../shared/money/money.ts';
 import { type CompanyTarget, ContactsService, registryUpdate } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { lockProduct, readProduct } from './products.service.ts';
@@ -17,6 +18,17 @@ export interface SupplierTerms {
   /** O mínimo que ele vende, em embalagens ou, sem elas, na unidade do estoque. */
   minQuantity: Prisma.Decimal | null;
   deliveryDays: number | null;
+}
+
+/** O que uma nota diz da compra de um produto. */
+export interface Purchase {
+  productId: string;
+  packageName: string;
+  /** Quanto entra no estoque a cada unidade da nota. */
+  unitsEach: Prisma.Decimal;
+  /** Na unidade da nota. */
+  quantity: Prisma.Decimal;
+  total: Prisma.Decimal;
 }
 
 /** Quem vende cada produto, e como. */
@@ -61,6 +73,56 @@ export class ProductSuppliersService {
       });
       return this.#finish(tx, target, productId, product.supplierId ?? contactId);
     });
+  }
+
+  /**
+   * Guarda o preço pago em uma nota. Quem comprou em embalagem passa a ter essa embalagem; quem
+   * comprou solto mantém a que já estava, com o preço dela refeito. O mínimo e o prazo não mudam.
+   */
+  async recordPrices(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    contactId: string,
+    purchases: Purchase[],
+  ) {
+    const current = new Map(
+      (
+        await tx.productSupplier.findMany({
+          where: {
+            tenantId,
+            contactId,
+            productId: { in: purchases.map((item) => item.productId) },
+          },
+        })
+      ).map((supplier) => [supplier.productId, supplier]),
+    );
+    for (const { productId, packageName, unitsEach, quantity, total } of purchases) {
+      const known = current.get(productId);
+      const size = unitsEach.equals(1) ? (known?.packageQuantity ?? null) : unitsEach;
+      const price = roundMoney(total.times(size ?? 1).div(quantity.times(unitsEach)));
+      const data = {
+        packageQuantity: size,
+        packageName: unitsEach.equals(1) ? (known?.packageName ?? null) : packageName,
+        // Brinde ou menos de meio centavo: não há preço para guardar.
+        ...(price.gt(0) && { price }),
+      };
+      const key = { tenantId, productId, contactId };
+      await tx.productSupplier.upsert({
+        where: { tenantId_productId_contactId: key },
+        create: { ...key, companyId, ...data },
+        update: data,
+      });
+      await tx.product.updateMany({
+        where: { tenantId, id: productId, supplierId: null },
+        data: { supplierId: contactId },
+      });
+      await this.audit.record(tx, {
+        tenantId,
+        userId,
+        action: 'PRODUCT_SUPPLIERS_CHANGED',
+        subjectId: productId,
+      });
+    }
   }
 
   /** Repetir não muda nada. */

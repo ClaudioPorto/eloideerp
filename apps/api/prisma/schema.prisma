@@ -169,6 +169,8 @@ enum AuditAction {
   PURCHASE_ORDER_CREATED
   PURCHASE_ORDER_RECEIVED
   PURCHASE_ORDER_CANCELLED
+  PURCHASE_INVOICE_IMPORTED
+  PURCHASE_INVOICE_CANCELLED
   VEHICLE_CREATED
   VEHICLE_CHANGED
   VEHICLE_ARCHIVED
@@ -264,6 +266,7 @@ model Company {
   meiObligationRecords MeiObligationRecord[]
   quotes               Quote[]
   purchaseOrders       PurchaseOrder[]
+  purchaseInvoices     PurchaseInvoice[]
   vehicles             Vehicle[]
   appointments         Appointment[]
   agreements           Agreement[]
@@ -487,6 +490,7 @@ model Contact {
   suppliedProducts Product[]
   offers           ProductSupplier[]
   purchaseOrders   PurchaseOrder[]
+  purchaseInvoices PurchaseInvoice[]
   appointments     Appointment[]
   agreements       Agreement[]
 
@@ -575,6 +579,7 @@ model FinancialEntry {
   edits            FinancialEdit[]
   quote            Quote?
   purchaseOrder    PurchaseOrder?
+  purchaseInvoice  PurchaseInvoice?
   vehicleLog       VehicleLog?
 
   @@id([tenantId, id])
@@ -641,6 +646,7 @@ model FinancialTitle {
   edits             FinancialEdit[]
   quote             Quote?
   purchaseOrder     PurchaseOrder?
+  purchaseInvoice   PurchaseInvoice?
   vehicleLog        VehicleLog?
 
   @@id([tenantId, id])
@@ -743,6 +749,7 @@ model Product {
   productions     Production[]
   quoteItems      QuoteItem[]
   purchaseItems   PurchaseOrderItem[]
+  invoiceItems    PurchaseInvoiceItem[]
   vehicleParts    VehiclePart[]
   mainFuelOf      Vehicle[]
   otherFuelOf     VehicleOtherFuel[]
@@ -819,6 +826,8 @@ model StockMovement {
   quoteId         String?           @map("quote_id") @db.Uuid
   /// Compra que chegou.
   purchaseOrderId String?           @map("purchase_order_id") @db.Uuid
+  /// Nota de compra importada ou, se negativo, desfeita.
+  purchaseInvoiceId String?           @map("purchase_invoice_id") @db.Uuid
   /// Troca de um item de um veículo.
   vehicleLogId    String?           @map("vehicle_log_id") @db.Uuid
   createdBy       String            @map("created_by") @db.Uuid
@@ -827,6 +836,7 @@ model StockMovement {
   production      Production?       @relation(fields: [tenantId, productionId], references: [tenantId, id], onDelete: Restrict)
   quote           Quote?            @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
   purchaseOrder   PurchaseOrder?    @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+  purchaseInvoice   PurchaseInvoice?  @relation(fields: [tenantId, purchaseInvoiceId], references: [tenantId, id], onDelete: Restrict)
   vehicleLog      VehicleLog?       @relation(fields: [tenantId, vehicleLogId], references: [tenantId, id], onDelete: Restrict)
   author          User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
@@ -835,6 +845,7 @@ model StockMovement {
   @@index([tenantId, productionId])
   @@index([tenantId, quoteId])
   @@index([tenantId, purchaseOrderId])
+  @@index([tenantId, purchaseInvoiceId])
   @@index([tenantId, vehicleLogId])
   @@map("stock_movement")
   @@schema("public")
@@ -1103,6 +1114,7 @@ model User {
   stockMovements         StockMovement[]
   productions            Production[]
   purchaseOrders         PurchaseOrder[]
+  purchaseInvoices       PurchaseInvoice[]
   vehicleLogs            VehicleLog[]
   appointments           Appointment[]
   agreements             Agreement[]
@@ -1339,6 +1351,7 @@ model PurchaseOrder {
   expenseTitle   FinancialTitle?     @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
   author         User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   items          PurchaseOrderItem[]
+  invoices       PurchaseInvoice[]
   stockMovements StockMovement[]
 
   @@id([tenantId, id])
@@ -1373,6 +1386,89 @@ model PurchaseOrderItem {
   @@id([tenantId, orderId, productId])
   @@index([tenantId, productId])
   @@map("purchase_order_item")
+  @@schema("public")
+}
+
+/// De onde vieram os dados de uma nota de compra.
+enum PurchaseInvoiceSource {
+  XML
+  PDF
+  PHOTO
+  /// Digitada pela pessoa.
+  MANUAL
+
+  @@map("purchase_invoice_source")
+  @@schema("public")
+}
+
+/// Nota recebida de um fornecedor. O arquivo não é guardado, só o que a pessoa conferiu.
+model PurchaseInvoice {
+  tenantId        String                @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não importe duas vezes.
+  id              String                @db.Uuid
+  companyId       String                @map("company_id") @db.Uuid
+  source          PurchaseInvoiceSource
+  /// 44 caracteres na NF-e e na NFC-e, 50 na NFS-e nacional. Pode ter letras. Sem repetir entre as não desfeitas.
+  accessKey       String?               @map("access_key")
+  number          String?
+  series          String?
+  issueDate       DateTime              @map("issue_date") @db.Date
+  contactId       String                @map("contact_id") @db.Uuid
+  total           Decimal               @db.Decimal(15, 2)
+  /// Pedido de compra que esta nota entregou.
+  purchaseOrderId String?               @map("purchase_order_id") @db.Uuid
+  /// A despesa, se já foi paga.
+  expenseEntryId  String?               @map("expense_entry_id") @db.Uuid
+  /// A despesa, se é a pagar ou no cartão. Parcelada, é a primeira parcela.
+  expenseTitleId  String?               @map("expense_title_id") @db.Uuid
+  /// Desfeita: o estoque e a despesa voltaram atrás.
+  cancelledAt     DateTime?             @map("cancelled_at") @db.Timestamptz(3)
+  createdBy       String                @map("created_by") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact         Contact               @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_contact_fkey")
+  purchaseOrder   PurchaseOrder?        @relation(fields: [tenantId, companyId, purchaseOrderId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_order_fkey")
+  expenseEntry    FinancialEntry?       @relation(fields: [tenantId, expenseEntryId], references: [tenantId, id], onDelete: Restrict)
+  expenseTitle    FinancialTitle?       @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
+  author          User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  items           PurchaseInvoiceItem[]
+  stockMovements  StockMovement[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, expenseEntryId])
+  @@unique([tenantId, expenseTitleId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, purchaseOrderId])
+  @@map("purchase_invoice")
+  @@schema("public")
+}
+
+/// Linha de uma nota de compra, como veio na nota, e o produto que ela virou.
+model PurchaseInvoiceItem {
+  tenantId    String          @map("tenant_id") @db.Uuid
+  invoiceId   String          @map("invoice_id") @db.Uuid
+  /// Ordem na nota, a partir de 1.
+  position    Int
+  companyId   String          @map("company_id") @db.Uuid
+  /// Nulo se a pessoa não quis cadastrar: conta só no valor.
+  productId   String?         @map("product_id") @db.Uuid
+  /// Código do fornecedor. Na próxima nota dele, o produto já vem escolhido.
+  code        String?
+  description String
+  /// Unidade escrita na nota, como CX.
+  unit        String?
+  quantity    Decimal         @db.Decimal(15, 4)
+  /// Quanto entra no estoque a cada unidade da nota: 12 em uma caixa com 12.
+  unitsEach   Decimal         @map("units_each") @db.Decimal(9, 3)
+  /// Com o frete, os impostos e o desconto do item.
+  total       Decimal         @db.Decimal(15, 2)
+  invoice     PurchaseInvoice @relation(fields: [tenantId, companyId, invoiceId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_item_invoice_fkey")
+  product     Product?        @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_item_product_fkey")
+
+  @@id([tenantId, invoiceId, position])
+  @@index([tenantId, productId])
+  @@map("purchase_invoice_item")
   @@schema("public")
 }
 

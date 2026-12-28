@@ -1389,6 +1389,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/financeiro/titulos',
     '/financeiro/cartoes',
     '/financeiro/fixas',
+    '/financeiro/notas',
+    '/financeiro/notas/importar',
     '/financeiro/clientes',
     '/financeiro/fornecedores',
     '/financeiro/categorias',

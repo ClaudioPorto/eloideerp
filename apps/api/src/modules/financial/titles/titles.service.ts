@@ -199,22 +199,35 @@ export class TitlesService {
   /** Como `createInstallments`, dentro de uma transação já aberta. */
   async createInstallmentsIn(
     tx: TenantTransaction,
-    { tenantId, companyId, userId }: CompanyTarget,
-    data: NewInstallments,
+    target: CompanyTarget,
+    { installments: count, ...data }: NewInstallments,
   ) {
-    await this.companies.requireCompany(tx, tenantId, companyId);
-    const { id: planId, installments: count, amount, description, ...common } = data;
-    const card = data.cardId
-      ? await this.cards.requireCard(tx, { tenantId, companyId }, data.cardId)
-      : null;
-    const parts = splitAmount(amount, count).map((part, index) => ({
-      ...common,
-      id: index === 0 ? planId : randomUUID(),
-      amount: part,
-      description: `${description} (${index + 1}/${count})`,
+    await this.companies.requireCompany(tx, target.tenantId, target.companyId);
+    const card = data.cardId ? await this.cards.requireCard(tx, target, data.cardId) : null;
+    const schedule = splitAmount(data.amount, count).map((amount, index) => ({
+      amount,
       dueDate: card
         ? dayInMonth(data.dueDate.slice(0, 7), card.dueDay, index)
         : dueDateAfter(data.dueDate, index),
+    }));
+    return this.createScheduleIn(tx, target, data, schedule);
+  }
+
+  /** Parcelas com o vencimento e o valor de cada uma, em ordem de vencimento. */
+  async createScheduleIn(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    data: NewTitle,
+    schedule: { dueDate: string; amount: Prisma.Decimal }[],
+  ) {
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const { id: planId, description } = data;
+    const count = schedule.length;
+    const parts = schedule.map((part, index) => ({
+      ...data,
+      ...part,
+      id: index === 0 ? planId : randomUUID(),
+      description: `${description} (${index + 1}/${count})`,
     }));
     const existing = await tx.financialTitle.findMany({
       where: { tenantId, OR: [{ id: planId }, { installmentPlanId: planId }] },
@@ -254,30 +267,40 @@ export class TitlesService {
    * Cancela as parcelas que ainda não foram canceladas, todas ou nenhuma. Repetir não muda nada.
    */
   cancelInstallments(target: CompanyTarget, planId: string, reason: string) {
+    return this.database.withTenant(target.tenantId, (tx) =>
+      this.cancelInstallmentsIn(tx, target, planId, reason),
+    );
+  }
+
+  /** Como `cancelInstallments`, dentro de uma transação já aberta. */
+  async cancelInstallmentsIn(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    planId: string,
+    reason: string,
+  ) {
     const { tenantId, userId } = target;
-    return this.database.withTenant(tenantId, async (tx) => {
-      const ids = (await findInstallments(tx, target, planId)).map(({ id }) => id);
-      if (ids.length === 0) throw new NotFoundException('Registro não encontrado.');
-      await lockTitles(tx, tenantId, ids);
-      const titles = await findInstallments(tx, target, planId);
-      const active = titles.filter(({ cancellation }) => !cancellation);
-      if (active.length === 0) return titles.map(toView);
-      if (active.some(hasPayments)) {
-        throw new ConflictException(
-          'Há parcela com pagamento registrado. Estorne os pagamentos ou cancele só as outras parcelas.',
-        );
-      }
-      await tx.financialTitleCancellation.createMany({
-        data: active.map(({ id }) => ({ tenantId, titleId: id, reason, createdBy: userId })),
-      });
-      await this.audit.record(tx, {
-        tenantId,
-        userId,
-        action: 'FINANCIAL_INSTALLMENTS_CANCELLED',
-        subjectId: planId,
-      });
-      return (await findInstallments(tx, target, planId)).map(toView);
+    const ids = (await findInstallments(tx, target, planId)).map(({ id }) => id);
+    if (ids.length === 0) throw new NotFoundException('Registro não encontrado.');
+    await lockTitles(tx, tenantId, ids);
+    const titles = await findInstallments(tx, target, planId);
+    const active = titles.filter(({ cancellation }) => !cancellation);
+    if (active.length === 0) return titles.map(toView);
+    if (active.some(hasPayments)) {
+      throw new ConflictException(
+        'Há parcela com pagamento registrado. Estorne os pagamentos ou cancele só as outras parcelas.',
+      );
+    }
+    await tx.financialTitleCancellation.createMany({
+      data: active.map(({ id }) => ({ tenantId, titleId: id, reason, createdBy: userId })),
     });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_INSTALLMENTS_CANCELLED',
+      subjectId: planId,
+    });
+    return (await findInstallments(tx, target, planId)).map(toView);
   }
 
   /** Confere o que o título referencia. O tipo vem da categoria. */
@@ -388,24 +411,44 @@ export class TitlesService {
 
   /** Cancelar de novo não muda nada e devolve o primeiro cancelamento. */
   cancel(target: CompanyTarget, titleId: string, reason: string) {
+    return this.database.withTenant(target.tenantId, (tx) =>
+      this.cancelIn(tx, target, titleId, reason),
+    );
+  }
+
+  /** Como `cancel`, dentro de uma transação já aberta. */
+  async cancelIn(tx: TenantTransaction, target: CompanyTarget, titleId: string, reason: string) {
     const { tenantId, userId } = target;
-    return this.database.withTenant(tenantId, async (tx) => {
-      const title = await lockTitle(tx, target, titleId);
-      if (title.cancellation) return toView(title);
-      if (hasPayments(title)) {
-        throw new ConflictException('Estorne os pagamentos registrados antes de cancelar.');
-      }
-      const cancellation = await tx.financialTitleCancellation.create({
-        data: { tenantId, titleId, reason, createdBy: userId },
-      });
-      await this.audit.record(tx, {
-        tenantId,
-        userId,
-        action: 'FINANCIAL_TITLE_CANCELLED',
-        subjectId: titleId,
-      });
-      return toView({ ...title, cancellation });
+    const title = await lockTitle(tx, target, titleId);
+    if (title.cancellation) return toView(title);
+    if (hasPayments(title)) {
+      throw new ConflictException('Estorne os pagamentos registrados antes de cancelar.');
+    }
+    const cancellation = await tx.financialTitleCancellation.create({
+      data: { tenantId, titleId, reason, createdBy: userId },
     });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_TITLE_CANCELLED',
+      subjectId: titleId,
+    });
+    return toView({ ...title, cancellation });
+  }
+
+  /** Cancela a compra inteira a partir da primeira parcela, ou o título único. */
+  async cancelPurchaseIn(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    titleId: string,
+    reason: string,
+  ) {
+    const { installmentPlanId } = await requireTitle(tx, target, titleId);
+    if (installmentPlanId) {
+      await this.cancelInstallmentsIn(tx, target, installmentPlanId, reason);
+    } else {
+      await this.cancelIn(tx, target, titleId, reason);
+    }
   }
 }
 

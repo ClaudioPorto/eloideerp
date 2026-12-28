@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client.ts';
+import { Prisma } from '../../../generated/prisma/client.ts';
 import type { AuditAction } from '../../../generated/prisma/enums.ts';
 import {
   DatabaseService,
@@ -57,6 +57,7 @@ const RELATED = {
     include: { product: { select: { name: true, unit: true } } },
   },
   contact: { select: { id: true, name: true } },
+  invoices: { where: { cancelledAt: null }, select: { id: true, number: true } },
 } satisfies Prisma.PurchaseOrderInclude;
 
 type OrderWithRelated = Prisma.PurchaseOrderGetPayload<{ include: typeof RELATED }>;
@@ -215,8 +216,48 @@ export class PurchaseOrdersService {
           data: { receivedQuantity },
         });
       }
-      await this.stock.receive(tx, target, id, items);
+      await this.stock.receive(tx, target, { purchaseOrderId: id }, items);
       return this.#finish(tx, target, id, 'PURCHASE_ORDER_RECEIVED');
+    });
+  }
+
+  /**
+   * Fecha o pedido que uma nota entregou, na transação dela. Quem mexe no estoque e registra a
+   * despesa é a nota.
+   */
+  async deliver(tx: TenantTransaction, target: CompanyTarget, id: string, items: Demand[]) {
+    const { tenantId, userId } = target;
+    const order = await lockOrder(tx, target, id);
+    if (order.receivedAt) throw new ConflictException('Este pedido já foi recebido.');
+    if (order.cancelledAt) throw new ConflictException('Este pedido foi cancelado.');
+    await tx.purchaseOrder.update({
+      where: { tenantId_id: { tenantId, id } },
+      data: { receivedAt: new Date() },
+    });
+    for (const { productId } of order.items) {
+      const receivedQuantity = items
+        .filter((item) => item.productId === productId)
+        .reduce((sum, { quantity }) => sum.plus(quantity), new Prisma.Decimal(0));
+      await tx.purchaseOrderItem.update({
+        where: { tenantId_orderId_productId: { tenantId, orderId: id, productId } },
+        data: { receivedQuantity },
+      });
+    }
+    const action = 'PURCHASE_ORDER_RECEIVED';
+    await this.audit.record(tx, { tenantId, userId, action, subjectId: id });
+  }
+
+  /** O pedido volta a esperar, porque a nota que o entregou foi desfeita. */
+  async reopen(tx: TenantTransaction, target: CompanyTarget, id: string) {
+    const { tenantId } = target;
+    await lockOrder(tx, target, id);
+    await tx.purchaseOrder.update({
+      where: { tenantId_id: { tenantId, id } },
+      data: { receivedAt: null },
+    });
+    await tx.purchaseOrderItem.updateMany({
+      where: { tenantId, orderId: id },
+      data: { receivedQuantity: null },
     });
   }
 
@@ -321,6 +362,7 @@ function toView(order: OrderWithRelated) {
       order.expenseEntryId || order.expenseTitleId
         ? { entryId: order.expenseEntryId, titleId: order.expenseTitleId }
         : null,
+    invoice: order.invoices[0] ?? null,
     createdAt: order.createdAt.toISOString(),
     receivedAt: order.receivedAt?.toISOString() ?? null,
   };

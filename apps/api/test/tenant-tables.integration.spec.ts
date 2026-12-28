@@ -68,6 +68,7 @@ const UNIQUE_VALUES: Record<string, Row> = {
   establishment: { cnpj: '11222333000181' },
   financial_category: { name: 'Outro nome' },
   product: { name: 'Outro nome' },
+  purchase_invoice_item: { position: 999 },
   purchase_order: { number: 999 },
   quote: { number: 999 },
   quote_item: { position: 999 },

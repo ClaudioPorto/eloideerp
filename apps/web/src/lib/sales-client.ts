@@ -4,6 +4,7 @@ import type {
   Appointment,
   Fuel,
   Product,
+  PurchaseInvoice,
   Vehicle,
   VehicleFuel,
   VehiclePart,
@@ -157,6 +158,35 @@ export const receivePurchaseOrder = (
 
 export const cancelPurchaseOrder = (companyId: string, id: string) =>
   callApi(`${orders(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);
+
+const invoices = (companyId: string) => `companies/${companyId}/purchase-invoices`;
+
+export interface InvoiceData extends Pick<
+  PurchaseInvoice,
+  'id' | 'source' | 'accessKey' | 'number' | 'series' | 'issueDate' | 'total'
+> {
+  supplier:
+    | { id: string; document: string | null }
+    | { name: string; document: string | null; email: string | null; phone: string | null };
+  purchaseOrderId: string | null;
+  items: (Omit<PurchaseInvoice['items'][number], 'product'> & {
+    product: { id: string } | Pick<Product, 'kind' | 'forSale' | 'name' | 'unit'> | null;
+  })[];
+  expense:
+    | (Omit<PurchaseExpense, 'payment'> & {
+        payment:
+          | PurchaseExpense['payment']
+          | { when: 'SCHEDULE'; installments: { dueDate: string; amount: string }[] };
+      })
+    | null;
+}
+
+/** Cadastra o que falta, soma no estoque e, com `expense`, registra a despesa no Financeiro. */
+export const importInvoice = (companyId: string, data: InvoiceData) =>
+  callApi(invoices(companyId), jsonPost(data), apiErrorMessage);
+
+export const undoInvoice = (companyId: string, id: string) =>
+  callApi(`${invoices(companyId)}/${id}/cancellation`, jsonPost({}), apiErrorMessage);
 
 const vehicles = (companyId: string) => `companies/${companyId}/vehicles`;
 

@@ -147,7 +147,7 @@ export class ReceiptRequest {
   expense?: PurchaseRequest | null;
 }
 
-class Supplier {
+export class Supplier {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 
@@ -178,12 +178,20 @@ class OrderItem {
   receivedQuantity!: string | null;
 }
 
-class Expense {
+export class Expense {
   @ApiProperty({ type: String, format: 'uuid', nullable: true, description: 'Se já paga' })
   entryId!: string | null;
 
   @ApiProperty({ type: String, format: 'uuid', nullable: true, description: 'Se a pagar' })
   titleId!: string | null;
+}
+
+class DeliveringInvoice {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  number!: string | null;
 }
 
 export class PurchaseOrderResponse {
@@ -210,6 +218,9 @@ export class PurchaseOrderResponse {
 
   @ApiProperty({ type: Expense, nullable: true })
   expense!: Expense | null;
+
+  @ApiProperty({ type: DeliveringInvoice, nullable: true, description: 'Nota que entregou' })
+  invoice!: DeliveringInvoice | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

@@ -263,6 +263,37 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
   }) => ({
     path: `/v1/companies/${companyId}/products/${productId}/productions/${productionId}/reversal`,
   }),
+  'GET /v1/companies/:companyId/purchase-invoices': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices`,
+  }),
+  'POST /v1/companies/:companyId/purchase-invoices': ({ companyId, contactId, productId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices`,
+    body: {
+      id: randomUUID(),
+      source: 'MANUAL',
+      issueDate: '2025-01-10',
+      total: '10',
+      supplier: { id: contactId },
+      items: [
+        {
+          description: 'Item fictício',
+          quantity: '1',
+          unitsEach: '1',
+          total: '10',
+          product: { id: productId },
+        },
+      ],
+    },
+  }),
+  'GET /v1/companies/:companyId/purchase-invoices/:invoiceId': ({ companyId, invoiceId }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices/${invoiceId}`,
+  }),
+  'POST /v1/companies/:companyId/purchase-invoices/:invoiceId/cancellation': ({
+    companyId,
+    invoiceId,
+  }) => ({
+    path: `/v1/companies/${companyId}/purchase-invoices/${invoiceId}/cancellation`,
+  }),
   'GET /v1/companies/:companyId/purchase-orders': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/purchase-orders`,
   }),
@@ -500,6 +531,7 @@ interface Target {
   agreementId: string;
   productionId: string;
   orderId: string;
+  invoiceId: string;
   planId: string;
   contactId: string;
   cardId: string;
@@ -581,6 +613,7 @@ it.each(Object.entries(REQUESTS))(
       agreementId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),
+      invoiceId: randomUUID(),
       planId: randomUUID(),
       contactId: randomUUID(),
       cardId: randomUUID(),
