@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { accessKey, invoiceHtml, invoiceXml } from '../src/lib/invoice-reader/invoice.spec-data';
 import { expectAccessible } from './accessible';
-import { createCompany } from './account';
+import { createAccount, post } from './account';
 
 const row = (page: Page, text: string) =>
   page.getByRole('main').getByRole('row').filter({ hasText: text });
@@ -13,8 +13,8 @@ const choose = (page: Page, name: string, mimeType: string, buffer: Buffer) =>
   page.getByLabel('Escolher arquivo').setInputFiles({ name, mimeType, buffer });
 
 async function start(page: Page) {
-  const { companyId, post } = await createCompany(page);
-  await post(`companies/${companyId}/financial-categories`, {
+  const { companyId } = await createAccount(page);
+  await post(page, `companies/${companyId}/financial-categories`, {
     ...{ name: 'Mercadorias', kind: 'EXPENSE' },
   });
 }

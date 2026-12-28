@@ -287,8 +287,22 @@ export class Person {
     const partId = randomUUID();
     await this.http
       .post(`${path}/vehicles`)
-      .send({ id: vehicleId, name: 'Carro fictício', fuel: 'FLEX', odometer: 1000 })
+      .send({
+        id: vehicleId,
+        name: 'Carro fictício',
+        fuels: [{ fuel: 'GASOLINE' }, { fuel: 'ETHANOL' }],
+        odometer: 1000,
+      })
       .expect(201);
+    await this.http
+      .patch(`${path}/vehicles/${vehicleId}`)
+      .send({
+        fixedCosts: {
+          yearlyKm: 20_000,
+          extras: [{ name: 'Financiamento', amount: '900', period: 'MONTH' }],
+        },
+      })
+      .expect(200);
     await this.http
       .post(`${path}/vehicles/${vehicleId}/parts`)
       .send({
@@ -362,6 +376,28 @@ export class Person {
         .send({ id: randomUUID(), categoryId: ids.categoryId, saleDate: '2025-01-12', payment })
         .expect(200);
     }
+    const appointment = await this.http
+      .post(`${path}/appointments`)
+      .send({
+        id: randomUUID(),
+        contactId: contact.body.id,
+        title: 'Visita fictícia',
+        date: '2025-01-15',
+        start: '09:00',
+        end: '10:00',
+      })
+      .expect(201);
+    const agreement = await this.http
+      .post(`${path}/agreements`)
+      .send({
+        id: randomUUID(),
+        party: 'CUSTOMER',
+        contactId: contact.body.id,
+        kind: 'MAINTENANCE',
+        description: 'Manutenção fictícia',
+        startDate: '2025-01-15',
+      })
+      .expect(201);
     const paymentId = randomUUID();
     await this.http
       .post(`${path}/credit-cards/${cardId}/invoice-payments`)
@@ -395,6 +431,8 @@ export class Person {
       vehicleId,
       partId,
       logId,
+      appointmentId: appointment.body.id as string,
+      agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,
     };

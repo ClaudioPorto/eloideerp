@@ -9,9 +9,11 @@ import {
   useId,
   useState,
 } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, ReceiptText } from 'lucide-react';
 import type { ActionResult } from '../lib/api-client';
-import { cardClass, primaryButtonClass, secondaryButtonClass } from './ui';
+import { Columns } from './columns';
+import { Panel } from './panel';
+import { primaryButtonClass, secondaryButtonClass } from './ui';
 
 interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   name: string;
@@ -161,9 +163,9 @@ interface FormProps {
   submitLabel: string;
   submit: (data: FormData) => Promise<ActionResult>;
   onSuccess: () => void;
-  andContinue?: SaveAndContinue;
-  /** Resumo em um cartão com o botão. Em telas largas, fica à direita do formulário. */
+  /** Formulário de página inteira: o resumo fica ao lado, junto do botão que envia. */
   summary?: ReactNode;
+  andContinue?: SaveAndContinue;
 }
 
 export function Form({
@@ -171,8 +173,8 @@ export function Form({
   submitLabel,
   submit,
   onSuccess,
-  andContinue,
   summary,
+  andContinue,
 }: FormProps) {
   const hintId = useId();
   const [error, setError] = useState<string>();
@@ -192,7 +194,7 @@ export function Form({
     else onSuccess();
   }
 
-  const end = (
+  const footer = (
     <>
       <p role="alert" className="font-medium text-acao empty:hidden">
         {error}
@@ -218,29 +220,26 @@ export function Form({
       )}
     </>
   );
+
   return (
     // `method="post"`: se o envio ocorrer antes do JavaScript, a senha não vai para a URL.
-    <form
-      method="post"
-      onSubmit={handleSubmit}
-      className={
-        summary
-          ? 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]'
-          : 'flex flex-col gap-5'
-      }
-    >
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-5">
       {summary ? (
-        <>
-          <div className="flex min-w-0 flex-col gap-6">{children}</div>
-          <div className={`${cardClass} flex min-w-0 flex-col gap-4 xl:sticky xl:top-6`}>
-            {summary}
-            {end}
-          </div>
-        </>
+        <Columns
+          layout="form"
+          aside={
+            <Panel icon={ReceiptText} title="Resumo">
+              {summary}
+              {footer}
+            </Panel>
+          }
+        >
+          {children}
+        </Columns>
       ) : (
         <>
           {children}
-          {end}
+          {footer}
         </>
       )}
     </form>

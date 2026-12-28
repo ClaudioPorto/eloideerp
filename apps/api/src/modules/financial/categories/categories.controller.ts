@@ -7,53 +7,25 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
-  ApiProperty,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { z } from 'zod';
-import { FinancialCategoryKind } from '../../../generated/prisma/enums.ts';
 import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import {
-  nameSchema,
-  NEW_ID,
-  newIdSchema,
-  type RegistryChange,
-  RegistryChangeRequest,
-  registryChangeSchema,
-} from '../registry.ts';
-import { CategoriesService, type CategoryCreation } from './categories.service.ts';
-
-const newCategorySchema: z.ZodType<CategoryCreation> = z.object(
-  {
-    id: newIdSchema,
-    name: nameSchema,
-    kind: z.enum(FinancialCategoryKind, 'Tipo de categoria inválido.'),
-  },
-  'Dados inválidos.',
-);
-
-export class NewCategoryRequest {
-  @ApiProperty(NEW_ID)
-  id?: string;
-
-  @ApiProperty({ maxLength: 60 })
-  name!: string;
-
-  @ApiProperty({ enum: FinancialCategoryKind })
-  kind!: FinancialCategoryKind;
-}
-
-export class CategoryResponse extends NewCategoryRequest {
-  @ApiProperty({ format: 'uuid' })
-  declare id: string;
-
-  @ApiProperty()
-  archived!: boolean;
-}
+  CategoriesService,
+  type CategoryChange,
+  type CategoryCreation,
+} from './categories.service.ts';
+import {
+  CategoryChangeRequest,
+  categoryChangeSchema,
+  CategoryResponse,
+  NewCategoryRequest,
+  newCategorySchema,
+} from './category.dto.ts';
 
 @ApiTags('financeiro')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
@@ -81,7 +53,9 @@ export class CategoriesController {
   @ApiBody({ type: NewCategoryRequest })
   @ApiCreatedResponse({ type: CategoryResponse })
   @ApiBadRequestResponse({ description: 'Dados inválidos' })
-  @ApiConflictResponse({ description: 'Já existe uma categoria ativa com este nome' })
+  @ApiConflictResponse({
+    description: 'Nome repetido, ou categoria pai arquivada ou de outro tipo',
+  })
   create(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
@@ -91,19 +65,22 @@ export class CategoriesController {
     return this.categories.create({ tenantId, companyId, userId }, data);
   }
 
-  /** Muda o nome, arquiva ou reativa. O tipo não muda. */
+  /** Muda o nome ou a categoria pai, arquiva ou reativa. O tipo não muda. */
   @Patch(':categoryId')
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
-  @ApiBody({ type: RegistryChangeRequest })
+  @ApiBody({ type: CategoryChangeRequest })
   @ApiOkResponse({ type: CategoryResponse })
   @ApiBadRequestResponse({ description: 'Dados inválidos' })
-  @ApiConflictResponse({ description: 'Já existe uma categoria ativa com este nome' })
+  @ApiConflictResponse({
+    description:
+      'Nome repetido, categoria pai arquivada, de outro tipo ou dentro desta, ou arquivamento com subcategorias ativas',
+  })
   change(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
     @Param('categoryId', ParseUUIDPipe) categoryId: string,
-    @Body(new ZodBodyPipe(registryChangeSchema)) data: RegistryChange,
+    @Body(new ZodBodyPipe(categoryChangeSchema)) data: CategoryChange,
   ): Promise<CategoryResponse> {
     return this.categories.change({ tenantId, companyId, userId }, categoryId, data);
   }

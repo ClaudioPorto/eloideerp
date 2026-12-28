@@ -1,8 +1,19 @@
+import { agendaPath } from './agenda';
+import { agreementCode } from './agreements';
 import { formatDate, todayInBrazil } from './dates';
 import { formatDocument, formatPhone } from './document';
 import { formatReais } from './money';
 import { type Access, areasFor } from './screens';
-import type { Contact, FoundMovement, Product, PurchaseOrder, Quote, Vehicle } from './session';
+import type {
+  Agreement,
+  Appointment,
+  Contact,
+  FoundMovement,
+  Product,
+  PurchaseOrder,
+  Quote,
+  Vehicle,
+} from './session';
 import { matches } from './table';
 import { formatKm, formatPlate } from './vehicles';
 
@@ -29,6 +40,8 @@ interface Data {
   vehicles: Vehicle[];
   quotes: Quote[];
   orders: PurchaseOrder[];
+  appointments: Appointment[];
+  agreements: Agreement[];
   /** Já vêm filtrados da API. */
   movements: FoundMovement[];
 }
@@ -130,6 +143,33 @@ export function searchData(data: Data, query: string): ResultGroup[] {
           title: `Pedido ${number}`,
           detail: join(supplier?.name, formatDate(todayInBrazil(new Date(createdAt)))),
           href: `/vendas/compras/${id}`,
+        })),
+    },
+    {
+      title: 'Agenda',
+      results: data.appointments
+        .filter(({ title, contact, assignee, place }) =>
+          matches([title, contact?.name, assignee, place].join(' '), query),
+        )
+        .map(({ id, title, contact, date, start }) => ({
+          id,
+          title,
+          detail: join(contact?.name, formatDate(date), start),
+          href: agendaPath(date),
+        })),
+    },
+    {
+      title: 'Contratos e garantias',
+      list: listed('/contratos', query),
+      results: data.agreements
+        .filter((item) =>
+          matches([agreementCode(item), item.contact.name, item.description].join(' '), query),
+        )
+        .map((item) => ({
+          id: item.id,
+          title: `${agreementCode(item)}, ${item.description}`,
+          detail: join(item.contact.name, item.ended ? 'Encerrado' : null),
+          href: listed('/contratos', agreementCode(item)),
         })),
     },
     movementGroup('Entradas e saídas', '/financeiro', 'ENTRY', data.movements),

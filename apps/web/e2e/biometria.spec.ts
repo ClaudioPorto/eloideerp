@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { expectAccessible } from './accessible';
-import { createCompany, PASSWORD } from './account';
+import { createAccount, PASSWORD } from './account';
 
 /** Leitor de digital de mentira: guarda a chave e confirma ou recusa como o teste mandar. */
 async function fingerprintReader(page: Page) {
@@ -24,7 +24,7 @@ async function fingerprintReader(page: Page) {
 
 test('lembra o e-mail e entra com biometria', async ({ page, context }) => {
   const reader = await fingerprintReader(page);
-  const { email } = await createCompany(page);
+  const { email } = await createAccount(page);
   await context.clearCookies();
 
   const biometrics = page.getByRole('button', { name: 'Usar digital, rosto ou PIN' });

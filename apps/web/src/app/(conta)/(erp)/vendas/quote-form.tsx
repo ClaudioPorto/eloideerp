@@ -1,11 +1,13 @@
 'use client';
 
-import { Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, Package, Plus, Trash2, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { Field, Form, SelectField, TextAreaField, text } from '../../../../components/form';
-import { cardClass, linkClass, secondaryButtonClass } from '../../../../components/ui';
+import { Panel } from '../../../../components/panel';
+import { SummaryList, TotalBox } from '../../../../components/summary';
+import { linkClass, secondaryButtonClass } from '../../../../components/ui';
 import type { ActionResult } from '../../../../lib/api-client';
 import { formatReais, parseReais } from '../../../../lib/money';
 import {
@@ -145,8 +147,33 @@ export function QuoteForm({
   // Um cadastro arquivado só continua no orçamento que já é dele.
   const canKeep = editing || contacts.some((contact) => contact.id === source?.contact.id);
   return (
-    <div className={`${cardClass} max-w-3xl`}>
-      <Form submitLabel="Salvar orçamento" submit={submit} onSuccess={() => router.refresh()}>
+    <Form
+      submitLabel="Salvar orçamento"
+      submit={submit}
+      onSuccess={() => router.refresh()}
+      summary={
+        <>
+          <SummaryList
+            items={[
+              ['Itens', String(rows.length)],
+              ['Soma dos itens', formatReais(draftTotal(rows, ''))],
+            ]}
+          />
+          <Field
+            label="Desconto em reais, se quiser"
+            name="discount"
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={24}
+            required={false}
+            value={discount}
+            onChange={(event) => setDiscount(event.target.value)}
+          />
+          <TotalBox live label="Total" value={formatReais(draftTotal(rows, discount))} />
+        </>
+      }
+    >
+      <Panel icon={UserRound} title="Dados do cliente">
         <ContactPicker
           companyId={companyId}
           kind="INCOME"
@@ -154,18 +181,16 @@ export function QuoteForm({
           current={canKeep ? source?.contact : undefined}
           required
         />
-        <fieldset className="flex min-w-0 flex-col gap-4">
-          <legend className="mb-2 text-lg font-semibold">Produtos e serviços</legend>
-          {rows.map((row, index) => {
-            const { key, productId, description, quantity, unitPrice } = row;
-            const unit = allProducts.find(({ id }) => id === productId)?.unit ?? 'UNIT';
-            const total = draftLine({ quantity, unitPrice });
-            return (
-              <fieldset
-                key={key}
-                className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4"
-              >
-                <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
+      </Panel>
+      <Panel icon={Package} title="Produtos e serviços">
+        {rows.map((row, index) => {
+          const { key, productId, description, quantity, unitPrice } = row;
+          const unit = allProducts.find(({ id }) => id === productId)?.unit ?? 'UNIT';
+          const total = draftLine({ quantity, unitPrice });
+          return (
+            <fieldset key={key} className="@container min-w-0 rounded-xl border border-areia p-4">
+              <legend className="px-1 text-sm font-medium">Item {index + 1}</legend>
+              <div className="grid gap-x-4 gap-y-3 @2xl:grid-cols-2">
                 <ProductPicker
                   companyId={companyId}
                   products={allProducts}
@@ -215,20 +240,21 @@ export function QuoteForm({
                     </button>
                   )}
                 </div>
-              </fieldset>
-            );
-          })}
-          {rows.length < MAX_ITEMS && (
-            <button
-              type="button"
-              onClick={() => setRows([...rows, { key: nextKey.current++, ...EMPTY }])}
-              className={`${secondaryButtonClass} self-start`}
-            >
-              <Plus aria-hidden="true" className="size-5" />
-              Mais um item
-            </button>
-          )}
-        </fieldset>
+              </div>
+            </fieldset>
+          );
+        })}
+        {rows.length < MAX_ITEMS && (
+          <button
+            type="button"
+            onClick={() => setRows([...rows, { key: nextKey.current++, ...EMPTY }])}
+            className={`${secondaryButtonClass} self-start`}
+          >
+            <Plus aria-hidden="true" className="size-5" />
+            Mais um item
+          </button>
+        )}
+
         {hasTrip && (
           <VehicleField
             vehicles={vehicles}
@@ -237,19 +263,8 @@ export function QuoteForm({
             onChange={setVehicleId}
           />
         )}
-        <Field
-          label="Desconto em reais, se quiser"
-          name="discount"
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={24}
-          required={false}
-          value={discount}
-          onChange={(event) => setDiscount(event.target.value)}
-        />
-        <p role="status" className="text-xl font-bold wrap-anywhere">
-          Total: {formatReais(draftTotal(rows, discount))}
-        </p>
+      </Panel>
+      <Panel icon={CalendarDays} title="Datas e observações">
         <div className="grid gap-5 sm:grid-cols-2">
           <Field
             label="Data"
@@ -275,8 +290,8 @@ export function QuoteForm({
           defaultValue={source?.notes ?? ''}
           hint="Aparecem para o cliente. Por exemplo, prazo de entrega e forma de pagamento."
         />
-      </Form>
-    </div>
+      </Panel>
+    </Form>
   );
 }
 

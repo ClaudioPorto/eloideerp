@@ -1,10 +1,12 @@
-import { ReceiptText } from 'lucide-react';
+import { Boxes, ReceiptText } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Area } from '../../../../../../components/area';
+import { Columns } from '../../../../../../components/columns';
 import { PageHeader } from '../../../../../../components/page-header';
-import { cardClass, cardTitleClass, linkClass } from '../../../../../../components/ui';
+import { Panel } from '../../../../../../components/panel';
+import { linkClass } from '../../../../../../components/ui';
 import { formatDate } from '../../../../../../lib/dates';
 import { formatReais } from '../../../../../../lib/money';
 import { typedAmount } from '../../../../../../lib/quote';
@@ -43,41 +45,37 @@ function Invoice({ companyId, invoice }: { companyId: string; invoice: PurchaseI
   const name = invoiceName(invoice);
   return (
     <>
-      <div className="flex flex-col items-start gap-4">
-        <PageHeader
-          icon={ReceiptText}
-          title={name}
-          parent={{ href: '/financeiro/notas', label: 'Notas de compra' }}
-        />
-        <InvoiceStatus cancelled={cancelled} />
-      </div>
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <section aria-labelledby="itens" className={`${cardClass} flex min-w-0 flex-col gap-3`}>
-          <h2 id="itens" className={cardTitleClass}>
-            Itens
-          </h2>
+      <PageHeader
+        icon={ReceiptText}
+        title={name}
+        parent={{ href: '/financeiro/notas', label: 'Notas de compra' }}
+        actions={<InvoiceStatus cancelled={cancelled} />}
+      />
+      <Columns
+        layout="form"
+        aside={
+          <Panel icon={ReceiptText} title="Dados da nota">
+            <dl className="flex flex-col gap-3 wrap-anywhere">
+              <Data label="Fornecedor">{supplier.name}</Data>
+              <Data label="Emitida em">{formatDate(issueDate)}</Data>
+              {series && <Data label="Série">{series}</Data>}
+              <Data label="Total">{formatReais(total)}</Data>
+              <Data label="Importada de">{SOURCES[source]}</Data>
+              {accessKey && <Data label="Chave de acesso">{accessKey}</Data>}
+            </dl>
+            <Links invoice={invoice} />
+            {!cancelled && <UndoInvoice companyId={companyId} id={invoice.id} name={name} />}
+          </Panel>
+        }
+      >
+        <Panel icon={Boxes} title="Itens">
           <ul className="flex flex-col divide-y divide-areia">
             {items.map((item, index) => (
               <Item key={index} item={item} />
             ))}
           </ul>
-        </section>
-        <section aria-labelledby="dados" className={`${cardClass} flex min-w-0 flex-col gap-4`}>
-          <h2 id="dados" className={cardTitleClass}>
-            Dados da nota
-          </h2>
-          <dl className="flex flex-col gap-3 wrap-anywhere">
-            <Data label="Fornecedor">{supplier.name}</Data>
-            <Data label="Emitida em">{formatDate(issueDate)}</Data>
-            {series && <Data label="Série">{series}</Data>}
-            <Data label="Total">{formatReais(total)}</Data>
-            <Data label="Importada de">{SOURCES[source]}</Data>
-            {accessKey && <Data label="Chave de acesso">{accessKey}</Data>}
-          </dl>
-          <Links invoice={invoice} />
-          {!cancelled && <UndoInvoice companyId={companyId} id={invoice.id} name={name} />}
-        </section>
-      </div>
+        </Panel>
+      </Columns>
     </>
   );
 }

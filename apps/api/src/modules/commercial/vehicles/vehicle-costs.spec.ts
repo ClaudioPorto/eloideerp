@@ -1,23 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.ts';
+import type { VehicleFuel } from '../../../generated/prisma/enums.ts';
 import {
   fixedCostOf,
   fuelUseOf,
   measuredYearlyKm,
   mileageOf,
   partCostPerKm,
+  savingsOf,
   variableCostOf,
   wearOf,
 } from './vehicle-costs.ts';
 
 const decimal = (value: string | number) => new Prisma.Decimal(value);
-const refuel = (odometer: number, liters: string, amount: string) => ({
+const refuel = (
+  odometer: number,
+  liters: string,
+  amount: string,
+  fuel: VehicleFuel = 'GASOLINE',
+) => ({
   date: '2026-12-01',
+  fuel,
   odometer,
   liters: decimal(liters),
   amount: decimal(amount),
 });
-const nothing = { consumption: null, fuelPrice: null };
+const gasoline = { fuel: 'GASOLINE' as const, productCost: null };
+const nothing = { ...gasoline, consumption: null, fuelPrice: null };
 const text = (use: ReturnType<typeof fuelUseOf>) => ({
   consumption: use.consumption?.toFixed(),
   price: use.price?.toFixed(),
@@ -32,7 +41,7 @@ describe('custo dos itens de desgaste', () => {
     expect(partCostPerKm(oil).toFixed()).toBe('0.04');
     expect(partCostPerKm({ ...tires, quantity: decimal(1) }).toFixed()).toBe('0.008');
     expect(partCostPerKm(tires).toFixed()).toBe('0.032');
-    const fuel = fuelUseOf([], { consumption: decimal(10), fuelPrice: decimal(6) });
+    const fuel = fuelUseOf([], { ...gasoline, consumption: decimal(10), fuelPrice: decimal(6) });
     const parts = [oil, tires].map(partCostPerKm);
     expect(variableCostOf(fuel, parts)?.toFixed()).toBe('0.672');
     expect(variableCostOf(fuelUseOf([], nothing), parts)).toBeNull();
@@ -40,7 +49,7 @@ describe('custo dos itens de desgaste', () => {
 });
 
 describe('consumo', () => {
-  const informed = { consumption: decimal(12), fuelPrice: decimal(6) };
+  const informed = { ...gasoline, consumption: decimal(12), fuelPrice: decimal(6) };
 
   it('usa o informado, com o preço do último abastecimento', () => {
     expect(text(fuelUseOf([], informed))).toEqual({
@@ -66,6 +75,54 @@ describe('consumo', () => {
     });
   });
 
+  it('com dois combustíveis, só conta os km entre dois abastecimentos seguidos do mesmo', () => {
+    // De 1.300 a 1.500 e de 1.500 a 1.600 rodou com os dois: esses km não contam para nenhum.
+    const refuels = [
+      refuel(1000, '40', '240'),
+      refuel(1200, '20', '120'),
+      refuel(1300, '10', '65'),
+      refuel(1500, '30', '120', 'ETHANOL'),
+      refuel(1600, '15', '105'),
+    ];
+    expect(text(fuelUseOf(refuels, informed))).toEqual({
+      ...{ consumption: '10', price: '7', costPerKm: '0.7' },
+      isMeasured: true,
+    });
+    const ethanol = { ...informed, fuel: 'ETHANOL' as const, consumption: decimal(8) };
+    expect(text(fuelUseOf(refuels, ethanol))).toEqual({
+      ...{ consumption: '8', price: '4', costPerKm: '0.5' },
+      isMeasured: false,
+    });
+  });
+
+  it('o preço do cadastro vale antes do último pago', () => {
+    const refuels = [refuel(1000, '40', '288')];
+    const linked = { ...informed, productCost: decimal('6.6') };
+    expect(fuelUseOf(refuels, linked)).toMatchObject({ priceSource: 'PRODUCT' });
+    expect(text(fuelUseOf(refuels, linked)).costPerKm).toBe('0.55');
+    expect(fuelUseOf(refuels, informed).priceSource).toBe('REFUEL');
+    expect(fuelUseOf([], informed).priceSource).toBe('INFORMED');
+    expect(fuelUseOf([], nothing).priceSource).toBeNull();
+  });
+
+  it('compara cada combustível com o mais usado', () => {
+    const use = (consumption: number, price: string) =>
+      fuelUseOf([], { ...gasoline, consumption: decimal(consumption), fuelPrice: decimal(price) });
+    const uses = [use(10, '6'), use(7, '4.55'), use(12, '4.8'), fuelUseOf([], nothing)];
+    const compare = (...args: Parameters<typeof savingsOf>) =>
+      savingsOf(...args).map(({ perKm, perYear, isCheapest }) => [
+        ...[perKm?.toFixed(), perYear?.toFixed(), isCheapest],
+      ]);
+    expect(compare(uses, 20_000)).toEqual([
+      ['0', '0', false],
+      ['-0.05', '-1000', false],
+      ['0.2', '4000', true],
+      [undefined, undefined, false],
+    ]);
+    // Sem os km do ano ou sem outro para comparar, não há o que dizer.
+    expect(compare(uses.slice(0, 1), null)).toEqual([['0', undefined, false]]);
+  });
+
   it('não mede sem ter rodado', () => {
     const refuels = [1, 2, 3].map(() => refuel(1000, '10', '60'));
     expect(fuelUseOf(refuels, informed).isMeasured).toBe(false);
@@ -76,7 +133,7 @@ describe('custo do ano', () => {
   const costs = {
     ...{ insurance: decimal(2400), vehicleTax: decimal(1200), licensing: null, otherYearly: null },
     ...{ purchasePrice: decimal(50_000), resalePrice: decimal(38_000), yearsOfUse: 5 },
-    yearlyKm: 20_000,
+    ...{ yearlyKm: 20_000, extras: [] },
   };
   const readings = (...items: [string, number][]) =>
     items.map(([date, odometer]) => ({ date, odometer }));
@@ -94,6 +151,14 @@ describe('custo do ano', () => {
     const fixed = fixedCostOf({ ...costs, ...none }, []);
     expect(fixed.depreciation).toBeNull();
     expect(fixed.costPerKm.toFixed()).toBe('0.18');
+  });
+
+  it('soma as contas extras, com as do mês contadas doze vezes', () => {
+    const extras = [
+      { name: 'Financiamento', amount: decimal(900), period: 'MONTH' as const },
+      { name: 'Vistoria', amount: decimal(200), period: 'YEAR' as const },
+    ];
+    expect(fixedCostOf({ ...costs, extras }, []).perYear.toFixed()).toBe('17000');
   });
 
   it('com três meses anotados, usa os km de verdade', () => {

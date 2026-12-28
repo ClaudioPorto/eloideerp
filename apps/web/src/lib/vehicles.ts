@@ -1,4 +1,5 @@
 import type { Fuel, Product, Vehicle, VehiclePart } from './session';
+import type { Unit } from './units';
 import { fromParts, type Need, toParts } from './stock';
 
 interface FuelInfo {
@@ -7,17 +8,22 @@ interface FuelInfo {
   one: string;
   many: string;
   label: string;
+  /** Em que unidade ele é cadastrado nos produtos. */
+  unit: Unit;
 }
 
-const LITER = { one: 'litro', many: 'litros', label: 'L' };
+const LITER = { one: 'litro', many: 'litros', label: 'L', unit: 'LITER' } as const;
 
 export const FUELS: Record<Fuel, FuelInfo> = {
   FLEX: { name: 'Flex (gasolina e etanol)', ...LITER },
   GASOLINE: { name: 'Gasolina', ...LITER },
   ETHANOL: { name: 'Etanol', ...LITER },
   DIESEL: { name: 'Diesel', ...LITER },
-  GAS: { name: 'Gás (GNV)', one: 'metro cúbico', many: 'metros cúbicos', label: 'm³' },
-  ELECTRIC: { name: 'Elétrico', one: 'kWh', many: 'kWh', label: 'kWh' },
+  GAS: {
+    ...{ name: 'Gás (GNV)', one: 'metro cúbico', many: 'metros cúbicos', label: 'm³' },
+    unit: 'CUBIC_METER',
+  },
+  ELECTRIC: { name: 'Eletricidade', one: 'kWh', many: 'kWh', label: 'kWh', unit: 'UNIT' },
 };
 
 const KM = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
@@ -51,6 +57,15 @@ export const formatPlate = (plate: string): string =>
 export const profitOf = (price: string, cost: string): string =>
   fromParts(toParts(price) - toParts(cost));
 
+/** Quanto se economiza ou se gasta a mais por km com um combustível, no lugar de `main`. */
+export function savingText(saving: string, main: Fuel): string {
+  const parts = toParts(saving);
+  const instead = `no lugar de ${FUELS[main].name.toLowerCase().replace('gnv', 'GNV')}`;
+  if (parts === 0n) return `Custa o mesmo por km ${instead}`;
+  const amount = formatUnitCost(fromParts(parts < 0n ? -parts : parts));
+  return `${parts > 0n ? 'Economiza' : 'Gasta mais'} ${amount} por km ${instead}`;
+}
+
 /** Quanto falta para a troca, ou quanto já passou. */
 export function wearText({ remainingKm, daysLeft }: VehiclePart): string {
   if (remainingKm <= 0) {
@@ -74,7 +89,7 @@ export const dueParts = (vehicles: Vehicle[]): { vehicle: Vehicle; part: Vehicle
     )
     .sort((a, b) => a.part.remainingKm - b.part.remainingKm);
 
-/** O que essas trocas vão tirar do estoque, para entrar nas compras sugeridas. */
+/** O que essas trocas vão gastar, para entrar nas compras sugeridas. Um serviço gasta a ficha dele. */
 export const partNeeds = (vehicles: Vehicle[]): Need[] =>
   dueParts(vehicles).flatMap(({ part: { product, quantity } }) =>
     product ? [{ productId: product.id, quantity }] : [],

@@ -1,8 +1,10 @@
 'use client';
 
-import { Camera, FileUp, Keyboard, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { Camera, FileUp, Keyboard, Lightbulb, LoaderCircle, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
+import { Columns } from '../../../../../../components/columns';
+import { Panel } from '../../../../../../components/panel';
 import {
   cardClass,
   cardTitleClass,
@@ -106,7 +108,30 @@ export function ImportInvoice({ ownDocuments, ...options }: ImportInvoiceProps) 
     return <ReviewForm {...options} {...reading} onRestart={() => setReading(undefined)} />;
   }
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+    <Columns
+      layout="form"
+      aside={
+        <Panel icon={Lightbulb} title="Qual é o melhor?">
+          {' '}
+          <p>
+            <strong>XML</strong>: vem completo e sem erro. O fornecedor costuma mandar por e-mail.
+          </p>
+          <p>
+            <strong>PDF</strong>: funciona bem quando é o original, e não uma cópia digitalizada.
+          </p>
+          <p>
+            <strong>Foto</strong>: pode trocar letras e números. Confira com calma.
+          </p>
+          <p className="flex items-start gap-2 text-sm">
+            <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-sucesso" />
+            <span>
+              A nota é lida no seu aparelho. O arquivo não é enviado nem guardado: só vai para o
+              sistema o que você confirmar.
+            </span>
+          </p>
+        </Panel>
+      }
+    >
       <section
         aria-labelledby="escolher"
         className={`${cardClass} flex flex-col gap-4`}
@@ -157,26 +182,7 @@ export function ImportInvoice({ ownDocuments, ...options }: ImportInvoiceProps) 
           </div>
         )}
       </section>
-      <aside className={`${cardClass} flex flex-col gap-3`}>
-        <h2 className={cardTitleClass}>Qual é o melhor?</h2>
-        <p>
-          <strong>XML</strong>: vem completo e sem erro. O fornecedor costuma mandar por e-mail.
-        </p>
-        <p>
-          <strong>PDF</strong>: funciona bem quando é o original, e não uma cópia digitalizada.
-        </p>
-        <p>
-          <strong>Foto</strong>: pode trocar letras e números. Confira com calma.
-        </p>
-        <p className="flex items-start gap-2 text-sm">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-sucesso" />
-          <span>
-            A nota é lida no seu aparelho. O arquivo não é enviado nem guardado: só vai para o
-            sistema o que você confirmar.
-          </span>
-        </p>
-      </aside>
-    </div>
+    </Columns>
   );
 }
 

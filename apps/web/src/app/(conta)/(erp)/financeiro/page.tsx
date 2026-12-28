@@ -1,14 +1,21 @@
-import { Wallet } from 'lucide-react';
+import { ArrowDownUp, Tags } from 'lucide-react';
 import type { Metadata } from 'next';
+import { AmountBars } from '../../../../components/amount-bars';
 import { Area } from '../../../../components/area';
+import { Columns } from '../../../../components/columns';
 import { DataTable, type Row } from '../../../../components/data-table';
 import { Details } from '../../../../components/details';
 import { choicesOf } from '../../../../components/filters';
 import { PageHeader } from '../../../../components/page-header';
+import { Panel } from '../../../../components/panel';
+import { Tip } from '../../../../components/tip';
+import { Toolbar } from '../../../../components/toolbar';
 import { Totals } from '../../../../components/totals';
+import { spentByCategory } from '../../../../lib/by-category';
+import { type CategoryFilter, categoryFilter } from '../../../../lib/categories';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../lib/dates';
 import { foldPayments, type InvoicePayment, isInvoicePayment } from '../../../../lib/invoices';
-import { formatReais } from '../../../../lib/money';
+import { formatReais, subtractAmounts } from '../../../../lib/money';
 import {
   type Company,
   type Entry,
@@ -25,7 +32,7 @@ import { ENTRY_KINDS, KindChip, Note } from './labels';
 import { MonthNav } from './month-nav';
 import { ReverseMovement } from './reverse-movement';
 
-export const metadata: Metadata = { title: 'Financeiro' };
+export const metadata: Metadata = { title: 'Entradas e saídas' };
 
 export default async function FinancialPage({ searchParams }: PageProps<'/financeiro'>) {
   await requireWorkspace();
@@ -33,13 +40,18 @@ export default async function FinancialPage({ searchParams }: PageProps<'/financ
   const month = isMonth(mes) ? mes : todayInBrazil().slice(0, 7);
   return (
     <>
-      <PageHeader icon={Wallet} title="Financeiro" />
+      <PageHeader icon={ArrowDownUp} title="Entradas e saídas" parent={{ label: 'Financeiro' }}>
+        O dinheiro que entrou e saiu do caixa e dos bancos, pela data do pagamento.
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <Month key={company.id} company={company} month={month} />}
       </Area>
     </>
   );
 }
+
+/** Quantas categorias cabem na lateral. */
+const MAX_CATEGORIES = 6;
 
 async function Month({ company, month }: { company: Company; month: string }) {
   const [accounts, cards, categories, contacts, data] = await Promise.all([
@@ -61,64 +73,90 @@ async function Month({ company, month }: { company: Company; month: string }) {
     today,
   };
   const { income = '0.00', expense = '0.00', entries = [] } = data ?? {};
+  const byCategory = categoryFilter(
+    categories,
+    entries.map(({ category }) => category),
+  );
+  const spent = spentByCategory(
+    entries.map((entry) => ({ ...entry, category: byCategory.rootOf(entry.category) })),
+  );
 
   return (
-    <>
-      <AddMovement
-        companyId={company.id}
-        accounts={activeAccounts}
-        cards={cards.filter(({ archived }) => !archived)}
-        categories={activeCategories}
-        contacts={activeContacts}
-        today={today}
-      />
-      <section aria-labelledby="mes" className="flex flex-col gap-4">
-        <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
-          {formatMonth(month)}
-        </h2>
-        <MonthNav path="/financeiro" month={month} />
-        <Totals
-          items={[
-            { label: 'Recebido', value: income, look: 'in' },
-            { label: 'Pago', value: expense, look: 'out' },
-          ]}
-        />
-        <DataTable
-          key={month}
-          label="Entradas e saídas"
-          searchLabel="Buscar por descrição, nome, categoria ou valor"
-          title="description"
-          columns={[
-            { key: 'date', label: 'Data', sorts: true },
-            { key: 'description', label: 'Descrição', sorts: true },
-            { key: 'kind', label: 'Tipo', sorts: true },
-            { key: 'category', label: 'Categoria', sorts: true, wide: true },
-            { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
-            { key: 'account', label: 'Caixa ou banco', sorts: true },
-            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
-          ]}
-          filters={[
-            { key: 'kind', label: 'Tipo', all: 'Todos', options: ENTRY_KINDS },
-            {
-              key: 'category',
-              label: 'Categoria',
-              all: 'Todas',
-              options: choicesOf(entries.map(({ category }) => category)),
-            },
-            {
-              key: 'account',
-              label: 'Caixa ou banco',
-              all: 'Todos',
-              options: choicesOf(entries.map(({ account }) => account)),
-            },
-          ]}
-          empty="Nenhuma entrada ou saída neste mês."
-          rows={foldPayments(entries).map((item) =>
-            isInvoicePayment(item) ? paymentRow(registry, item) : entryRow(registry, item),
+    <Columns
+      layout="list"
+      aside={
+        <>
+          {spent.length > 0 && (
+            <Panel
+              icon={Tags}
+              title="Saídas por categoria"
+              link={{ href: `/financeiro/resultado?mes=${month}`, label: 'Ver resultado' }}
+            >
+              <AmountBars items={spent} max={MAX_CATEGORIES} />
+            </Panel>
           )}
+          <Tip>
+            Registre também as saídas pequenas, como um café ou uma passagem. No fim do mês, são
+            elas que explicam para onde foi o dinheiro.
+          </Tip>
+        </>
+      }
+    >
+      <Toolbar title={formatMonth(month)}>
+        <MonthNav path="/financeiro" month={month} />
+        <AddMovement
+          companyId={company.id}
+          accounts={activeAccounts}
+          cards={cards.filter(({ archived }) => !archived)}
+          categories={activeCategories}
+          contacts={activeContacts}
+          today={today}
         />
-      </section>
-    </>
+      </Toolbar>
+      <Totals
+        items={[
+          { label: 'Recebido', value: income, look: 'in' },
+          { label: 'Pago', value: expense, look: 'out' },
+          { label: 'Diferença', value: subtractAmounts(income, expense), look: 'balance' },
+        ]}
+      />
+      <DataTable
+        key={month}
+        label="Entradas e saídas"
+        searchLabel="Buscar por descrição, nome, categoria ou valor"
+        title="description"
+        columns={[
+          { key: 'date', label: 'Data', sorts: true },
+          { key: 'description', label: 'Descrição', sorts: true },
+          { key: 'kind', label: 'Tipo', sorts: true },
+          { key: 'category', label: 'Categoria', sorts: true, wide: true },
+          { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
+          { key: 'account', label: 'Caixa ou banco', sorts: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+        ]}
+        filters={[
+          { key: 'kind', label: 'Tipo', all: 'Todos', options: ENTRY_KINDS },
+          {
+            key: 'category',
+            label: 'Categoria',
+            all: 'Todas',
+            options: byCategory.options,
+          },
+          {
+            key: 'account',
+            label: 'Caixa ou banco',
+            all: 'Todos',
+            options: choicesOf(entries.map(({ account }) => account)),
+          },
+        ]}
+        empty="Nenhuma entrada ou saída neste mês."
+        rows={foldPayments(entries).map((item) =>
+          isInvoicePayment(item)
+            ? paymentRow(registry, item, byCategory)
+            : entryRow(registry, item, byCategory),
+        )}
+      />
+    </Columns>
   );
 }
 
@@ -131,7 +169,7 @@ const reversedNote = (reversal: Entry['reversal']) =>
   reversal && <Note>{`Estornado, fora dos totais. Motivo: ${reversal.reason}`}</Note>;
 
 /** A fatura é uma saída só. As compras ficam dentro, porque já contaram no dia de cada uma. */
-function paymentRow(registry: Registry, payment: InvoicePayment): Row {
+function paymentRow(registry: Registry, payment: InvoicePayment, byCategory: CategoryFilter): Row {
   const { id, card, amount, description, paymentDate, account, reversal, purchases } = payment;
   return {
     id,
@@ -139,7 +177,11 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
       description,
       account.name,
       formatReais(amount),
-      ...purchases.flatMap((item) => [item.description, item.category.name, item.contact?.name]),
+      ...purchases.flatMap((item) => [
+        item.description,
+        byCategory.pathOf(item.category),
+        item.contact?.name,
+      ]),
     ].join(' '),
     sort: {
       date: paymentDate,
@@ -150,7 +192,7 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
     },
     filters: {
       kind: ['EXPENSE'],
-      category: purchases.map(({ category }) => category.id),
+      category: purchases.flatMap(({ category }) => byCategory.lineageOf(category.id)),
       account: [account.id],
     },
     cells: {
@@ -205,16 +247,20 @@ function paymentRow(registry: Registry, payment: InvoicePayment): Row {
   };
 }
 
-function entryRow(registry: Registry, entry: Entry): Row {
+function entryRow(registry: Registry, entry: Entry, byCategory: CategoryFilter): Row {
   const { id, kind, amount, description, category, contact, account } = entry;
   const { competenceDate, paymentDate, titleId, reversal } = entry;
   const isExpense = kind === 'EXPENSE';
   const signed = isExpense ? `-${amount}` : amount;
   return {
     id,
-    search: [description, category.name, contact?.name, account.name, formatReais(amount)].join(
-      ' ',
-    ),
+    search: [
+      description,
+      byCategory.pathOf(category),
+      contact?.name,
+      account.name,
+      formatReais(amount),
+    ].join(' '),
     sort: {
       date: paymentDate,
       description,
@@ -224,7 +270,7 @@ function entryRow(registry: Registry, entry: Entry): Row {
       account: account.name,
       amount: Number(signed),
     },
-    filters: { kind: [kind], category: [category.id], account: [account.id] },
+    filters: { kind: [kind], category: byCategory.lineageOf(category.id), account: [account.id] },
     cells: {
       date: formatDate(paymentDate),
       description: (

@@ -54,7 +54,10 @@ const movement: FoundMovement = {
   cancelled: true,
 };
 
-const NOTHING = { contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] };
+const NOTHING = {
+  ...{ contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] },
+  ...{ appointments: [], agreements: [] },
+};
 
 const titles = (query: string, data: Partial<Parameters<typeof searchData>[0]>) =>
   searchData({ ...NOTHING, ...data }, query).map(({ title, results }) => [

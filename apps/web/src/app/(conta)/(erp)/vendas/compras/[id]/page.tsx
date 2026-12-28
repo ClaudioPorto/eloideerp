@@ -1,8 +1,11 @@
-import { ShoppingCart } from 'lucide-react';
+import { PackageCheck, ShoppingCart } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../../components/area';
+import { Columns } from '../../../../../../components/columns';
 import { PageHeader } from '../../../../../../components/page-header';
+import { Panel } from '../../../../../../components/panel';
+import { TotalBox } from '../../../../../../components/summary';
 import { cardClass, linkClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
 import { formatCnpj } from '../../../../../../lib/document';
@@ -33,26 +36,34 @@ export default async function OrderPage({ params }: PageProps<'/vendas/compras/[
   const name = company.establishments[0]?.tradeName ?? company.legalName;
   return (
     <>
-      <div className="flex flex-col items-start gap-4 print:hidden">
+      <div className="print:hidden">
         <PageHeader
           icon={ShoppingCart}
           title={`Pedido de compra ${order.number}`}
           parent={{ href: '/vendas/compras', label: 'Compras' }}
+          actions={<OrderStatus status={order.status} />}
         />
-        <OrderStatus status={order.status} />
       </div>
-      {order.status === 'OPEN' && (
-        <div className="print:hidden">
-          <ShareDocument
-            to="fornecedor"
-            title={`Pedido de compra ${order.number}`}
-            text={orderText(order, name)}
-          />
-        </div>
-      )}
-      <Paper company={company} name={name} order={order} />
-      <Expected order={order} />
-      <Arrival company={company} order={order} />
+      <Columns
+        layout="form"
+        aside={
+          <>
+            <Expected order={order} />
+            <Arrival company={company} order={order} />
+          </>
+        }
+      >
+        <Paper company={company} name={name} order={order} />
+        {order.status === 'OPEN' && (
+          <div className="print:hidden">
+            <ShareDocument
+              to="fornecedor"
+              title={`Pedido de compra ${order.number}`}
+              text={orderText(order, name)}
+            />
+          </div>
+        )}
+      </Columns>
     </>
   );
 }
@@ -63,7 +74,7 @@ function Paper({ company, name, order }: { company: Company; name: string; order
   return (
     <article
       aria-label="Pedido para o fornecedor"
-      className={`${cardClass} flex max-w-3xl flex-col gap-6 wrap-anywhere print:max-w-none print:border-0 print:p-0 print:shadow-none`}
+      className={`${cardClass} flex flex-col gap-6 wrap-anywhere print:border-0 print:p-0 print:shadow-none`}
     >
       <header className="flex flex-wrap justify-between gap-x-8 gap-y-3">
         <div>
@@ -112,10 +123,10 @@ function Expected({ order: { items, freight } }: { order: PurchaseOrder }) {
   const total = itemsTotal(items);
   if (total === null) return null;
   return (
-    <p className="print:hidden">
-      <strong>Total previsto: {formatReais(withFreight(total, freight))}</strong>
-      {freight && ` com ${formatReais(freight)} de frete`}
-    </p>
+    <div className="flex flex-col gap-1 print:hidden">
+      <TotalBox label="Total previsto" value={formatReais(withFreight(total, freight))} />
+      {freight && <p className="px-4 text-sm">com {formatReais(freight)} de frete</p>}
+    </div>
   );
 }
 
@@ -155,13 +166,7 @@ async function Arrival({ company, order }: { company: Company; order: PurchaseOr
   const active = <Item extends { archived: boolean }>(items: Item[]) =>
     items.filter(({ archived }) => !archived);
   return (
-    <section
-      aria-labelledby="chegada"
-      className={`${cardClass} flex max-w-3xl flex-col items-start gap-4 print:hidden`}
-    >
-      <h2 id="chegada" className="text-lg font-semibold">
-        A compra chegou?
-      </h2>
+    <Panel icon={PackageCheck} title="A compra chegou?" className="print:hidden">
       <ReceiveOrder
         companyId={company.id}
         order={order}
@@ -171,6 +176,6 @@ async function Arrival({ company, order }: { company: Company; order: PurchaseOr
         today={todayInBrazil()}
       />
       <CancelOrder companyId={company.id} order={order} />
-    </section>
+    </Panel>
   );
 }

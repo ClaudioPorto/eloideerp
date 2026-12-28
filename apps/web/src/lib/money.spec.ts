@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatReais, parseReais } from './money';
+import { formatReais, parseReais, subtractAmounts } from './money';
 
 it.each([
   ['1.234,56', '1234.56'],
@@ -20,4 +20,10 @@ it('formata em reais sem perder centavos', () => {
   const format = (value: string) => formatReais(value).replace(/\u00a0/g, ' ');
   expect(format('9999999999999.99')).toBe('R$ 9.999.999.999.999,99');
   expect(format('-50.50')).toBe('-R$ 50,50');
+});
+
+it('subtrai com sinal, sem perder centavos', () => {
+  expect(subtractAmounts('0.30', '0.10')).toBe('0.20');
+  expect(subtractAmounts('10.00', '10.05')).toBe('-0.05');
+  expect(subtractAmounts('5.00', '5.00')).toBe('0.00');
 });

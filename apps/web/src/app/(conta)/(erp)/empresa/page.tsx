@@ -1,7 +1,7 @@
-import { Building2 } from 'lucide-react';
+import { Building2, Scale } from 'lucide-react';
 import type { Metadata } from 'next';
 import { PageHeader } from '../../../../components/page-header';
-import { cardClass } from '../../../../components/ui';
+import { Panel } from '../../../../components/panel';
 import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
 import { type Company, getProfiles } from '../../../../lib/session';
@@ -13,7 +13,9 @@ export default async function CompanyPage() {
   const { companies } = await requireWorkspace();
   return (
     <>
-      <PageHeader icon={Building2} title="Empresa" />
+      <PageHeader icon={Building2} title="Empresa" parent={{ label: 'Configurações' }}>
+        Os dados do cadastro e o enquadramento da empresa em cada período.
+      </PageHeader>
       {companies.map((company) => (
         <CompanyDetails key={company.id} company={company} />
       ))}
@@ -26,19 +28,15 @@ async function CompanyDetails({ company }: { company: Company }) {
   return (
     <>
       {company.establishments.map(({ id, cnpj, tradeName }) => (
-        <dl key={id} className={`${cardClass} grid gap-4 wrap-anywhere sm:grid-cols-2`}>
-          <Detail term="Nome empresarial">{company.legalName}</Detail>
-          <Detail term="Nome fantasia">{tradeName ?? 'Não informado'}</Detail>
-          <Detail term="CNPJ">{formatCnpj(cnpj)}</Detail>
-        </dl>
+        <Panel key={id} icon={Building2} title="Dados da empresa">
+          <dl className="grid gap-4 wrap-anywhere sm:grid-cols-3">
+            <Detail term="Nome empresarial">{company.legalName}</Detail>
+            <Detail term="Nome fantasia">{tradeName ?? 'Não informado'}</Detail>
+            <Detail term="CNPJ">{formatCnpj(cnpj)}</Detail>
+          </dl>
+        </Panel>
       ))}
-      <section
-        aria-labelledby={`perfis-${company.id}`}
-        className={`${cardClass} flex flex-col gap-4`}
-      >
-        <h2 id={`perfis-${company.id}`} className="text-xl font-semibold">
-          Enquadramento
-        </h2>
+      <Panel icon={Scale} title="Enquadramento">
         <ol className="flex flex-col gap-4">
           {profiles.map((profile) => (
             <li
@@ -52,7 +50,7 @@ async function CompanyDetails({ company }: { company: Company }) {
             </li>
           ))}
         </ol>
-      </section>
+      </Panel>
     </>
   );
 }

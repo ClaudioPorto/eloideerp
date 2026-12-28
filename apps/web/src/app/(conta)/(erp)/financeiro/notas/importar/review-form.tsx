@@ -327,7 +327,6 @@ function Summary({ items, total, sum, isNewSupplier, pays }: SummaryProps) {
   ].filter((text) => text !== false);
   return (
     <>
-      <h2 className={cardTitleClass}>Resumo da nota</h2>
       <dl className="flex flex-col gap-2">
         <Line label="Itens">{items.length}</Line>
         <Line label="Soma dos itens">{sum ? formatReais(sum) : 'Falta um valor'}</Line>

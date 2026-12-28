@@ -3,11 +3,11 @@
 import { AddForm } from '../../../../../components/add-form';
 import { Field, SelectField, text } from '../../../../../components/form';
 import type { ActionResult } from '../../../../../lib/api-client';
-import { createAccount, createCard, createCategory } from '../../../../../lib/financial-client';
+import { createAccount, createCard } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
-import type { AccountKind, CategoryKind } from '../../../../../lib/session';
+import type { AccountKind } from '../../../../../lib/session';
 import { CardFields, readCard } from './card-fields';
-import { ACCOUNT_KINDS, CATEGORY_KINDS } from './labels';
+import { ACCOUNT_KINDS } from './labels';
 
 export function AddAccount({ companyId }: { companyId: string }) {
   return (
@@ -97,23 +97,11 @@ export function AddCard({ companyId }: { companyId: string }) {
   );
 }
 
-export function AddCategory({ companyId }: { companyId: string }) {
-  return (
-    <AddForm
-      label="Adicionar categoria"
-      submit={(data) =>
-        createCategory(companyId, {
-          name: text(data, 'name'),
-          kind: text(data, 'kind') as CategoryKind,
-        })
-      }
-    >
-      <NameField hint="Por exemplo, Vendas ou Aluguel." />
-      <SelectField label="Tipo" name="kind" options={CATEGORY_KINDS} />
-    </AddForm>
-  );
+interface NameFieldProps {
+  hint?: string;
+  defaultValue?: string;
 }
 
-export function NameField({ hint }: { hint: string }) {
-  return <Field label="Nome" name="name" autoComplete="off" autoFocus maxLength={60} hint={hint} />;
+export function NameField(props: NameFieldProps) {
+  return <Field label="Nome" name="name" autoComplete="off" autoFocus maxLength={60} {...props} />;
 }

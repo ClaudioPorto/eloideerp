@@ -45,6 +45,7 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
   late final _purchase = PurchaseInput(widget.workspace);
   late Vehicle _vehicle = widget.vehicle;
   late VehiclePart? _part = widget.part ?? _nextPart;
+  late VehicleFuel _fuel = _vehicle.fuels.first;
   late LogKind _kind = widget.part == null ? LogKind.refuel : LogKind.replacement;
   bool _pays = true;
 
@@ -90,10 +91,17 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
       date: _purchase.date,
       odometer: parseKm(_odometer.text)!,
       refuel: _kind == LogKind.refuel
-          ? (liters: parseQuantity(_liters.text)!, amount: parsePrice(_purchase.amount.text)!)
+          ? (
+              fuel: _fuel.fuel.code,
+              liters: parseQuantity(_liters.text)!,
+              amount: parsePrice(_purchase.amount.text)!,
+            )
           : null,
       replacement: _kind == LogKind.replacement
-          ? (partId: _part!.id, unitCost: parsePrice(_unitCost.text)!)
+          ? (
+              partId: _part!.id,
+              unitCost: _part!.isCostFromProduct ? null : parsePrice(_unitCost.text)!,
+            )
           : null,
       expense: _spends ? _purchase.expense : null,
     );
@@ -114,6 +122,7 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
             onChanged: (id) => setState(() {
               _vehicle = widget.workspace.vehicles.firstWhere((vehicle) => vehicle.id == id);
               _part = _nextPart;
+              _fuel = _vehicle.fuels.first;
               if (!_kinds.contains(_kind)) _kind = LogKind.refuel;
               _fillCost();
             }),
@@ -150,10 +159,18 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
           },
         ),
         if (_kind == LogKind.refuel) ...[
+          if (_vehicle.fuels.length > 1)
+            ChoiceList(
+              label: 'Qual combustível?',
+              choices: _vehicle.fuels,
+              title: (item) => item.fuel.title,
+              value: _fuel,
+              onChanged: (fuel) => setState(() => _fuel = fuel),
+            ),
           TextFormField(
             controller: _liters,
             decoration: InputDecoration(
-              labelText: 'Quantos ${_vehicle.fuel.plural}?',
+              labelText: 'Quantos ${_fuel.fuel.plural}?',
               helperText: 'Se puder, encha o tanque: assim o consumo sai mais certo.',
               helperMaxLines: 3,
             ),
@@ -166,7 +183,13 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
               _ => 'Informe a quantidade, como 40 ou 40,5.',
             },
           ),
-          PaidField(controller: _purchase.amount, label: r'Valor pago (R$)'),
+          PaidField(
+            controller: _purchase.amount,
+            label: r'Valor pago (R$)',
+            hint: _fuel.isPriceFromProduct
+                ? 'O custo por km continua com o preço do cadastro.'
+                : null,
+          ),
         ],
         if (_kind == LogKind.replacement) ...[
           OptionField(
@@ -180,12 +203,16 @@ class _VehicleLogScreenState extends State<VehicleLogScreen> {
               _fillCost();
             }),
           ),
-          if (_part?.product case final product?) Text('Sai do estoque de ${product.name}.'),
-          PaidField(
-            controller: _unitCost,
-            label: r'Quanto custou cada um (R$)',
-            hint: 'O custo por km passa a usar este valor.',
-          ),
+          if (_part case VehiclePart(:final product?, takesStock: true))
+            Text('Sai do estoque de ${product.name}.'),
+          if (_part case final part? when part.isCostFromProduct)
+            Text('O custo por km usa o do cadastro: ${formatReais(part.unitCost)} cada.')
+          else
+            PaidField(
+              controller: _unitCost,
+              label: r'Quanto custou cada um (R$)',
+              hint: 'O custo por km passa a usar este valor.',
+            ),
         ],
         if (_kind != LogKind.reading)
           SwitchListTile(

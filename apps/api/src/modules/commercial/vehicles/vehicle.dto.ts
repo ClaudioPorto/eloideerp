@@ -1,13 +1,26 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
-import { ProductUnit, VehicleFuel, VehicleLogKind } from '../../../generated/prisma/enums.ts';
+import {
+  ProductUnit,
+  VehicleCostPeriod,
+  VehicleFuel,
+  VehicleLogKind,
+} from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { newPurchaseSchema, PurchaseRequest } from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
-import type { FixedCosts, PartStatus } from './vehicle-costs.ts';
-import type { NewLog, NewPart, NewVehicle, PartChange, VehicleChange } from './vehicles.service.ts';
+import type { ExtraCost, PartStatus, PriceSource } from './vehicle-costs.ts';
+import type {
+  FixedCostsChange,
+  FuelData,
+  NewLog,
+  NewPart,
+  NewVehicle,
+  PartChange,
+  VehicleChange,
+} from './vehicles.service.ts';
 
 const MAX_NAME = 60;
 const MAX_KM = 9_999_999;
@@ -19,6 +32,38 @@ const kilometers = (message: string, least = 0) =>
 const odometer = kilometers('Informe o km do painel, sem casas decimais.');
 const installedAtKm = kilometers('Informe com quantos km foi a última troca, sem casas decimais.');
 
+const fuel = z.enum(VehicleFuel, 'Escolha o combustível.');
+const productId = z.uuid('Escolha o produto.').toLowerCase().nullable();
+
+const fuelSchema: z.ZodType<FuelData> = z.object(
+  {
+    fuel,
+    consumption: quantitySchema('Informe quantos km o veículo faz por litro, ou deixe em branco.')
+      .nullable()
+      .default(null),
+    fuelPrice: quantitySchema('Informe o preço do litro em reais, ou deixe em branco.')
+      .nullable()
+      .default(null),
+    productId: productId.default(null),
+  },
+  'Escolha o combustível.',
+);
+
+/** `FLEX` é de quando só cabia um combustível: vale por gasolina e etanol, sem separar. */
+const MIXED: VehicleFuel[] = ['GASOLINE', 'ETHANOL'];
+const fuelsSchema = z
+  .array(fuelSchema, 'Escolha o combustível.')
+  .min(1, 'Escolha pelo menos um combustível.')
+  .refine(
+    (fuels) => new Set(fuels.map(({ fuel }) => fuel)).size === fuels.length,
+    'O mesmo combustível está repetido.',
+  )
+  .refine(
+    (fuels) =>
+      !fuels.some(({ fuel }) => fuel === 'FLEX') || !fuels.some(({ fuel }) => MIXED.includes(fuel)),
+    'Informe a gasolina e o etanol separados ou só o flex.',
+  );
+
 const PLATE_MESSAGE = 'Informe a placa como ABC1D23 ou ABC-1234, ou deixe em branco.';
 const vehicleFields = {
   name,
@@ -28,11 +73,7 @@ const vehicleFields = {
     .refine((plate) => /^([A-Z]{3}\d[A-Z\d]\d{2})?$/.test(plate), PLATE_MESSAGE)
     .transform((plate) => plate || null)
     .nullable(),
-  fuel: z.enum(VehicleFuel, 'Escolha o combustível.'),
-  consumption: quantitySchema(
-    'Informe quantos km o veículo faz por litro, ou deixe em branco.',
-  ).nullable(),
-  fuelPrice: quantitySchema('Informe o preço do litro em reais, ou deixe em branco.').nullable(),
+  fuels: fuelsSchema,
 };
 
 export const newVehicleSchema: z.ZodType<NewVehicle> = z.object(
@@ -41,8 +82,6 @@ export const newVehicleSchema: z.ZodType<NewVehicle> = z.object(
     id,
     odometer,
     plate: vehicleFields.plate.default(null),
-    consumption: vehicleFields.consumption.default(null),
-    fuelPrice: vehicleFields.fuelPrice.default(null),
   },
   'Dados inválidos.',
 );
@@ -53,7 +92,20 @@ const yearly = (what: string) =>
     .default(null);
 const YEARS_MESSAGE = 'Informe por quantos anos pretende usar o veículo, de 1 a 50.';
 
-const fixedCostsSchema: z.ZodType<FixedCosts> = z
+const MAX_EXTRAS = 20;
+const extraSchema: z.ZodType<ExtraCost> = z.object(
+  {
+    name,
+    amount: positiveOrZeroMoneySchema('Informe o valor da conta, em reais.').refine(
+      (amount) => amount.gt(0),
+      'Informe o valor da conta, em reais.',
+    ),
+    period: z.enum(VehicleCostPeriod, 'Informe se a conta é por mês ou por ano.'),
+  },
+  'Dados inválidos.',
+);
+
+const fixedCostsSchema: z.ZodType<FixedCostsChange> = z
   .object(
     {
       insurance: yearly('o seguro do ano'),
@@ -69,15 +121,23 @@ const fixedCostsSchema: z.ZodType<FixedCosts> = z
         .nullable()
         .default(null),
       yearlyKm: kilometers('Informe quantos km roda por ano, sem casas decimais.', 1),
+      extras: z
+        .array(extraSchema, 'Dados inválidos.')
+        .max(MAX_EXTRAS, `Informe até ${MAX_EXTRAS} contas.`)
+        .optional(),
     },
     'Dados inválidos.',
   )
-  .superRefine((data, context) => {
+  .superRefine(({ extras = [], ...data }, context) => {
     const costs = { ...data, yearlyKm: null };
     const { purchasePrice, resalePrice, yearsOfUse } = costs;
     const missing = [purchasePrice, resalePrice, yearsOfUse].filter((value) => value === null);
     const refuse = (message: string) => context.addIssue({ code: 'custom', message });
-    if (missing.length === 3 && Object.values(costs).every((value) => value === null)) {
+    if (
+      extras.length === 0 &&
+      missing.length === 3 &&
+      Object.values(costs).every((value) => value === null)
+    ) {
       refuse('Informe pelo menos um custo do ano.');
     } else if (missing.length === 1 || missing.length === 2) {
       refuse(
@@ -105,7 +165,7 @@ export const vehicleChangeSchema: z.ZodType<VehicleChange> = z
 
 const partFields = {
   name,
-  productId: z.uuid('Escolha o produto.').toLowerCase().nullable(),
+  productId,
   quantity: quantitySchema('Informe quantos o veículo usa ao mesmo tempo, maior que zero.'),
   unitCost: positiveOrZeroMoneySchema('Informe quanto custa cada um, em reais.'),
   lifespanKm: kilometers('Informe quantos km dura, sem casas decimais.', 1),
@@ -116,6 +176,7 @@ export const newPartSchema: z.ZodType<NewPart> = z.object(
     ...partFields,
     id,
     productId: partFields.productId.default(null),
+    unitCost: partFields.unitCost.optional(),
     installedAtKm: installedAtKm.optional(),
   },
   'Dados inválidos.',
@@ -150,6 +211,7 @@ export const newLogSchema: z.ZodType<NewLog> = z.discriminatedUnion(
       .object({
         ...logFields,
         kind: z.literal('REFUEL'),
+        fuel: fuel.optional(),
         liters: quantitySchema('Informe quantos litros, maior que zero e com até três casas.'),
         amount: positiveOrZeroMoneySchema('Informe quanto pagou, em reais.').refine(
           (amount) => amount.gt(0),
@@ -187,6 +249,32 @@ const FUEL_PRICE = {
   example: '6.199',
   description: 'Do litro, com até três casas. Vale até o primeiro abastecimento',
 };
+const FUEL_PRODUCT = {
+  type: String,
+  format: 'uuid',
+  nullable: true,
+  description: 'Item do cadastro que diz o preço, no lugar do que foi pago ou informado',
+};
+
+class FuelRequest {
+  @ApiProperty(FUEL)
+  fuel!: VehicleFuel;
+
+  @ApiProperty({ ...CONSUMPTION, required: false })
+  consumption?: string | null;
+
+  @ApiProperty({ ...FUEL_PRICE, required: false })
+  fuelPrice?: string | null;
+
+  @ApiProperty({ ...FUEL_PRODUCT, required: false })
+  productId?: string | null;
+}
+
+const FUELS = {
+  type: FuelRequest,
+  isArray: true,
+  description: 'O mais usado em primeiro: é ele que vale no custo por km',
+};
 
 export class NewVehicleRequest {
   @ApiProperty({ format: 'uuid', description: 'Gerado por quem envia' })
@@ -198,20 +286,27 @@ export class NewVehicleRequest {
   @ApiProperty({ ...PLATE, required: false })
   plate?: string | null;
 
-  @ApiProperty(FUEL)
-  fuel!: VehicleFuel;
-
-  @ApiProperty({ ...CONSUMPTION, required: false })
-  consumption?: string | null;
-
-  @ApiProperty({ ...FUEL_PRICE, required: false })
-  fuelPrice?: string | null;
+  @ApiProperty(FUELS)
+  fuels!: FuelRequest[];
 
   @ApiProperty(ODOMETER)
   odometer!: number;
 }
 
 const YEARLY = { type: String, nullable: true, example: '2400.00', description: 'Por ano' };
+
+const PERIOD = { enum: VehicleCostPeriod, enumName: 'VehicleCostPeriod' };
+
+class ExtraCostRequest {
+  @ApiProperty({ maxLength: MAX_NAME, example: 'Financiamento' })
+  name!: string;
+
+  @ApiProperty({ example: '900.00', description: 'Em cada mês ou em cada ano' })
+  amount!: string;
+
+  @ApiProperty(PERIOD)
+  period!: VehicleCostPeriod;
+}
 
 class FixedCostsRequest {
   @ApiProperty({ ...YEARLY, required: false })
@@ -237,6 +332,13 @@ class FixedCostsRequest {
 
   @ApiProperty({ example: 20_000, description: 'Estimativa, até haver três meses anotados' })
   yearlyKm!: number;
+
+  @ApiProperty({
+    type: [ExtraCostRequest],
+    required: false,
+    description: 'Financiamento, salário e outras. Substitui todas; sem o campo, não mudam',
+  })
+  extras?: ExtraCostRequest[];
 }
 
 export class VehicleChangeRequest {
@@ -246,14 +348,8 @@ export class VehicleChangeRequest {
   @ApiProperty({ ...PLATE, required: false })
   plate?: string | null;
 
-  @ApiProperty({ ...FUEL, required: false })
-  fuel?: VehicleFuel;
-
-  @ApiProperty({ ...CONSUMPTION, required: false })
-  consumption?: string | null;
-
-  @ApiProperty({ ...FUEL_PRICE, required: false })
-  fuelPrice?: string | null;
+  @ApiProperty({ ...FUELS, required: false })
+  fuels?: FuelRequest[];
 
   @ApiProperty({ enum: [true], required: false, description: 'O anterior deixa de ser' })
   isMain?: true;
@@ -273,12 +369,15 @@ export class VehicleChangeRequest {
 const LIFESPAN = { example: 50_000, description: 'Quantos km dura' };
 const INSTALLED = { example: 48_000, description: 'Km da última troca' };
 const PART_QUANTITY = { ...QUANTITY_API, example: '4', description: 'Em uso ao mesmo tempo' };
-const PART_COST = { example: '400.00', description: 'De cada um' };
+const PART_COST = {
+  example: '400.00',
+  description: 'De cada um. O do item do cadastro vale antes',
+};
 const PRODUCT_ID = {
   type: String,
   format: 'uuid',
   nullable: true,
-  description: 'Produto que a troca tira do estoque',
+  description: 'Item do cadastro que diz o custo e que a troca tira do estoque, se é controlado',
 };
 
 export class PartChangeRequest {
@@ -317,8 +416,8 @@ export class NewPartRequest {
   @ApiProperty(PART_QUANTITY)
   quantity!: string;
 
-  @ApiProperty(PART_COST)
-  unitCost!: string;
+  @ApiProperty({ ...PART_COST, required: false, description: 'Só falta se o cadastro tem custo' })
+  unitCost?: string;
 
   @ApiProperty(LIFESPAN)
   lifespanKm!: number;
@@ -339,6 +438,13 @@ export class NewLogRequest {
 
   @ApiProperty(ODOMETER)
   odometer!: number;
+
+  @ApiProperty({
+    ...FUEL,
+    required: false,
+    description: 'Só no abastecimento. Sem ele, é o mais usado do veículo',
+  })
+  fuel?: VehicleFuel;
 
   @ApiProperty({ ...QUANTITY_API, required: false, description: 'Só no abastecimento' })
   liters?: string;
@@ -383,6 +489,14 @@ class FuelUseResponse {
   @ApiProperty({ ...PER_KM, example: '6.25' })
   price!: string | null;
 
+  @ApiProperty({
+    type: String,
+    enum: ['PRODUCT', 'REFUEL', 'INFORMED'],
+    nullable: true,
+    description: 'Do cadastro de produtos, do último abastecimento ou do veículo',
+  })
+  priceSource!: PriceSource | null;
+
   @ApiProperty(PER_KM)
   costPerKm!: string | null;
 
@@ -399,6 +513,35 @@ class PartProduct {
 
   @ApiProperty({ enum: ProductUnit, enumName: 'ProductUnit' })
   unit!: ProductUnit;
+
+  @ApiProperty({ description: 'Se a troca o tira do estoque' })
+  tracksStock!: boolean;
+}
+
+class VehicleFuelResponse {
+  @ApiProperty(FUEL)
+  fuel!: VehicleFuel;
+
+  @ApiProperty({ ...CONSUMPTION, description: 'O que a pessoa informou' })
+  consumption!: string | null;
+
+  @ApiProperty({ ...FUEL_PRICE, description: 'O que a pessoa informou' })
+  fuelPrice!: string | null;
+
+  @ApiProperty({ type: PartProduct, nullable: true, description: 'Diz o preço' })
+  product!: PartProduct | null;
+
+  @ApiProperty({ type: FuelUseResponse, description: 'O que vale na conta' })
+  use!: FuelUseResponse;
+
+  @ApiProperty({ ...PER_KM, description: 'No lugar do mais usado. Negativo se custa mais' })
+  savingPerKm!: string | null;
+
+  @ApiProperty({ ...YEARLY, description: 'A mesma economia nos km do ano, se conhecidos' })
+  yearlySaving!: string | null;
+
+  @ApiProperty({ description: 'Se é o mais barato por km, entre dois ou mais' })
+  isCheapest!: boolean;
 }
 
 class VehiclePartResponse {
@@ -416,6 +559,9 @@ class VehiclePartResponse {
 
   @ApiProperty(PART_COST)
   unitCost!: string;
+
+  @ApiProperty({ description: 'Se o custo é o do item do cadastro' })
+  isCostFromProduct!: boolean;
 
   @ApiProperty(LIFESPAN)
   lifespanKm!: number;
@@ -437,6 +583,11 @@ class VehiclePartResponse {
 
   @ApiProperty({ enum: ['OK', 'SOON', 'DUE'] })
   status!: PartStatus;
+}
+
+class ExtraCostResponse extends ExtraCostRequest {
+  @ApiProperty({ example: '10800.00' })
+  perYear!: string;
 }
 
 class FixedCostsResponse {
@@ -464,6 +615,9 @@ class FixedCostsResponse {
   @ApiProperty({ example: 20_000, description: 'O que a pessoa informou' })
   yearlyKm!: number;
 
+  @ApiProperty({ type: [ExtraCostResponse] })
+  extras!: ExtraCostResponse[];
+
   @ApiProperty({ ...YEARLY, description: 'Compra menos venda, dividido pelos anos de uso' })
   yearlyDepreciation!: string | null;
 
@@ -490,14 +644,11 @@ export class VehicleResponse {
   @ApiProperty(PLATE)
   plate!: string | null;
 
-  @ApiProperty(FUEL)
+  @ApiProperty({ ...FUEL, description: 'O mais usado' })
   fuel!: VehicleFuel;
 
-  @ApiProperty(CONSUMPTION)
-  consumption!: string | null;
-
-  @ApiProperty(FUEL_PRICE)
-  fuelPrice!: string | null;
+  @ApiProperty({ type: [VehicleFuelResponse], description: 'O mais usado em primeiro' })
+  fuels!: VehicleFuelResponse[];
 
   @ApiProperty({ description: 'Já vem escolhido nas viagens. Só um em cada empresa' })
   isMain!: boolean;
@@ -523,7 +674,7 @@ export class VehicleResponse {
   @ApiProperty({ description: 'Quanto disso foi em viagens vendidas' })
   soldKilometers!: number;
 
-  @ApiProperty({ type: FuelUseResponse })
+  @ApiProperty({ type: FuelUseResponse, description: 'Do mais usado, que vale no custo por km' })
   fuelUse!: FuelUseResponse;
 
   @ApiProperty({ type: [VehiclePartResponse] })
@@ -567,6 +718,9 @@ export class VehicleLogResponse {
 
   @ApiProperty(ODOMETER)
   odometer!: number;
+
+  @ApiProperty({ ...FUEL, type: String, nullable: true })
+  fuel!: VehicleFuel | null;
 
   @ApiProperty({ type: String, nullable: true })
   liters!: string | null;

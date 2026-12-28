@@ -7,6 +7,8 @@ export interface Stat {
   value: string;
   /** Parte do total, como "84,7%". */
   share?: string;
+  /** O que explica o número, embaixo dele. */
+  note?: string | undefined;
   icon: LucideIcon;
   tone: Tone;
 }
@@ -19,7 +21,7 @@ export function Stats({ items }: { items: Stat[] }) {
     <dl
       className={`grid gap-3 sm:gap-4 ${items.length === 3 ? 'md:grid-cols-3' : 'grid-cols-2'} ${isTight ? 'xl:grid-cols-4' : ''}`}
     >
-      {items.map(({ label, value, share, icon, tone }) => (
+      {items.map(({ label, value, share, note, icon, tone }) => (
         <div
           key={label}
           className={`${cardClass} relative p-4 wrap-anywhere sm:p-5 sm:pl-20 ${isTight ? 'xl:max-[90rem]:pr-3 xl:max-[90rem]:pl-17' : ''}`}
@@ -36,6 +38,7 @@ export function Stats({ items }: { items: Stat[] }) {
             {value}
             {share && <span className="text-sm font-medium">{share}</span>}
           </dd>
+          {note && <dd className="text-sm">{note}</dd>}
         </div>
       ))}
     </dl>

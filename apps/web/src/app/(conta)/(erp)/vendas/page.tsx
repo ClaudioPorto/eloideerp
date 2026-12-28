@@ -34,7 +34,7 @@ export default async function QuotesPage() {
   await requireWorkspace();
   return (
     <>
-      <PageHeader icon={FileText} title="Orçamentos e vendas">
+      <PageHeader icon={FileText} title="Orçamentos e vendas" parent={{ label: 'Vendas' }}>
         Monte o orçamento e envie ao cliente. Quando ele aprovar, a venda entra sozinha no
         Financeiro.
       </PageHeader>

@@ -2,25 +2,24 @@
 
 import { Field, text } from '../../../../../components/form';
 import { RegistryActions } from '../../../../../components/registry-actions';
-import { changeItem, type Resource } from '../../../../../lib/financial-client';
+import { changeAccount } from '../../../../../lib/financial-client';
 
-interface ItemActionsProps {
+interface AccountActionsProps {
   companyId: string;
-  resource: Resource;
   id: string;
   name: string;
   archived: boolean;
 }
 
-export function ItemActions({ companyId, resource, id, name, archived }: ItemActionsProps) {
+export function AccountActions({ companyId, id, name, archived }: AccountActionsProps) {
   return (
     <RegistryActions
       name={name}
       archived={archived}
       editLabel="Renomear"
       submitLabel="Salvar nome"
-      submit={(data) => changeItem(companyId, resource, id, { name: text(data, 'name') })}
-      archive={(value) => changeItem(companyId, resource, id, { archived: value })}
+      submit={(data) => changeAccount(companyId, id, { name: text(data, 'name') })}
+      archive={(value) => changeAccount(companyId, id, { archived: value })}
     >
       <Field
         label="Novo nome"
