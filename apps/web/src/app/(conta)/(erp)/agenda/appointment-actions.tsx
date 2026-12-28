@@ -1,17 +1,6 @@
 'use client';
 
-import {
-  Ban,
-  CalendarCheck,
-  CircleCheck,
-  Clock,
-  Eye,
-  type LucideIcon,
-  MessageCircle,
-  Pencil,
-  Trash2,
-  UserX,
-} from 'lucide-react';
+import { Eye, MessageCircle, Pencil, Trash2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { type Choice, ChoiceField } from '../../../../components/choice-field';
 import { FormDialog } from '../../../../components/form-dialog';
@@ -22,14 +11,7 @@ import { formatLongDay } from '../../../../lib/dates';
 import { changeAppointment } from '../../../../lib/sales-client';
 import type { Appointment, AppointmentStatus, Contact } from '../../../../lib/session';
 import { AppointmentFields, readAppointment } from './appointment-form';
-
-export const STATUS_ICONS: Record<AppointmentStatus, LucideIcon> = {
-  PENDING: Clock,
-  CONFIRMED: CalendarCheck,
-  DONE: CircleCheck,
-  MISSED: UserX,
-  CANCELLED: Ban,
-};
+import { STATUS_ICONS } from './status-icons';
 
 const CHOICES = Object.entries(APPOINTMENT_STATUS).map(([value, { label }]) => ({
   value,

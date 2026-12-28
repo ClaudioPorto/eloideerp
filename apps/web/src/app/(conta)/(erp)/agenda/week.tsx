@@ -7,7 +7,8 @@ import {
 } from '../../../../lib/agenda';
 import { formatLongDay } from '../../../../lib/dates';
 import type { Appointment, AppointmentStatus, Contact } from '../../../../lib/session';
-import { AppointmentButton, STATUS_ICONS } from './appointment-actions';
+import { AppointmentButton } from './appointment-actions';
+import { STATUS_ICONS } from './status-icons';
 
 /** Altura de uma hora no quadro. */
 const HOUR_REM = 3.5;

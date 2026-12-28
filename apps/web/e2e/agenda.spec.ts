@@ -31,7 +31,8 @@ test('agenda: marca, confirma, remarca e cancela', async ({ page }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
 
-  const week = page.getByRole('region', { name: 'Agenda da semana' });
+  const week = page.getByRole('region', { name: 'Quadro da semana' });
+  const weeks = page.getByRole('navigation', { name: 'Semanas' });
   const block = week.getByRole('button', { name: /Ana Fictícia/ });
   await expect(block).toContainText('Falta confirmar');
   await expect(page.getByRole('region', { name: 'Lembretes' })).toContainText('Confirmar');
@@ -61,14 +62,14 @@ test('agenda: marca, confirma, remarca e cancela', async ({ page }) => {
   await page.getByLabel('Dia', { exact: true }).fill(addDays(today, 7));
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(block).toBeHidden();
-  await week.getByRole('link', { name: 'Próxima semana' }).click();
+  await weeks.getByRole('link', { name: 'Próxima semana' }).click();
   await expect(block).toBeVisible();
 
   await row.getByRole('button', { name: 'Cancelar Visita técnica' }).click();
   await page.getByRole('button', { name: 'Confirmar cancelamento' }).click();
   await expect(block).toContainText('Cancelado');
   await expectAccessible(page);
-  await week.getByRole('link', { name: 'Hoje' }).click();
+  await weeks.getByRole('link', { name: 'Hoje' }).click();
   await expect(page).toHaveURL('/agenda');
 });
 

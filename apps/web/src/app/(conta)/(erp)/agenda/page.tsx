@@ -11,12 +11,16 @@ import {
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../components/area';
+import { Columns } from '../../../../components/columns';
 import { DataTable } from '../../../../components/data-table';
+import { DateTile } from '../../../../components/date-tile';
 import { Chip } from '../../../../components/icon-tile';
 import { PageHeader } from '../../../../components/page-header';
 import { SideList } from '../../../../components/side-list';
 import { Stats } from '../../../../components/stats';
-import { cardClass, cardTitleClass, linkClass, stepClass } from '../../../../components/ui';
+import { Tip } from '../../../../components/tip';
+import { Toolbar } from '../../../../components/toolbar';
+import { cardClass, linkClass, stepClass } from '../../../../components/ui';
 import {
   AGENDA_DAYS,
   agendaPath,
@@ -88,7 +92,27 @@ async function Agenda({ company, date, today }: AgendaProps) {
   const missed = around.filter(({ status }) => status === 'MISSED').length;
   const shared = { companyId: company.id, contacts };
   return (
-    <>
+    <Columns
+      layout="list"
+      aside={
+        <>
+          <Upcoming
+            {...shared}
+            appointments={upcoming(around, today, timeInBrazil())}
+            today={today}
+          />
+          <Reminders {...shared} waiting={waiting} past={withoutOutcome(around, today)} />
+          <Tip>
+            Peça a confirmação um dia antes, pelo WhatsApp. Se a pessoa não puder, dá tempo de
+            remarcar.
+          </Tip>
+        </>
+      }
+    >
+      <Toolbar title="Agenda da semana">
+        <WeekNav monday={monday} sunday={sunday} isCurrent={days.includes(today)} />
+        <AddAppointment {...shared} date={days.includes(today) ? today : monday} />
+      </Toolbar>
       <Stats
         items={[
           {
@@ -117,31 +141,11 @@ async function Agenda({ company, date, today }: AgendaProps) {
           },
         ]}
       />
-      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex min-w-0 flex-col gap-6">
-          <section
-            aria-label="Agenda da semana"
-            className={`${cardClass} @container flex flex-col gap-4 p-4 sm:p-5`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className={cardTitleClass}>Agenda da semana</h2>
-              <WeekNav monday={monday} sunday={sunday} isCurrent={days.includes(today)} />
-              <AddAppointment {...shared} date={days.includes(today) ? today : monday} />
-            </div>
-            <Week {...shared} days={days} today={today} appointments={week} />
-          </section>
-          <WeekTable {...shared} appointments={week} />
-        </div>
-        <div className="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-1">
-          <Upcoming
-            {...shared}
-            appointments={upcoming(around, today, timeInBrazil())}
-            today={today}
-          />
-          <Reminders {...shared} waiting={waiting} past={withoutOutcome(around, today)} />
-        </div>
-      </div>
-    </>
+      <section aria-label="Quadro da semana" className={`${cardClass} @container p-4 sm:p-5`}>
+        <Week {...shared} days={days} today={today} appointments={week} />
+      </section>
+      <WeekTable {...shared} appointments={week} />
+    </Columns>
   );
 }
 
@@ -256,15 +260,11 @@ function Upcoming({
               appointment={appointment}
               className="flex w-full items-center gap-3 rounded-lg text-left hover:bg-primaria-claro"
             >
-              <span className="w-16 shrink-0 rounded-lg bg-primaria-claro py-1 text-center text-sm font-semibold">
-                <span className="block text-xs font-normal">
-                  {date === today ? 'Hoje' : formatDayAndMonth(date)}
-                </span>
-                {start}
-              </span>
+              <DateTile date={date} />
               <span className="min-w-0 flex-1 text-sm wrap-anywhere">
                 <span className="block font-semibold">{contact?.name ?? title}</span>
-                {contact && title}
+                {contact && <span className="block">{title}</span>}
+                {date === today ? 'Hoje' : formatWeekday(date)}, {start}
               </span>
               <Chip tone={tone}>{label}</Chip>
             </AppointmentButton>

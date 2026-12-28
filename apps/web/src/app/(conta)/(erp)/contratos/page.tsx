@@ -1,13 +1,15 @@
 import { CalendarClock, Clock, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../components/area';
+import { Columns } from '../../../../components/columns';
 import { DataTable } from '../../../../components/data-table';
 import { periodFilter } from '../../../../components/filters';
+import { DateTile } from '../../../../components/date-tile';
 import { Chip } from '../../../../components/icon-tile';
 import { PageHeader } from '../../../../components/page-header';
 import { SideList } from '../../../../components/side-list';
 import { Stats } from '../../../../components/stats';
-import { formatDayAndMonth } from '../../../../lib/agenda';
+import { Tip } from '../../../../components/tip';
 import {
   AGREEMENT_KINDS,
   agreementCode,
@@ -65,7 +67,19 @@ async function Agreements({ company }: { company: Company }) {
     situations.filter((situation) => wanted.includes(situation)).length;
   const warranties = agreements.filter((agreement) => hasWarranty(agreement, today));
   return (
-    <>
+    <Columns
+      layout="list"
+      aside={
+        <>
+          <Renewals agreements={agreements} today={today} />
+          <Warranties agreements={warranties} />
+          <Tip>
+            Anote também a garantia do que você vende ou conserta. Quando o cliente perguntar, a
+            data está aqui.
+          </Tip>
+        </>
+      }
+    >
       <Stats
         items={[
           {
@@ -95,96 +109,90 @@ async function Agreements({ company }: { company: Company }) {
           },
         ]}
       />
-      <div className="grid items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <DataTable
-          label="Contratos e garantias"
-          searchLabel="Buscar por contrato, nome ou serviço"
-          title="description"
-          columns={[
-            { key: 'number', label: 'Contrato', sorts: true },
-            { key: 'description', label: 'O que foi combinado', sorts: true },
-            { key: 'contact', label: 'Com quem', sorts: true },
-            { key: 'kind', label: 'Tipo', wide: true },
-            { key: 'start', label: 'Início', sorts: true, wide: true },
-            { key: 'end', label: 'Término', sorts: true },
-            { key: 'warranty', label: 'Garantia até', sorts: true, wide: true },
-            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
-            { key: 'situation', label: 'Situação' },
-          ]}
-          filters={[
-            {
-              key: 'situation',
-              label: 'Situação',
-              all: 'Todas',
-              options: Object.fromEntries(
-                Object.entries(SITUATIONS).map(([key, { label }]) => [key, label]),
+      <DataTable
+        label="Contratos e garantias"
+        searchLabel="Buscar por contrato, nome ou serviço"
+        title="description"
+        columns={[
+          { key: 'number', label: 'Contrato', sorts: true },
+          { key: 'description', label: 'O que foi combinado', sorts: true },
+          { key: 'contact', label: 'Com quem', sorts: true },
+          { key: 'kind', label: 'Tipo', wide: true },
+          { key: 'start', label: 'Início', sorts: true, wide: true },
+          { key: 'end', label: 'Término', sorts: true },
+          { key: 'warranty', label: 'Garantia até', sorts: true, wide: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+          { key: 'situation', label: 'Situação' },
+        ]}
+        filters={[
+          {
+            key: 'situation',
+            label: 'Situação',
+            all: 'Todas',
+            options: Object.fromEntries(
+              Object.entries(SITUATIONS).map(([key, { label }]) => [key, label]),
+            ),
+          },
+          { key: 'kind', label: 'Tipo', all: 'Todos', options: AGREEMENT_KINDS },
+          periodFilter('Início'),
+        ]}
+        action={<AddAgreement {...shared} today={today} />}
+        empty="Nenhum contrato ainda. Cadastre o que você combinou, e o sistema avisa antes de vencer."
+        rows={agreements.map((agreement) => {
+          const { id, number, contact, party, kind, description } = agreement;
+          const { startDate, endDate, warrantyUntil, amount, billing } = agreement;
+          const code = agreementCode(agreement);
+          const situation = situationOf(agreement, today);
+          const { label, tone } = SITUATIONS[situation];
+          return {
+            id,
+            search: [code, contact.name, description, AGREEMENT_KINDS[kind]].join(' '),
+            sort: {
+              number,
+              description,
+              contact: contact.name,
+              start: startDate,
+              end: endDate,
+              warranty: warrantyUntil,
+              amount: amount === null ? null : Number(amount),
+            },
+            filters: {
+              situation: [situation],
+              kind: [kind],
+              periodo: periodsOf(startDate, today),
+            },
+            cells: {
+              number: <Chip tone="neutral">{code}</Chip>,
+              description,
+              contact: (
+                <>
+                  {contact.name}
+                  <span className="block text-xs">
+                    {party === 'CUSTOMER' ? 'Cliente' : 'Fornecedor'}
+                  </span>
+                </>
+              ),
+              kind: AGREEMENT_KINDS[kind],
+              start: formatDate(startDate),
+              end: endDate ? formatDate(endDate) : kind === 'WARRANTY' ? null : 'Sem prazo',
+              warranty: warrantyUntil && formatDate(warrantyUntil),
+              amount: amount && (
+                <>
+                  {formatReais(amount)}
+                  {billing === 'MONTHLY' && <span className="block text-xs">por mês</span>}
+                </>
+              ),
+              situation: (
+                <Chip dot tone={tone}>
+                  {label}
+                </Chip>
               ),
             },
-            { key: 'kind', label: 'Tipo', all: 'Todos', options: AGREEMENT_KINDS },
-            periodFilter('Início'),
-          ]}
-          action={<AddAgreement {...shared} today={today} />}
-          empty="Nenhum contrato ainda. Cadastre o que você combinou, e o sistema avisa antes de vencer."
-          rows={agreements.map((agreement) => {
-            const { id, number, contact, party, kind, description } = agreement;
-            const { startDate, endDate, warrantyUntil, amount, billing } = agreement;
-            const code = agreementCode(agreement);
-            const situation = situationOf(agreement, today);
-            const { label, tone } = SITUATIONS[situation];
-            return {
-              id,
-              search: [code, contact.name, description, AGREEMENT_KINDS[kind]].join(' '),
-              sort: {
-                number,
-                description,
-                contact: contact.name,
-                start: startDate,
-                end: endDate,
-                warranty: warrantyUntil,
-                amount: amount === null ? null : Number(amount),
-              },
-              filters: {
-                situation: [situation],
-                kind: [kind],
-                periodo: periodsOf(startDate, today),
-              },
-              cells: {
-                number: <Chip tone="neutral">{code}</Chip>,
-                description,
-                contact: (
-                  <>
-                    {contact.name}
-                    <span className="block text-xs">
-                      {party === 'CUSTOMER' ? 'Cliente' : 'Fornecedor'}
-                    </span>
-                  </>
-                ),
-                kind: AGREEMENT_KINDS[kind],
-                start: formatDate(startDate),
-                end: endDate ? formatDate(endDate) : kind === 'WARRANTY' ? null : 'Sem prazo',
-                warranty: warrantyUntil && formatDate(warrantyUntil),
-                amount: amount && (
-                  <>
-                    {formatReais(amount)}
-                    {billing === 'MONTHLY' && <span className="block text-xs">por mês</span>}
-                  </>
-                ),
-                situation: (
-                  <Chip dot tone={tone}>
-                    {label}
-                  </Chip>
-                ),
-              },
-              actions: <AgreementActions {...shared} agreement={agreement} />,
-            };
-          })}
-        />
-        <div className="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-1">
-          <Renewals agreements={agreements} today={today} />
-          <Warranties agreements={warranties} />
-        </div>
-      </div>
-    </>
+            actions: <AgreementActions {...shared} agreement={agreement} />,
+          };
+        })}
+      />
+    </Columns>
   );
 }
 
@@ -200,10 +208,7 @@ function Renewals({ agreements, today }: { agreements: Agreement[]; today: strin
           id: agreement.id,
           content: (
             <div className="flex items-center gap-3 text-sm wrap-anywhere">
-              <span className="w-16 shrink-0 rounded-lg bg-primaria-claro px-1 py-1 text-center font-semibold">
-                {formatDayAndMonth(deadline)}
-                <span className="block text-xs font-normal">{deadline.slice(0, 4)}</span>
-              </span>
+              <DateTile date={deadline} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{agreement.contact.name}</span>
                 {agreementCode(agreement)}

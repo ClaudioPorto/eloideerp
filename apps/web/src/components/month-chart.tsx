@@ -11,13 +11,20 @@ export interface MonthValues {
 
 const AXIS = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
-const SERIES = [
-  { key: 'income', label: 'Receitas', fill: 'bg-primaria' },
-  { key: 'expense', label: 'Despesas', fill: 'bg-destaque' },
-] as const;
+interface MonthChartProps {
+  months: MonthValues[];
+  labels?: { income: string; expense: string };
+}
 
-/** Receitas e despesas mês a mês. A tabela logo abaixo traz os mesmos valores. */
-export function MonthChart({ months }: { months: MonthValues[] }) {
+/** O que entra e o que sai mês a mês. A tabela logo abaixo traz os mesmos valores. */
+export function MonthChart({
+  months,
+  labels = { income: 'Receitas', expense: 'Despesas' },
+}: MonthChartProps) {
+  const series = [
+    { key: 'income', label: labels.income, fill: 'bg-primaria' },
+    { key: 'expense', label: labels.expense, fill: 'bg-destaque' },
+  ] as const;
   // Os números só definem a altura das barras; os valores exibidos vêm do texto da API.
   const top = niceCeiling(
     Math.max(...months.flatMap(({ income, expense }) => [Number(income), Number(expense)])),
@@ -25,7 +32,7 @@ export function MonthChart({ months }: { months: MonthValues[] }) {
   return (
     <div className="flex flex-col gap-4">
       <ul className="flex flex-wrap gap-4 text-sm" aria-hidden="true">
-        {SERIES.map(({ key, label, fill }) => (
+        {series.map(({ key, label, fill }) => (
           <li key={key} className="flex items-center gap-2">
             <span className={`size-3 rounded-sm ${fill}`} />
             {label}
@@ -49,7 +56,7 @@ export function MonthChart({ months }: { months: MonthValues[] }) {
                 key={month}
                 className="group relative flex flex-1 items-end justify-center gap-0.5 hover:bg-primaria-claro/50"
               >
-                {SERIES.map(({ key, fill }) => (
+                {series.map(({ key, fill }) => (
                   <div
                     key={key}
                     className={`w-1/3 max-w-6 rounded-t ${fill}`}
@@ -58,7 +65,7 @@ export function MonthChart({ months }: { months: MonthValues[] }) {
                 ))}
                 <div className="pointer-events-none absolute bottom-full left-1/2 z-10 hidden -translate-x-1/2 translate-y-12 rounded-lg bg-painel px-3 py-2 text-xs whitespace-nowrap text-white shadow-md group-hover:block">
                   <p className="font-semibold">{formatMonth(month)}</p>
-                  {SERIES.map(({ key, label }) => (
+                  {series.map(({ key, label }) => (
                     <p key={key}>
                       {label}: {formatReais(values[key])}
                     </p>
@@ -84,7 +91,7 @@ export function MonthChart({ months }: { months: MonthValues[] }) {
               <th scope="col" className="py-2">
                 Mês
               </th>
-              {SERIES.map(({ key, label }) => (
+              {series.map(({ key, label }) => (
                 <th key={key} scope="col" className="py-2 text-right">
                   {label}
                 </th>
@@ -97,7 +104,7 @@ export function MonthChart({ months }: { months: MonthValues[] }) {
                 <th scope="row" className="py-2 text-left font-normal">
                   {formatMonth(month)}
                 </th>
-                {SERIES.map(({ key }) => (
+                {series.map(({ key }) => (
                   <td key={key} className="py-2 text-right">
                     {formatReais(values[key])}
                   </td>

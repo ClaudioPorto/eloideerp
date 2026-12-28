@@ -34,16 +34,20 @@ export function MainNav(props: Access) {
               <Link
                 href={screens[0].href}
                 aria-current={isOpen ? 'page' : undefined}
-                className="flex min-h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium hover:bg-primaria-claro aria-[current]:font-bold aria-[current]:text-acao sm:text-xs lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-4 lg:text-base lg:hover:bg-white/10 lg:aria-[current]:bg-acao lg:aria-[current]:font-semibold lg:aria-[current]:text-white"
+                title={label}
+                className="flex min-h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium hover:bg-primaria-claro aria-[current]:font-bold aria-[current]:text-acao sm:text-xs lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-4 lg:text-base lg:group-data-collapsed/frame:justify-center lg:group-data-collapsed/frame:px-0 lg:hover:bg-white/10 lg:aria-[current]:bg-acao lg:aria-[current]:font-semibold lg:aria-[current]:text-white"
               >
                 <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
-                {label}
+                <span className="lg:group-data-collapsed/frame:sr-only">{label}</span>
                 {screens.length > 1 && (
-                  <Chevron aria-hidden="true" className="ml-auto hidden size-4 lg:block" />
+                  <Chevron
+                    aria-hidden="true"
+                    className="ml-auto hidden size-4 lg:block lg:group-data-collapsed/frame:hidden"
+                  />
                 )}
               </Link>
               {isOpen && screens.length > 1 && (
-                <ul className="mt-1 hidden flex-col rounded-xl bg-white/5 p-1.5 lg:flex">
+                <ul className="mt-1 hidden flex-col rounded-xl bg-white/5 p-1.5 lg:flex lg:group-data-collapsed/frame:hidden">
                   {screens.map(({ href, label, icon: ScreenIcon }) => (
                     <li key={href}>
                       <Link
@@ -70,12 +74,15 @@ export function MainNav(props: Access) {
   );
 }
 
-/** Telas da área atual no celular e no tablet, onde o menu lateral não aparece. */
+/** Telas da área atual onde o menu lateral não as mostra: no celular, no tablet e com ele recolhido. */
 export function AreaNav(props: Access) {
   const { screen, area } = useItems(props);
   if (!area || area.screens.length === 1) return null;
   return (
-    <nav aria-label={`Telas de ${area.label}`} className="px-4 pt-4 sm:px-6 lg:hidden print:hidden">
+    <nav
+      aria-label={`Telas de ${area.label}`}
+      className="px-4 pt-4 sm:px-6 lg:hidden lg:px-8 lg:group-data-collapsed/frame:block print:hidden"
+    >
       <ul className="flex flex-wrap gap-2">
         {area.screens.map(({ href, label }) => (
           <li key={href}>

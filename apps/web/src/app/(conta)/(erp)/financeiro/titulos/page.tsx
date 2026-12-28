@@ -1,15 +1,30 @@
-import { HandCoins } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  CalendarDays,
+  ChartColumn,
+  Clock,
+  HandCoins,
+  TriangleAlert,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Area } from '../../../../../components/area';
+import { Columns } from '../../../../../components/columns';
 import { DataTable, type Row } from '../../../../../components/data-table';
+import { DateTile } from '../../../../../components/date-tile';
 import { Details } from '../../../../../components/details';
 import { choicesOf } from '../../../../../components/filters';
 import { Chip } from '../../../../../components/icon-tile';
+import { MonthChart } from '../../../../../components/month-chart';
 import { PageHeader } from '../../../../../components/page-header';
-import { Totals } from '../../../../../components/totals';
-import { linkClass, rowActionClass } from '../../../../../components/ui';
+import { Panel } from '../../../../../components/panel';
+import { Stats } from '../../../../../components/stats';
+import { Tip } from '../../../../../components/tip';
+import { Toolbar } from '../../../../../components/toolbar';
+import { rowActionClass, secondaryButtonClass } from '../../../../../components/ui';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
+import { countByKind, openByMonth } from '../../../../../lib/due';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais } from '../../../../../lib/money';
 import {
@@ -44,7 +59,9 @@ export default async function TitlesPage({ searchParams }: PageProps<'/financeir
         icon={HandCoins}
         title="A pagar e a receber"
         parent={{ href: '/financeiro', label: 'Financeiro' }}
-      />
+      >
+        O que você ainda vai pagar ou receber, com a data de cada vencimento.
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => (
           <Titles key={company.id} company={company} month={month} contactId={cadastro} />
@@ -65,11 +82,15 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   const contact = contacts.find(({ id }) => id === contactId);
   // Os de um cliente ou fornecedor aparecem só em aberto, de todos os meses.
   const month = contact ? undefined : requestedMonth;
-  const [accounts, cards, categories, data] = await Promise.all([
+  const filter = { ...(month && { month }), ...(contact && { contactId: contact.id }) };
+  // A lateral mostra sempre o que está em aberto, de todos.
+  const allOpen = getTitles(company.id);
+  const [accounts, cards, categories, open, data] = await Promise.all([
     getAccounts(company.id),
     getCards(company.id),
     getCategories(company.id),
-    getTitles(company.id, { ...(month && { month }), ...(contact && { contactId: contact.id }) }),
+    allOpen,
+    month || contact ? getTitles(company.id, filter) : allOpen,
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
@@ -84,79 +105,146 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
     today,
   };
 
+  const items = foldInvoices(titles);
+  const unpaid = items.filter(({ openAmount }) => Number(openAmount) > 0);
+  const dueToday = unpaid.filter(({ dueDate }) => dueDate === today);
+  const late = unpaid.filter(({ dueDate }) => dueDate < today);
+
+  return (
+    <Columns layout="list" aside={<Upcoming titles={open?.titles ?? []} today={today} />}>
+      <Toolbar
+        title={
+          month
+            ? `Vencimentos de ${formatMonth(month)}`
+            : contact
+              ? `Em aberto com ${contact.name}`
+              : 'Em aberto'
+        }
+      >
+        {month && <MonthNav path={PATH} month={month} />}
+        <Link
+          href={month || contact ? PATH : `${PATH}?mes=${today.slice(0, 7)}`}
+          className={secondaryButtonClass}
+        >
+          {month ? 'Ver só os em aberto' : contact ? 'Ver de todos' : 'Ver por mês'}
+        </Link>
+        <AddMovement
+          key={contact?.id}
+          companyId={company.id}
+          accounts={activeAccounts}
+          cards={cards.filter(({ archived }) => !archived)}
+          categories={activeCategories}
+          contacts={activeContacts}
+          contactId={contact?.id}
+          start="later"
+          today={today}
+        />
+      </Toolbar>
+      <Stats
+        items={[
+          {
+            label: 'Falta receber',
+            value: formatReais(receivable),
+            icon: ArrowUpRight,
+            tone: 'success',
+          },
+          {
+            label: 'Falta pagar',
+            value: formatReais(payable),
+            icon: ArrowDownRight,
+            tone: 'action',
+          },
+          {
+            label: 'Vence hoje',
+            value: String(dueToday.length),
+            note: countByKind(dueToday),
+            icon: Clock,
+            tone: 'warning',
+          },
+          {
+            label: 'Vencidos',
+            value: String(late.length),
+            note: countByKind(late),
+            icon: TriangleAlert,
+            tone: 'action',
+          },
+        ]}
+      />
+      <DataTable
+        // Outra consulta começa sem a busca da anterior.
+        key={month ?? contact?.id ?? 'abertos'}
+        label="A pagar e a receber"
+        searchLabel="Buscar por descrição, nome, categoria ou valor"
+        title="description"
+        columns={[
+          { key: 'dueDate', label: 'Vencimento', sorts: true },
+          { key: 'description', label: 'Descrição', sorts: true },
+          { key: 'kind', label: 'Tipo', sorts: true },
+          { key: 'category', label: 'Categoria', sorts: true, wide: true },
+          { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
+          { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+          { key: 'situation', label: 'Situação', sorts: true },
+        ]}
+        filters={[
+          { key: 'kind', label: 'Tipo', all: 'Todos', options: TITLE_KINDS },
+          { key: 'situation', label: 'Situação', all: 'Todas', options: SITUATIONS },
+          {
+            key: 'category',
+            label: 'Categoria',
+            all: 'Todas',
+            options: choicesOf(titles.map(({ category }) => category)),
+          },
+        ]}
+        empty={month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}
+        rows={items.map((item) =>
+          isInvoice(item) ? invoiceRow(item, today) : titleRow(registry, item),
+        )}
+      />
+    </Columns>
+  );
+}
+
+const MAX_UPCOMING = 5;
+const CHART_MONTHS = 4;
+
+/** O que vence a partir de hoje, um a um e somado por mês. */
+function Upcoming({ titles, today }: { titles: Title[]; today: string }) {
+  const items = foldInvoices(titles)
+    .filter(({ dueDate }) => dueDate >= today)
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   return (
     <>
-      <AddMovement
-        key={contact?.id}
-        companyId={company.id}
-        accounts={activeAccounts}
-        cards={cards.filter(({ archived }) => !archived)}
-        categories={activeCategories}
-        contacts={activeContacts}
-        contactId={contact?.id}
-        start="later"
-        today={today}
-      />
-      <section aria-labelledby="lista" className="flex flex-col gap-4">
-        <h2 id="lista" className="text-xl font-semibold">
-          {month && `Vencimentos de ${formatMonth(month)}`}
-          {contact && `Em aberto com ${contact.name}`}
-          {!month && !contact && 'Em aberto'}
-        </h2>
-        {contact && (
-          <Link href={PATH} className={`${linkClass} self-start`}>
-            Ver de todos
-          </Link>
-        )}
-        {contact ? null : month ? (
-          <>
-            <MonthNav path={PATH} month={month} />
-            <Link href={PATH} className={`${linkClass} self-start`}>
-              Ver só os em aberto
-            </Link>
-          </>
+      <Panel icon={CalendarDays} title="Próximos vencimentos">
+        {items.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-areia">
+            {items.slice(0, MAX_UPCOMING).map(({ id, kind, description, openAmount, dueDate }) => (
+              <li key={id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                <DateTile date={dueDate} />
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                  <p className="text-sm">{description}</p>
+                  <p className="font-semibold">{formatReais(openAmount)}</p>
+                </div>
+                <KindChip kind={kind}>{TITLE_KINDS[kind]}</KindChip>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <Link href={`${PATH}?mes=${today.slice(0, 7)}`} className={`${linkClass} self-start`}>
-            Ver todos por mês de vencimento
-          </Link>
+          <p>Nada a vencer.</p>
         )}
-        <Totals
-          items={[
-            { label: 'Falta receber', value: receivable, look: 'in' },
-            { label: 'Falta pagar', value: payable, look: 'out' },
-          ]}
-        />
-        <DataTable
-          // Outra consulta começa sem a busca da anterior.
-          key={month ?? contact?.id ?? 'abertos'}
-          label="A pagar e a receber"
-          searchLabel="Buscar por descrição, nome, categoria ou valor"
-          title="description"
-          columns={[
-            { key: 'dueDate', label: 'Vencimento', sorts: true },
-            { key: 'description', label: 'Descrição', sorts: true },
-            { key: 'kind', label: 'Tipo', sorts: true },
-            { key: 'category', label: 'Categoria', sorts: true, wide: true },
-            { key: 'contact', label: 'Cliente ou fornecedor', sorts: true },
-            { key: 'amount', label: 'Valor', sorts: true, numeric: true },
-            { key: 'situation', label: 'Situação', sorts: true },
-          ]}
-          filters={[
-            { key: 'kind', label: 'Tipo', all: 'Todos', options: TITLE_KINDS },
-            { key: 'situation', label: 'Situação', all: 'Todas', options: SITUATIONS },
-            {
-              key: 'category',
-              label: 'Categoria',
-              all: 'Todas',
-              options: choicesOf(titles.map(({ category }) => category)),
-            },
-          ]}
-          empty={month ? 'Nenhum vencimento neste mês.' : 'Nada em aberto.'}
-          rows={foldInvoices(titles).map((item) =>
-            isInvoice(item) ? invoiceRow(item, today) : titleRow(registry, item),
-          )}
-        />
-      </section>
+        {items.length > MAX_UPCOMING && <p>E mais {items.length - MAX_UPCOMING}.</p>}
+      </Panel>
+      {items.length > 0 && (
+        <Panel icon={ChartColumn} title="A vencer por mês">
+          <MonthChart
+            months={openByMonth(items, today.slice(0, 7), CHART_MONTHS)}
+            labels={{ income: 'A receber', expense: 'A pagar' }}
+          />
+        </Panel>
+      )}
+      <Tip>
+        Marque como pago ou recebido no mesmo dia. Assim, o saldo do caixa e dos bancos fica sempre
+        certo.
+      </Tip>
     </>
   );
 }
