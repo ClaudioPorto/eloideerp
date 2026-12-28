@@ -245,6 +245,42 @@ void main() {
     expect([entry['accountId'], entry['contactId']], everyElement(isNotNull));
   });
 
+  testWidgets('cria uma subcategoria sem internet, e ela já fica escolhida', (tester) async {
+    final api = FakeApi({
+      'POST companies/c1/financial-categories': json({}, 201),
+      'GET companies/c1/financial-categories': [
+        {'id': 'g5', 'name': 'Filtro', 'kind': 'EXPENSE', 'parentId': 'g4', 'archived': false},
+        {'id': 'g3', 'name': 'Manutenção', 'kind': 'EXPENSE', 'parentId': null, 'archived': false},
+        {'id': 'g4', 'name': 'Óleo', 'kind': 'EXPENSE', 'parentId': 'g3', 'archived': false},
+        {'id': 'g1', 'name': 'Vendas', 'kind': 'INCOME', 'parentId': null, 'archived': false},
+      ],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tester.tap(find.text('Registrar'));
+    await tester.pumpAndSettle();
+    await choose(tester, 'Categoria', 'Manutenção › Óleo › Filtro');
+    await tester.ensureVisible(find.text('Nova categoria de despesa'));
+    await tester.tap(find.text('Nova categoria de despesa'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Nome'), 'Rodízio');
+    await tester.tap(
+      find.widgetWithText(DropdownButtonFormField<Option>, 'Categoria pai, se quiser'),
+    );
+    await tester.pumpAndSettle();
+    // A categoria de receita não pode ser a pai de uma despesa.
+    expect(find.text('Vendas'), findsNothing);
+    await tester.tap(find.text('Manutenção').last);
+    await tester.pumpAndSettle();
+    await expectAccessible(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Salvar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Manutenção › Rodízio'), findsOneWidget);
+    await reconnect(tester, api);
+    final body = jsonDecode(api.sent('POST', 'companies/c1/financial-categories').single.body);
+    expect(body..remove('id'), {'name': 'Rodízio', 'kind': 'EXPENSE', 'parentId': 'g3'});
+  });
+
   testWidgets('cadastra um cartão sem sair do formulário', (tester) async {
     final api = FakeApi({
       'GET companies/c1/credit-cards': <Object>[],
@@ -1043,6 +1079,34 @@ Entrega no sábado.''');
     await tapText(tester, 'Produtos e estoque');
     expect(find.text('Falta: 1\u00A0kg'), findsOneWidget);
     expect(find.textContaining('Estoque: 0\u00A0kg'), findsOneWidget);
+  });
+
+  testWidgets('sem internet, salva um produto e já abre o cadastro para completar', (tester) async {
+    final api = FakeApi();
+    await open(tester, api);
+    api.offline = true;
+    await tapText(tester, 'Vendas');
+    await tapText(tester, 'Produtos e estoque');
+    await tapText(tester, 'Adicionar');
+    // Sem o nome, não grava nem sai do formulário.
+    await tapText(tester, 'Salvar e completar');
+    expect(find.text('Informe o nome.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Nome'), 'Torta de limão');
+    await tapText(tester, 'Salvar e completar');
+    expect(find.text('Torta de limão'), findsOneWidget);
+    expect(find.text('Montar ficha técnica'), findsOneWidget);
+    expect(find.text('Atualizar estoque'), findsOneWidget);
+    expect(find.text('Adicionar fornecedor'), findsOneWidget);
+    await expectAccessible(tester);
+    // Voltar leva à lista, não ao formulário.
+    await back(tester);
+    expect(find.text('Produtos e estoque'), findsOneWidget);
+    expect(find.text('Torta de limão'), findsOneWidget);
+
+    api.routes['POST companies/c1/products'] = <String, Object?>{};
+    await reconnect(tester, api);
+    expect(body(api, 'POST', 'products')['name'], 'Torta de limão');
   });
 
   testWidgets('monta a ficha técnica com um insumo novo, conta o estoque e apaga', (tester) async {

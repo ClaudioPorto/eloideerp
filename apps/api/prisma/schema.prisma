@@ -123,6 +123,7 @@ enum AuditAction {
   FINANCIAL_ACCOUNT_RESTORED
   FINANCIAL_CATEGORY_CREATED
   FINANCIAL_CATEGORY_RENAMED
+  FINANCIAL_CATEGORY_MOVED
   FINANCIAL_CATEGORY_ARCHIVED
   FINANCIAL_CATEGORY_RESTORED
   FINANCIAL_ENTRY_CREATED
@@ -491,11 +492,15 @@ model FinancialCategory {
   tenantId               String                  @map("tenant_id") @db.Uuid
   id                     String                  @db.Uuid
   companyId              String                  @map("company_id") @db.Uuid
+  /// Categoria que reúne esta. Vazio na categoria principal.
+  parentId               String?                 @map("parent_id") @db.Uuid
   name                   String
   kind                   FinancialCategoryKind
   archivedAt             DateTime?               @map("archived_at") @db.Timestamptz(3)
   createdAt              DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   company                Company                 @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  parent                 FinancialCategory?      @relation("Subcategories", fields: [tenantId, companyId, parentId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_category_parent_fkey")
+  children               FinancialCategory[]     @relation("Subcategories")
   entries                FinancialEntry[]
   titles                 FinancialTitle[]
   revenueClassifications RevenueClassification[]
@@ -505,6 +510,7 @@ model FinancialCategory {
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, kind])
   @@index([tenantId, companyId])
+  @@index([tenantId, companyId, parentId])
   @@map("financial_category")
   @@schema("public")
 }

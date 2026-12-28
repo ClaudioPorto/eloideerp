@@ -182,6 +182,8 @@ void main() {
       ]) {
         await workspace.createCategory(name: name, kind: kind);
       }
+      final parent = await workspace.createCategory(name: 'Casa', kind: Kind.expense);
+      await workspace.createCategory(name: 'Luz', kind: Kind.expense, parent: parent);
       await workspace.createCard(name: 'Azul', closingDay: 28, dueDay: 5);
     });
     expect(registered.balance, '100.00');
@@ -190,6 +192,7 @@ void main() {
     final income = start.categories.firstWhere((item) => item.kind == Kind.income).id;
     String category(String name) => start.categories.firstWhere((item) => item.name == name).id;
     final expense = category('Combustível');
+    expect(start.categories.map((item) => item.name), contains('Casa › Luz'));
     final card = start.cards.single;
 
     final sold = await offline((workspace) async {

@@ -2,6 +2,7 @@ import { ArrowLeftRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
 import { PageHeader } from '../../../../../components/page-header';
+import { Toolbar } from '../../../../../components/toolbar';
 import { Totals } from '../../../../../components/totals';
 import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
@@ -42,11 +43,10 @@ export default async function CashFlowPage({ searchParams }: PageProps<'/finance
 async function CashFlow({ company, month }: { company: Company; month: string }) {
   const { accounts = [], total } = (await getCashFlow(company.id, month)) ?? {};
   return (
-    <section aria-labelledby="mes" className="flex flex-col gap-6">
-      <h2 id="mes" className="text-xl font-semibold first-letter:uppercase">
-        {formatMonth(month)}
-      </h2>
-      <MonthNav path={PATH} month={month} />
+    <div className="flex flex-col gap-6">
+      <Toolbar title={formatMonth(month)}>
+        <MonthNav path={PATH} month={month} />
+      </Toolbar>
       {accounts.length === 0 && <p>Nenhuma conta tinha saldo inicial até este mês.</p>}
       {total && accounts.length > 1 && <BalanceItem title="Todas as contas" balance={total} />}
       {accounts.map((account) => (
@@ -57,7 +57,7 @@ async function CashFlow({ company, month }: { company: Company; month: string })
           notes={accountNotes(account, month)}
         />
       ))}
-    </section>
+    </div>
   );
 }
 

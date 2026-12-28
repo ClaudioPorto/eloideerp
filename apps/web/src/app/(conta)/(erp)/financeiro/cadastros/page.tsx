@@ -10,9 +10,9 @@ import { formatDate } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { type Company, getAccounts, getCards } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
+import { AccountActions } from './account-actions';
 import { AddAccount, AddCard } from './add-forms';
 import { CardActions } from './card-fields';
-import { ItemActions } from './item-actions';
 import { ACCOUNT_KINDS } from './labels';
 
 export const metadata: Metadata = { title: 'Caixa, bancos e cartões' };
@@ -74,13 +74,7 @@ async function Registry({ company }: { company: Company }) {
                 status: <ActiveChip archived={archived} />,
               },
               actions: (
-                <ItemActions
-                  companyId={company.id}
-                  resource="financial-accounts"
-                  id={id}
-                  name={name}
-                  archived={archived}
-                />
+                <AccountActions companyId={company.id} id={id} name={name} archived={archived} />
               ),
             };
           })}

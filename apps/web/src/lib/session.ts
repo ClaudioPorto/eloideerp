@@ -58,6 +58,8 @@ export type CategoryKind = 'INCOME' | 'EXPENSE';
 
 export interface Category {
   id: string;
+  /** Categoria que reúne esta. Nulo na principal. */
+  parentId: string | null;
   name: string;
   kind: CategoryKind;
   archived: boolean;
@@ -489,7 +491,17 @@ export interface Result {
   income: string;
   expense: string;
   result: string;
-  categories: { id: string; name: string; kind: CategoryKind; amount: string }[];
+  categories: {
+    id: string;
+    name: string;
+    kind: CategoryKind;
+    /** A categoria pai também está na lista. */
+    parentId: string | null;
+    /** Só o que foi registrado nela mesma. */
+    amount: string;
+    /** Com tudo o que está nas subcategorias. */
+    total: string;
+  }[];
   /** Juros, multas e descontos dos pagamentos do mês, já somados nos totais. */
   adjustments: { type: 'LATE_FEE' | 'DISCOUNT'; kind: CategoryKind; amount: string }[];
 }

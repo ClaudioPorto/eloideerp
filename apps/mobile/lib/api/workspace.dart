@@ -517,14 +517,16 @@ class Workspace {
     for (final (:productId, :quantity) in items) {'productId': productId, 'quantity': quantity},
   ];
 
-  Future<Option> createCategory({required String name, required Kind kind}) async {
+  /// `parent` é a categoria que reúne a nova.
+  Future<Option> createCategory({required String name, required Kind kind, Option? parent}) async {
     final id = const Uuid().v4();
     await _submit(OperationType.category, 'financial-categories', {
       'id': id,
       'name': name,
       'kind': kind.code,
+      if (parent != null) 'parentId': parent.id,
     }, title: 'Categoria $name');
-    return Option(id: id, name: name, kind: kind);
+    return Option(id: id, name: Option.subcategoryName(parent, name), kind: kind);
   }
 
   /// Caixa ou banco. `kind` é o valor usado pela API.

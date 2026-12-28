@@ -34,7 +34,9 @@ export default async function CardsPage() {
         icon={CreditCard}
         title="Faturas dos cartões"
         parent={{ href: '/financeiro', label: 'Financeiro' }}
-      />
+      >
+        As compras de cada cartão, juntas pela data de vencimento. Pagar a fatura paga todas.
+      </PageHeader>
       <Area capability="FINANCIAL">
         {(company) => <Cards key={company.id} company={company} />}
       </Area>

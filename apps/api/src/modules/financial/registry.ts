@@ -22,14 +22,13 @@ export interface RegistryChange {
   archived?: boolean | undefined;
 }
 
+export const registryFields = {
+  name: nameSchema.optional(),
+  archived: z.boolean('Informe se está arquivada.').optional(),
+};
+
 export const registryChangeSchema: z.ZodType<RegistryChange> = z
-  .object(
-    {
-      name: nameSchema.optional(),
-      archived: z.boolean('Informe se está arquivada.').optional(),
-    },
-    'Dados inválidos.',
-  )
+  .object(registryFields, 'Dados inválidos.')
   .refine(
     ({ name, archived }) => name !== undefined || archived !== undefined,
     'Informe o que mudar.',
