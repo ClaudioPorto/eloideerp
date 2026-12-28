@@ -84,6 +84,19 @@ export class ProductsService {
     });
   }
 
+  /** Se há produtos, serviços ou os dois entre os informados, também os arquivados. */
+  async kindsOf(tx: TenantTransaction, tenantId: string, companyId: string, ids: string[]) {
+    const wanted = [...new Set(ids)];
+    const products = await tx.product.findMany({
+      where: { tenantId, companyId, id: { in: wanted } },
+      select: { kind: true },
+    });
+    if (products.length < wanted.length) {
+      throw new NotFoundException('Produto ou serviço não encontrado.');
+    }
+    return new Set(products.map(({ kind }) => kind));
+  }
+
   get(tenantId: string, companyId: string, id: string) {
     return this.database.withTenant(tenantId, (tx) => readProduct(tx, tenantId, companyId, id));
   }

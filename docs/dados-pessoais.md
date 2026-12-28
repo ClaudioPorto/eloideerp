@@ -16,6 +16,7 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 | Clientes e fornecedores do cliente: nome, CPF ou CNPJ, e-mail e telefone                          | `contact`                                    | Sem prazo; pode ser editado ou arquivado, não apagado            |
 | Agenda e contratos: com quem, quando, local, quem atende e observações                            | `appointment` e `agreement`                  | Sem prazo; pode ser editado, cancelado ou encerrado, não apagado |
 | Notas de compra: número, chave de acesso (tem o CPF ou CNPJ de quem emitiu), itens e valores      | `purchase_invoice` e `purchase_invoice_item` | Sem prazo; pode ser desfeita, não apagada                        |
+| Notas fiscais: cliente, itens, valores, observações e chave de acesso                             | `fiscal_document`, `fiscal_document_item`    | Sem prazo; o rascunho descartado sai da tela, mas não é apagado  |
 | Ações importantes: quem, o quê e quando, sem nome, valor ou texto                                 | `audit_event`                                | Sem prazo; a aplicação não apaga                                 |
 | Erros do servidor: rota, resultado e quando, sem pessoa ou empresa                                | `operation.server_error`                     | 30 dias                                                          |
 | No celular de quem usa o app: nome, e-mail, números do mês, valores em aberto e nomes de clientes | Arquivo cifrado do app                       | Até sair da conta ou desinstalar                                 |
@@ -23,7 +24,7 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 
 A digital e o rosto nunca chegam ao EloideERP: quem confere é o aparelho. No app, se a pessoa pedir, o e-mail e a senha ficam cifrados no próprio celular.
 
-O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes e fornecedores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos e os itens e as observações de orçamentos, os agendamentos e os contratos são livres e também podem citar essas pessoas.
+O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes e fornecedores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos e os itens e as observações de orçamentos e notas fiscais, os agendamentos e os contratos são livres e também podem citar essas pessoas.
 
 O arquivo ou a foto de uma nota de compra é lido no navegador e não é enviado nem guardado: só vai para o banco o que a pessoa confirma.
 

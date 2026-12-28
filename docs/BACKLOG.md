@@ -39,7 +39,7 @@
 | 33    | CUS-03 | Vários combustíveis, contas extras e custo pelo cadastro | CUS-02                     | Concluído                                      |
 | 34    | AGE-01 | Agenda de visitas e atendimentos                         | COM-01, WEB-06             | Concluído                                      |
 | 35    | CTR-01 | Contratos e garantias, com aviso antes de vencer         | COM-01, WEB-06             | Concluído                                      |
-| 36    | FIN-15 | Importar notas de compra por XML, PDF ou foto            | COM-04, FIN-13             | Em revisão                                     |
+| 36    | FIN-15 | Importar notas de compra por XML, PDF ou foto            | COM-04, FIN-13             | Concluído                                      |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
 
@@ -84,6 +84,7 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 
 ### Decisões pendentes
 
+- Guarda do certificado digital das notas fiscais: [ADR-0009](adr/0009-notas-fiscais.md).
 - Hospedagem da produção: [ADR-0007](adr/0007-hospedagem.md).
 - Planos: nomes, recursos e preços.
 - Fornecedor de cobrança.
@@ -98,17 +99,19 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 
 ## Sprint 2 — Fiscal MEI
 
-| Ordem | ID     | Entrega                                                | Depende de    | Estado    |
-| ----- | ------ | ------------------------------------------------------ | ------------- | --------- |
-| 1     | FIS-01 | Receita bruta por período                              | FIN-05        | Concluído |
-| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06 | Concluído |
-| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01        | Concluído |
+| Ordem | ID     | Entrega                                                | Depende de     | Estado                         |
+| ----- | ------ | ------------------------------------------------------ | -------------- | ------------------------------ |
+| 1     | FIS-01 | Receita bruta por período                              | FIN-05         | Concluído                      |
+| 2     | FIS-02 | Limites do MEI com vigência e alertas                  | FIS-01, F0-06  | Concluído                      |
+| 3     | FIS-03 | Obrigações e apoio à declaração anual, sem transmissão | FIS-01         | Concluído                      |
+| 4     | FIS-04 | Notas fiscais: preparar, emitir no portal e registrar  | COM-02, FIS-01 | Desativada a pedido de Claudio |
 
 ### Critérios de aceitação
 
 - **FIS-01:** a receita bruta de cada mês e do ano segue a data da venda, separada do caixa e por atividade; receita sem classificação aparece como pendente, nunca some; mudar a classificação não altera os anos anteriores.
 - **FIS-02:** limites ficam no banco, com vigência e fonte, proporcionais no ano de abertura; o alerta mostra a conta que fez; nada desenquadra a empresa automaticamente.
 - **FIS-03:** cada obrigação tem prazo, vigência e fonte; o resumo anual serve só de apoio, e o sistema não emite guia nem transmite declaração.
+- **FIS-04:** pedido de Claudio em 28/12/2026; só no site. **Etapa 1:** a pessoa prepara NFS-e (serviços), NFC-e ou NF-e (produtos), do zero ou de um orçamento que virou venda; em uma nota não se misturam serviços e produtos, e a tela diz o que ficou de fora; o sistema aponta o que falta (código do serviço, cliente ou documento dele), mostra os dados para copiar e leva ao emissor gratuito do governo; depois, a chave de acesso registrada dá o número, e só vale se for do tipo, do CNPJ e do mês certos; emitida, a nota não muda, só tem a chave corrigida ou o cancelamento registrado. **Nada é enviado nem cancelado no governo**, e a nota não muda o Financeiro nem a receita bruta. **Etapa 2:** transmitir a NFS-e direto ao Sistema Nacional, caminho escolhido por Claudio em 28/12/2026 na [ADR-0009](adr/0009-notas-fiscais.md). Ficam de fora: NCM, CFOP, endereço, impressão da nota e o app.
 
 ### Fontes da receita bruta
 

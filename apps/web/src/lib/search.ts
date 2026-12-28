@@ -2,12 +2,14 @@ import { agendaPath } from './agenda';
 import { agreementCode } from './agreements';
 import { formatDate, todayInBrazil } from './dates';
 import { formatDocument, formatPhone } from './document';
+import { documentTitle } from './fiscal-documents';
 import { formatReais } from './money';
 import { type Access, areasFor } from './screens';
 import type {
   Agreement,
   Appointment,
   Contact,
+  FiscalDocument,
   FoundMovement,
   Product,
   PurchaseOrder,
@@ -40,6 +42,7 @@ interface Data {
   vehicles: Vehicle[];
   quotes: Quote[];
   orders: PurchaseOrder[];
+  documents: FiscalDocument[];
   appointments: Appointment[];
   agreements: Agreement[];
   /** Já vêm filtrados da API. */
@@ -126,6 +129,32 @@ export function searchData(data: Data, query: string): ResultGroup[] {
           title: `Orçamento ${number}`,
           detail: join(contact.name, formatReais(total), formatDate(issueDate)),
           href: `/vendas/${id}`,
+        })),
+    },
+    {
+      title: 'Notas fiscais',
+      list: listed('/vendas/notas', query),
+      results: data.documents
+        .filter((document) =>
+          matches(
+            [
+              documentTitle(document),
+              document.contact?.name,
+              document.accessKey,
+              ...document.items.map(({ description }) => description),
+            ].join(' '),
+            query,
+          ),
+        )
+        .map((document) => ({
+          id: document.id,
+          title: documentTitle(document),
+          detail: join(
+            document.contact?.name,
+            formatReais(document.total),
+            formatDate(document.issuedOn ?? document.competenceDate),
+          ),
+          href: `/vendas/notas/${document.id}`,
         })),
     },
     {

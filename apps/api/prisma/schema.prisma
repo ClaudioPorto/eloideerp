@@ -187,6 +187,12 @@ enum AuditAction {
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
   MEI_OBLIGATION_UNMARKED
+  FISCAL_DOCUMENT_CREATED
+  FISCAL_DOCUMENT_CHANGED
+  FISCAL_DOCUMENT_DISCARDED
+  FISCAL_DOCUMENT_ISSUED
+  FISCAL_DOCUMENT_CANCELLED
+  FISCAL_DOCUMENT_CANCELLATION_UNDONE
   DATA_EXPORTED
   DELETION_REQUESTED
   DELETION_REQUEST_CANCELLED
@@ -268,6 +274,7 @@ model Company {
   purchaseOrders       PurchaseOrder[]
   purchaseInvoices     PurchaseInvoice[]
   vehicles             Vehicle[]
+  fiscalDocuments      FiscalDocument[]
   appointments         Appointment[]
   agreements           Agreement[]
 
@@ -490,6 +497,7 @@ model Contact {
   suppliedProducts Product[]
   offers           ProductSupplier[]
   purchaseOrders   PurchaseOrder[]
+  fiscalDocuments  FiscalDocument[]
   purchaseInvoices PurchaseInvoice[]
   appointments     Appointment[]
   agreements       Agreement[]
@@ -663,39 +671,40 @@ model FinancialTitle {
 
 /// Orçamento. Aberto até o cliente aprovar ou recusar; aprovado, vira uma venda no Financeiro.
 model Quote {
-  tenantId       String          @map("tenant_id") @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o orçamento.
-  id             String          @db.Uuid
-  companyId      String          @map("company_id") @db.Uuid
+  id              String           @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
   /// Sequencial em cada empresa. É como o cliente se refere ao orçamento.
-  number         Int
-  contactId      String          @map("contact_id") @db.Uuid
-  issueDate      DateTime        @map("issue_date") @db.Date
+  number          Int
+  contactId       String           @map("contact_id") @db.Uuid
+  issueDate       DateTime         @map("issue_date") @db.Date
   /// Último dia em que o preço vale. Nulo se não tem prazo.
-  validUntil     DateTime?       @map("valid_until") @db.Date
+  validUntil      DateTime?        @map("valid_until") @db.Date
   /// Abatido da soma dos itens.
-  discount       Decimal         @default(0) @db.Decimal(15, 2)
-  notes          String?
-  approvedAt     DateTime?       @map("approved_at") @db.Timestamptz(3)
-  declinedAt     DateTime?       @map("declined_at") @db.Timestamptz(3)
+  discount        Decimal          @default(0) @db.Decimal(15, 2)
+  notes           String?
+  approvedAt      DateTime?        @map("approved_at") @db.Timestamptz(3)
+  declinedAt      DateTime?        @map("declined_at") @db.Timestamptz(3)
   /// Veículo das viagens, que diz o custo de cada km. Nulo se não há viagem.
-  vehicleId      String?         @map("vehicle_id") @db.Uuid
+  vehicleId       String?          @map("vehicle_id") @db.Uuid
   /// Dia da venda, que não muda depois de registrada.
-  saleDate       DateTime?       @map("sale_date") @db.Date
+  saleDate        DateTime?        @map("sale_date") @db.Date
   /// A venda, se já foi recebida.
-  saleEntryId    String?         @map("sale_entry_id") @db.Uuid
+  saleEntryId     String?          @map("sale_entry_id") @db.Uuid
   /// A venda, se é a receber. Parcelada, é a primeira parcela.
-  saleTitleId    String?         @map("sale_title_id") @db.Uuid
-  createdBy      String          @map("created_by") @db.Uuid
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact        Contact         @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
-  vehicle        Vehicle?        @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_vehicle_fkey")
-  saleEntry      FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
-  saleTitle      FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
-  author         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  items          QuoteItem[]
-  stockMovements StockMovement[]
+  saleTitleId     String?          @map("sale_title_id") @db.Uuid
+  createdBy       String           @map("created_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company          @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact         Contact          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
+  vehicle         Vehicle?         @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_vehicle_fkey")
+  saleEntry       FinancialEntry?  @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
+  saleTitle       FinancialTitle?  @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
+  author          User             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  items           QuoteItem[]
+  stockMovements  StockMovement[]
+  fiscalDocuments FiscalDocument[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, number])
@@ -710,47 +719,48 @@ model Quote {
 /// Produto ou serviço, vendido ou não. É insumo quando entra na ficha técnica de outro. O orçamento
 /// copia o nome e o preço: mudar aqui não muda os que já existem.
 model Product {
-  tenantId        String              @map("tenant_id") @db.Uuid
+  tenantId        String               @map("tenant_id") @db.Uuid
   /// Pode ser gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id              String              @db.Uuid
-  companyId       String              @map("company_id") @db.Uuid
+  id              String               @db.Uuid
+  companyId       String               @map("company_id") @db.Uuid
   kind            ProductKind
   /// Se a empresa vende. Só o que é vendido aparece nos orçamentos.
-  forSale         Boolean             @default(true) @map("for_sale")
+  forSale         Boolean              @default(true) @map("for_sale")
   name            String
   /// Nulo se o preço muda a cada venda.
-  price           Decimal?            @db.Decimal(15, 2)
+  price           Decimal?             @db.Decimal(15, 2)
   /// Quanto custa para a empresa. Nulo usa o preço do fornecedor principal. Com receita, não conta.
-  cost            Decimal?            @db.Decimal(15, 2)
+  cost            Decimal?             @db.Decimal(15, 2)
   /// Em que o preço, a receita e o estoque são contados.
-  unit            ProductUnit         @default(UNIT)
+  unit            ProductUnit          @default(UNIT)
   /// Quanto há em cada unidade, como 0,3 litro. Só para o que é contado em unidades.
-  contentQuantity Decimal?            @map("content_quantity") @db.Decimal(9, 3)
-  contentUnit     ProductUnit?        @map("content_unit")
+  contentQuantity Decimal?             @map("content_quantity") @db.Decimal(9, 3)
+  contentUnit     ProductUnit?         @map("content_unit")
   /// Quantos quilos tem um litro. Só para o que é contado em quilos. Nulo vale 1.
-  literWeight     Decimal?            @map("liter_weight") @db.Decimal(9, 3)
+  literWeight     Decimal?             @map("liter_weight") @db.Decimal(9, 3)
   /// Quanto uma receita faz, na unidade do produto. Nulo se não tem ficha técnica.
-  recipeYield     Decimal?            @map("recipe_yield") @db.Decimal(9, 3)
+  recipeYield     Decimal?             @map("recipe_yield") @db.Decimal(9, 3)
   /// Se o saldo interessa. Desligado, nada entra nem sai, e o que já houve fica guardado.
-  tracksStock     Boolean             @default(true) @map("tracks_stock")
+  tracksStock     Boolean              @default(true) @map("tracks_stock")
   /// Avisa quando o estoque chega a esta quantidade.
-  minStock        Decimal?            @map("min_stock") @db.Decimal(9, 3)
+  minStock        Decimal?             @map("min_stock") @db.Decimal(9, 3)
   /// Fornecedor principal: de quem o produto costuma ser comprado.
-  supplierId      String?             @map("supplier_id") @db.Uuid
+  supplierId      String?              @map("supplier_id") @db.Uuid
   /// Arquivado não aparece para escolher.
-  archivedAt      DateTime?           @map("archived_at") @db.Timestamptz(3)
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  company         Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  supplier        Contact?            @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  supplier        Contact?             @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
   suppliers       ProductSupplier[]
-  recipe          RecipeItem[]        @relation("product")
-  usedIn          RecipeItem[]        @relation("component")
+  recipe          RecipeItem[]         @relation("product")
+  usedIn          RecipeItem[]         @relation("component")
   movements       StockMovement[]
   productions     Production[]
   quoteItems      QuoteItem[]
   purchaseItems   PurchaseOrderItem[]
   invoiceItems    PurchaseInvoiceItem[]
   vehicleParts    VehiclePart[]
+  fiscalItems     FiscalDocumentItem[]
   mainFuelOf      Vehicle[]
   otherFuelOf     VehicleOtherFuel[]
 
@@ -1111,6 +1121,7 @@ model User {
   recurringTitles        RecurringTitle[]
   financialEdits         FinancialEdit[]
   quotes                 Quote[]
+  fiscalDocuments        FiscalDocument[]
   stockMovements         StockMovement[]
   productions            Production[]
   purchaseOrders         PurchaseOrder[]
@@ -1770,5 +1781,79 @@ model Agreement {
   @@unique([tenantId, companyId, number])
   @@index([tenantId, contactId])
   @@map("agreement")
+  @@schema("public")
+}
+
+/// Nota fiscal preparada no sistema. Quem a autoriza é o governo: aqui só se guarda a chave dela.
+model FiscalDocument {
+  tenantId       String               @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não duplique a nota.
+  id             String               @db.Uuid
+  companyId      String               @map("company_id") @db.Uuid
+  kind           FiscalDocumentKind
+  /// Tomador ou destinatário. Nulo é o consumidor que não se identificou.
+  contactId      String?              @map("contact_id") @db.Uuid
+  /// Venda que originou a nota, se veio de um orçamento.
+  quoteId        String?              @map("quote_id") @db.Uuid
+  /// Dia em que o serviço foi prestado ou a venda aconteceu.
+  competenceDate DateTime             @map("competence_date") @db.Date
+  /// Código de tributação nacional: item, subitem e desdobro, seis números. Só na NFS-e.
+  serviceCode    String?              @map("service_code") @db.Char(6)
+  /// Abatido da soma dos itens.
+  discount       Decimal              @default(0) @db.Decimal(15, 2)
+  notes          String?
+  /// Chave de acesso da nota autorizada: 50 posições na NFS-e e 44 nas outras. Pode ter letras.
+  accessKey      String?              @map("access_key")
+  /// Dia em que foi autorizada.
+  issuedOn       DateTime?            @map("issued_on") @db.Date
+  /// Dia em que foi cancelada no governo.
+  cancelledOn    DateTime?            @map("cancelled_on") @db.Date
+  /// Rascunho que a pessoa descartou. Não aparece mais.
+  discardedAt    DateTime?            @map("discarded_at") @db.Timestamptz(3)
+  createdBy      String               @map("created_by") @db.Uuid
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company              @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact        Contact?             @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "fiscal_document_contact_fkey")
+  quote          Quote?               @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+  author         User                 @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  items          FiscalDocumentItem[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, accessKey])
+  @@index([tenantId, companyId, createdAt])
+  @@index([tenantId, contactId])
+  @@index([tenantId, quoteId])
+  @@map("fiscal_document")
+  @@schema("public")
+}
+
+model FiscalDocumentItem {
+  tenantId    String         @map("tenant_id") @db.Uuid
+  documentId  String         @map("document_id") @db.Uuid
+  /// Ordem na nota, a partir de 1.
+  position    Int
+  description String
+  /// Produto ou serviço escolhido da lista. Nulo se foi só digitado.
+  productId   String?        @map("product_id") @db.Uuid
+  quantity    Decimal        @db.Decimal(9, 3)
+  unitPrice   Decimal        @map("unit_price") @db.Decimal(15, 2)
+  document    FiscalDocument @relation(fields: [tenantId, documentId], references: [tenantId, id], onDelete: Restrict)
+  product     Product?       @relation(fields: [tenantId, productId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, documentId, position])
+  @@index([tenantId, productId])
+  @@map("fiscal_document_item")
+  @@schema("public")
+}
+
+enum FiscalDocumentKind {
+  /// Serviços, no padrão nacional.
+  NFSE
+  /// Produtos, modelo 55.
+  NFE
+  /// Produtos no balcão, para o consumidor, modelo 65.
+  NFCE
+
+  @@map("fiscal_document_kind")
   @@schema("public")
 }

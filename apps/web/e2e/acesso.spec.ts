@@ -931,6 +931,71 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('link', { name: 'Ver no Financeiro' }).click();
   await expect(row('Venda do orçamento 1')).toContainText('105,90');
 
+  // Nota fiscal: a da venda já vem preenchida; a de serviço é emitida no portal e registrada aqui.
+  await page.goto('/vendas/notas');
+  await expect(page.getByText('Nenhuma nota fiscal ainda.')).toBeVisible();
+  await expectAccessible(page);
+  await page.goto('/vendas');
+  await page.getByRole('link', { name: 'Orçamento 1', exact: true }).click();
+  await page.getByRole('link', { name: 'Preparar nota fiscal' }).click();
+  await expect(page.getByText('Com os dados do orçamento 1.')).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'NFC-e' })).toBeChecked();
+  await expect(page.getByText('Total da nota: R$ 105,90')).toBeVisible();
+  await expectAccessible(page);
+  // Em uma nota de serviço, o bolo fica de fora.
+  await page.getByText('NFS-e', { exact: true }).click();
+  await expect(page.getByText('Fica de fora desta nota: Bolo de chocolate.')).toBeVisible();
+  await expect(page.getByLabel('Descrição', { exact: true })).toHaveValue('');
+  await expectAccessible(page);
+  await page.getByText('NFC-e', { exact: true }).click();
+  await expect(page.getByLabel('Descrição', { exact: true })).toHaveValue('Bolo de chocolate');
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('NFC-e em rascunho');
+  await expect(page.getByText('Pronta para emitir')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Ver o orçamento desta venda' }).click();
+  await expect(page.getByRole('link', { name: 'NFC-e em rascunho' })).toBeVisible();
+  await expectAccessible(page);
+
+  await page.goto('/vendas/notas/nova');
+  await page.getByLabel('Descrição', { exact: true }).fill('Entrega especial');
+  await page.getByLabel('Preço (R$)').fill('80');
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(page.getByText('Falta o código do serviço.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('main').getByRole('link', { name: 'Editar' }).click();
+  await page.getByLabel('Código do serviço, se já souber').fill('14.01.01');
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(page.getByText('Pronta para emitir')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copiar Código do serviço' })).toBeVisible();
+  await page.getByRole('button', { name: 'Já emiti: registrar chave' }).click();
+  await page.getByLabel('Chave de acesso').fill('123');
+  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).not.toBeEmpty();
+  await expectAccessible(page);
+  const month = todayInBrazil().slice(2, 7).replace('-', '');
+  await page
+    .getByLabel('Chave de acesso')
+    .fill(`43149021212ABC34501DE350000000000042${month}1234567890`);
+  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('NFS-e 42');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Registrar cancelamento da NFS-e 42' }).click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await expect(page.getByText('Cancelada', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Desfazer cancelamento da NFS-e 42' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByText('Emitida', { exact: true })).toBeVisible();
+  await page.goto('/vendas/notas');
+  await expect(row('NFS-e 42')).toContainText('R$ 80,00');
+  await expectAccessible(page);
+  await row('NFC-e em rascunho').getByRole('link', { name: 'NFC-e em rascunho' }).first().click();
+  await page.getByRole('button', { name: 'Descartar rascunho' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page).toHaveURL('/vendas/notas');
+  await expect(row('NFC-e em rascunho')).toBeHidden();
+
   // Veículo: óleo e pneus pela duração, combustível e o lucro de uma viagem, por km e no total.
   await page.goto('/vendas/veiculos');
   await expect(page.getByText('Nenhum veículo ainda.')).toBeVisible();
@@ -1400,6 +1465,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas/novo',
     '/vendas/produtos',
     '/vendas/estoque',
+    '/vendas/notas',
+    '/vendas/notas/nova',
     '/vendas/veiculos',
     '/vendas/estoque/previsao',
     '/avisos',

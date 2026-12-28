@@ -532,6 +532,33 @@ export interface Quote {
   sale: { entryId: string | null; titleId: string | null; date: string } | null;
 }
 
+/** Nota fiscal preparada aqui e emitida pela pessoa no portal do governo. */
+export interface FiscalDocument {
+  id: string;
+  /** Serviços, produtos ou produtos no balcão. */
+  kind: 'NFSE' | 'NFE' | 'NFCE';
+  status: 'DRAFT' | 'ISSUED' | 'CANCELLED';
+  /** Nulo se o consumidor não se identificou. */
+  contact: Pick<Contact, 'id' | 'name' | 'document'> | null;
+  quoteId: string | null;
+  /** Dia do serviço ou da venda. */
+  competenceDate: string;
+  /** Seis números, só na NFS-e. */
+  serviceCode: string | null;
+  discount: string;
+  notes: string | null;
+  items: Quote['items'];
+  total: string;
+  /** O que falta para emitir. Vazio depois de emitida. */
+  pending: ('SERVICE_CODE' | 'RECIPIENT' | 'RECIPIENT_DOCUMENT')[];
+  /** Lidos da nota emitida. */
+  number: string | null;
+  accessKey: string | null;
+  issuedOn: string | null;
+  cancelledOn: string | null;
+  createdAt: string;
+}
+
 /** Saldo no início, o que entrou e saiu, e o saldo no fim do mês. */
 export interface Balance {
   opening: string;
@@ -769,9 +796,19 @@ export const getQuotes = async (companyId: string, status: Quote['status']) =>
 
 /** Um orçamento, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
 export const getQuote = async (companyId: string, id: string) =>
-  /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
-    ? read<Quote>(`companies/${companyId}/quotes/${id}`, 404)
-    : null;
+  isUuid(id) ? read<Quote>(`companies/${companyId}/quotes/${id}`, 404) : null;
+
+const isUuid = (id: string) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+
+/** Notas fiscais, da mais nova para a mais antiga. Só para componentes de servidor. */
+export const getFiscalDocuments = cache(
+  async (companyId: string) =>
+    (await read<FiscalDocument[]>(`companies/${companyId}/fiscal-documents`)) ?? [],
+);
+
+/** Uma nota, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
+export const getFiscalDocument = async (companyId: string, id: string) =>
+  isUuid(id) ? read<FiscalDocument>(`companies/${companyId}/fiscal-documents/${id}`, 404) : null;
 
 /** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getEntries = (companyId: string, month: string) =>

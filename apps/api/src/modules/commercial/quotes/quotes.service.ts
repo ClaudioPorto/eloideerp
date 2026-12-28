@@ -94,6 +94,12 @@ export class QuotesService {
     );
   }
 
+  /** Confere se o orçamento virou venda. */
+  async requireSold(tx: TenantTransaction, tenantId: string, companyId: string, id: string) {
+    const { approvedAt } = await requireQuote(tx, { tenantId, companyId }, id);
+    if (!approvedAt) throw new ConflictException('Este orçamento ainda não virou uma venda.');
+  }
+
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o orçamento já gravado. */
   create(target: Target, { id, items, vehicleId, ...data }: NewQuote) {
     const { tenantId, companyId, userId } = target;
