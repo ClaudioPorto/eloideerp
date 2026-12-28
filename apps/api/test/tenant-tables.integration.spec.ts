@@ -70,6 +70,8 @@ const UNIQUE_VALUES: Record<string, Row> = {
   quote: { number: 999 },
   quote_item: { position: 999 },
   vehicle: { is_main: false },
+  vehicle_extra_cost: { position: 999 },
+  vehicle_other_fuel: { fuel: 'DIESEL' },
 };
 
 /** Executa como a aplicação, no escopo do tenant, e sempre desfaz. */

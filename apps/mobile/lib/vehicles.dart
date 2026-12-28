@@ -4,16 +4,17 @@ import 'stock.dart';
 
 /// Combustível. `code` é o valor usado pela API; o resto, como se compra e se mede.
 enum Fuel {
-  flex('FLEX', 'litros', 'L'),
-  gasoline('GASOLINE', 'litros', 'L'),
-  ethanol('ETHANOL', 'litros', 'L'),
-  diesel('DIESEL', 'litros', 'L'),
-  gas('GAS', 'metros cúbicos', 'm³'),
-  electric('ELECTRIC', 'kWh', 'kWh');
+  flex('FLEX', 'Flex (gasolina e etanol)', 'litros', 'L'),
+  gasoline('GASOLINE', 'Gasolina', 'litros', 'L'),
+  ethanol('ETHANOL', 'Etanol', 'litros', 'L'),
+  diesel('DIESEL', 'Diesel', 'litros', 'L'),
+  gas('GAS', 'Gás (GNV)', 'metros cúbicos', 'm³'),
+  electric('ELECTRIC', 'Eletricidade', 'kWh', 'kWh');
 
-  const Fuel(this.code, this.plural, this.label);
+  const Fuel(this.code, this.title, this.plural, this.label);
 
   final String code;
+  final String title;
   final String plural;
   final String label;
 
@@ -21,10 +22,56 @@ enum Fuel {
       values.firstWhere((fuel) => fuel.code == code, orElse: () => flex);
 }
 
+/// Um combustível do veículo, com o que vale na conta dele. Quem calcula é a API.
+class VehicleFuel {
+  VehicleFuel.fromJson(Json json)
+    : fuel = Fuel.parse(json['fuel']),
+      consumption = json['use']['consumption'],
+      price = json['use']['price'],
+      isPriceFromProduct = json['use']['priceSource'] == 'PRODUCT',
+      costPerKm = json['use']['costPerKm'],
+      savingPerKm = json['savingPerKm'],
+      yearlySaving = json['yearlySaving'],
+      isCheapest = json['isCheapest'] == true;
+
+  final Fuel fuel;
+
+  /// Quantos km faz por litro.
+  final String? consumption;
+
+  /// Preço do litro.
+  final String? price;
+
+  /// Se o preço é o do cadastro de produtos.
+  final bool isPriceFromProduct;
+  final String? costPerKm;
+
+  /// No lugar do mais usado. Negativo se custa mais. `null` se falta algum custo.
+  final String? savingPerKm;
+
+  /// Nos km de um ano. `null` se não se sabe quantos são.
+  final String? yearlySaving;
+  final bool isCheapest;
+
+  /// Quanto se economiza ou se gasta a mais por km, no lugar de `main`.
+  String? savingText(Fuel main) {
+    final saving = savingPerKm;
+    if (saving == null) return null;
+    final instead = 'no lugar de ${main.title.toLowerCase().replaceFirst('gnv', 'GNV')}';
+    final parts = toParts(saving);
+    if (parts == BigInt.zero) return 'Custa o mesmo por km $instead';
+    final amount = formatUnitCost(saving.replaceFirst('-', ''));
+    return '${parts.isNegative ? 'Gasta mais' : 'Economiza'} $amount por km $instead';
+  }
+}
+
 /// O que se gasta com os quilômetros: pneu, óleo, correia. Quem calcula é a API.
 class VehiclePart extends Option {
   VehiclePart.fromJson(super.json)
     : product = Option.maybe(json['product']),
+      // A cópia de um app mais antigo só tinha o que sai do estoque.
+      takesStock = json['product'] != null && json['product']['tracksStock'] != false,
+      isCostFromProduct = json['isCostFromProduct'] == true,
       quantity = json['quantity'],
       unitCost = json['unitCost'],
       costPerKm = json['costPerKm'],
@@ -35,8 +82,14 @@ class VehiclePart extends Option {
       isDue = json['status'] != 'OK',
       super.fromJson();
 
-  /// O que a troca tira do estoque.
+  /// Item do cadastro que diz o custo.
   final Option? product;
+
+  /// Se a troca tira `product` do estoque.
+  final bool takesStock;
+
+  /// Se `unitCost` é o do cadastro.
+  final bool isCostFromProduct;
 
   /// Quantos o veículo usa ao mesmo tempo.
   final String quantity;
@@ -81,6 +134,8 @@ class FixedCosts {
           ('Desvalorização', 'yearlyDepreciation'),
         ])
           if (json[field] case final String amount) (name: name, amount: amount),
+        for (final extra in (json['extras'] as List? ?? const []).cast<Json>())
+          (name: extra['name'] as String, amount: extra['perYear'] as String),
       ],
       perYear = json['perYear'],
       kilometers = json['kilometers'],
@@ -103,14 +158,20 @@ class FixedCosts {
 class Vehicle extends Option {
   Vehicle.fromJson(super.json)
     : plate = json['plate'],
-      fuel = Fuel.parse(json['fuel']),
+      fuels = [
+        for (final fuel
+            in (json['fuels'] as List? ??
+                    // A cópia de um app mais antigo só tem um.
+                    [
+                      {'fuel': json['fuel'], 'use': json['fuelUse']},
+                    ])
+                .cast<Json>())
+          VehicleFuel.fromJson(fuel),
+      ],
       isMain = json['isMain'] == true,
       odometer = json['odometer'],
       lastDate = json['lastReading']['date'],
       lastOdometer = json['lastReading']['odometer'],
-      consumption = json['fuelUse']['consumption'],
-      fuelPrice = json['fuelUse']['price'],
-      fuelPerKm = json['fuelUse']['costPerKm'],
       variablePerKm = json['variableCostPerKm'],
       costPerKm = json['costPerKm'],
       fixedCosts = switch (json['fixedCosts']) {
@@ -129,7 +190,9 @@ class Vehicle extends Option {
 
   /// Sem traço.
   final String? plate;
-  final Fuel fuel;
+
+  /// O mais usado em primeiro: é ele que vale no custo por km.
+  final List<VehicleFuel> fuels;
 
   /// Já vem escolhido nas viagens.
   final bool isMain;
@@ -138,13 +201,6 @@ class Vehicle extends Option {
   final int odometer;
   final String lastDate;
   final int lastOdometer;
-
-  /// Quantos km faz por litro.
-  final String? consumption;
-
-  /// Preço do litro.
-  final String? fuelPrice;
-  final String? fuelPerKm;
 
   /// Combustível e desgaste. `null` se falta o combustível.
   final String? variablePerKm;
@@ -194,7 +250,7 @@ List<({Vehicle vehicle, VehiclePart part})> dueParts(Iterable<Vehicle> vehicles)
       if (part.isDue) (vehicle: vehicle, part: part),
 ]..sort((a, b) => a.part.remainingKm.compareTo(b.part.remainingKm));
 
-/// O que essas trocas vão tirar do estoque, para entrar nas compras sugeridas.
+/// O que essas trocas vão gastar, para entrar nas compras sugeridas.
 List<Need> partNeeds(Iterable<Vehicle> vehicles) => [
   for (final (vehicle: _, :part) in dueParts(vehicles))
     if (part.product case final product?) (productId: product.id, quantity: part.quantity),

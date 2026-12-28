@@ -11,13 +11,13 @@ import { addPart, cancelLog, changePart, type PartData } from '../../../../../..
 import type { Product, Vehicle, VehicleLog, VehiclePart } from '../../../../../../lib/session';
 import { UNITS } from '../../../../../../lib/units';
 import { useRequestId } from '../../../../../../lib/use-request-id';
-import { formatKm, parseKm } from '../../../../../../lib/vehicles';
+import { formatKm, formatUnitCost, parseKm } from '../../../../../../lib/vehicles';
 import { invalid } from '../vehicle-forms';
 
 interface PartProps {
   companyId: string;
   vehicle: Vehicle;
-  /** Produtos ativos, para a troca tirar do estoque. */
+  /** Itens ativos do cadastro, que podem dizer o custo. */
   products: Product[];
 }
 
@@ -28,8 +28,10 @@ async function sendPart(
 ): Promise<ActionResult> {
   const quantity = parseQuantity(text(data, 'quantity'));
   if (quantity === null) return invalid('Informe quantos o veículo usa, como 1 ou 4.');
+  // O campo some quando o custo é o do cadastro.
   const unitCost = parseReais(text(data, 'unitCost'));
-  if (unitCost === null) return invalid('Informe quanto custa cada um em reais, como 400,00.');
+  if (data.has('unitCost') && unitCost === null)
+    return invalid('Informe quanto custa cada um em reais, como 400,00.');
   const lifespanKm = parseKm(text(data, 'lifespanKm'));
   if (lifespanKm === null) return invalid('Informe quantos km dura, como 10000.');
   const typed = text(data, 'installedAtKm').trim();
@@ -41,7 +43,7 @@ async function sendPart(
     name: text(data, 'name'),
     productId: text(data, 'productId') || null,
     quantity,
-    unitCost,
+    ...(unitCost !== null && { unitCost }),
     lifespanKm,
     ...(installedAtKm !== undefined && { installedAtKm }),
   });
@@ -101,7 +103,11 @@ function PartFields({
   part,
 }: Omit<PartProps, 'companyId'> & { part?: VehiclePart }) {
   const [productId, setProductId] = useState(part?.product?.id ?? '');
-  const product = products.find(({ id }) => id === productId) ?? part?.product;
+  const inRegistry = products.find(({ id }) => id === productId);
+  const product = inRegistry ?? part?.product;
+  const isCurrent = productId !== '' && productId === part?.product?.id;
+  const cost =
+    inRegistry?.costing.unit ?? (isCurrent && part.isCostFromProduct ? part.unitCost : null);
   const unit = productId && product && product.unit !== 'UNIT' ? UNITS[product.unit] : null;
   const options = Object.fromEntries(
     [...(part?.product ? [part.product] : []), ...products].map(({ id, name }) => [id, name]),
@@ -117,6 +123,21 @@ function PartFields({
         defaultValue={part?.name}
         hint="Troca de óleo, pneus, correia, pastilhas de freio."
       />
+      {Object.keys(options).length > 0 && (
+        <SelectField
+          label="Usar o custo do cadastro, se quiser"
+          name="productId"
+          required={false}
+          options={{ '': 'Não, informo o valor aqui', ...options }}
+          value={productId}
+          onChange={(event) => setProductId(event.target.value)}
+          hint={
+            cost === null
+              ? 'Escolha o produto ou serviço. Se ele tem estoque, a troca tira de lá.'
+              : `Custa ${formatUnitCost(cost)} no cadastro. Quando mudar lá, muda aqui também.`
+          }
+        />
+      )}
       <Field
         label={unit ? `Quanto usa de uma vez (${unit.label})?` : 'Quantos usa ao mesmo tempo?'}
         name="quantity"
@@ -126,13 +147,15 @@ function PartFields({
         defaultValue={part ? formatQuantity(part.quantity) : '1'}
         hint="Um carro usa 4 pneus. Uma troca de óleo é 1."
       />
-      <Field
-        label={unit ? `Quanto custa cada ${unit.one} (R$)` : 'Quanto custa cada um (R$)'}
-        name="unitCost"
-        autoComplete="off"
-        maxLength={24}
-        defaultValue={part ? typedAmount(part.unitCost) : ''}
-      />
+      {cost === null && (
+        <Field
+          label={unit ? `Quanto custa cada ${unit.one} (R$)` : 'Quanto custa cada um (R$)'}
+          name="unitCost"
+          autoComplete="off"
+          maxLength={24}
+          defaultValue={part ? typedAmount(part.unitCost) : ''}
+        />
+      )}
       <Field
         label="Dura quantos km?"
         name="lifespanKm"
@@ -152,17 +175,6 @@ function PartFields({
           maxLength={9}
           defaultValue={part?.installedAtKm}
           hint={`Em branco, conta a partir de agora: ${formatKm(vehicle.odometer)}.`}
-        />
-      )}
-      {Object.keys(options).length > 0 && (
-        <SelectField
-          label="Tirar do estoque ao trocar, se quiser"
-          name="productId"
-          required={false}
-          options={{ '': 'Não tirar do estoque', ...options }}
-          value={productId}
-          onChange={(event) => setProductId(event.target.value)}
-          hint="Se você guarda este item em estoque, escolha o produto. Na hora da troca, ele entra nas compras sugeridas."
         />
       )}
     </>

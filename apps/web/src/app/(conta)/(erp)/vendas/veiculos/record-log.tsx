@@ -8,7 +8,7 @@ import { Checkbox } from '../../../../../components/checkbox';
 import { Field, SelectField, text } from '../../../../../components/form';
 import type { ActionResult } from '../../../../../lib/api-client';
 import { formatDate } from '../../../../../lib/dates';
-import { parseReais } from '../../../../../lib/money';
+import { formatReais, parseReais } from '../../../../../lib/money';
 import { parseQuantity, typedAmount } from '../../../../../lib/quote';
 import { type LogData, recordLog } from '../../../../../lib/sales-client';
 import type { Vehicle, VehicleLog, VehiclePart } from '../../../../../lib/session';
@@ -49,7 +49,10 @@ export function RecordLog({ companyId, vehicles, today, ...purchase }: RecordLog
   const kind = kinds.includes(chosen) ? chosen : 'REFUEL';
   const [pays, setPays] = useState(true);
   const spends = kind !== 'READING' && pays;
-  const { many } = FUELS[vehicle.fuel];
+  const [chosenFuel, setFuel] = useState<string>();
+  const [mainFuel] = vehicle.fuels;
+  const { fuel, use } = vehicle.fuels.find((item) => item.fuel === chosenFuel) ?? mainFuel;
+  const { many } = FUELS[fuel];
 
   async function submit(data: FormData): Promise<ActionResult> {
     const odometer = parseKm(text(data, 'odometer'));
@@ -61,12 +64,18 @@ export function RecordLog({ companyId, vehicles, today, ...purchase }: RecordLog
       const amount = parseReais(text(data, 'amount'));
       if (liters === null) return invalid(`Informe quantos ${many}, como 40 ou 40,5.`);
       if (amount === null) return INVALID_AMOUNT;
-      log = { ...common, kind, liters, amount };
+      log = { ...common, kind, fuel, liters, amount };
     }
     if (kind === 'REPLACEMENT') {
+      const partId = text(data, 'partId');
+      const usesProduct = vehicle.parts.some(
+        ({ id, isCostFromProduct }) => id === partId && isCostFromProduct,
+      );
       const unitCost = parseReais(text(data, 'unitCost'));
-      if (unitCost === null) return invalid('Informe quanto custou cada um, em reais.');
-      log = { ...common, kind, partId: text(data, 'partId'), unitCost };
+      if (!usesProduct && unitCost === null) {
+        return invalid('Informe quanto custou cada um, em reais.');
+      }
+      log = { ...common, kind, partId, ...(unitCost !== null && { unitCost }) };
     }
     const amount = spends ? parseReais(text(data, 'amount')) : null;
     if (spends && amount === null) return INVALID_AMOUNT;
@@ -112,6 +121,17 @@ export function RecordLog({ companyId, vehicles, today, ...purchase }: RecordLog
       />
       {kind === 'REFUEL' && (
         <>
+          {vehicle.fuels.length > 1 && (
+            <SelectField
+              label="Qual combustível?"
+              name="fuel"
+              options={Object.fromEntries(
+                vehicle.fuels.map(({ fuel }) => [fuel, FUELS[fuel].name]),
+              )}
+              value={fuel}
+              onChange={(event) => setFuel(event.target.value)}
+            />
+          )}
           <Field
             label={`Quantos ${many}?`}
             name="liters"
@@ -120,7 +140,15 @@ export function RecordLog({ companyId, vehicles, today, ...purchase }: RecordLog
             maxLength={10}
             hint="Se puder, encha o tanque: assim o consumo sai mais certo."
           />
-          <Field label="Valor pago (R$)" name="amount" autoComplete="off" maxLength={24} />
+          <Field
+            label="Valor pago (R$)"
+            name="amount"
+            autoComplete="off"
+            maxLength={24}
+            {...(use.priceSource === 'PRODUCT' && {
+              hint: 'O custo por km continua com o preço do cadastro.',
+            })}
+          />
         </>
       )}
       {kind === 'REPLACEMENT' && <PartFields key={vehicle.id} parts={vehicle.parts} />}
@@ -167,18 +195,25 @@ function PartFields({ parts }: { parts: VehiclePart[] }) {
         options={Object.fromEntries(parts.map(({ id, name }) => [id, name]))}
         value={part.id}
         onChange={(event) => setPartId(event.target.value)}
-        {...(part.product && { hint: `Sai do estoque de ${part.product.name}.` })}
+        {...(part.product?.tracksStock && { hint: `Sai do estoque de ${part.product.name}.` })}
       />
-      <Field
-        // Cada item tem o seu valor.
-        key={part.id}
-        label="Quanto custou cada um (R$)"
-        name="unitCost"
-        autoComplete="off"
-        maxLength={24}
-        defaultValue={typedAmount(part.unitCost)}
-        hint="O custo por km passa a usar este valor."
-      />
+      {part.isCostFromProduct ? (
+        <p className="text-sm">
+          O custo por km usa o do cadastro: {formatReais(part.unitCost)} cada. Para mudar, edite{' '}
+          {part.product?.name} em Produtos e serviços.
+        </p>
+      ) : (
+        <Field
+          // Cada item tem o seu valor.
+          key={part.id}
+          label="Quanto custou cada um (R$)"
+          name="unitCost"
+          autoComplete="off"
+          maxLength={24}
+          defaultValue={typedAmount(part.unitCost)}
+          hint="O custo por km passa a usar este valor."
+        />
+      )}
     </>
   );
 }

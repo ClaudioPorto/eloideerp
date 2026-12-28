@@ -944,6 +944,61 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(perKm).toContainText('R$ 6.000,00 por ano, em 20.000 km. Km que você informou.');
   await expectAccessible(page);
 
+  // Financiamento de R$ 100,00 e salário de R$ 400,00 por mês somam outros R$ 6.000,00.
+  await yearly.getByRole('button', { name: /^Editar/ }).click();
+  for (const [index, { kind, amount }] of [
+    { kind: 'Financiamento', amount: '100' },
+    { kind: 'Salário e encargos', amount: '' },
+  ].entries()) {
+    await page.getByRole('button', { name: 'Adicionar conta' }).click();
+    const extra = page.getByRole('group', { name: `Conta ${index + 1}` });
+    await extra.getByLabel('O que é?').selectOption(kind);
+    await extra.getByLabel('Valor').fill(amount || '0');
+  }
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Confira o valor de “Salário e encargos”' }),
+  ).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('group', { name: 'Conta 2' }).getByLabel('Valor').fill('400');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(yearly).toContainText('Salário e encargos (R$ 400,00 por mês)R$ 4.800,00');
+  await expect(yearly).toContainText('Total por anoR$ 12.000,00');
+  await expect(perKm).toContainText('R$ 1,372');
+  await expectAccessible(page);
+
+  // Três combustíveis: o custo por km é o do mais usado, e a comparação mostra a economia.
+  await page.goto('/vendas/veiculos');
+  await car.getByRole('button', { name: /^Editar/ }).click();
+  await page.getByLabel('Etanol').check();
+  await page.getByLabel('Gás (GNV)').check();
+  const fuel = (name: string) => page.getByRole('dialog').getByRole('group', { name, exact: true });
+  await fuel('Etanol').getByLabel('Quantos km faz por litro').fill('7');
+  await fuel('Etanol').getByLabel('Preço do litro').fill('5,25');
+  await fuel('Gás (GNV)').getByLabel('Quantos km faz por metro cúbico').fill('12');
+  await fuel('Gás (GNV)').getByLabel('Preço do metro cúbico').fill('4,80');
+  await expect(page.getByLabel('Qual você mais usa?')).toHaveValue('GASOLINE');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expectAccessible(page);
+  await car.getByRole('link', { name: 'Custos, trocas e km' }).click();
+  const comparison = page.getByRole('region', { name: 'Qual combustível compensa' });
+  await expect(comparison).toContainText('Gás (GNV) é o mais barato por km hoje.');
+  await expect(comparison).toContainText('Em um ano, economiza cerca de R$ 6.000,00.');
+  await expect(comparison).toContainText('Gasta mais R$ 0,05 por km no lugar de gasolina');
+  await expect(perKm).toContainText('Gasolina, o mais usado');
+  await expectAccessible(page);
+  await record.click();
+  await page.getByLabel('Qual combustível?').selectOption('Gás (GNV)');
+  await page.getByLabel('Quantos metros cúbicos?').fill('10');
+  await page.getByLabel('Valor pago').fill('45');
+  await page.getByLabel('Km do painel').fill('50.200');
+  await page.getByText('Registrar o valor no Financeiro').click();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(row('Abastecimento: Gás (GNV)')).toContainText('10 m³');
+
   // A gasolina tem custo, mas não saldo.
   await page.goto('/vendas/produtos');
   await page.getByRole('button', { name: 'Novo produto ou serviço' }).click();
@@ -968,8 +1023,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 107,20R$ 1,072');
-  await expect(profit).toContainText('LucroR$ 242,80R$ 2,428');
+  await expect(profit).toContainText('CustoR$ 137,20R$ 1,372');
+  await expect(profit).toContainText('LucroR$ 212,80R$ 2,128');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();

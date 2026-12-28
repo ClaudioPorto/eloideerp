@@ -1,5 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
-import type { Product, Vehicle, VehiclePart, YearlyCosts } from './session';
+import type { Fuel, Product, Vehicle, VehicleFuel, VehiclePart, YearlyCosts } from './session';
 
 const quotes = (companyId: string) => `companies/${companyId}/quotes`;
 
@@ -151,7 +151,13 @@ export const cancelPurchaseOrder = (companyId: string, id: string) =>
 
 const vehicles = (companyId: string) => `companies/${companyId}/vehicles`;
 
-export type VehicleData = Pick<Vehicle, 'name' | 'plate' | 'fuel' | 'consumption' | 'fuelPrice'>;
+export type FuelData = Pick<VehicleFuel, 'fuel' | 'consumption' | 'fuelPrice'> & {
+  /** Item do cadastro que diz o preço. */
+  productId: string | null;
+};
+
+/** Os combustíveis vão com o mais usado em primeiro. */
+export type VehicleData = Pick<Vehicle, 'name' | 'plate'> & { fuels: FuelData[] };
 
 /** O primeiro vira o principal. */
 export const createVehicle = (
@@ -166,7 +172,9 @@ export const changeVehicle = (
     VehicleData | { fixedCosts: YearlyCosts | null } | { isMain: true } | { archived: boolean },
 ) => callApi(`${vehicles(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
 
-export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'unitCost' | 'lifespanKm'> & {
+export type PartData = Pick<VehiclePart, 'name' | 'quantity' | 'lifespanKm'> & {
+  /** Só falta se o item do cadastro tem custo. */
+  unitCost?: string;
   productId: string | null;
   /** Sem ele, conta a partir de hoje. */
   installedAtKm?: number;
@@ -184,8 +192,8 @@ export const changePart = (
 
 export type LogData = { date: string; odometer: number } & (
   | { kind: 'READING' }
-  | { kind: 'REFUEL'; liters: string; amount: string }
-  | { kind: 'REPLACEMENT'; partId: string; unitCost: string }
+  | { kind: 'REFUEL'; fuel: Fuel; liters: string; amount: string }
+  | { kind: 'REPLACEMENT'; partId: string; unitCost?: string }
 );
 
 /** Com `expense`, já registra a despesa inteira no Financeiro. */

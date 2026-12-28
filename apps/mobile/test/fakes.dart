@@ -396,6 +396,7 @@ Map<String, Object?> vehicle(
   List<Map<String, Object?>> parts = const [],
   String? costPerKm = '0.672',
   Map<String, Object?>? fixedCosts,
+  List<Map<String, Object?>>? fuels,
 }) => {
   'id': id,
   'name': name,
@@ -407,9 +408,33 @@ Map<String, Object?> vehicle(
   'lastReading': {'date': day(-1), 'odometer': 50000},
   'fuelUse': {'consumption': '10', 'price': '6', 'costPerKm': '0.6', 'isMeasured': false},
   'parts': parts,
-  // A cópia de um app mais antigo não tem estes dois.
+  // A cópia de um app mais antigo não tem estes três.
+  'fuels': ?fuels,
   if (fixedCosts != null) ...{'variableCostPerKm': '0.672', 'fixedCosts': fixedCosts},
   'costPerKm': costPerKm,
+};
+
+Map<String, Object?> fuel(
+  String code, {
+  required String consumption,
+  required String price,
+  required String costPerKm,
+  required String saving,
+  String? yearlySaving,
+  bool isCheapest = false,
+}) => {
+  'fuel': code,
+  'product': null,
+  'use': {
+    'consumption': consumption,
+    'price': price,
+    'priceSource': 'INFORMED',
+    'costPerKm': costPerKm,
+    'isMeasured': false,
+  },
+  'savingPerKm': saving,
+  'yearlySaving': yearlySaving,
+  'isCheapest': isCheapest,
 };
 
 Map<String, Object?> part(
