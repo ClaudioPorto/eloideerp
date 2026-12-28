@@ -95,7 +95,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
     ]);
   const result = results.at(-1);
   if (!cashFlow || !result || !open || !entries) return null;
-  const items = resultItems(result);
+  const expenses = resultItems(result, 'EXPENSE');
   const last = months.at(-2)!;
   const before = results.at(-2);
   const { orders, productions } = replenish(products, partNeeds(vehicles));
@@ -111,7 +111,7 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
       {summarize(lowStock.map(({ name }) => name))}
     </Notice>
   );
-  if (cashFlow.accounts.length + items.length + open.titles.length === 0) {
+  if (cashFlow.accounts.length + result.categories.length + open.titles.length === 0) {
     return (
       <>
         {stockNotice}
@@ -133,7 +133,6 @@ async function Summary({ company, fiscal }: { company: Company; fiscal: boolean 
   const latest = foldPayments(entries.entries)
     .filter(({ reversal }) => !reversal)
     .slice(0, MAX_ITEMS);
-  const expenses = items.filter(({ kind }) => kind === 'EXPENSE');
   const meiLimit = revenue?.meiLimit;
   return (
     <>

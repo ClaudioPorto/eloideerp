@@ -1,14 +1,7 @@
-import {
-  ChartColumn,
-  FileText,
-  type LucideIcon,
-  Scale,
-  TrendingDown,
-  TrendingUp,
-} from 'lucide-react';
+import { ChartColumn, FileText, Scale, TrendingDown, TrendingUp } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
-import { AmountBars } from '../../../../../components/amount-bars';
+import { AmountTree } from '../../../../../components/amount-tree';
 import { MonthChart } from '../../../../../components/month-chart';
 import { PageHeader } from '../../../../../components/page-header';
 import { Panel } from '../../../../../components/panel';
@@ -17,7 +10,7 @@ import { Totals } from '../../../../../components/totals';
 import { addMonths, formatMonth, isMonth, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
 import { monthNote, resultItems } from '../../../../../lib/result';
-import { type Company, getResult, type Result } from '../../../../../lib/session';
+import { type Company, getResult } from '../../../../../lib/session';
 import { shareOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
@@ -59,7 +52,7 @@ async function MonthResult({ company, month }: { company: Company; month: string
   const data = results.at(-1);
   const before = results.at(-2);
   const { income = '0.00', expense = '0.00', result = '0.00' } = data ?? {};
-  const items = resultItems(data);
+  const [incomes, expenses] = [resultItems(data, 'INCOME'), resultItems(data, 'EXPENSE')];
   const last = months.at(-2)!;
   const share = (value: string) => shareOf(Number(value), Number(income));
   return (
@@ -84,7 +77,7 @@ async function MonthResult({ company, month }: { company: Company; month: string
           },
         ]}
       />
-      {items.length === 0 && <p>Nenhuma receita ou despesa neste mês.</p>}
+      {incomes.length + expenses.length === 0 && <p>Nenhuma receita ou despesa neste mês.</p>}
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Panel icon={FileText} title="Demonstrativo do mês">
           <table className="w-full">
@@ -130,32 +123,17 @@ async function MonthResult({ company, month }: { company: Company; month: string
             }))}
           />
         </Panel>
-        <Categories
-          icon={TrendingUp}
-          title="Receitas por categoria"
-          items={items.filter(({ kind }) => kind === 'INCOME')}
-        />
-        <Categories
-          icon={TrendingDown}
-          title="Despesas por categoria"
-          items={items.filter(({ kind }) => kind === 'EXPENSE')}
-        />
+        {incomes.length > 0 && (
+          <Panel icon={TrendingUp} title="Receitas por categoria">
+            <AmountTree items={incomes} total={income} />
+          </Panel>
+        )}
+        {expenses.length > 0 && (
+          <Panel icon={TrendingDown} title="Despesas por categoria">
+            <AmountTree items={expenses} total={expense} />
+          </Panel>
+        )}
       </div>
     </div>
-  );
-}
-
-interface CategoriesProps {
-  icon: LucideIcon;
-  title: string;
-  items: Result['categories'];
-}
-
-function Categories({ icon, title, items }: CategoriesProps) {
-  if (items.length === 0) return null;
-  return (
-    <Panel icon={icon} title={title}>
-      <AmountBars items={items} />
-    </Panel>
   );
 }
