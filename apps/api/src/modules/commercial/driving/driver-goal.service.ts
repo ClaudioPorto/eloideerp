@@ -9,7 +9,7 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, RecurringTitlesService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import type { Scope } from '../vehicles/vehicles.service.ts';
-import { dailyTarget } from './shift-result.ts';
+import { dailyGoals } from './shift-result.ts';
 
 export interface GoalData {
   /** Quanto a pessoa quer para ela, além das contas do mês. */
@@ -61,11 +61,13 @@ export class DriverGoalService {
       where: { tenantId_companyId: { tenantId, companyId } },
     });
     const monthlyBills = await this.recurring.monthlyExpenses(tx, tenantId, companyId);
+    const daily = goal && dailyGoals({ ...goal, monthlyBills });
     return {
       monthlyIncome: goal && moneyToJson(goal.monthlyIncome),
       daysPerMonth: goal && goal.daysPerMonth,
       monthlyBills: moneyToJson(monthlyBills),
-      dailyTarget: goal && moneyToJson(dailyTarget({ ...goal, monthlyBills })),
+      dailyMinimum: daily && moneyToJson(daily.minimum),
+      dailyTarget: daily && moneyToJson(daily.target),
     };
   }
 }

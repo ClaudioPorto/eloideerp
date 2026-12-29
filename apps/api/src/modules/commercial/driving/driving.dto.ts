@@ -145,6 +145,13 @@ export class GoalResponse {
   @ApiProperty({
     type: String,
     nullable: true,
+    description: 'Quanto precisa sobrar por dia só para as contas',
+  })
+  dailyMinimum!: string | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
     description: 'Quanto precisa sobrar por dia: (contas + ganho) ÷ dias de trabalho',
   })
   dailyTarget!: string | null;

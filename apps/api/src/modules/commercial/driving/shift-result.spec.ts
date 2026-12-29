@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Prisma } from '../../../generated/prisma/client.ts';
-import { dailyTarget, rideResult, shiftResult, tripsFit } from './shift-result.ts';
+import { dailyGoals, rideResult, shiftResult, tripsFit } from './shift-result.ts';
 
 const decimal = (value: string) => new Prisma.Decimal(value);
 const ride = (amount: string, kilometers: string) => ({
@@ -53,7 +53,7 @@ describe('resultado do turno', () => {
   });
 });
 
-it('a meta do dia divide as contas e o ganho pelos dias de trabalho', () => {
+it('o mínimo do dia paga as contas, e a meta paga também a pessoa', () => {
   const goal = { monthlyIncome: decimal('4000'), monthlyBills: decimal('1000'), daysPerMonth: 24 };
-  expect(dailyTarget(goal).toFixed(2)).toBe('208.33');
+  expect(text(dailyGoals(goal))).toEqual({ minimum: '41.67', target: '208.33' });
 });

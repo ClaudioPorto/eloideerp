@@ -252,7 +252,8 @@ describe('turno', () => {
 it('a meta do dia soma as contas fixas ao que a pessoa quer ganhar', async () => {
   const { person, base, post, get } = await driver();
   expect(await get('driver-goal')).toEqual({
-    ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '0.00', dailyTarget: null },
+    ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '0.00' },
+    ...{ dailyMinimum: null, dailyTarget: null },
   });
   const rent = await post('financial-categories', { name: 'Aluguel', kind: 'EXPENSE' });
   await post('recurring-titles', {
@@ -264,5 +265,9 @@ it('a meta do dia soma as contas fixas ao que a pessoa quer ganhar', async () =>
   await set({ monthlyIncome: '4000', daysPerMonth: 0 }, 400);
   await set({ monthlyIncome: '-1', daysPerMonth: 24 }, 400);
   const { body } = await set({ monthlyIncome: '4000', daysPerMonth: 24 }, 200);
-  expect(body).toMatchObject({ monthlyBills: '1000.00', dailyTarget: '208.33' });
+  expect(body).toMatchObject({
+    monthlyBills: '1000.00',
+    dailyMinimum: '41.67',
+    dailyTarget: '208.33',
+  });
 });

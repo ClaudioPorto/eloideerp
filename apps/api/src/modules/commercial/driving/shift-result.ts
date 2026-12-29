@@ -54,12 +54,18 @@ export function shiftResult(rides: Ride[], odometerKm: number | null, cost: Kilo
   };
 }
 
-/** Quanto precisa sobrar em cada dia de trabalho para pagar as contas do mês e a pessoa. */
-export const dailyTarget = (goal: {
+/**
+ * Quanto precisa sobrar em cada dia de trabalho: o mínimo paga as contas do mês, e a meta paga também
+ * a pessoa.
+ */
+export const dailyGoals = (goal: {
   monthlyIncome: Decimal;
   monthlyBills: Decimal;
   daysPerMonth: number;
-}): Decimal => roundMoney(goal.monthlyIncome.plus(goal.monthlyBills).div(goal.daysPerMonth));
+}) => ({
+  minimum: roundMoney(goal.monthlyBills.div(goal.daysPerMonth)),
+  target: roundMoney(goal.monthlyBills.plus(goal.monthlyIncome).div(goal.daysPerMonth)),
+});
 
 const sum = (values: Decimal[]) =>
   values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
