@@ -6,6 +6,8 @@ import '../format.dart';
 import '../vehicles.dart';
 import '../widgets/form.dart';
 import 'odometer_field.dart';
+import 'shift.dart';
+import 'shift_fuel_field.dart';
 
 /// Começa um turno agora, com o km do painel.
 class OpenShiftScreen extends StatefulWidget {
@@ -24,6 +26,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
   DateTime? _startedAt;
   final _odometer = TextEditingController();
   late Vehicle _vehicle = widget.workspace.vehicles.first;
+  late VehicleFuel _fuel = usualFuel(_vehicle, widget.workspace.shifts);
 
   @override
   void dispose() {
@@ -37,6 +40,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
       id: _id,
       startedAt: _startedAt ??= DateTime.now(),
       odometer: parseKm(_odometer.text)!,
+      fuel: _fuel.fuel,
     );
     return savedMessage('Turno aberto. Boas corridas!', sent: sent);
   }
@@ -53,9 +57,10 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
             label: 'Veículo',
             options: widget.workspace.vehicles,
             value: _vehicle.id,
-            onChanged: (id) => setState(
-              () => _vehicle = widget.workspace.vehicles.firstWhere((item) => item.id == id),
-            ),
+            onChanged: (id) => setState(() {
+              _vehicle = widget.workspace.vehicles.firstWhere((item) => item.id == id);
+              _fuel = usualFuel(_vehicle, widget.workspace.shifts);
+            }),
           )
         else
           Text(_vehicle.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
@@ -68,6 +73,13 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
               '${formatDate(_vehicle.lastDate)}.',
           minimum: _vehicle.lastOdometer,
         ),
+        if (_vehicle.fuels.length > 1)
+          ShiftFuelField(
+            label: 'Vai rodar com qual combustível?',
+            vehicle: _vehicle,
+            value: _fuel,
+            onChanged: (fuel) => setState(() => _fuel = fuel),
+          ),
       ],
     ),
   );

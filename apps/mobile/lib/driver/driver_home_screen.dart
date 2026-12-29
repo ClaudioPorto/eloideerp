@@ -6,7 +6,10 @@ import '../format.dart';
 import '../offline/sync_service.dart';
 import '../screens/account_screen.dart';
 import '../screens/unsent_screen.dart';
+import '../screens/vehicle_details_screen.dart';
+import '../screens/vehicle_log_screen.dart';
 import '../theme.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import '../widgets/message.dart';
 import '../widgets/open_form.dart';
@@ -138,6 +141,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ),
           ],
           const SizedBox(height: 16),
+          _vehicles(workspace.vehicles, open),
+          const SizedBox(height: 16),
           Section(
             title: 'Turnos do mês',
             note: others.isEmpty ? 'Os turnos fechados aparecem aqui.' : null,
@@ -181,6 +186,51 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       ],
     ),
   ];
+
+  /// As trocas que estão na hora, o custo de cada km e o que se anota no veículo.
+  Widget _vehicles(List<Vehicle> vehicles, Shift? open) {
+    final due = dueParts(vehicles);
+    return Section(
+      title: vehicles.length > 1 ? 'Veículos' : 'Veículo',
+      note: due.isEmpty ? null : 'Toque em uma troca para registrar que já fez.',
+      children: [
+        for (final (:vehicle, :part) in due)
+          Item(
+            title: vehicles.length > 1 ? '${part.name}, ${vehicle.name}' : part.name,
+            detail: '${part.wear}.',
+            alert: true,
+            onTap: () => _record(vehicle, part),
+          ),
+        for (final vehicle in vehicles)
+          Item(
+            title: vehicle.name,
+            detail: [formatKm(vehicle.odometer), if (vehicle.unsent) unsentNote].join('. '),
+            value: switch (vehicle.costPerKm) {
+              final cost? => formatUnitCost(cost),
+              null => null,
+            },
+            valueNote: 'por km',
+            onTap: () =>
+                openScreen(context, VehicleDetailsScreen(sync: _sync, vehicleId: vehicle.id)),
+          ),
+        OutlinedButton(
+          onPressed: () => _record(
+            vehicles.where((vehicle) => vehicle.id == open?.vehicle.id).firstOrNull ??
+                vehicles.first,
+          ),
+          child: const Text('Abastecimento ou troca'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _record(Vehicle vehicle, [VehiclePart? part]) => _open(
+    (workspace) => VehicleLogScreen(
+      workspace: workspace,
+      vehicle: workspace.vehicles.firstWhere((item) => item.id == vehicle.id),
+      part: part,
+    ),
+  );
 
   void _details(Shift shift) => openScreen(context, ShiftScreen(sync: _sync, id: shift.id));
 

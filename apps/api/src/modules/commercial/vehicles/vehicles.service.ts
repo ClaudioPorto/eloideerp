@@ -345,9 +345,7 @@ export class VehiclesService {
         }
         requireInOrder(vehicle, date, odometer);
         const fuel = kind === 'REFUEL' ? (log.fuel ?? vehicle.fuel) : null;
-        if (fuel && !fuelsOf(vehicle).some((item) => item.fuel === fuel)) {
-          throw new BadRequestException('Este veículo não usa este combustível.');
-        }
+        if (fuel) requireFuel(vehicle, fuel);
         const part =
           kind === 'REPLACEMENT' ? await requirePart(tx, target, vehicleId, log.partId) : null;
         const expense = kind === 'READING' ? null : log.expense;
@@ -548,6 +546,11 @@ function requirePast(installedAtKm: number, odometer: number) {
   );
 }
 
+export function requireFuel(vehicle: VehicleWithRelated, fuel: VehicleFuel) {
+  if (fuelsOf(vehicle).some((item) => item.fuel === fuel)) return;
+  throw new BadRequestException('Este veículo não usa este combustível.');
+}
+
 /** O painel só anda para a frente. No mesmo dia, a ordem não importa. */
 export function requireInOrder({ logs }: VehicleWithRelated, date: string, odometer: number) {
   for (const log of logs) {
@@ -651,14 +654,18 @@ async function linkedCostsOf(
   return isLinked ? productCostsOf(tx, tenantId, companyId) : new Map();
 }
 
-/** Quanto custa cada km de cada veículo. Nulos se falta o consumo ou o preço do combustível. */
+/**
+ * Quanto custa cada km de cada veículo, com o combustível mais usado e com cada um, nessa ordem.
+ * Nulos se falta o consumo ou o preço do combustível.
+ */
 export async function vehicleCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
   const vehicles = await tx.vehicle.findMany({ where: { tenantId, companyId }, include: RELATED });
   const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
   return new Map(
     vehicles.map((vehicle) => {
-      const { variable, perKm } = costsOf(vehicle, products);
-      return [vehicle.id, { variable, perKm }];
+      const { variable, perKm, withFuel } = costsOf(vehicle, products);
+      const fuels = new Map(fuelsOf(vehicle).map(({ fuel }, index) => [fuel, withFuel[index]!]));
+      return [vehicle.id, { variable, perKm, fuels }];
     }),
   );
 }
@@ -688,18 +695,16 @@ function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
       return [part.id, { unitCost, perKm, isFromProduct: fromProduct !== null }];
     }),
   );
-  const variable = variableCostOf(
-    uses[0]!,
-    [...parts.values()].map(({ perKm }) => perKm),
-  );
+  const wear = [...parts.values()].map(({ perKm }) => perKm);
   const { yearlyKm, extraCosts: extras } = vehicle;
   const readings = readingsOf(vehicle);
   const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm, extras }, readings) : null;
   const savings = savingsOf(uses, measuredYearlyKm(readings) ?? yearlyKm);
-  return {
-    ...{ uses, savings, parts, variable, fixed },
-    perKm: variable && (fixed ? variable.plus(fixed.costPerKm) : variable),
-  };
+  const withFuel = uses.map((use) => {
+    const variable = variableCostOf(use, wear);
+    return { variable, perKm: variable && (fixed ? variable.plus(fixed.costPerKm) : variable) };
+  });
+  return { uses, savings, parts, fixed, withFuel, ...withFuel[0]! };
 }
 
 const productToView = (product: VehicleWithRelated['fuelProduct']) =>
@@ -719,7 +724,7 @@ const fuelUseToView = (use: FuelUse) => ({
 });
 
 function toView(vehicle: VehicleWithRelated, sold: SoldTrip[], products: ProductCosts) {
-  const { uses, savings, parts, variable, fixed, perKm } = costsOf(vehicle, products);
+  const { uses, savings, parts, variable, fixed, perKm, withFuel } = costsOf(vehicle, products);
   const last = vehicle.logs.reduce((a, b) =>
     b.odometer > a.odometer || (b.odometer === a.odometer && b.createdAt > a.createdAt) ? b : a,
   );
@@ -746,6 +751,8 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrip[], products: Product
         savingPerKm: unitCostToJson(perKm),
         yearlySaving: optionalMoney(perYear),
         isCheapest,
+        vehicleCostPerKm: unitCostToJson(withFuel[index]!.perKm),
+        vehicleVariableCostPerKm: unitCostToJson(withFuel[index]!.variable),
       };
     }),
     isMain: vehicle.isMain,

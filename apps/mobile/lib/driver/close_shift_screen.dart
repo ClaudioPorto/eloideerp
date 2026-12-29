@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -9,6 +11,7 @@ import '../widgets/choice_fields.dart';
 import '../widgets/form.dart';
 import 'odometer_field.dart';
 import 'shift.dart';
+import 'shift_fuel_field.dart';
 
 /// Fecha o turno com o km do painel e registra a receita das corridas no Financeiro.
 class CloseShiftScreen extends StatefulWidget {
@@ -34,8 +37,21 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
     [final category] => category.id,
     _ => null,
   };
+
+  /// `null` se o veículo foi arquivado durante o turno.
+  late final Vehicle? _vehicle = widget.workspace.vehicles
+      .where((vehicle) => vehicle.id == widget.shift.vehicle.id)
+      .firstOrNull;
+  late VehicleFuel? _fuel = switch (_vehicle) {
+    final vehicle? => usualFuel(vehicle, [widget.shift]),
+    null => null,
+  };
   bool _received = true;
   DateTime? _dueDate;
+
+  /// Um abastecimento durante o turno também anota o km.
+  int get _lastOdometer =>
+      max(widget.shift.lastOdometer, _vehicle?.lastOdometer ?? widget.shift.lastOdometer);
 
   bool get _hasIncome => widget.shift.trips.isNotEmpty;
 
@@ -51,6 +67,7 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
       id: _id,
       endedAt: _endedAt ??= DateTime.now(),
       odometer: parseKm(_odometer.text)!,
+      fuel: _fuel?.fuel,
       income: _hasIncome
           ? (
               categoryId: _categoryId!,
@@ -73,9 +90,16 @@ class _CloseShiftScreenState extends State<CloseShiftScreen> {
           controller: _odometer,
           autofocus: true,
           label: 'Km do painel agora',
-          hint: 'O último foi ${formatKm(widget.shift.lastOdometer)}.',
-          minimum: widget.shift.lastOdometer,
+          hint: 'O último foi ${formatKm(_lastOdometer)}.',
+          minimum: _lastOdometer,
         ),
+        if ((_vehicle, _fuel) case (final vehicle?, final fuel?) when vehicle.fuels.length > 1)
+          ShiftFuelField(
+            label: 'Qual combustível você mais usou?',
+            vehicle: vehicle,
+            value: fuel,
+            onChanged: (fuel) => setState(() => _fuel = fuel),
+          ),
         if (!_hasIncome)
           const Text('Este turno não tem corridas. Só os km ficam registrados.')
         else ...[

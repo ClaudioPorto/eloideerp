@@ -542,6 +542,12 @@ class VehicleFuelResponse {
 
   @ApiProperty({ description: 'Se é o mais barato por km, entre dois ou mais' })
   isCheapest!: boolean;
+
+  @ApiProperty({ ...PER_KM, description: 'Custo total do veículo rodando com este combustível' })
+  vehicleCostPerKm!: string | null;
+
+  @ApiProperty({ ...PER_KM, description: 'O mesmo, sem o que se paga rodando ou não' })
+  vehicleVariableCostPerKm!: string | null;
 }
 
 class VehiclePartResponse {

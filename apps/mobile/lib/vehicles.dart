@@ -53,6 +53,13 @@ class VehicleFuel {
   final String? yearlySaving;
   final bool isCheapest;
 
+  /// "O mais barato: R$ 0,40 de combustível por km". `null` se falta o custo.
+  String? get costHint => switch (costPerKm) {
+    final cost? =>
+      '${isCheapest ? 'O mais barato: ' : ''}${formatUnitCost(cost)} de combustível por km',
+    null => null,
+  };
+
   /// Quanto se economiza ou se gasta a mais por km, no lugar de `main`.
   String? savingText(Fuel main) {
     final saving = savingPerKm;

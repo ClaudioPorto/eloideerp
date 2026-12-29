@@ -537,9 +537,11 @@ class Workspace {
     required String id,
     required DateTime startedAt,
     required int odometer,
+    required Fuel fuel,
   }) => _submit(OperationType.driverShift, 'driver-shifts', {
     'id': id,
     'vehicleId': vehicle.id,
+    'fuel': fuel.code,
     'startedAt': _instant(startedAt),
     'odometer': odometer,
   }, title: 'Início do turno, ${vehicle.name}');
@@ -575,12 +577,13 @@ class Workspace {
   );
 
   /// Fecha e registra a receita, já recebida em `accountId` ou a receber em `dueDate`. `income` só é
-  /// nulo se não houve corrida.
+  /// nulo se não houve corrida. `fuel` é o que mais se usou; sem ele, continua o da abertura.
   Future<bool> closeShift(
     Shift shift, {
     required String id,
     required DateTime endedAt,
     required int odometer,
+    Fuel? fuel,
     required ({String categoryId, String? accountId, DateTime? dueDate})? income,
   }) => _submit(
     OperationType.driverShiftClosing,
@@ -589,6 +592,7 @@ class Workspace {
       'id': id,
       'endedAt': _instant(endedAt),
       'odometer': odometer,
+      'fuel': ?fuel?.code,
       'income': income == null
           ? null
           : {

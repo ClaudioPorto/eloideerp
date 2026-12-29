@@ -938,7 +938,7 @@ void main() {
     List<Object?> visibleShifts() => [
       for (final shift in driver.workspace!.shifts)
         [
-          ...[shift.isOpen, shift.vehicle.name, shift.startOdometer, shift.endOdometer],
+          ...[shift.isOpen, shift.vehicle.name, shift.fuel, shift.startOdometer, shift.endOdometer],
           ...[shift.revenue, shift.kilometers, shift.emptyKilometers],
           ...[shift.cost, shift.profit, shift.leftover],
           for (final trip in shift.trips) [trip.amount, trip.kilometers, trip.profit],
@@ -975,11 +975,12 @@ void main() {
       startOdometer: from,
       endOdometer: to,
     );
-    Future<void> close(int odometer) => driver.workspace!.closeShift(
+    Future<void> close(int odometer, {Fuel? fuel}) => driver.workspace!.closeShift(
       shift(),
       id: id(),
       endedAt: DateTime.now(),
       odometer: odometer,
+      fuel: fuel,
       income: (categoryId: income, accountId: bank.id, dueDate: null),
     );
     await drive((workspace) async {
@@ -989,6 +990,7 @@ void main() {
         id: id(),
         startedAt: DateTime.now(),
         odometer: 50510,
+        fuel: Fuel.ethanol,
       );
       await ride('32.50', 50510, 50523);
       await ride('18', 50530, 50537);
@@ -1007,7 +1009,8 @@ void main() {
     await drive((workspace) async {
       await workspace.reopenShift(shift());
       await ride('9.50', 50550, 50553);
-      await close(50560);
+      // Rodou mais com gasolina, que tem outro custo por km.
+      await close(50560, fuel: Fuel.gasoline);
     });
     final incomes = (await refresh()).summary!.entries.where(
       (entry) => entry.description.startsWith('Corridas do turno'),

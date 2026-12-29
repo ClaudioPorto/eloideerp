@@ -1683,6 +1683,8 @@ model DriverShift {
   id                String          @db.Uuid
   companyId         String          @map("company_id") @db.Uuid
   vehicleId         String          @map("vehicle_id") @db.Uuid
+  /// O que mais se usou no turno. Nulo nos anteriores à escolha, que contam o mais usado do veículo.
+  fuel              VehicleFuel?
   startedAt         DateTime        @map("started_at") @db.Timestamptz(3)
   startLogId        String          @map("start_log_id") @db.Uuid
   /// Nulo enquanto o turno está aberto.

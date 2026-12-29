@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
-import type { AuditAction } from '../../../generated/prisma/enums.ts';
+import type { AuditAction, VehicleFuel } from '../../../generated/prisma/enums.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -21,6 +21,7 @@ import { unitCostToJson } from '../products/costs.ts';
 import {
   alreadyRecorded,
   lockVehicles,
+  requireFuel,
   requireInOrder,
   requireVehicle,
   type Scope,
@@ -32,6 +33,8 @@ export interface NewShift {
   id: string;
   /** Sem ele, é o principal. */
   vehicleId?: string | undefined;
+  /** Sem ele, é o mais usado do veículo. */
+  fuel?: VehicleFuel | undefined;
   startedAt: Date;
   /** Km do painel na saída. */
   odometer: number;
@@ -52,6 +55,8 @@ export interface ShiftClosing {
   endedAt: Date;
   /** Km do painel na volta. */
   odometer: number;
+  /** O que mais se usou, se não foi o da abertura. */
+  fuel?: VehicleFuel | undefined;
   /** Receita do turno inteiro. `null` só se não houve corrida. */
   income: NewSale | null;
 }
@@ -101,7 +106,7 @@ export class DriverShiftsService {
   }
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o turno já aberto. */
-  open(target: CompanyTarget, { id, vehicleId, startedAt, odometer }: NewShift) {
+  open(target: CompanyTarget, { id, vehicleId, fuel, startedAt, odometer }: NewShift) {
     const { tenantId, companyId } = target;
     return retryOnDuplicate('DriverShift', () =>
       this.database.withTenant(tenantId, async (tx) => {
@@ -115,6 +120,7 @@ export class DriverShiftsService {
           const same =
             existing.companyId === companyId &&
             (vehicleId === undefined || existing.vehicleId === vehicleId) &&
+            (fuel === undefined || existing.fuel === fuel) &&
             existing.startLog.odometer === odometer &&
             existing.startedAt.getTime() === startedAt.getTime();
           if (same) return readShift(tx, target, id);
@@ -124,6 +130,7 @@ export class DriverShiftsService {
         if (vehicle.archivedAt) {
           throw new ConflictException('Este veículo está arquivado. Reative-o antes.');
         }
+        if (fuel) requireFuel(vehicle, fuel);
         const others = await shiftsOf(tx, target, vehicle.id);
         if (others.some(({ endedAt }) => !endedAt)) {
           throw new ConflictException('Este veículo já está em um turno. Feche-o antes.');
@@ -135,7 +142,12 @@ export class DriverShiftsService {
         await tx.driverShift.create({
           data: {
             ...{ tenantId, id, companyId, startedAt },
-            ...{ vehicleId: vehicle.id, startLogId: id, createdBy: target.userId },
+            ...{
+              vehicleId: vehicle.id,
+              fuel: fuel ?? vehicle.fuel,
+              startLogId: id,
+              createdBy: target.userId,
+            },
           },
         });
         return this.#finish(tx, target, id, 'DRIVER_SHIFT_OPENED');
@@ -211,7 +223,9 @@ export class DriverShiftsService {
       const { endedAt, odometer } = closing;
       if (shift.endLogId === closing.id) {
         const same =
-          shift.endLog!.odometer === odometer && shift.endedAt!.getTime() === endedAt.getTime();
+          (closing.fuel === undefined || shift.fuel === closing.fuel) &&
+          shift.endLog!.odometer === odometer &&
+          shift.endedAt!.getTime() === endedAt.getTime();
         if (same) return readShift(tx, target, id);
         throw alreadyRecorded();
       }
@@ -239,15 +253,18 @@ export class DriverShiftsService {
         odometer,
       );
       const day = todayInBrazil(endedAt);
-      requireInOrder(await requireVehicle(tx, target, vehicleId), day, odometer);
+      const vehicle = await requireVehicle(tx, target, vehicleId);
+      if (closing.fuel) requireFuel(vehicle, closing.fuel);
+      requireInOrder(vehicle, day, odometer);
       await createReading(tx, target, { id: closing.id, vehicleId, at: endedAt, odometer });
       const costs = (await vehicleCostsOf(tx, target)).get(vehicleId)!;
+      const { fuel, perKm, variable } = costWith(costs, closing.fuel ?? shift.fuel);
       const sale = await this.#recordIncome(tx, target, shift, day, income);
       await tx.driverShift.update({
         where: { tenantId_id: { tenantId, id } },
         data: {
           ...{ endedAt, endLogId: closing.id, ...sale },
-          ...{ costPerKm: costs.perKm, variableCostPerKm: costs.variable },
+          ...{ fuel, costPerKm: perKm, variableCostPerKm: variable },
         },
       });
       return this.#finish(tx, target, id, 'DRIVER_SHIFT_CLOSED');
@@ -429,13 +446,22 @@ async function readShift(tx: TenantTransaction, scope: Scope, id: string) {
   return toView(shift, costs?.get(shift.vehicleId));
 }
 
-/** `costToday` vale enquanto o turno está aberto; fechado, vale o custo guardado. */
-function toView(shift: ShiftWithRelated, costToday: KilometerCost | undefined) {
+type VehicleCosts =
+  Awaited<ReturnType<typeof vehicleCostsOf>> extends Map<string, infer Costs> ? Costs : never;
+
+/** Custo com o combustível do turno. Se o veículo não o usa mais, ou se não há um, vale o principal. */
+function costWith({ fuels }: VehicleCosts, chosen: VehicleFuel | null) {
+  const fuel = chosen && fuels.has(chosen) ? chosen : [...fuels.keys()][0]!;
+  return { fuel, ...fuels.get(fuel)! };
+}
+
+/** `costsToday` vale enquanto o turno está aberto; fechado, vale o custo guardado. */
+function toView(shift: ShiftWithRelated, costsToday: VehicleCosts | undefined) {
   const { startLog, endLog, trips, endedAt } = shift;
   const cost: KilometerCost =
-    endedAt || !costToday
+    endedAt || !costsToday
       ? { perKm: shift.costPerKm, variable: shift.variableCostPerKm }
-      : costToday;
+      : costWith(costsToday, shift.fuel);
   const result = shiftResult(trips, endLog && endLog.odometer - startLog.odometer, cost);
   return {
     id: shift.id,
@@ -445,6 +471,7 @@ function toView(shift: ShiftWithRelated, costToday: KilometerCost | undefined) {
         ? ('CLOSED' as const)
         : ('OPEN' as const),
     vehicle: shift.vehicle,
+    fuel: shift.fuel,
     startedAt: shift.startedAt.toISOString(),
     endedAt: endedAt?.toISOString() ?? null,
     startOdometer: startLog.odometer,
