@@ -8,6 +8,7 @@ export {
 export { newSupplierSchema, NewSupplierRequest } from './contacts/contact.dto.ts';
 export { monthSchema } from './entries/entry.dto.ts';
 export { FinancialModule } from './financial.module.ts';
+export { RecurringTitlesService } from './recurring/recurring-titles.service.ts';
 export { type CompanyTarget, registryUpdate } from './registry.ts';
 export { ResultService } from './result/result.service.ts';
 export {

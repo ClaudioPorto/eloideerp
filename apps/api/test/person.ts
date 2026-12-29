@@ -376,6 +376,55 @@ export class Person {
         .send({ id: randomUUID(), categoryId: ids.categoryId, saleDate: '2025-01-12', payment })
         .expect(200);
     }
+    // Um turno já recebido, um a receber, um aberto com corrida e um aberto por engano.
+    const now = new Date().toISOString();
+    const post = (url: string, data: object, status = 201) =>
+      this.http
+        .post(`${path}/${url}`)
+        .send({ id: randomUUID(), ...data })
+        .expect(status);
+    const shift = async (vehicle: string, odometer: number) =>
+      (await post('driver-shifts', { vehicleId: vehicle, startedAt: now, odometer })).body
+        .id as string;
+    const car = async () =>
+      (
+        await post('vehicles', {
+          name: 'Outro carro fictício',
+          fuels: [{ fuel: 'GASOLINE' }],
+          odometer: 1000,
+        })
+      ).body.id as string;
+    const ride = { occurredAt: now, amount: '30', kilometers: '9.5' };
+    let closedShiftId = '';
+    for (const [index, payment] of [
+      { when: 'NOW', accountId: account.body.id as string },
+      { when: 'LATER', dueDate: todayInBrazil(), installments: 1 },
+    ].entries()) {
+      closedShiftId = await shift(vehicleId, 1000 + index * 10);
+      await post(`driver-shifts/${closedShiftId}/trips`, ride);
+      await post(
+        `driver-shifts/${closedShiftId}/closing`,
+        {
+          endedAt: now,
+          odometer: 1010 + index * 10,
+          income: {
+            id: randomUUID(),
+            categoryId: ids.categoryId,
+            saleDate: todayInBrazil(new Date(now)),
+            payment,
+          },
+        },
+        200,
+      );
+    }
+    const shiftId = await shift(await car(), 1000);
+    const tripId = randomUUID();
+    await post(`driver-shifts/${shiftId}/trips`, { ...ride, id: tripId });
+    const emptyShiftId = await shift(await car(), 1000);
+    await this.http
+      .put(`${path}/driver-goal`)
+      .send({ monthlyIncome: '4000', daysPerMonth: 24 })
+      .expect(200);
     const appointment = await this.http
       .post(`${path}/appointments`)
       .send({
@@ -431,6 +480,10 @@ export class Person {
       vehicleId,
       partId,
       logId,
+      shiftId,
+      closedShiftId,
+      emptyShiftId,
+      tripId,
       appointmentId: appointment.body.id as string,
       agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
