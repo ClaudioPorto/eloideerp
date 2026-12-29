@@ -62,7 +62,7 @@ Os testes de integração e de navegador criam usuários e tenants fictícios e 
 ```text
 apps/web    Next.js: interface, sem acesso ao banco
 apps/api    NestJS: regras de negócio, API REST em /v1 e migrações
-apps/mobile App Flutter: resumo, entradas e saídas, valores em aberto, faturas e obrigações
+apps/mobile Apps Flutter: o de gestão e, em lib/driver, o oMotora, para quem dirige
 docs/adr    Decisões de arquitetura
 docs        Backlog, operação e inventário de dados pessoais
 ```
@@ -76,7 +76,8 @@ Quem marca "Lembrar minha senha" abre o app com a digital, o rosto ou o PIN do c
 **Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
 
 - Depois de cada merge que muda `apps/mobile`, o CI publica o APK como uma [release](https://github.com/ClaudioPorto/eloideerp/releases), e a página passa a oferecer a versão nova em poucos minutos. Ela instala por cima da anterior.
-- Para testar um PR antes do merge, abra a execução em Actions e baixe o artefato `eloideerp-android`. Ele exige login no GitHub.
+- O oMotora sai na mesma release: [omotora.apk](https://github.com/ClaudioPorto/eloideerp/releases/latest/download/omotora.apk). A página `/app` ainda não o oferece.
+- Para testar um PR antes do merge, abra a execução em Actions e baixe o artefato `eloideerp-android`, com os dois apps. Ele exige login no GitHub.
 - A chave de assinatura (`apps/mobile/android/app/teste.p12`) é só de testes e está no repositório de propósito: qualquer pessoa pode assinar com ela. Instale apenas o que vier da página ou do CI. A chave de publicação será outra e nunca entra no Git.
 - Se o repositório ficar privado, o download da página para de funcionar e o arquivo precisa ir para outro lugar.
 - A partir de 2027, o Android deve exigir o [cadastro do desenvolvedor](https://developer.android.com/developer-verification) também para apps baixados fora das lojas.
@@ -87,6 +88,7 @@ Quem marca "Lembrar minha senha" abre o app com a digital, o rosto ou o PIN do c
 flutter run --dart-define=SITE_URL=http://10.0.2.2:3000
 ```
 
+- Para o oMotora no Android, use `ORG_GRADLE_PROJECT_motorista=true flutter run --target lib/driver/main.dart`. A variável troca o nome, o ícone e o identificador; sem ela, um app instala por cima do outro.
 - `10.0.2.2` é o computador visto pelo emulador do Android. Sem `SITE_URL`, o app usa o ambiente hospedado.
 - `flutter test` não precisa de rede. `flutter test test_live` conversa com a API de verdade e exige `pnpm dev` e `pnpm db:up`.
 - O projeto do iOS existe, mas ainda não foi compilado nem testado: isso exige um Mac.

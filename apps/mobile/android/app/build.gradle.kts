@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// `ORG_GRADLE_PROJECT_motorista=true` compila o app de quem dirige, que instala ao lado do outro.
+val isDriverApp = findProperty("motorista") == "true"
+
 android {
     namespace = "br.com.eloideerp.eloide_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -15,7 +18,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "br.com.eloideerp.app"
+        applicationId = if (isDriverApp) "br.com.eloideerp.motorista" else "br.com.eloideerp.app"
+        manifestPlaceholders["appName"] = if (isDriverApp) "oMotora" else "EloideERP"
+        manifestPlaceholders["appIcon"] =
+            if (isDriverApp) "@drawable/ic_motorista" else "@mipmap/ic_launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

@@ -1,0 +1,307 @@
+import 'dart:convert';
+
+import 'package:eloide_mobile/driver/driver_app.dart';
+import 'package:eloide_mobile/driver/shift.dart';
+import 'package:eloide_mobile/offline/sync_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'fakes.dart';
+
+const _shifts = 'companies/c1/driver-shifts';
+
+Map<String, Object?> _shift({String id = 's1', required DateTime startedAt, bool closed = false}) =>
+    {
+      'id': id,
+      'status': closed ? 'CLOSED' : 'OPEN',
+      'vehicle': {'id': 'gol', 'name': 'Gol'},
+      'startedAt': startedAt.toUtc().toIso8601String(),
+      'endedAt': closed ? startedAt.add(const Duration(hours: 1)).toUtc().toIso8601String() : null,
+      'startOdometer': 50000,
+      'endOdometer': closed ? 50030 : null,
+      'trips': [
+        {
+          'id': 'r1',
+          'occurredAt': startedAt.add(const Duration(minutes: 5)).toUtc().toIso8601String(),
+          'amount': '32.00',
+          'kilometers': '12',
+          'endOdometer': 50012,
+          'cost': '11.66',
+          'profit': '20.34',
+        },
+      ],
+      'revenue': '32.00',
+      'kilometers': closed ? '30' : '12',
+      'emptyKilometers': closed ? '18' : null,
+      'cost': closed ? '29.16' : '11.66',
+      'profit': closed ? '2.84' : '20.34',
+      'leftover': closed ? '11.84' : '23.94',
+    };
+
+FakeApi _api([Map<String, Object?> overrides = const {}]) {
+  final api = FakeApi({
+    ...garage,
+    'GET $_shifts': <Object>[],
+    'GET companies/c1/driver-goal': {
+      'monthlyIncome': '4000.00',
+      'daysPerMonth': 24,
+      'monthlyBills': '480.00',
+      'dailyMinimum': '20.00',
+      'dailyTarget': '186.67',
+    },
+    ...overrides,
+  });
+  return api
+    ..sync = SyncService(
+      api: api.client,
+      store: api.device,
+      connected: api.connected.stream,
+      driving: true,
+    );
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('pt_BR'));
+
+  Future<void> open(WidgetTester tester, FakeApi api, {double textScale = 1}) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await api.lock.restore();
+    await api.client.restore();
+    await tester.pumpWidget(driverApp(api.client, api.sync, api.lock));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> expectAccessible(WidgetTester tester) async {
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+  }
+
+  Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  /// A lista só monta o que está perto da tela.
+  Future<void> reveal(WidgetTester tester, Finder finder, {bool up = false}) =>
+      tester.scrollUntilVisible(finder, up ? -200 : 200, scrollable: find.byType(Scrollable).first);
+
+  Finder button(String label) => find.ancestor(
+    of: find.text(label),
+    matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+  );
+
+  testWidgets('faz um turno inteiro sem internet e envia tudo na ordem', (tester) async {
+    final api = _api();
+    await open(tester, api);
+    expect(find.text('oMotora'), findsOneWidget);
+    expect(find.textContaining('Faltam R\$\u00A020,00 para as contas do dia'), findsOneWidget);
+    await expectAccessible(tester);
+    // O que o app não mostra também não é pedido.
+    expect(api.sent('GET', 'companies/c1/quotes'), isEmpty);
+    expect(api.sent('GET', 'companies/c1/mei-obligations'), isEmpty);
+
+    api.offline = true;
+    await tap(tester, button('Abrir turno'));
+    await tester.enterText(field('Km do painel agora'), '49.999');
+    await tap(tester, button('Abrir turno').last);
+    expect(find.text('O painel já marcava 50.000\u00A0km.'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Km do painel agora'), '50.010');
+    await tap(tester, button('Abrir turno').last);
+    expect(find.text('Turno aberto'), findsOneWidget);
+
+    await tap(tester, find.byType(FloatingActionButton));
+    // Começa de onde o painel parou.
+    expect(find.widgetWithText(TextFormField, '50.010'), findsOneWidget);
+    await tester.enterText(field('Km no fim'), '50.010');
+    await tap(tester, button('Registrar corrida'));
+    expect(find.text('Precisa ser maior que o km do começo.'), findsOneWidget);
+    expect(find.textContaining('por exemplo 32,50'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Quanto você recebe (R\$)'), '32');
+    await tester.enterText(field('Km no fim'), '50.023');
+    await tap(tester, button('Registrar corrida'));
+    // 13 km × 0,972 = 12,636.
+    expect(find.text('R\$\u00A019,36'), findsOneWidget);
+    // Sem o seguro e o IPVA, 13 × 0,672 = 8,74: já estão nas contas.
+    expect(find.textContaining('As contas do dia estão pagas.'), findsOneWidget);
+    await expectAccessible(tester);
+
+    await tap(tester, button('Fechar turno'));
+    await tester.enterText(field('Km do painel agora'), '50.030');
+    expect(find.textContaining('Você fez R\$\u00A032,00'), findsOneWidget);
+    await expectAccessible(tester);
+    await tap(tester, button('Fechar turno').last);
+    await reveal(tester, find.text('Nenhum turno aberto'), up: true);
+    await reveal(tester, find.textContaining('Lucro de'));
+    await tap(tester, find.textContaining('Lucro de'));
+    expect(find.text('7\u00A0km'), findsOneWidget);
+    // 32,00 − 20 × 0,972.
+    expect(find.text('R\$\u00A012,56'), findsOneWidget);
+
+    api.routes.addAll({
+      'POST $_shifts': json({}, 201),
+      for (final operation in api.sync.unsent) 'POST ${operation.path}': json({}, 201),
+    });
+    final paths = [for (final operation in api.sync.unsent) operation.path];
+    expect(paths, hasLength(3));
+    api
+      ..offline = false
+      ..connected.add(null);
+    await tester.pumpAndSettle();
+    final posts = api.requests.where(
+      (request) => request.method == 'POST' && paths.any(request.url.path.endsWith),
+    );
+    final sent = posts.toList().reversed.take(3).toList().reversed.toList();
+    expect(sent.map((request) => request.url.path.replaceFirst('/api/v1/', '')), paths);
+    expect(jsonDecode(sent[1].body), containsPair('kilometers', '13'));
+    expect(jsonDecode(sent[1].body), containsPair('endOdometer', 50023));
+    expect(jsonDecode(sent[2].body)['income'], {
+      'id': jsonDecode(sent[2].body)['id'],
+      'categoryId': 'g1',
+      'saleDate': day(0),
+      'payment': {'when': 'NOW', 'accountId': 'a1'},
+    });
+    expect(api.sync.unsent, isEmpty);
+  });
+
+  testWidgets('uma corrida recusada segura o fechamento', (tester) async {
+    final start = DateTime.now().subtract(const Duration(minutes: 10));
+    final api = _api({
+      'GET $_shifts': [_shift(startedAt: start)],
+    });
+    await open(tester, api);
+    api.offline = true;
+    final workspace = api.sync.workspace!;
+    final shift = workspace.shifts.single;
+    await workspace.addTrip(
+      shift,
+      id: 'r2',
+      occurredAt: DateTime.now(),
+      amount: '10.00',
+      startOdometer: 50012,
+      endOdometer: 50015,
+    );
+    await workspace.closeShift(
+      shift,
+      id: 'f1',
+      endedAt: DateTime.now(),
+      odometer: 50020,
+      income: (categoryId: 'g1', accountId: 'a1', dueDate: null),
+    );
+    api.routes['POST $_shifts/s1/trips'] = json({'message': 'Confira o km.'}, 400);
+    api.routes['POST $_shifts/s1/closing'] = json({});
+    api.offline = false;
+    await api.sync.sync();
+    expect(api.sent('POST', '$_shifts/s1/closing'), isEmpty);
+    expect(api.sync.unsent, hasLength(2));
+    await api.sync.discard(api.sync.unsent.first);
+    expect(api.sent('POST', '$_shifts/s1/closing'), hasLength(1));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('avisa do turno esquecido e desfaz uma corrida', (tester) async {
+    final api = _api({
+      'GET $_shifts': [_shift(startedAt: DateTime.now().subtract(const Duration(days: 2)))],
+      'POST $_shifts/s1/trips/r1/cancellation': json({}),
+    });
+    await open(tester, api);
+    expect(find.text('Esqueceu de fechar o turno?'), findsOneWidget);
+    await expectAccessible(tester);
+    await tap(tester, button('Ver a corrida'));
+    expect(find.text('Cancelar turno'), findsNothing);
+    await expectAccessible(tester);
+    await tap(tester, find.textContaining('Lucro de'));
+    await tap(tester, find.text('Desfazer'));
+    expect(find.textContaining('Corrida desfeita.'), findsOneWidget);
+    expect(api.sent('POST', '$_shifts/s1/trips/r1/cancellation'), hasLength(1));
+  });
+
+  testWidgets('reabre um turno fechado', (tester) async {
+    final start = DateTime.now().subtract(const Duration(hours: 2));
+    final api = _api({
+      'GET $_shifts': [_shift(startedAt: start, closed: true)],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await reveal(tester, find.textContaining('Lucro de'));
+    await tap(tester, find.textContaining('Lucro de'));
+    await tap(tester, button('Reabrir para corrigir'));
+    expect(find.textContaining('estornada no Financeiro'), findsOneWidget);
+    await tap(tester, find.text('Reabrir'));
+    expect(find.text('Turno aberto'), findsOneWidget);
+    expect(find.text('Sem passageiro'), findsNothing);
+  });
+
+  testWidgets('define a meta', (tester) async {
+    final api = _api({
+      'GET companies/c1/driver-goal': {
+        'monthlyIncome': null,
+        'daysPerMonth': null,
+        'monthlyBills': '1000.00',
+        'dailyMinimum': null,
+        'dailyTarget': null,
+      },
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tap(tester, button('Definir meta'));
+    await tester.enterText(field('Quanto quer ganhar por mês (R\$)'), '4.000');
+    await tester.enterText(field('Quantos dias trabalha por mês'), '0');
+    await tap(tester, button('Salvar'));
+    expect(find.text('Informe de 1 a 31 dias.'), findsOneWidget);
+    await tester.enterText(field('Quantos dias trabalha por mês'), '24');
+    await tap(tester, button('Salvar'));
+    await tester.scrollUntilVisible(find.text('R\$\u00A0208,33'), 200);
+    expect(find.text('R\$\u00A041,67'), findsOneWidget);
+  });
+
+  testWidgets('sem veículo, manda cadastrar; com letra grande, tudo cabe', (tester) async {
+    await open(tester, _api({'GET companies/c1/vehicles': <Object>[]}));
+    expect(find.text('Cadastre seu veículo no site'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    final start = DateTime.now().subtract(const Duration(minutes: 10));
+    await open(
+      tester,
+      _api({
+        'GET $_shifts': [_shift(startedAt: start)],
+      }),
+      textScale: 2,
+    );
+    expect(find.text('Turno aberto'), findsOneWidget);
+  });
+
+  test('a meta do dia diz o que falta', () {
+    String text(String leftover) =>
+        goalProgress(leftover: leftover, minimum: '20.00', target: '50.00').text;
+    expect(text('-5.00'), contains('Faltam R\$\u00A025,00 para as contas do dia'));
+    expect(text('20.00'), 'As contas do dia estão pagas. Faltam R\$\u00A030,00 para a meta.');
+    expect(text('50.00'), 'Meta do dia batida.');
+    expect(goalProgress(leftover: '-5.00', minimum: '20.00', target: '50.00').done, 0);
+    expect(goalProgress(leftover: '0.00', minimum: '0.00', target: '0.00').done, 1);
+  });
+
+  test('o dia de trabalho junta os turnos do mesmo dia, mesmo depois da meia-noite', () {
+    // 22h em Brasília.
+    final night = DateTime.utc(2026, 12, 11, 1);
+    final shifts = Shift.list([
+      _shift(id: 'b', startedAt: night),
+      _shift(id: 'a', startedAt: night.subtract(const Duration(hours: 9)), closed: true),
+      _shift(id: 'z', startedAt: night.subtract(const Duration(hours: 30)), closed: true),
+    ]);
+    final workday = workdayOf(shifts, DateTime(2026, 12, 11));
+    expect(workday.map((shift) => shift.id), ['b', 'a']);
+    expect(totalOf(workday, (shift) => shift.leftover), '35.78');
+    expect(workdayOf(shifts.sublist(1), DateTime(2026, 12, 11)), isEmpty);
+  });
+}

@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../driver/shift.dart';
 import '../format.dart';
 import '../offline/operation.dart';
 import '../offline/projection.dart';
@@ -96,6 +97,8 @@ class Workspace {
     this.catalog = const [],
     this.purchaseOrders = const [],
     this.vehicles = const [],
+    this.shifts = const [],
+    this.goal,
     this.blocker,
   });
 
@@ -120,6 +123,12 @@ class Workspace {
 
   /// Os ativos, com o principal em primeiro.
   final List<Vehicle> vehicles;
+
+  /// Só no app de quem dirige: os do mês e o aberto, do mais novo para o mais antigo.
+  final List<Shift> shifts;
+
+  /// `null` fora do app de quem dirige.
+  final Goal? goal;
   final Blocker? blocker;
 
   /// O que se vende.
@@ -167,11 +176,16 @@ class Workspace {
       catalog: Product.list(data['products']),
       purchaseOrders: PurchaseOrder.list(data['purchaseOrders']),
       vehicles: Vehicle.list(data['vehicles']),
+      shifts: Shift.list(data['driverShifts']),
+      goal: switch (data['driverGoal']) {
+        final Json goal => Goal.fromJson(goal),
+        _ => null,
+      },
     );
   }
 
   /// Lê da API tudo o que o app usa, para funcionar depois sem internet. `me` já foi lido.
-  static Future<Json> fetch(ApiClient api, Json me, DateTime today) async {
+  static Future<Json> fetch(ApiClient api, Json me, DateTime today, {bool driving = false}) async {
     Json blocked(Blocker blocker) => {'me': me, 'blocker': blocker.name};
 
     final memberships = (me['memberships'] as List).cast<Json>();
@@ -190,7 +204,7 @@ class Workspace {
     final path = 'companies/${company['id']}';
     final date = toApiDate(today);
     final month = date.substring(0, 7);
-    final fiscal = capabilities.contains('FISCAL');
+    final fiscal = !driving && capabilities.contains('FISCAL');
     final requests = {
       'result': api.get('$path/financial-result?month=$month'),
       'cashFlow': api.get('$path/financial-cash-flow?month=$month'),
@@ -201,9 +215,14 @@ class Workspace {
       'categories': api.get('$path/financial-categories'),
       'contacts': api.get('$path/contacts').then(_withoutDetails),
       'products': api.get('$path/products'),
-      'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
-      'purchaseOrders': api.get('$path/purchase-orders').then(_openOrders),
       'vehicles': api.get('$path/vehicles'),
+      if (driving) ...{
+        'driverShifts': api.get('$path/driver-shifts?month=$month'),
+        'driverGoal': api.get('$path/driver-goal'),
+      } else ...{
+        'quotes': api.get('$path/quotes?status=OPEN').then(_openQuotes),
+        'purchaseOrders': api.get('$path/purchase-orders').then(_openOrders),
+      },
       if (fiscal) 'revenue': api.get('$path/gross-revenue?year=${today.year}'),
       if (fiscal) 'obligations': _obligations(api, path, today),
     };
@@ -511,6 +530,108 @@ class Workspace {
     title: '$name, ${vehicle.name}',
     amount: refuel?.amount ?? expense?.amount,
   );
+
+  /// `odometer` é o km do painel na saída.
+  Future<bool> openShift(
+    Vehicle vehicle, {
+    required String id,
+    required DateTime startedAt,
+    required int odometer,
+  }) => _submit(OperationType.driverShift, 'driver-shifts', {
+    'id': id,
+    'vehicleId': vehicle.id,
+    'startedAt': _instant(startedAt),
+    'odometer': odometer,
+  }, title: 'Início do turno, ${vehicle.name}');
+
+  Future<bool> addTrip(
+    Shift shift, {
+    required String id,
+    required DateTime occurredAt,
+    required String amount,
+    required int startOdometer,
+    required int endOdometer,
+  }) => _submit(
+    OperationType.driverTrip,
+    'driver-shifts/${shift.id}/trips',
+    {
+      'id': id,
+      'occurredAt': _instant(occurredAt),
+      'amount': amount,
+      'kilometers': '${endOdometer - startOdometer}',
+      'endOdometer': endOdometer,
+    },
+    title: 'Corrida, ${shift.vehicle.name}',
+    amount: amount,
+  );
+
+  Future<bool> undoTrip(Shift shift, Trip trip) => _submit(
+    OperationType.driverTripCancellation,
+    'driver-shifts/${shift.id}/trips/${trip.id}/cancellation',
+    {},
+    id: const Uuid().v4(),
+    title: 'Desfazer corrida, ${shift.vehicle.name}',
+    amount: trip.amount,
+  );
+
+  /// Fecha e registra a receita, já recebida em `accountId` ou a receber em `dueDate`. `income` só é
+  /// nulo se não houve corrida.
+  Future<bool> closeShift(
+    Shift shift, {
+    required String id,
+    required DateTime endedAt,
+    required int odometer,
+    required ({String categoryId, String? accountId, DateTime? dueDate})? income,
+  }) => _submit(
+    OperationType.driverShiftClosing,
+    'driver-shifts/${shift.id}/closing',
+    {
+      'id': id,
+      'endedAt': _instant(endedAt),
+      'odometer': odometer,
+      'income': income == null
+          ? null
+          : {
+              'id': id,
+              'categoryId': income.categoryId,
+              'saleDate': toApiDate(todayInBrazil(shift.startedAt)),
+              'payment': income.accountId != null
+                  ? {'when': 'NOW', 'accountId': income.accountId}
+                  : {'when': 'LATER', 'dueDate': toApiDate(income.dueDate!), 'installments': 1},
+            },
+    },
+    title: 'Fim do turno, ${shift.vehicle.name}',
+    amount: income == null ? null : shift.revenue,
+  );
+
+  /// Volta a ficar aberto, para corrigir. A API estorna a receita.
+  Future<bool> reopenShift(Shift shift) => _submit(
+    OperationType.driverShiftReopening,
+    'driver-shifts/${shift.id}/reopening',
+    {},
+    id: const Uuid().v4(),
+    title: 'Reabrir turno, ${shift.vehicle.name}',
+  );
+
+  /// Só sem corridas.
+  Future<bool> cancelShift(Shift shift) => _submit(
+    OperationType.driverShiftCancellation,
+    'driver-shifts/${shift.id}/cancellation',
+    {},
+    id: const Uuid().v4(),
+    title: 'Cancelar turno, ${shift.vehicle.name}',
+  );
+
+  /// `monthlyIncome` é o que a pessoa quer para ela, além das contas.
+  Future<bool> setGoal({required String monthlyIncome, required int daysPerMonth}) => _submit(
+    OperationType.driverGoal,
+    'driver-goal',
+    {'monthlyIncome': monthlyIncome, 'daysPerMonth': daysPerMonth},
+    id: const Uuid().v4(),
+    title: 'Meta do dia',
+  );
+
+  static String _instant(DateTime moment) => moment.toUtc().toIso8601String();
 
   Future<bool> cancelPurchaseOrder(PurchaseOrder order) => _submit(
     OperationType.purchaseCancellation,

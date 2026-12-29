@@ -16,6 +16,7 @@ Json project(Json snapshot, Iterable<Operation> operations, DateTime today) {
   json['products'] ??= <dynamic>[];
   json['purchaseOrders'] ??= <dynamic>[];
   json['vehicles'] ??= <dynamic>[];
+  json['driverShifts'] ??= <dynamic>[];
   final projection = _Projection(json, today);
   operations.forEach(projection.apply);
   final titles = projection.titles;
@@ -157,6 +158,48 @@ class _Projection {
         _closeOrder(operation);
       case OperationType.vehicleLog:
         _log(_find('vehicles', operation.path.split('/')[3]), body);
+      case OperationType.driverShift:
+        _openShift(operation);
+      case OperationType.driverTrip:
+        final shift = _shift(operation);
+        if (shift == null || _tripsOf(shift).any((trip) => trip['id'] == body['id'])) return;
+        (shift['trips'] as List).add({
+          ...body,
+          'amount': sumAmounts([body['amount']]),
+          'unsent': true,
+        });
+        _tally(shift);
+        if (_vehicleOf(shift) case final vehicle?) {
+          _drive(vehicle, divideToEven(toParts(body['kilometers']), toParts('1')).toInt());
+        }
+      case OperationType.driverTripCancellation:
+        final shift = _shift(operation);
+        if (shift == null) return;
+        final id = operation.path.split('/')[5];
+        (shift['trips'] as List).removeWhere((trip) => trip['id'] == id);
+        _tally(shift);
+      case OperationType.driverShiftClosing:
+        final shift = _shift(operation);
+        if (shift == null) return;
+        shift.addAll({
+          'status': 'CLOSED',
+          'endedAt': body['endedAt'],
+          'endOdometer': body['odometer'],
+        });
+        _tally(shift);
+        _log(_vehicleOf(shift), {
+          'date': toApiDate(todayInBrazil(DateTime.parse(body['endedAt']))),
+          'odometer': body['odometer'],
+        });
+      case OperationType.driverShiftReopening:
+        final shift = _shift(operation);
+        if (shift == null) return;
+        shift.addAll({'status': 'OPEN', 'endedAt': null, 'endOdometer': null});
+        _tally(shift);
+      case OperationType.driverShiftCancellation:
+        (json['driverShifts'] as List).remove(_shift(operation));
+      case OperationType.driverGoal:
+        _setGoal(body);
       case OperationType.category:
         _register('categories', body);
       case OperationType.card:
@@ -287,6 +330,79 @@ class _Projection {
       'amount': expense['amount'],
       'description': '${part?['name'] ?? 'Abastecimento'} · ${vehicle['name']}',
       'competenceDate': expense['purchaseDate'],
+    });
+  }
+
+  Json? _shift(Operation operation) => _find('driverShifts', operation.shiftId);
+
+  Json? _vehicleOf(Json shift) => _find('vehicles', shift['vehicle']['id']);
+
+  static List<Json> _tripsOf(Json shift) => (shift['trips'] as List).cast<Json>();
+
+  void _openShift(Operation operation) {
+    final body = operation.body;
+    final vehicle = _find('vehicles', body['vehicleId']);
+    if (vehicle == null || _shift(operation) != null) return;
+    final Json shift = {
+      'id': operation.id,
+      'status': 'OPEN',
+      'vehicle': {'id': vehicle['id'], 'name': vehicle['name']},
+      'startedAt': body['startedAt'],
+      'endedAt': null,
+      'startOdometer': body['odometer'],
+      'endOdometer': null,
+      'trips': <dynamic>[],
+    };
+    _tally(shift);
+    (json['driverShifts'] as List).insert(0, shift);
+    _log(vehicle, {
+      'date': toApiDate(todayInBrazil(DateTime.parse(body['startedAt']))),
+      'odometer': body['odometer'],
+    });
+  }
+
+  /// Refaz as contas do turno com o custo do veículo de agora, como a API ao fechar. O Financeiro só
+  /// muda com a resposta dela: o app de quem dirige não o mostra.
+  void _tally(Json shift) {
+    final vehicle = _vehicleOf(shift);
+    final String? perKm = vehicle?['costPerKm'];
+    String? costOf(String kilometers, String? cost) => cost == null
+        ? null
+        : fromCents(divideToEven(toParts(kilometers) * toParts(cost), BigInt.from(10).pow(10)));
+    String? minus(String amount, String? cost) =>
+        cost == null ? null : fromCents(toCents(amount) - toCents(cost));
+
+    var driven = '0';
+    for (final trip in _tripsOf(shift)) {
+      driven = addQuantities(driven, trip['kilometers']);
+      trip['cost'] = costOf(trip['kilometers'], perKm);
+      trip['profit'] = minus(trip['amount'], trip['cost']);
+    }
+    final revenue = sumAmounts(_tripsOf(shift).map((trip) => trip['amount'] as String));
+    final int? end = shift['endOdometer'];
+    final panel = end == null ? driven : '${end - (shift['startOdometer'] as int)}';
+    // O painel não mostra os metros: a soma das corridas pode passar dele.
+    final kilometers = toParts(panel) < toParts(driven) ? driven : panel;
+    final cost = costOf(kilometers, perKm);
+    shift.addAll({
+      'revenue': revenue,
+      'kilometers': kilometers,
+      'emptyKilometers': end == null ? null : subtractQuantities(kilometers, driven),
+      'cost': cost,
+      'profit': minus(revenue, cost),
+      'leftover': minus(revenue, costOf(kilometers, vehicle?['variableCostPerKm'])),
+    });
+  }
+
+  void _setGoal(Json body) {
+    final goal = json['driverGoal'] as Json?;
+    if (goal == null) return;
+    final bills = toCents(goal['monthlyBills']);
+    final days = BigInt.from(body['daysPerMonth'] as int);
+    goal.addAll({
+      ...body,
+      'dailyMinimum': fromCents(divideToEven(bills, days)),
+      'dailyTarget': fromCents(divideToEven(bills + toCents(body['monthlyIncome']), days)),
     });
   }
 

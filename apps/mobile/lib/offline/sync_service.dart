@@ -25,11 +25,15 @@ class SyncService extends ChangeNotifier {
     required this.api,
     required this._store,
     this._connected = const Stream<void>.empty(),
+    this.driving = false,
   }) {
     api.signedIn.addListener(_sessionChanged);
   }
 
   final ApiClient api;
+
+  /// Se é o app de quem dirige, que mostra os turnos e não mostra orçamentos nem obrigações.
+  final bool driving;
   final OfflineStore _store;
   final Stream<void> _connected;
 
@@ -184,7 +188,7 @@ class SyncService extends ChangeNotifier {
     await _flush();
     // Só o que já estava na API antes da leitura sai da fila.
     final included = _mine.where((item) => item.state == OperationState.sent).toSet();
-    final snapshot = await _current(Workspace.fetch(api, me, todayInBrazil()));
+    final snapshot = await _current(Workspace.fetch(api, me, todayInBrazil(), driving: driving));
     _snapshot = snapshot;
     _savedAt = DateTime.now();
     _queue.removeWhere(included.contains);

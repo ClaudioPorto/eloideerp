@@ -32,7 +32,14 @@ enum OperationType {
   quote,
   quoteEdit('PUT'),
   quoteApproval,
-  quoteRefusal;
+  quoteRefusal,
+  driverShift,
+  driverTrip,
+  driverTripCancellation,
+  driverShiftClosing,
+  driverShiftReopening,
+  driverShiftCancellation,
+  driverGoal('PUT');
 
   const OperationType([this.method = 'POST']);
 
@@ -48,7 +55,14 @@ enum OperationType {
     // O km também precisa subir na ordem.
     vehicleLog,
     quoteApproval,
+    driverShift,
+    driverShiftClosing,
+    driverShiftReopening,
+    driverShiftCancellation,
   }.contains(this);
+
+  /// Se libera o veículo para outro turno.
+  bool get endsShift => this == driverShiftClosing || this == driverShiftCancellation;
 }
 
 enum OperationState {
@@ -151,10 +165,15 @@ class Operation {
       type: OperationType.obligation ||
           OperationType.entryEdit ||
           OperationType.titleEdit ||
-          OperationType.invoicePaymentEdit,
+          OperationType.invoicePaymentEdit ||
+          OperationType.driverGoal,
       state: OperationState.waiting,
     ) =>
       path == earlier.path,
+    // Recusado, também segura: fechar sem uma corrida registraria receita a menos, e o veículo só
+    // faz um turno de cada vez.
+    Operation(shiftId: final id?) =>
+      shiftId == id || (type == OperationType.driverShift && earlier.type.endsShift),
     // A fatura é paga com o total que a pessoa viu, já com a compra.
     Operation(
       type: OperationType.title || OperationType.recurring,
@@ -164,6 +183,18 @@ class Operation {
           earlier.body['cardId'] != null &&
           path.contains('/${earlier.body['cardId']}/'),
     _ => false,
+  };
+
+  /// Turno que o registro abre ou muda.
+  String? get shiftId => switch (type) {
+    OperationType.driverShift => id,
+    // companies/<empresa>/driver-shifts/<turno>
+    OperationType.driverTrip ||
+    OperationType.driverTripCancellation ||
+    OperationType.driverShiftClosing ||
+    OperationType.driverShiftReopening ||
+    OperationType.driverShiftCancellation => path.split('/')[3],
+    _ => null,
   };
 
   bool _cites(String id) => path.split('/').contains(id) || jsonEncode(body).contains('"$id"');

@@ -12,7 +12,10 @@ abstract class DeviceAuth {
 
 /// O sistema do celular faz a conferência; o app só recebe o resultado.
 class SystemDeviceAuth implements DeviceAuth {
-  SystemDeviceAuth();
+  SystemDeviceAuth(this._app);
+
+  /// Nome do app, na pergunta do sistema.
+  final String _app;
 
   final _auth = LocalAuthentication();
 
@@ -29,10 +32,8 @@ class SystemDeviceAuth implements DeviceAuth {
   Future<bool> confirm() async {
     try {
       return await _auth.authenticate(
-        localizedReason: 'Confirme que é você para abrir o EloideERP.',
-        authMessages: const [
-          AndroidAuthMessages(signInTitle: 'Entrar no EloideERP', signInHint: ''),
-        ],
+        localizedReason: 'Confirme que é você para abrir o $_app.',
+        authMessages: [AndroidAuthMessages(signInTitle: 'Entrar no $_app', signInHint: '')],
         // Sem um toque a mais depois de reconhecer o rosto.
         sensitiveTransaction: false,
         persistAcrossBackgrounding: true,
