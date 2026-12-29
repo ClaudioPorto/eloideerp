@@ -76,7 +76,7 @@ Quem marca "Lembrar minha senha" abre o app com a digital, o rosto ou o PIN do c
 **Para testar no celular:** abra https://eloideerp.vercel.app/app e baixe. O app acessa o ambiente de testes hospedado: use só dados fictícios.
 
 - Depois de cada merge que muda `apps/mobile`, o CI publica o APK como uma [release](https://github.com/ClaudioPorto/eloideerp/releases), e a página passa a oferecer a versão nova em poucos minutos. Ela instala por cima da anterior.
-- O oMotora sai na mesma release: [omotora.apk](https://github.com/ClaudioPorto/eloideerp/releases/latest/download/omotora.apk). A página `/app` ainda não o oferece.
+- O oMotora sai na mesma release: [omotora.apk](https://github.com/ClaudioPorto/eloideerp/releases/latest/download/omotora.apk). A página `/app` oferece os dois.
 - Para testar um PR antes do merge, abra a execução em Actions e baixe o artefato `eloideerp-android`, com os dois apps. Ele exige login no GitHub.
 - A chave de assinatura (`apps/mobile/android/app/teste.p12`) é só de testes e está no repositório de propósito: qualquer pessoa pode assinar com ela. Instale apenas o que vier da página ou do CI. A chave de publicação será outra e nunca entra no Git.
 - Se o repositório ficar privado, o download da página para de funcionar e o arquivo precisa ir para outro lugar.

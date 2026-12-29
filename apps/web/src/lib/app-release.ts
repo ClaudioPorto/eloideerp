@@ -1,9 +1,12 @@
 /** Cada versão do app sai como uma release do repositório: ver `.github/scripts/publish-app.sh`. */
 const REPOSITORY = 'ClaudioPorto/eloideerp';
-const APK_NAME = 'eloideerp.apk';
+
+/** `omotora.apk` é o de quem dirige. Os dois saem na mesma release. */
+export type ApkName = 'eloideerp.apk' | 'omotora.apk';
 
 /** Baixa sempre a versão mais nova, sem pedir login. */
-export const APK_URL = `https://github.com/${REPOSITORY}/releases/latest/download/${APK_NAME}`;
+export const apkUrl = (apk: ApkName): string =>
+  `https://github.com/${REPOSITORY}/releases/latest/download/${apk}`;
 
 export interface AppRelease {
   /** "App 0.1.0 (72)". */
@@ -16,7 +19,7 @@ export interface AppRelease {
  * Versão mais nova do app, `'none'` se ainda não há uma ou `'unknown'` se o GitHub não respondeu.
  * Neste último caso o arquivo pode existir, e a página ainda oferece o download.
  */
-export async function latestAppRelease(): Promise<AppRelease | 'none' | 'unknown'> {
+export async function latestAppRelease(apk: ApkName): Promise<AppRelease | 'none' | 'unknown'> {
   try {
     const response = await fetch(
       `https://api.github.com/repos/${REPOSITORY}/releases/latest`,
@@ -30,9 +33,9 @@ export async function latestAppRelease(): Promise<AppRelease | 'none' | 'unknown
       published_at: string;
       assets: { name: string; size: number }[];
     };
-    const apk = release.assets.find(({ name }) => name === APK_NAME);
-    if (!apk) return 'none';
-    return { name: release.name, publishedAt: new Date(release.published_at), bytes: apk.size };
+    const asset = release.assets.find(({ name }) => name === apk);
+    if (!asset) return 'none';
+    return { name: release.name, publishedAt: new Date(release.published_at), bytes: asset.size };
   } catch {
     return 'unknown';
   }
