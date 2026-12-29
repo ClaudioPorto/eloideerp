@@ -42,6 +42,8 @@ export interface NewTrip {
   occurredAt: Date;
   amount: Prisma.Decimal;
   kilometers: Prisma.Decimal;
+  /** Km do painel no fim. `null` se a pessoa só sabe quantos km rodou. */
+  endOdometer: number | null;
 }
 
 export interface ShiftClosing {
@@ -155,6 +157,7 @@ export class DriverShiftsService {
             existing.shiftId === shift.id &&
             existing.amount.equals(data.amount) &&
             existing.kilometers.equals(data.kilometers) &&
+            existing.endOdometer === data.endOdometer &&
             existing.occurredAt.getTime() === data.occurredAt.getTime();
           if (same) return readShift(tx, target, shiftId);
           throw alreadyRecorded();
@@ -162,6 +165,11 @@ export class DriverShiftsService {
         requireOpen(shift);
         if (data.occurredAt < shift.startedAt) {
           throw new BadRequestException('A corrida não pode ser antes do início do turno.');
+        }
+        const { endOdometer } = data;
+        const start = shift.startLog.odometer;
+        if (endOdometer !== null && !tripsFit([data], endOdometer - start)) {
+          throw new BadRequestException(`Confira o km: o turno começou com ${start}.`);
         }
         await tx.driverTrip.create({
           data: { ...data, tenantId, id, companyId, shiftId: shift.id, createdBy: userId },
@@ -215,6 +223,10 @@ export class DriverShiftsService {
       }
       if (odometer < start) {
         throw new BadRequestException(`Confira o km: o turno começou com ${start}.`);
+      }
+      const last = Math.max(start, ...trips.map(({ endOdometer }) => endOdometer ?? start));
+      if (odometer < last) {
+        throw new BadRequestException(`Confira o km: uma corrida terminou com ${last}.`);
       }
       if (!tripsFit(trips, odometer - start)) {
         throw new BadRequestException(
@@ -444,6 +456,7 @@ function toView(shift: ShiftWithRelated, costToday: KilometerCost | undefined) {
         occurredAt: trip.occurredAt.toISOString(),
         amount: moneyToJson(trip.amount),
         kilometers: trip.kilometers.toFixed(),
+        endOdometer: trip.endOdometer,
         cost: tripCost && moneyToJson(tripCost),
         profit: profit && moneyToJson(profit),
       };
