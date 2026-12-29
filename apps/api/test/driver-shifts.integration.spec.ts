@@ -118,6 +118,21 @@ describe('turno', () => {
     expect(await get(`driver-shifts?month=2025-01`)).toEqual([]);
   });
 
+  it('guarda o km do painel no fim da corrida e o confere', async () => {
+    const { open, trip, close } = await driver();
+    const shift = await open();
+    await trip(shift, { endOdometer: 50_005 }, 400);
+    const ride = { id: randomUUID(), endOdometer: 50_025 };
+    for (let time = 0; time < 2; time++) {
+      expect(await trip(shift, ride)).toMatchObject({
+        trips: [{ kilometers: '12', endOdometer: 50_025 }],
+      });
+    }
+    await trip(shift, { ...ride, endOdometer: 50_026 }, 409);
+    await close(shift, { odometer: 50_024 }, 400);
+    expect(await close(shift)).toMatchObject({ emptyKilometers: '18' });
+  });
+
   it('mudar o custo depois não muda o lucro do turno fechado', async () => {
     const { open, trip, close, get, person, base, car } = await driver();
     const shift = await open();

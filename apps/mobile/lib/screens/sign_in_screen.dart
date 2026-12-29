@@ -8,10 +8,11 @@ import '../widgets/message.dart';
 
 /// Entrada, com a senha ou com a confirmação do aparelho. Também é a tela da trava.
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.api, required this.lock});
+  const SignInScreen({super.key, required this.api, required this.lock, required this.slogan});
 
   final ApiClient api;
   final AccessLock lock;
+  final String slogan;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -81,7 +82,7 @@ class _SignInScreenState extends State<SignInScreen> {
             hasScrollBody: false,
             child: Column(
               children: [
-                const Expanded(child: _Welcome()),
+                Expanded(child: _Welcome(widget.slogan)),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
@@ -210,7 +211,9 @@ class _RememberPassword extends StatelessWidget {
 }
 
 class _Welcome extends StatelessWidget {
-  const _Welcome();
+  const _Welcome(this.slogan);
+
+  final String slogan;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -248,16 +251,20 @@ class _Welcome extends StatelessWidget {
           ),
         ),
       ),
-      const Padding(
-        padding: EdgeInsets.fromLTRB(24, 24, 160, 24),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 24, 160, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 20,
           children: [
-            FittedBox(child: BrandLogo(negative: true)),
+            const FittedBox(child: BrandLogo(negative: true)),
             Text(
-              'Gestão simples, na medida do seu negócio MEI',
-              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+              slogan,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
         ),

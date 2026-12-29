@@ -8,12 +8,31 @@ import 'screens/sign_in_screen.dart';
 import 'theme.dart';
 import 'widgets/lock_gate.dart';
 
+/// Tela inicial de quem já entrou.
+typedef Home = Widget Function(SyncService sync, AccessLock lock);
+
 class EloideApp extends StatefulWidget {
-  const EloideApp({super.key, required this.api, required this.sync, required this.lock});
+  const EloideApp({
+    super.key,
+    required this.api,
+    required this.sync,
+    required this.lock,
+    this.name = 'EloideERP',
+    this.slogan = 'Gestão simples, na medida do seu negócio MEI',
+    this.home = _management,
+  });
+
+  static Widget _management(SyncService sync, AccessLock lock) =>
+      HomeScreen(sync: sync, lock: lock);
 
   final ApiClient api;
   final SyncService sync;
   final AccessLock lock;
+  final String name;
+
+  /// Aparece na entrada.
+  final String slogan;
+  final Home home;
 
   @override
   State<EloideApp> createState() => _EloideAppState();
@@ -43,7 +62,7 @@ class _EloideAppState extends State<EloideApp> {
     // Trocar a chave descarta todas as telas abertas de quem saiu ou de quem entrou antes.
     builder: (context, signedIn, _) => MaterialApp(
       key: ValueKey((signedIn, widget.api.signIns)),
-      title: 'EloideERP',
+      title: widget.name,
       theme: brandTheme(),
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
@@ -56,9 +75,10 @@ class _EloideAppState extends State<EloideApp> {
         true => LockGate(
           api: widget.api,
           lock: widget.lock,
-          child: HomeScreen(sync: widget.sync, lock: widget.lock),
+          slogan: widget.slogan,
+          child: widget.home(widget.sync, widget.lock),
         ),
-        false => SignInScreen(api: widget.api, lock: widget.lock),
+        false => SignInScreen(api: widget.api, lock: widget.lock, slogan: widget.slogan),
       },
     ),
   );

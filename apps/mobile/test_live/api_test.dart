@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:eloide_mobile/api/api_client.dart';
 import 'package:eloide_mobile/api/models.dart';
 import 'package:eloide_mobile/api/workspace.dart';
+import 'package:eloide_mobile/driver/shift.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:eloide_mobile/purchases.dart';
@@ -930,6 +931,88 @@ void main() {
     expect(sync.unsent.single.refusal, 'Não há mais valor em aberto.');
     await sync.discard(sync.unsent.single);
     expect(_visible((await refresh()).summary!), _visible(last));
+
+    // App de quem dirige: o turno inteiro sem internet, com as contas iguais às da API.
+    final garage = MemoryOfflineStore();
+    var driver = SyncService(api: api, store: garage, driving: true);
+    List<Object?> visibleShifts() => [
+      for (final shift in driver.workspace!.shifts)
+        [
+          ...[shift.isOpen, shift.vehicle.name, shift.startOdometer, shift.endOdometer],
+          ...[shift.revenue, shift.kilometers, shift.emptyKilometers],
+          ...[shift.cost, shift.profit, shift.leftover],
+          for (final trip in shift.trips) [trip.amount, trip.kilometers, trip.profit],
+        ],
+      driver.workspace!.goal!.dailyMinimum,
+      driver.workspace!.goal!.dailyTarget,
+      driver.workspace!.vehicles.single.odometer,
+    ];
+    Future<void> drive(Future<void> Function(Workspace workspace) register) async {
+      await driver.sync();
+      expect(driver.error, isNull);
+      network.offline = true;
+      await register(driver.workspace!);
+      driver = SyncService(api: api, store: garage, driving: true);
+      await driver.sync();
+      final expected = visibleShifts();
+      network
+        ..offline = false
+        ..losesAnswers = true;
+      await driver.sync();
+      network.losesAnswers = false;
+      await driver.sync();
+      expect(driver.error, isNull);
+      expect(driver.unsent, isEmpty);
+      expect(visibleShifts(), expected);
+    }
+
+    Shift shift() => driver.workspace!.shifts.single;
+    Future<void> ride(String amount, int from, int to) => driver.workspace!.addTrip(
+      shift(),
+      id: id(),
+      occurredAt: DateTime.now(),
+      amount: amount,
+      startOdometer: from,
+      endOdometer: to,
+    );
+    Future<void> close(int odometer) => driver.workspace!.closeShift(
+      shift(),
+      id: id(),
+      endedAt: DateTime.now(),
+      odometer: odometer,
+      income: (categoryId: income, accountId: bank.id, dueDate: null),
+    );
+    await drive((workspace) async {
+      await workspace.setGoal(monthlyIncome: '4000', daysPerMonth: 23);
+      await workspace.openShift(
+        workspace.vehicles.single,
+        id: id(),
+        startedAt: DateTime.now(),
+        odometer: 50510,
+      );
+      await ride('32.50', 50510, 50523);
+      await ride('18', 50530, 50537);
+    });
+    expect(shift().lastOdometer, 50537);
+    await drive((workspace) async {
+      await ride('90', 50537, 50538);
+      await workspace.undoTrip(shift(), shift().trips.last);
+      await close(50550);
+    });
+    expect(
+      (await refresh()).summary!.entries.where((entry) => entry.amount == '50.50'),
+      hasLength(1),
+    );
+    // Reabrir estorna, e fechar de novo registra a certa.
+    await drive((workspace) async {
+      await workspace.reopenShift(shift());
+      await ride('9.50', 50550, 50553);
+      await close(50560);
+    });
+    final incomes = (await refresh()).summary!.entries.where(
+      (entry) => entry.description.startsWith('Corridas do turno'),
+    );
+    expect(incomes.map((entry) => entry.amount), ['60.00']);
 
     final cookie = store.value;
     await sync.signOut();

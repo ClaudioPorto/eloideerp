@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Um volante. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M54,32a22,22 0 1,0 0.01,0z"
+        android:strokeColor="#FAF6EF"
+        android:strokeWidth="6"/>
+    <path
+        android:pathData="M34,52H74M54,56V74"
+        android:strokeColor="#FAF6EF"
+        android:strokeWidth="6"/>
+    <path
+        android:fillColor="#C9725E"
+        android:pathData="M54,46a8,8 0 1,0 0.01,0z"/>
+</vector>

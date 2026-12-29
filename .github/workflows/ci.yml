@@ -101,16 +101,21 @@ jobs:
           curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000
           cd apps/mobile && flutter test test_live
       # O número cresce a cada execução: sem isso, o Android trata tudo como a mesma versão.
-      - run: flutter build apk --release --build-number=${{ github.run_number }}
+      - run: |
+          mkdir apk
+          flutter build apk --release --build-number=${{ github.run_number }}
+          mv build/app/outputs/flutter-apk/app-release.apk apk/eloideerp.apk
+          ORG_GRADLE_PROJECT_motorista=true flutter build apk --release --build-number=${{ github.run_number }} --target lib/driver/main.dart
+          mv build/app/outputs/flutter-apk/app-release.apk apk/omotora.apk
         working-directory: apps/mobile
       - uses: actions/upload-artifact@v7
         with:
           name: eloideerp-android
-          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          path: apps/mobile/apk/
           if-no-files-found: error
           retention-days: 14
 
-  # Publica o APK em um endereço que não pede login; a página /app do site aponta para ele.
+  # Publica os APKs em um endereço que não pede login; a página /app do site aponta para o de gestão.
   publicar-app:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [qualidade, integracao, app]
@@ -124,6 +129,6 @@ jobs:
         with:
           name: eloideerp-android
           path: apk
-      - run: .github/scripts/publish-app.sh apk/app-release.apk
+      - run: .github/scripts/publish-app.sh apk
         env:
           GH_TOKEN: ${{ github.token }}

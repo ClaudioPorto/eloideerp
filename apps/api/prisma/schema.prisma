@@ -1730,6 +1730,8 @@ model DriverTrip {
   /// Quanto a pessoa recebe por ela.
   amount      Decimal     @db.Decimal(15, 2)
   kilometers  Decimal     @db.Decimal(9, 3)
+  /// Km do painel no fim, se a pessoa o informou.
+  endOdometer Int?        @map("end_odometer")
   cancelledAt DateTime?   @map("cancelled_at") @db.Timestamptz(3)
   createdBy   String      @map("created_by") @db.Uuid
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)

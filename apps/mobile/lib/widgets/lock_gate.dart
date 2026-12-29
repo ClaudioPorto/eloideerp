@@ -7,10 +7,17 @@ import '../screens/sign_in_screen.dart';
 /// Mostra [child] só depois da confirmação. Quando a trava volta com o app aberto, ela cobre tudo
 /// sem desmontar: um formulário pela metade continua lá.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.api, required this.lock, required this.child});
+  const LockGate({
+    super.key,
+    required this.api,
+    required this.lock,
+    required this.slogan,
+    required this.child,
+  });
 
   final ApiClient api;
   final AccessLock lock;
+  final String slogan;
   final Widget child;
 
   @override
@@ -43,10 +50,7 @@ class _LockGateState extends State<LockGate> {
     if (locked && _cover == null) {
       FocusManager.instance.primaryFocus?.unfocus();
       final cover = PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => PopScope(
-          canPop: false,
-          child: SignInScreen(api: widget.api, lock: widget.lock),
-        ),
+        pageBuilder: (_, _, _) => PopScope(canPop: false, child: _signIn()),
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
       );
@@ -58,7 +62,8 @@ class _LockGateState extends State<LockGate> {
     }
   }
 
+  Widget _signIn() => SignInScreen(api: widget.api, lock: widget.lock, slogan: widget.slogan);
+
   @override
-  Widget build(BuildContext context) =>
-      _opened ? widget.child : SignInScreen(api: widget.api, lock: widget.lock);
+  Widget build(BuildContext context) => _opened ? widget.child : _signIn();
 }

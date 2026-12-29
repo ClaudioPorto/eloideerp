@@ -40,6 +40,7 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 | O cadastro de um fornecedor é recusado                               | O que o cita espera; se ele for apagado, a embalagem e o preço dele saem junto, e o pedido segue sem fornecedor                      |
 | A embalagem de um fornecedor muda e o mesmo produto é citado depois  | Vai em ordem, porque o primeiro fornecedor vira o principal                                                                          |
 | Contagem, produção, venda e chegada de compra mexem no mesmo estoque | Vão uma de cada vez, na ordem em que foram feitas, porque uma contagem fora da ordem daria outro saldo                               |
+| Uma corrida ou a abertura de um turno é recusada                     | O resto do turno espera; se o registro for apagado, segue sem ele, e a API responde pelo que tiver                                   |
 | O contrato terminou                                                  | A fila espera o contrato voltar                                                                                                      |
 | A sessão venceu                                                      | O app só descobre com internet e pede para entrar; a fila espera a mesma pessoa                                                      |
 | Outra pessoa entra no mesmo aparelho                                 | Não vê a cópia nem a fila de quem estava antes                                                                                       |
@@ -63,6 +64,7 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 
 ## Consequências
 
+- O app de quem dirige (MOT-01) usa a mesma cópia e a mesma fila, com os turnos no lugar dos orçamentos, dos pedidos de compra e das obrigações.
 - As contas do app (`lib/offline/projection.dart`) repetem parte das da API. `test_live` compara as duas a cada execução do CI.
 - Rota nova usada pelo app para gravar precisa aceitar um `id` de quem envia e reconhecer a repetição.
 - Depois de sete dias sem entrar, a sessão vence. O app continua abrindo sem internet, mas pede para entrar quando ela volta.
