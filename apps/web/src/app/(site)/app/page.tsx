@@ -1,27 +1,31 @@
 import {
   CalendarCheck,
   CircleCheck,
+  CarFront,
   Clock,
   Download,
+  Fuel,
   HandCoins,
   Smartphone,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import Image, { type StaticImageData } from 'next/image';
 import app from '../../../assets/app.webp';
+import driverApp from '../../../assets/omotora.webp';
 import { AppQrCode } from '../../../components/app-qr-code';
 import { Feature, siteWidthClass } from '../../../components/site';
 import { cardClass, primaryButtonClass } from '../../../components/ui';
-import { APK_URL, formatMegabytes, latestAppRelease } from '../../../lib/app-release';
+import { type ApkName, apkUrl, formatMegabytes, latestAppRelease } from '../../../lib/app-release';
 import { formatDate, todayInBrazil } from '../../../lib/dates';
 
 export const metadata: Metadata = {
-  title: 'App para Android',
-  description: 'Baixe a versão de testes do app do EloideERP para Android.',
+  title: 'Apps para Android',
+  description: 'Baixe as versões de teste do EloideERP e do oMotora para Android.',
 };
 
-/** Só entram aqui recursos que já funcionam no app. */
+/** Só entram aqui e em `DRIVER_FEATURES` recursos que já funcionam no app. */
 const FEATURES = [
   {
     icon: Wallet,
@@ -43,10 +47,31 @@ const FEATURES = [
   },
 ] as const;
 
+const DRIVER_FEATURES = [
+  {
+    icon: CarFront,
+    tone: 'action',
+    title: 'Turnos e corridas',
+    text: 'Anote o km do painel e o valor de cada corrida, também sem internet.',
+  },
+  {
+    icon: TrendingUp,
+    tone: 'success',
+    title: 'Lucro e meta do dia',
+    text: 'Veja o que sobra depois do combustível e do desgaste, e quanto falta para a meta.',
+  },
+  {
+    icon: Fuel,
+    tone: 'warning',
+    title: 'Abastecimentos e trocas',
+    text: 'Registre o combustível e veja quando chega a hora de trocar o óleo ou os pneus.',
+  },
+] as const;
+
 const STEPS = [
   {
     title: 'Baixe o arquivo',
-    text: 'Abra esta página no celular e toque em Baixar para Android. Se o navegador perguntar, confirme o download.',
+    text: 'Abra esta página no celular e toque no botão do app que você quer. Se o navegador perguntar, confirme o download.',
   },
   {
     title: 'Autorize a instalação',
@@ -59,13 +84,14 @@ const STEPS = [
 ];
 
 /** Diz com clareza se dá para baixar agora; com arquivo publicado, o download é o destaque. */
-function Availability({ release }: { release: Awaited<ReturnType<typeof latestAppRelease>> }) {
+async function Availability({ apk, name }: { apk: ApkName; name: string }) {
+  const release = await latestAppRelease(apk);
   if (release === 'none') {
     return (
       <div className="flex w-full max-w-xl items-start gap-4 rounded-2xl border-2 border-alerta bg-alerta-claro p-5 text-alerta">
         <Clock aria-hidden="true" className="size-8 shrink-0" />
         <div>
-          <h2 className="text-xl font-bold">O app ainda não está disponível</h2>
+          <h2 className="text-xl font-bold">O {name} ainda não está disponível</h2>
           <p>O arquivo está sendo gerado. Atualize esta página em alguns minutos.</p>
         </div>
       </div>
@@ -77,7 +103,7 @@ function Availability({ release }: { release: Awaited<ReturnType<typeof latestAp
         <div className="flex items-start gap-4 text-sucesso">
           <CircleCheck aria-hidden="true" className="size-8 shrink-0" />
           <div>
-            <h2 className="text-xl font-bold">O app está disponível</h2>
+            <h2 className="text-xl font-bold">O {name} está disponível</h2>
             <p>
               {release.name}, de {formatDate(todayInBrazil(release.publishedAt))},{' '}
               {formatMegabytes(release.bytes)}
@@ -85,16 +111,32 @@ function Availability({ release }: { release: Awaited<ReturnType<typeof latestAp
           </div>
         </div>
       )}
-      <a href={APK_URL} className={`${primaryButtonClass} min-h-16 w-full text-xl`}>
+      <a href={apkUrl(apk)} className={`${primaryButtonClass} min-h-16 w-full text-xl`}>
         <Download aria-hidden="true" className="size-7" />
-        Baixar para Android
+        Baixar o {name}
       </a>
     </div>
   );
 }
 
-export default async function AppPage() {
-  const release = await latestAppRelease();
+function Screen({ image, alt }: { image: StaticImageData; alt: string }) {
+  return (
+    <figure className="justify-self-center">
+      <Image
+        src={image}
+        alt={alt}
+        priority={image === app}
+        sizes="18rem"
+        className="w-72 rounded-4xl border-8 border-texto shadow-lg"
+      />
+      <figcaption className="pt-4 text-center text-sm">
+        Tela real do app, com dados fictícios.
+      </figcaption>
+    </figure>
+  );
+}
+
+export default function AppPage() {
   return (
     <>
       <section className="bg-linear-to-b from-white to-fundo">
@@ -112,7 +154,14 @@ export default async function AppPage() {
             <p className="max-w-xl text-lg">
               O app para Android está em fase de testes: use só dados fictícios.
             </p>
-            <Availability release={release} />
+            <Availability apk="eloideerp.apk" name="EloideERP" />
+            <a
+              href="#omotora"
+              className="inline-flex min-h-11 items-center gap-2 font-semibold text-acao underline"
+            >
+              <CarFront aria-hidden="true" className="size-5" />
+              Você trabalha dirigindo? Baixe o oMotora
+            </a>
             <p className="text-sm">Para Android 7 ou mais novo. Ainda não há versão para iPhone.</p>
             <div className={`${cardClass} flex items-center gap-5 max-lg:hidden`}>
               <AppQrCode />
@@ -122,19 +171,47 @@ export default async function AppPage() {
               </p>
             </div>
           </div>
-          <figure className="justify-self-center">
-            <Image
-              src={app}
-              alt="Tela inicial do app com o saldo das contas, as receitas, as despesas e o resultado do mês"
-              priority
-              sizes="18rem"
-              className="w-72 rounded-4xl border-8 border-texto shadow-lg"
-            />
-            <figcaption className="pt-4 text-center text-sm">
-              Tela real do app, com dados fictícios.
-            </figcaption>
-          </figure>
+          <Screen
+            image={app}
+            alt="Tela inicial do app com o saldo das contas, as receitas, as despesas e o resultado do mês"
+          />
         </div>
+      </section>
+
+      <section
+        id="omotora"
+        aria-labelledby="omotora-titulo"
+        className={`${siteWidthClass} flex scroll-mt-24 flex-col gap-10`}
+      >
+        <div className="grid items-center gap-10 lg:grid-cols-[3fr_2fr]">
+          <div className="flex flex-col items-start gap-5">
+            <p className="inline-flex items-center gap-2 rounded-full bg-primaria-claro px-4 py-1.5 text-sm font-semibold">
+              <CarFront aria-hidden="true" className="size-4 text-primaria" />
+              Para quem dirige
+            </p>
+            <h2 id="omotora-titulo" className="text-3xl font-extrabold text-balance sm:text-4xl">
+              oMotora: cada corrida, o lucro na hora
+            </h2>
+            <p className="max-w-xl text-lg">
+              Um app só para os seus turnos, com a mesma conta e a mesma empresa do EloideERP. Os
+              dois podem ficar no mesmo celular. Também está em fase de testes.
+            </p>
+            <Availability apk="omotora.apk" name="oMotora" />
+            <p className="max-w-xl text-sm">
+              Antes de usar, cadastre no site a sua empresa e o seu veículo, com o consumo e o preço
+              do combustível.
+            </p>
+          </div>
+          <Screen
+            image={driverApp}
+            alt="Tela inicial do oMotora com o turno aberto, o valor recebido, o custo dos km, o lucro e a meta do dia"
+          />
+        </div>
+        <ul className="grid gap-4 lg:grid-cols-3">
+          {DRIVER_FEATURES.map((feature) => (
+            <Feature key={feature.title} {...feature} />
+          ))}
+        </ul>
       </section>
 
       <section aria-labelledby="instalar" className={`${siteWidthClass} flex flex-col gap-6`}>
@@ -160,16 +237,16 @@ export default async function AppPage() {
         <div className="rounded-3xl bg-areia/60 p-6 sm:p-8">
           <h3 className="text-lg font-bold">Para atualizar</h3>
           <p>
-            Baixe de novo por aqui e instale por cima, sem apagar o app. Só quem instalou o app
-            antes de existir esta página precisa desinstalar a versão antiga, uma única vez. Seus
-            dados ficam na conta. Só o que ainda não foi enviado se perde ao desinstalar.
+            Baixe de novo por aqui e instale por cima, sem apagar o app. Só quem instalou o
+            EloideERP antes de existir esta página precisa desinstalar a versão antiga, uma única
+            vez. Seus dados ficam na conta. Só o que ainda não foi enviado se perde ao desinstalar.
           </p>
         </div>
       </section>
 
       <section aria-labelledby="no-app" className={`${siteWidthClass} flex flex-col gap-6`}>
         <h2 id="no-app" className="text-3xl font-extrabold">
-          O que já dá para fazer
+          O que já dá para fazer no EloideERP
         </h2>
         <ul className="grid gap-4 lg:grid-cols-3">
           {FEATURES.map((feature) => (

@@ -29,11 +29,15 @@ test('a página do app é acessível e diz como instalar', async ({ page }) => {
   await expect(page).toHaveURL('/app');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('O EloideERP no seu celular');
   // O botão depende de já haver uma versão publicada no GitHub.
-  await expect(
-    page
-      .getByRole('link', { name: 'Baixar para Android' })
-      .or(page.getByRole('heading', { name: 'O app ainda não está disponível' })),
-  ).toBeVisible();
+  for (const app of ['EloideERP', 'oMotora']) {
+    await expect(
+      page
+        .getByRole('link', { name: `Baixar o ${app}`, exact: true })
+        .or(page.getByRole('heading', { name: `O ${app} ainda não está disponível` })),
+    ).toBeVisible();
+  }
+  await page.getByRole('link', { name: 'Você trabalha dirigindo?' }).click();
+  await expect(page).toHaveURL('/app#omotora');
   await expect(page.getByRole('heading', { name: 'Como instalar' })).toBeVisible();
   await expectAccessible(page);
 });
