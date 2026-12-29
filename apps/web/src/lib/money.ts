@@ -16,8 +16,9 @@ export function parseReais(typed: string): string | null {
 /** Centavos exatos de um valor da API. */
 export const toCents = (amount: string): bigint => BigInt(amount.replace('.', ''));
 
-/** Volta ao formato da API. Só para valores a partir de zero. */
+/** Volta ao formato da API. */
 export function toAmount(cents: bigint): string {
+  if (cents < 0n) return `-${toAmount(-cents)}`;
   const digits = cents.toString().padStart(3, '0');
   return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
@@ -27,7 +28,4 @@ export const sumAmounts = (amounts: string[]): string =>
   toAmount(amounts.reduce((total, amount) => total + toCents(amount), 0n));
 
 /** `a` menos `b`, com sinal. */
-export function subtractAmounts(a: string, b: string): string {
-  const cents = toCents(a) - toCents(b);
-  return cents < 0n ? `-${toAmount(-cents)}` : toAmount(cents);
-}
+export const subtractAmounts = (a: string, b: string): string => toAmount(toCents(a) - toCents(b));

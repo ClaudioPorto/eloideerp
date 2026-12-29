@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { expectAccessible } from './accessible';
+import { createAccount, post } from './account';
+import { formatDate, timeInBrazil, todayInBrazil } from '../src/lib/dates';
+
+test('mostra os turnos, compara os dias com a meta e divide a sobra entre as contas', async ({
+  page,
+}) => {
+  const { companyId } = await createAccount(page);
+  const base = `companies/${companyId}`;
+  const create = async (path: string, data: object) =>
+    ((await post(page, `${base}/${path}`, data)) as { id: string }).id;
+
+  await page.goto('/vendas/turnos?mes=2025-03');
+  await expect(page.getByText('Nenhum turno em março de 2025.')).toBeVisible();
+  await expectAccessible(page);
+
+  const accountId = await create('financial-accounts', {
+    ...{ name: 'Carteira', kind: 'CASH', openingBalance: '0', openingDate: '2025-01-01' },
+  });
+  const categoryId = await create('financial-categories', { name: 'Corridas', kind: 'INCOME' });
+  const billCategoryId = await create('financial-categories', { name: 'Casa', kind: 'EXPENSE' });
+  for (const [description, amount] of [
+    ['Aluguel', '750'],
+    ['Internet', '250'],
+  ]) {
+    await create('recurring-titles', {
+      ...{ id: randomUUID(), categoryId: billCategoryId, amount, description },
+      startDate: todayInBrazil(),
+    });
+  }
+  // Gasta R$ 0,60 por km.
+  const vehicleId = await create('vehicles', {
+    ...{ id: randomUUID(), name: 'Gol', odometer: 50_000 },
+    fuels: [{ fuel: 'GASOLINE', consumption: '10', fuelPrice: '6' }],
+  });
+  // O km não pode ser menor que um já anotado: os dois turnos são de agora há pouco.
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+  const start = minutesAgo(9);
+  const day = todayInBrazil(start);
+  /** Turno de 100 km, com uma corrida de 80 km. */
+  const drive = async (startedAt: Date, endedAt: Date, odometer: number, amount: string) => {
+    const shiftId = await create('driver-shifts', {
+      ...{ id: randomUUID(), vehicleId, odometer, startedAt },
+    });
+    await create(`driver-shifts/${shiftId}/trips`, {
+      ...{ id: randomUUID(), occurredAt: startedAt, amount, kilometers: '80' },
+    });
+    await create(`driver-shifts/${shiftId}/closing`, {
+      ...{ id: randomUUID(), odometer: odometer + 100, endedAt },
+      income: {
+        ...{ id: randomUUID(), categoryId, saleDate: day },
+        payment: { when: 'NOW', accountId },
+      },
+    });
+  };
+  await drive(start, minutesAgo(8), 50_000, '460');
+  await drive(minutesAgo(7), minutesAgo(6), 50_100, '160');
+  await create('driver-shifts', {
+    ...{ id: randomUUID(), vehicleId, odometer: 50_200, startedAt: minutesAgo(5) },
+  });
+
+  // A meta: R$ 1.000 de contas e R$ 3.000 para a pessoa, em 20 dias.
+  await page.goto(`/vendas/turnos?mes=${day.slice(0, 7)}`);
+  await expect(page.getByText(`Turno aberto desde ${formatDate(day)}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Definir a meta' }).click();
+  await page.getByLabel('Quanto quer ganhar por mês').fill('3000.5');
+  await page.getByLabel('Quantos dias trabalha por mês').fill('20');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'como 3.000,00' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Quanto quer ganhar por mês').fill('3.000,00');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  const goal = page.getByRole('region', { name: 'Meta' });
+  await expect(goal).toContainText('R$ 200,00');
+  await expect(goal).toContainText('12,5% da meta do mês, em 1 de 20 dias');
+
+  // Sobraram R$ 400 e R$ 100, e o turno aberto ainda não tem corridas: três quartos para o aluguel.
+  const split = page.getByRole('region', { name: 'Divisão entre as contas' });
+  await expect(split.getByRole('listitem').first()).toContainText('R$ 375,00 de R$ 750,00');
+  await expect(split.getByRole('listitem').last()).toContainText('R$ 125,00 de R$ 250,00');
+  await expect(split).toContainText('Falta para as contas: R$ 500,00');
+
+  const today = page.getByRole('table', { name: 'Dia a dia' }).getByRole('row').last();
+  await expect(today).toContainText(formatDate(day));
+  await expect(today).toContainText('Turno aberto');
+  await expect(page.getByRole('region', { name: 'Por semana' })).toContainText('R$ 620,00');
+  await expectAccessible(page);
+
+  const time = timeInBrazil(start);
+  await page
+    .getByRole('link', { name: `Ver corridas do turno de ${formatDate(day)}, às ${time}` })
+    .click();
+  await expect(page.getByRole('heading', { name: `Turno de ${formatDate(day)}` })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Resultado' })).toContainText('Lucro: R$ 400,00');
+  await expect(page.getByRole('region', { name: 'Quilometragem' })).toContainText('20 km');
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Ver no Financeiro' }).click();
+  await expect(page).toHaveURL(`/financeiro?mes=${day.slice(0, 7)}`);
+});

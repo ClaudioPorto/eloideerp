@@ -8,7 +8,7 @@ export const PASSWORD = 'primeira-senha-1';
 export async function post(page: Page, path: string, data: object): Promise<unknown> {
   const headers = { Origin: 'http://localhost:3000' };
   const response = await page.request.post(`/api/v1/${path}`, { data, headers });
-  expect(response.ok()).toBe(true);
+  expect(response.ok(), await response.text()).toBe(true);
   return response.json();
 }
 

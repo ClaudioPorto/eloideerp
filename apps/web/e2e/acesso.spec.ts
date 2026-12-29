@@ -1411,6 +1411,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     '/vendas/produtos',
     '/vendas/estoque',
     '/vendas/veiculos',
+    '/vendas/turnos',
     '/vendas/estoque/previsao',
     '/avisos',
     '/busca',
