@@ -58,6 +58,12 @@ import { TitlesService } from './titles/titles.service.ts';
     SalesService,
     SearchService,
   ],
-  exports: [CategoriesService, ContactsService, ResultService, SalesService],
+  exports: [
+    CategoriesService,
+    ContactsService,
+    RecurringTitlesService,
+    ResultService,
+    SalesService,
+  ],
 })
 export class FinancialModule {}

@@ -249,7 +249,7 @@ async function costFinder(
   const vehicles = await vehicleCostsOf(tx, { tenantId, companyId });
   return ({ vehicleId }: QuoteWithItems, item: Item) =>
     vehicleId && isTrip(item)
-      ? (vehicles.get(vehicleId) ?? null)
+      ? (vehicles.get(vehicleId)?.perKm ?? null)
       : (products.get(item.productId ?? '')?.unit ?? null);
 }
 

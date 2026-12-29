@@ -74,6 +74,15 @@ export class RecurringTitlesService {
     });
   }
 
+  /** Soma das despesas que se repetem todo mês. */
+  async monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
+    const { _sum } = await tx.recurringTitle.aggregate({
+      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null },
+      _sum: { amount: true },
+    });
+    return _sum.amount ?? new Prisma.Decimal(0);
+  }
+
   /**
    * Cria os títulos das contas fixas até `DAYS_AHEAD` dias à frente, com os atrasados desde a última
    * leitura. A linha da conta fixa fica bloqueada até o fim da transação: quem chega junto espera

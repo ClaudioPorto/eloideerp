@@ -65,6 +65,8 @@ type Row = Record<string, unknown>;
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
 const UNIQUE_VALUES: Record<string, Row> = {
   agreement: { number: 999 },
+  // Cancelado, não disputa o lugar do turno aberto do veículo.
+  driver_shift: { cancelled_at: '2025-01-10', sale_entry_id: null, sale_title_id: null },
   establishment: { cnpj: '11222333000181' },
   financial_category: { name: 'Outro nome' },
   product: { name: 'Outro nome' },

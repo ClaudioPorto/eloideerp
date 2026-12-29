@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
 import type { TenantTransaction } from '../../../shared/database/database.service.ts';
 import { CategoriesService } from '../categories/categories.service.ts';
@@ -44,7 +44,8 @@ interface Movement {
 }
 
 export interface SaleOrigin {
-  contactId: string;
+  /** Nulo se não há um cliente só, como em um turno de corridas. */
+  contactId: string | null;
   amount: Prisma.Decimal;
   description: string;
 }
@@ -84,8 +85,19 @@ export class SalesService {
     return this.#record(tx, target, purchase, payment);
   }
 
-  /** Estorna ou cancela o que `recordPurchase` gravou. Com pagamento de parcela, recusa. */
-  async undoPurchase(
+  /** Recusa um `id` que já gravou algo, mesmo estornado: a nova receita se perderia nele. */
+  async requireNew(tx: TenantTransaction, tenantId: string, id: string) {
+    const where = { tenantId_id: { tenantId, id } };
+    const existing =
+      (await tx.financialEntry.findUnique({ where })) ??
+      (await tx.financialTitle.findUnique({ where }));
+    if (existing) {
+      throw new ConflictException('Isto já foi gravado. Atualize a página para conferir.');
+    }
+  }
+
+  /** Estorna ou cancela o que `record` ou `recordPurchase` gravou. Com parcela paga, recusa. */
+  async undo(
     tx: TenantTransaction,
     target: CompanyTarget,
     { entryId, titleId }: { entryId: string | null; titleId: string | null },

@@ -404,6 +404,12 @@ export class VehiclesService {
       const log = await tx.vehicleLog.findFirst({ where: { tenantId, vehicleId, id } });
       if (!log) throw new NotFoundException('Registro não encontrado.');
       if (log.cancelledAt) return readVehicle(tx, target, vehicleId);
+      const shift = await tx.driverShift.findFirst({
+        where: { tenantId, cancelledAt: null, OR: [{ startLogId: id }, { endLogId: id }] },
+      });
+      if (shift) {
+        throw new ConflictException('Este km é de um turno. Reabra ou cancele o turno.');
+      }
       if (vehicle.logs.length === 1) {
         throw new ConflictException(
           'Este é o único km anotado deste veículo. Anote o certo antes de desfazer.',
@@ -430,17 +436,17 @@ export class VehiclesService {
   }
 }
 
-type Scope = Omit<CompanyTarget, 'userId'>;
+export type Scope = Omit<CompanyTarget, 'userId'>;
 
-const alreadyRecorded = () =>
+export const alreadyRecorded = () =>
   new ConflictException('Isto já foi gravado com outros dados. Atualize a página para conferir.');
 
 /** Mudanças nos veículos da empresa vão uma de cada vez: só um é o principal. */
-const lockVehicles = (tx: TenantTransaction, { tenantId, companyId }: Scope) =>
+export const lockVehicles = (tx: TenantTransaction, { tenantId, companyId }: Scope) =>
   tx.$executeRaw`
     SELECT pg_advisory_xact_lock(hashtextextended(${`vehicles:${tenantId}:${companyId.toLowerCase()}`}, 0))`;
 
-async function requireVehicle(
+export async function requireVehicle(
   tx: TenantTransaction,
   { tenantId, companyId }: Scope,
   id: string,
@@ -543,7 +549,7 @@ function requirePast(installedAtKm: number, odometer: number) {
 }
 
 /** O painel só anda para a frente. No mesmo dia, a ordem não importa. */
-function requireInOrder({ logs }: VehicleWithRelated, date: string, odometer: number) {
+export function requireInOrder({ logs }: VehicleWithRelated, date: string, odometer: number) {
   for (const log of logs) {
     const other = fromDbDate(log.logDate);
     if ((other < date && odometer < log.odometer) || (other > date && odometer > log.odometer)) {
@@ -570,7 +576,13 @@ async function keepOneMain(tx: TenantTransaction, { tenantId, companyId }: Scope
   });
 }
 
-/** Viagens vendidas com cada veículo: o que foi cobrado por km. */
+interface SoldTrip {
+  date: Date;
+  kilometers: Prisma.Decimal;
+  recordedAt: Date;
+}
+
+/** Viagens vendidas com cada veículo, em orçamentos e em turnos: o que foi cobrado por km. */
 async function tripsOf(tx: TenantTransaction, tenantId: string, vehicleIds: string[]) {
   const quotes = await tx.quote.findMany({
     where: { tenantId, vehicleId: { in: vehicleIds }, approvedAt: { not: null } },
@@ -581,7 +593,27 @@ async function tripsOf(tx: TenantTransaction, tenantId: string, vehicleIds: stri
       items: { where: { product: { unit: 'KILOMETER' } }, select: { quantity: true } },
     },
   });
-  return Map.groupBy(quotes, ({ vehicleId }) => vehicleId!);
+  const rides = await tx.driverTrip.findMany({
+    where: { tenantId, cancelledAt: null, shift: { vehicleId: { in: vehicleIds } } },
+    select: {
+      occurredAt: true,
+      kilometers: true,
+      createdAt: true,
+      shift: { select: { vehicleId: true } },
+    },
+  });
+  const trips = new Map<string, SoldTrip[]>(vehicleIds.map((id) => [id, []]));
+  for (const { vehicleId, saleDate, approvedAt, items } of quotes) {
+    for (const { quantity } of items) {
+      const trip = { date: saleDate!, kilometers: quantity, recordedAt: approvedAt! };
+      trips.get(vehicleId!)!.push(trip);
+    }
+  }
+  for (const { shift, occurredAt, kilometers, createdAt } of rides) {
+    const date = toDbDate(todayInBrazil(occurredAt));
+    trips.get(shift.vehicleId)!.push({ date, kilometers, recordedAt: createdAt });
+  }
+  return trips;
 }
 
 async function readVehicle(tx: TenantTransaction, scope: Scope, id: string) {
@@ -619,14 +651,16 @@ async function linkedCostsOf(
   return isLinked ? productCostsOf(tx, tenantId, companyId) : new Map();
 }
 
-/** Quanto custa cada km de cada veículo. `null` se falta o consumo ou o preço do combustível. */
-export async function vehicleCostsOf(
-  tx: TenantTransaction,
-  { tenantId, companyId }: Scope,
-): Promise<Map<string, Prisma.Decimal | null>> {
+/** Quanto custa cada km de cada veículo. Nulos se falta o consumo ou o preço do combustível. */
+export async function vehicleCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
   const vehicles = await tx.vehicle.findMany({ where: { tenantId, companyId }, include: RELATED });
   const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
-  return new Map(vehicles.map((vehicle) => [vehicle.id, costsOf(vehicle, products).perKm]));
+  return new Map(
+    vehicles.map((vehicle) => {
+      const { variable, perKm } = costsOf(vehicle, products);
+      return [vehicle.id, { variable, perKm }];
+    }),
+  );
 }
 
 const readingsOf = ({ logs }: VehicleWithRelated) =>
@@ -668,8 +702,6 @@ function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
   };
 }
 
-type SoldTrips = Awaited<ReturnType<typeof tripsOf>> extends Map<string, infer List> ? List : never;
-
 const productToView = (product: VehicleWithRelated['fuelProduct']) =>
   product && {
     id: product.id,
@@ -686,18 +718,16 @@ const fuelUseToView = (use: FuelUse) => ({
   isMeasured: use.isMeasured,
 });
 
-function toView(vehicle: VehicleWithRelated, sold: SoldTrips, products: ProductCosts) {
+function toView(vehicle: VehicleWithRelated, sold: SoldTrip[], products: ProductCosts) {
   const { uses, savings, parts, variable, fixed, perKm } = costsOf(vehicle, products);
   const last = vehicle.logs.reduce((a, b) =>
     b.odometer > a.odometer || (b.odometer === a.odometer && b.createdAt > a.createdAt) ? b : a,
   );
-  const trips = sold.flatMap(({ saleDate, approvedAt, items }) =>
-    items.map(({ quantity }): Trip => ({
-      date: fromDbDate(saleDate!),
-      kilometers: quantity,
-      isAfterReading: saleDate! >= last.logDate && approvedAt! > last.createdAt,
-    })),
-  );
+  const trips = sold.map(({ date, kilometers, recordedAt }): Trip => ({
+    date: fromDbDate(date),
+    kilometers,
+    isAfterReading: date >= last.logDate && recordedAt > last.createdAt,
+  }));
   const { dailyKm, ...mileage } = mileageOf(readingsOf(vehicle), trips, todayInBrazil());
   return {
     id: vehicle.id,

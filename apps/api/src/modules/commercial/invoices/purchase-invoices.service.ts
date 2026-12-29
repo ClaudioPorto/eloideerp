@@ -209,7 +209,7 @@ export class PurchaseInvoicesService {
         WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
       const invoice = await requireInvoice(tx, target, id);
       if (invoice.cancelledAt) return toView(invoice);
-      await this.sales.undoPurchase(
+      await this.sales.undo(
         tx,
         target,
         { entryId: invoice.expenseEntryId, titleId: invoice.expenseTitleId },

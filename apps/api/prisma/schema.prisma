@@ -178,6 +178,13 @@ enum AuditAction {
   VEHICLE_PART_CHANGED
   VEHICLE_LOG_RECORDED
   VEHICLE_LOG_CANCELLED
+  DRIVER_SHIFT_OPENED
+  DRIVER_SHIFT_CLOSED
+  DRIVER_SHIFT_REOPENED
+  DRIVER_SHIFT_CANCELLED
+  DRIVER_TRIP_RECORDED
+  DRIVER_TRIP_CANCELLED
+  DRIVER_GOAL_CHANGED
   APPOINTMENT_CREATED
   APPOINTMENT_CHANGED
   AGREEMENT_CREATED
@@ -268,6 +275,7 @@ model Company {
   purchaseOrders       PurchaseOrder[]
   purchaseInvoices     PurchaseInvoice[]
   vehicles             Vehicle[]
+  driverGoal           DriverGoal?
   appointments         Appointment[]
   agreements           Agreement[]
 
@@ -581,6 +589,7 @@ model FinancialEntry {
   purchaseOrder    PurchaseOrder?
   purchaseInvoice  PurchaseInvoice?
   vehicleLog       VehicleLog?
+  driverShift      DriverShift?
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -648,6 +657,7 @@ model FinancialTitle {
   purchaseOrder     PurchaseOrder?
   purchaseInvoice   PurchaseInvoice?
   vehicleLog        VehicleLog?
+  driverShift       DriverShift?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, categoryId, kind, competenceDate], map: "financial_title_settlement_key")
@@ -1118,6 +1128,8 @@ model User {
   purchaseOrders         PurchaseOrder[]
   purchaseInvoices       PurchaseInvoice[]
   vehicleLogs            VehicleLog[]
+  driverShifts           DriverShift[]
+  driverTrips            DriverTrip[]
   appointments           Appointment[]
   agreements             Agreement[]
 
@@ -1537,6 +1549,7 @@ model Vehicle {
   parts         VehiclePart[]
   logs          VehicleLog[]
   quotes        Quote[]
+  driverShifts  DriverShift[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1651,6 +1664,8 @@ model VehicleLog {
   expenseTitle   FinancialTitle? @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
   author         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   movements      StockMovement[]
+  startedShifts  DriverShift[]   @relation("DriverShiftStart")
+  endedShifts    DriverShift[]   @relation("DriverShiftEnd")
 
   @@id([tenantId, id])
   @@unique([tenantId, expenseEntryId])
@@ -1658,6 +1673,86 @@ model VehicleLog {
   @@index([tenantId, vehicleId, logDate])
   @@index([tenantId, vehicleId, partId])
   @@map("vehicle_log")
+  @@schema("public")
+}
+
+/// Turno de quem dirige: do km em que saiu ao km em que voltou. O km fica nos registros do veículo.
+model DriverShift {
+  tenantId          String          @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não abra dois turnos.
+  id                String          @db.Uuid
+  companyId         String          @map("company_id") @db.Uuid
+  vehicleId         String          @map("vehicle_id") @db.Uuid
+  startedAt         DateTime        @map("started_at") @db.Timestamptz(3)
+  startLogId        String          @map("start_log_id") @db.Uuid
+  /// Nulo enquanto o turno está aberto.
+  endedAt           DateTime?       @map("ended_at") @db.Timestamptz(3)
+  endLogId          String?         @map("end_log_id") @db.Uuid
+  /// Custo de cada km no fechamento: mudar o custo depois não muda o lucro do turno.
+  costPerKm         Decimal?        @map("cost_per_km") @db.Decimal(15, 6)
+  /// Só combustível e desgaste, sem o que se paga rodando ou não.
+  variableCostPerKm Decimal?        @map("variable_cost_per_km") @db.Decimal(15, 6)
+  /// A receita do turno inteiro, se já recebida.
+  saleEntryId       String?         @map("sale_entry_id") @db.Uuid
+  /// A receita do turno inteiro, se a receber. Parcelada, é a primeira parcela.
+  saleTitleId       String?         @map("sale_title_id") @db.Uuid
+  cancelledAt       DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  createdBy         String          @map("created_by") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  vehicle           Vehicle         @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "driver_shift_vehicle_fkey")
+  startLog          VehicleLog      @relation("DriverShiftStart", fields: [tenantId, startLogId], references: [tenantId, id], onDelete: Restrict)
+  endLog            VehicleLog?     @relation("DriverShiftEnd", fields: [tenantId, endLogId], references: [tenantId, id], onDelete: Restrict)
+  saleEntry         FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
+  saleTitle         FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
+  author            User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  trips             DriverTrip[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, saleEntryId])
+  @@unique([tenantId, saleTitleId])
+  @@index([tenantId, vehicleId])
+  @@index([tenantId, companyId, startedAt])
+  @@index([tenantId, startLogId])
+  @@index([tenantId, endLogId])
+  @@map("driver_shift")
+  @@schema("public")
+}
+
+/// Corrida de um turno. Não guarda de onde nem para onde foi.
+model DriverTrip {
+  tenantId    String      @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não registre duas vezes.
+  id          String      @db.Uuid
+  companyId   String      @map("company_id") @db.Uuid
+  shiftId     String      @map("shift_id") @db.Uuid
+  occurredAt  DateTime    @map("occurred_at") @db.Timestamptz(3)
+  /// Quanto a pessoa recebe por ela.
+  amount      Decimal     @db.Decimal(15, 2)
+  kilometers  Decimal     @db.Decimal(9, 3)
+  cancelledAt DateTime?   @map("cancelled_at") @db.Timestamptz(3)
+  createdBy   String      @map("created_by") @db.Uuid
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  shift       DriverShift @relation(fields: [tenantId, companyId, shiftId], references: [tenantId, companyId, id], onDelete: Restrict, map: "driver_trip_shift_fkey")
+  author      User        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@index([tenantId, shiftId])
+  @@map("driver_trip")
+  @@schema("public")
+}
+
+/// Quanto a pessoa quer ganhar por mês dirigindo e em quantos dias. Uma por empresa.
+model DriverGoal {
+  tenantId      String  @map("tenant_id") @db.Uuid
+  companyId     String  @map("company_id") @db.Uuid
+  /// Além das contas do mês.
+  monthlyIncome Decimal @map("monthly_income") @db.Decimal(15, 2)
+  daysPerMonth  Int     @map("days_per_month")
+  company       Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, companyId])
+  @@map("driver_goal")
   @@schema("public")
 }
 

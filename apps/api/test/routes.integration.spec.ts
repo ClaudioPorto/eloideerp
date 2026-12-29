@@ -430,6 +430,65 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     vehicleId,
     logId,
   }) => ({ path: `/v1/companies/${companyId}/vehicles/${vehicleId}/logs/${logId}/cancellation` }),
+  'GET /v1/companies/:companyId/driver-goal': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/driver-goal`,
+  }),
+  'PUT /v1/companies/:companyId/driver-goal': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/driver-goal`,
+    body: { monthlyIncome: '3000', daysPerMonth: 20 },
+  }),
+  'GET /v1/companies/:companyId/driver-shifts': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts?month=2025-01`,
+  }),
+  'POST /v1/companies/:companyId/driver-shifts': ({ companyId, vehicleId }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts`,
+    body: { id: randomUUID(), vehicleId, startedAt: new Date().toISOString(), odometer: 2000 },
+  }),
+  'GET /v1/companies/:companyId/driver-shifts/:shiftId': ({ companyId, shiftId }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${shiftId}`,
+  }),
+  'POST /v1/companies/:companyId/driver-shifts/:shiftId/trips': ({ companyId, shiftId }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${shiftId}/trips`,
+    body: { id: randomUUID(), occurredAt: new Date().toISOString(), amount: '20', kilometers: '5' },
+  }),
+  'POST /v1/companies/:companyId/driver-shifts/:shiftId/trips/:tripId/cancellation': ({
+    companyId,
+    shiftId,
+    tripId,
+  }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${shiftId}/trips/${tripId}/cancellation`,
+  }),
+  'POST /v1/companies/:companyId/driver-shifts/:shiftId/closing': ({
+    companyId,
+    shiftId,
+    categoryId,
+    accountId,
+  }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${shiftId}/closing`,
+    body: {
+      id: randomUUID(),
+      endedAt: new Date().toISOString(),
+      odometer: 1010,
+      income: {
+        id: randomUUID(),
+        categoryId,
+        saleDate: todayInBrazil(),
+        payment: { when: 'NOW', accountId },
+      },
+    },
+  }),
+  'POST /v1/companies/:companyId/driver-shifts/:shiftId/reopening': ({
+    companyId,
+    closedShiftId,
+  }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${closedShiftId}/reopening`,
+  }),
+  'POST /v1/companies/:companyId/driver-shifts/:shiftId/cancellation': ({
+    companyId,
+    emptyShiftId,
+  }) => ({
+    path: `/v1/companies/${companyId}/driver-shifts/${emptyShiftId}/cancellation`,
+  }),
   'GET /v1/companies/:companyId/recurring-titles': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/recurring-titles`,
   }),
@@ -539,6 +598,10 @@ interface Target {
   vehicleId: string;
   partId: string;
   logId: string;
+  shiftId: string;
+  closedShiftId: string;
+  emptyShiftId: string;
+  tripId: string;
   appointmentId: string;
   agreementId: string;
   productionId: string;
@@ -621,6 +684,10 @@ it.each(Object.entries(REQUESTS))(
       vehicleId: randomUUID(),
       partId: randomUUID(),
       logId: randomUUID(),
+      shiftId: randomUUID(),
+      closedShiftId: randomUUID(),
+      emptyShiftId: randomUUID(),
+      tripId: randomUUID(),
       appointmentId: randomUUID(),
       agreementId: randomUUID(),
       productionId: randomUUID(),

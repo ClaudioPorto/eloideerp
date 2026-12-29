@@ -6,6 +6,10 @@ import { AgreementsController } from './agreements/agreements.controller.ts';
 import { AgreementsService } from './agreements/agreements.service.ts';
 import { AppointmentsController } from './appointments/appointments.controller.ts';
 import { AppointmentsService } from './appointments/appointments.service.ts';
+import { DriverGoalController } from './driving/driver-goal.controller.ts';
+import { DriverGoalService } from './driving/driver-goal.service.ts';
+import { DriverShiftsController } from './driving/driver-shifts.controller.ts';
+import { DriverShiftsService } from './driving/driver-shifts.service.ts';
 import { PurchaseInvoicesController } from './invoices/purchase-invoices.controller.ts';
 import { PurchaseInvoicesService } from './invoices/purchase-invoices.service.ts';
 import { ProductSuppliersService } from './products/product-suppliers.service.ts';
@@ -26,6 +30,8 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
   controllers: [
     AgreementsController,
     AppointmentsController,
+    DriverGoalController,
+    DriverShiftsController,
     ProductsController,
     PurchaseInvoicesController,
     PurchaseOrdersController,
@@ -36,6 +42,8 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
   providers: [
     AgreementsService,
     AppointmentsService,
+    DriverGoalService,
+    DriverShiftsService,
     ProductSuppliersService,
     ProductsService,
     PurchaseInvoicesService,
