@@ -185,6 +185,7 @@ class _Projection {
           'status': 'CLOSED',
           'endedAt': body['endedAt'],
           'endOdometer': body['odometer'],
+          'fuel': ?body['fuel'],
         });
         _tally(shift);
         _log(_vehicleOf(shift), {
@@ -347,6 +348,7 @@ class _Projection {
       'id': operation.id,
       'status': 'OPEN',
       'vehicle': {'id': vehicle['id'], 'name': vehicle['name']},
+      'fuel': body['fuel'],
       'startedAt': body['startedAt'],
       'endedAt': null,
       'startOdometer': body['odometer'],
@@ -361,11 +363,20 @@ class _Projection {
     });
   }
 
+  /// Custo de cada km com o combustível do turno. Se o veículo não o usa mais, vale o principal.
+  static ({String? perKm, String? variable}) _costWith(Json? vehicle, String? fuel) {
+    final fuels = (vehicle?['fuels'] as List? ?? const []).cast<Json>();
+    final use = fuels.where((item) => item['fuel'] == fuel).firstOrNull;
+    // A cópia de um app mais antigo só tem o custo com o principal.
+    return use != null && use.containsKey('vehicleCostPerKm')
+        ? (perKm: use['vehicleCostPerKm'], variable: use['vehicleVariableCostPerKm'])
+        : (perKm: vehicle?['costPerKm'], variable: vehicle?['variableCostPerKm']);
+  }
+
   /// Refaz as contas do turno com o custo do veículo de agora, como a API ao fechar. O Financeiro só
   /// muda com a resposta dela: o app de quem dirige não o mostra.
   void _tally(Json shift) {
-    final vehicle = _vehicleOf(shift);
-    final String? perKm = vehicle?['costPerKm'];
+    final (:perKm, :variable) = _costWith(_vehicleOf(shift), shift['fuel']);
     String? costOf(String kilometers, String? cost) => cost == null
         ? null
         : fromCents(divideToEven(toParts(kilometers) * toParts(cost), BigInt.from(10).pow(10)));
@@ -390,7 +401,7 @@ class _Projection {
       'emptyKilometers': end == null ? null : subtractQuantities(kilometers, driven),
       'cost': cost,
       'profit': minus(revenue, cost),
-      'leftover': minus(revenue, costOf(kilometers, vehicle?['variableCostPerKm'])),
+      'leftover': minus(revenue, costOf(kilometers, variable)),
     });
   }
 

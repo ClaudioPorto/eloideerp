@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
+import { VehicleFuel } from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { moneySchema, positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { newSaleSchema, SaleRequest } from '../../financial/index.ts';
@@ -23,12 +24,14 @@ const instant = (message: string) =>
     );
 
 const ODOMETER_MESSAGE = 'Informe o km do painel, sem casas decimais.';
+const fuel = z.enum(VehicleFuel, 'Escolha o combustível.').optional();
 const odometer = z.int(ODOMETER_MESSAGE).min(0, ODOMETER_MESSAGE).max(MAX_KM, ODOMETER_MESSAGE);
 
 export const newShiftSchema: z.ZodType<NewShift> = z.object(
   {
     id,
     vehicleId: z.uuid('Escolha o veículo.').toLowerCase().optional(),
+    fuel,
     startedAt: instant('Informe quando o turno começou, até agora.'),
     odometer,
   },
@@ -53,6 +56,7 @@ export const shiftClosingSchema: z.ZodType<ShiftClosing> = z.object(
     id,
     endedAt: instant('Informe quando o turno terminou, até agora.'),
     odometer,
+    fuel,
     income: newSaleSchema.nullable().default(null),
   },
   'Dados inválidos.',
@@ -70,6 +74,7 @@ export const goalSchema: z.ZodType<GoalData> = z.object(
 
 const INSTANT = { format: 'date-time', example: '2026-12-29T18:00:00Z' };
 const MONEY = { example: '50.50', description: 'Texto, com ponto e duas casas decimais' };
+const FUEL = { enum: VehicleFuel, enumName: 'VehicleFuel' };
 const UNKNOWN = 'Nulo se falta o consumo ou o preço do combustível do veículo';
 const optional = (description: string) => ({
   type: String,
@@ -84,6 +89,9 @@ export class NewShiftRequest {
 
   @ApiProperty({ format: 'uuid', required: false, description: 'Sem ele, é o principal' })
   vehicleId?: string;
+
+  @ApiProperty({ ...FUEL, required: false, description: 'Sem ele, é o mais usado do veículo' })
+  fuel?: VehicleFuel;
 
   @ApiProperty(INSTANT)
   startedAt!: string;
@@ -121,6 +129,12 @@ export class ShiftClosingRequest {
 
   @ApiProperty({ example: 52_430, description: 'Km do painel na volta' })
   odometer!: number;
+
+  @ApiProperty({
+    ...{ ...FUEL, required: false },
+    description: 'O que mais se usou, se não foi o da abertura',
+  })
+  fuel?: VehicleFuel;
 
   @ApiProperty({
     type: SaleRequest,
@@ -214,6 +228,12 @@ export class ShiftResponse {
 
   @ApiProperty({ type: ShiftVehicleResponse })
   vehicle!: ShiftVehicleResponse;
+
+  @ApiProperty({
+    ...{ ...FUEL, type: String, nullable: true },
+    description: 'O que vale no custo. Nulo em turnos antigos: era o mais usado do veículo',
+  })
+  fuel!: VehicleFuel | null;
 
   @ApiProperty(INSTANT)
   startedAt!: string;

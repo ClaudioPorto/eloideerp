@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:eloide_mobile/driver/driver_app.dart';
 import 'package:eloide_mobile/driver/shift.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
+import 'package:eloide_mobile/vehicles.dart' show Fuel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -173,6 +174,94 @@ void main() {
       'payment': {'when': 'NOW', 'accountId': 'a1'},
     });
     expect(api.sync.unsent, isEmpty);
+  });
+
+  testWidgets('escolhe o combustível do turno, e o custo é o dele', (tester) async {
+    final fuels = [
+      {
+        ...fuel('GASOLINE', consumption: '10', price: '6', costPerKm: '0.6', saving: '0'),
+        ...{'vehicleCostPerKm': '0.9', 'vehicleVariableCostPerKm': '0.7'},
+      },
+      {
+        ...fuel(
+          'GAS',
+          consumption: '12',
+          price: '4.8',
+          costPerKm: '0.4',
+          saving: '0.2',
+          isCheapest: true,
+        ),
+        ...{'vehicleCostPerKm': '0.7', 'vehicleVariableCostPerKm': '0.5'},
+      },
+    ];
+    final api = _api({
+      'GET companies/c1/vehicles': [vehicle('gol', 'Gol', isMain: true, fuels: fuels)],
+      // O último turno foi com gás.
+      'GET $_shifts': [
+        {
+          ..._shift(startedAt: DateTime.now().subtract(const Duration(days: 1)), closed: true),
+          'fuel': 'GAS',
+        },
+      ],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await tap(tester, button('Abrir turno'));
+    expect(find.text('O mais barato: R\$\u00A00,40 de combustível por km'), findsOneWidget);
+    await expectAccessible(tester);
+    await tester.enterText(field('Km do painel agora'), '50.010');
+    await tap(tester, button('Abrir turno').last);
+    expect(find.text('Gás (GNV)'), findsOneWidget);
+    await tap(tester, find.byType(FloatingActionButton));
+    await tester.enterText(field('Quanto você recebe (R\$)'), '32');
+    await tester.enterText(field('Km no fim'), '50.020');
+    await tap(tester, button('Registrar corrida'));
+    // 10 km × 0,70.
+    expect(find.text('R\$\u00A025,00'), findsOneWidget);
+
+    await tap(tester, button('Fechar turno'));
+    await tester.enterText(field('Km do painel agora'), '50.030');
+    await tap(tester, find.text('Gasolina'));
+    await expectAccessible(tester);
+    await tap(tester, button('Fechar turno').last);
+    final shift = api.sync.workspace!.shifts.first;
+    // 20 km × 0,90.
+    expect((shift.fuel, shift.profit, shift.leftover), (Fuel.gasoline, '14.00', '18.00'));
+    final sent = [for (final operation in api.sync.unsent) operation.body['fuel']];
+    expect(sent, ['GAS', null, 'GASOLINE']);
+  });
+
+  testWidgets('avisa da troca e registra sem internet, também durante o turno', (tester) async {
+    final api = _api({
+      'GET $_shifts': [_shift(startedAt: DateTime.now().subtract(const Duration(hours: 1)))],
+    });
+    await open(tester, api);
+    api.offline = true;
+    await reveal(tester, button('Abastecimento ou troca'));
+    expect(find.textContaining('Faltam 500\u00A0km'), findsOneWidget);
+    await expectAccessible(tester);
+    await tap(tester, find.text('Troca de óleo, Gol'));
+    await tester.enterText(field('Km do painel'), '50.020');
+    await tap(tester, find.text('Registrar o valor no Financeiro'));
+    await tap(tester, button('Salvar'));
+    expect(find.text('Troca de óleo, Gol'), findsNothing);
+
+    await tap(tester, button('Abastecimento ou troca'));
+    await tester.enterText(field('Km do painel'), '50.025');
+    await tester.enterText(field('Quantos litros?'), '10');
+    await tester.enterText(field('Valor pago (R\$)'), '60');
+    await tap(tester, find.text('Registrar o valor no Financeiro'));
+    await tap(tester, button('Salvar'));
+    final logs = [for (final operation in api.sync.unsent) operation.body];
+    expect(logs.map((log) => log['kind']), ['REPLACEMENT', 'REFUEL']);
+    expect(logs.first['partId'], 'oleo');
+
+    // O painel já passou do km da última corrida.
+    await reveal(tester, button('Fechar turno'), up: true);
+    await tap(tester, button('Fechar turno'));
+    await tester.enterText(field('Km do painel agora'), '50.024');
+    await tap(tester, button('Fechar turno').last);
+    expect(find.text('O painel já marcava 50.025\u00A0km.'), findsOneWidget);
   });
 
   testWidgets('uma corrida recusada segura o fechamento', (tester) async {

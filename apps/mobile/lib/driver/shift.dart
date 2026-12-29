@@ -1,5 +1,6 @@
 import '../api/models.dart';
 import '../format.dart';
+import '../vehicles.dart';
 
 /// Depois de tantas horas, é provável que a pessoa tenha esquecido de fechar o turno.
 const _longShift = Duration(hours: 16);
@@ -33,6 +34,10 @@ class Shift {
     : id = json['id'],
       isOpen = json['status'] == 'OPEN',
       vehicle = Option.fromJson(json['vehicle']),
+      fuel = switch (json['fuel']) {
+        final code? => Fuel.parse(code),
+        null => null,
+      },
       startedAt = DateTime.parse(json['startedAt']),
       endedAt = DateTime.tryParse(json['endedAt'] ?? ''),
       startOdometer = json['startOdometer'],
@@ -52,6 +57,9 @@ class Shift {
   final String id;
   final bool isOpen;
   final Option vehicle;
+
+  /// O que vale no custo. `null` nos turnos antigos: era o mais usado do veículo.
+  final Fuel? fuel;
   final DateTime startedAt;
   final DateTime? endedAt;
   final int startOdometer;
@@ -111,6 +119,12 @@ class Goal {
 
   /// Para as contas e para a pessoa.
   final String? dailyTarget;
+}
+
+/// Combustível que já vem escolhido: o do último turno do veículo ou, sem ele, o mais usado.
+VehicleFuel usualFuel(Vehicle vehicle, List<Shift> shifts) {
+  final last = shifts.where((shift) => shift.vehicle.id == vehicle.id).firstOrNull?.fuel;
+  return vehicle.fuels.firstWhere((item) => item.fuel == last, orElse: () => vehicle.fuels.first);
 }
 
 /// O dia de trabalho: o turno aberto e os que começaram no mesmo dia que ele, ou os de hoje.

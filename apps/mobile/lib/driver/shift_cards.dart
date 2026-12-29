@@ -40,6 +40,7 @@ class ShiftResult extends StatelessWidget {
         Amount('Custo dos km', cost, icon: Icons.south_east, color: Brand.acao),
       if (shift.profit case final profit?)
         Amount('Lucro', profit, icon: Icons.balance, strong: true),
+      if (shift.fuel case final fuel?) ItemLine('Combustível', fuel.title),
       ItemLine(shift.isOpen ? 'Rodados em corridas' : 'Rodados', formatDriven(shift.kilometers)),
       if (shift.emptyKilometers case final empty?) ItemLine('Sem passageiro', formatDriven(empty)),
       ...actions,
