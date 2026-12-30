@@ -119,13 +119,14 @@ async function Summary({ company, month, today, fiscal }: SummaryProps) {
       getMonthResults(company.id, { from: months[0]!, to: month }),
       getTitles(company.id),
       getEntries(company.id, month),
-      getNotices(company.id),
+      getNotices(company),
       fiscal ? getGrossRevenue(company.id, Number(month.slice(0, 4))) : null,
       fiscal ? getOpenObligations(company.id, today) : [],
     ]);
   if (!cashFlow || !result || !open || !entries) return null;
   const meiLimit = revenue?.meiLimit;
   const pending = [
+    ...activityPending(company),
     ...limitPending(meiLimit),
     ...duePending(open.titles, today),
     ...obligations.map((item): PendingItem => ({
@@ -253,6 +254,19 @@ function resultStats(
     },
   ];
 }
+
+/** Sem o ramo, o menu mostra o sistema inteiro. */
+const activityPending = ({ activities }: Company): PendingItem[] =>
+  activities.length === 0
+    ? [
+        {
+          id: 'ramo',
+          isUrgent: false,
+          text: 'Diga o que a sua empresa faz, para o menu mostrar só o que ela usa',
+          href: '/empresa',
+        },
+      ]
+    : [];
 
 /** Só aparece quando o limite está perto de acabar ou já passou. */
 const limitPending = (limit: MeiLimit | null | undefined): PendingItem[] =>

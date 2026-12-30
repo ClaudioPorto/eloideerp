@@ -39,7 +39,7 @@ export default async function CompareSuppliersPage() {
         Veja quem vende cada item mais barato e quem tem a melhor qualidade. O preço é sempre por
         unidade do estoque, e o frete fica à parte.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="STOCK">
         {(company) => <Comparison key={company.id} company={company} />}
       </Area>
     </>

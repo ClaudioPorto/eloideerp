@@ -44,6 +44,17 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
       taxRegime: 'SIMPLES_NACIONAL',
     },
   }),
+  'PUT /v1/companies/:companyId/activities': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/activities`,
+    body: { codes: ['9602501'] },
+  }),
+  'POST /v1/companies/:companyId/activities/lookup': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/activities/lookup`,
+  }),
+  'PUT /v1/companies/:companyId/features/:feature': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/features/VEHICLES`,
+    body: { enabled: false },
+  }),
   'GET /v1/companies/:companyId/financial-accounts': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-accounts`,
   }),

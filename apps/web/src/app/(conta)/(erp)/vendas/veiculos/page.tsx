@@ -31,7 +31,7 @@ export default async function VehiclesPage() {
       <PageHeader icon={Car} title="Veículos" parent={{ label: 'Cadastros' }}>
         Quanto cada veículo custa por km e a hora de trocar o óleo, os pneus e o que mais se gasta.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="VEHICLES">
         {(company) => <Vehicles key={company.id} company={company} />}
       </Area>
     </>

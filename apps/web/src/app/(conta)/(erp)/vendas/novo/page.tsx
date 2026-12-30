@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
 import { PageHeader } from '../../../../../components/page-header';
 import { todayInBrazil } from '../../../../../lib/dates';
+import { isEnabled } from '../../../../../lib/features';
 import {
   type Company,
   getContacts,
@@ -47,7 +48,9 @@ async function NewQuote({ company, source }: { company: Company; source: Quote |
       companyId={company.id}
       contacts={contacts.filter(({ archived }) => !archived)}
       products={products.filter(({ forSale, archived }) => forSale && !archived)}
-      vehicles={vehicles.filter(({ archived }) => !archived)}
+      vehicles={
+        isEnabled(company, 'VEHICLES') ? vehicles.filter(({ archived }) => !archived) : null
+      }
       today={todayInBrazil()}
       source={source}
     />

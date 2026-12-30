@@ -29,10 +29,23 @@ export interface Contract {
 
 export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
 
+/** Atividade econômica, pelo código CNAE sem pontuação. */
+export interface Activity {
+  code: string;
+  name: string;
+}
+
+/** Parte do sistema que depende do ramo da empresa. */
+export type Feature = 'VEHICLES' | 'DRIVER_SHIFTS' | 'APPOINTMENTS' | 'STOCK';
+
 export interface Company {
   id: string;
   legalName: string;
   establishments: { id: string; cnpj: string; tradeName: string | null }[];
+  /** A principal em primeiro. Vazia se a pessoa ainda não informou. */
+  activities: Activity[];
+  /** `suggested`: se o ramo usa. A escolha da pessoa vale mais. */
+  features: { feature: Feature; enabled: boolean; suggested: boolean }[];
 }
 
 export interface Profile {

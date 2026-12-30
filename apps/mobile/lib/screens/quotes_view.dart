@@ -20,8 +20,10 @@ class QuotesView extends StatelessWidget {
   final DateTime today;
   final ValueChanged<Quote> onOpen;
   final VoidCallback onProducts;
-  final VoidCallback onPurchases;
-  final VoidCallback onVehicles;
+
+  /// Nulos se a empresa não usa.
+  final VoidCallback? onPurchases;
+  final VoidCallback? onVehicles;
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -34,18 +36,22 @@ class QuotesView extends StatelessWidget {
         icon: const Icon(Icons.inventory_2_outlined),
         label: const Text('Produtos e estoque'),
       ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: onPurchases,
-        icon: const Icon(Icons.shopping_cart_outlined),
-        label: const Text('Compras'),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: onVehicles,
-        icon: const Icon(Icons.directions_car_outlined),
-        label: const Text('Veículos'),
-      ),
+      if (onPurchases != null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: onPurchases,
+          icon: const Icon(Icons.shopping_cart_outlined),
+          label: const Text('Compras'),
+        ),
+      ],
+      if (onVehicles != null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: onVehicles,
+          icon: const Icon(Icons.directions_car_outlined),
+          label: const Text('Veículos'),
+        ),
+      ],
       const SizedBox(height: 16),
       Section(
         title: 'Orçamentos esperando resposta',

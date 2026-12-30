@@ -47,9 +47,10 @@ class Notice {
 }
 
 List<Notice> noticesOf(Workspace workspace, DateTime today) => buildNotices(
-  catalog: workspace.catalog,
+  // O que está desligado para a empresa não avisa.
+  catalog: workspace.hasStock ? workspace.catalog : const [],
   contacts: workspace.contacts,
-  orders: workspace.purchaseOrders,
+  orders: workspace.hasStock ? workspace.purchaseOrders : const [],
   vehicles: workspace.vehicles,
   today: today,
 );

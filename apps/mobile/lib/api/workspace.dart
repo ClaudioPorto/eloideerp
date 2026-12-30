@@ -99,6 +99,8 @@ class Workspace {
     this.vehicles = const [],
     this.shifts = const [],
     this.goal,
+    this.hasVehicles = true,
+    this.hasStock = true,
     this.blocker,
   });
 
@@ -129,6 +131,10 @@ class Workspace {
 
   /// `null` fora do app de quem dirige.
   final Goal? goal;
+
+  /// O que o ramo da empresa usa ou a pessoa ligou no site. O app de quem dirige mostra sempre.
+  final bool hasVehicles;
+  final bool hasStock;
   final Blocker? blocker;
 
   /// O que se vende.
@@ -137,10 +143,10 @@ class Workspace {
       if (!product.archived && product.forSale) product,
   ];
 
-  /// O que tem o estoque controlado.
+  /// O que tem o estoque controlado. Vazia se o estoque está desligado.
   List<Product> get supplies => [
     for (final product in catalog)
-      if (!product.archived && !product.isService && product.tracksStock) product,
+      if (hasStock && !product.archived && !product.isService && product.tracksStock) product,
   ];
 
   /// Monta a empresa a partir de `snapshot`, com o que ainda não foi enviado.
@@ -161,6 +167,9 @@ class Workspace {
     }
     final Json company = snapshot['company'];
     final establishments = (company['establishments'] as List).cast<Json>();
+    final driving = snapshot['driverShifts'] != null;
+    bool shows(String feature) => driving || !_disabled(company).contains(feature);
+    final hasVehicles = shows('VEHICLES');
     final data = project(snapshot, operations, todayInBrazil());
     return Workspace._(
       sync: sync,
@@ -175,7 +184,9 @@ class Workspace {
       contacts: Contact.list(data['contacts']),
       catalog: Product.list(data['products']),
       purchaseOrders: PurchaseOrder.list(data['purchaseOrders']),
-      vehicles: Vehicle.list(data['vehicles']),
+      vehicles: hasVehicles ? Vehicle.list(data['vehicles']) : const [],
+      hasVehicles: hasVehicles,
+      hasStock: shows('STOCK'),
       shifts: Shift.list(data['driverShifts']),
       goal: switch (data['driverGoal']) {
         final Json goal => Goal.fromJson(goal),
@@ -183,6 +194,12 @@ class Workspace {
       },
     );
   }
+
+  /// Os dados guardados por uma versão anterior do app não dizem: nada fica escondido.
+  static Set<String> _disabled(Json company) => {
+    for (final item in (company['features'] as List? ?? const []).cast<Json>())
+      if (item['enabled'] == false) item['feature'] as String,
+  };
 
   /// Lê da API tudo o que o app usa, para funcionar depois sem internet. `me` já foi lido.
   static Future<Json> fetch(ApiClient api, Json me, DateTime today, {bool driving = false}) async {

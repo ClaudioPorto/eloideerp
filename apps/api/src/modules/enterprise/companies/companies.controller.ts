@@ -16,6 +16,7 @@ import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import { type Identity, IdentityProvider } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { ActivitiesResponse } from '../activities/activity.dto.ts';
 import { ProfileResponse } from '../profiles/profile.dto.ts';
 import { parseCnpj } from './cnpj.ts';
 import { CompaniesService, type NewCompany } from './companies.service.ts';
@@ -82,7 +83,7 @@ export class EstablishmentResponse {
   tradeName!: string | null;
 }
 
-export class CompanyResponse {
+export class CompanyResponse extends ActivitiesResponse {
   @ApiProperty({ format: 'uuid' })
   id!: string;
 

@@ -22,6 +22,7 @@ import {
   stockAlert,
   usersOf,
 } from '../../../../../../lib/stock';
+import { isEnabled } from '../../../../../../lib/features';
 import { describeMovement, originOf, signedStock } from '../../../../../../lib/stock-movements';
 import { UNITS } from '../../../../../../lib/units';
 import { formatUnitCost, isTrip, profitOf } from '../../../../../../lib/vehicles';
@@ -56,7 +57,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       <EditProduct companyId={company.id} product={product} />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Cost product={product} />
+        <Cost company={company} product={product} />
         {isProduct && <Stock company={company} product={product} />}
         {isProduct && product.tracksStock && <Forecast product={product} />}
         <Recipe company={company} product={product} products={products} />
@@ -96,7 +97,7 @@ interface SectionProps {
 }
 
 /** Quanto custa e quanto sobra em cada unidade. Só para a empresa. */
-function Cost({ product }: { product: Product }) {
+function Cost({ company, product }: SectionProps) {
   const { costing, unit, price, forSale, recipe } = product;
   const per = unit === 'UNIT' ? '' : ` por ${UNITS[unit].label}`;
   const sold = forSale ? price : null;
@@ -122,7 +123,7 @@ function Cost({ product }: { product: Product }) {
           )}
         </dl>
       )}
-      {isTrip(product) && (
+      {isTrip(product) && isEnabled(company, 'VEHICLES') && (
         <p>
           Nas viagens, vale o custo por km do veículo escolhido.{' '}
           <Link href="/vendas/veiculos" className={linkClass}>

@@ -92,7 +92,7 @@ export default async function StockPage() {
         Quanto você tem de cada produto. O estoque baixa sozinho quando você produz ou vende, e o
         sistema calcula quando repor.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="STOCK">
         {(company) => <Stock key={company.id} company={company} />}
       </Area>
     </>
