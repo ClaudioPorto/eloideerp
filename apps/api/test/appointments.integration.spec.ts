@@ -54,6 +54,8 @@ it('marca, sem duplicar, e lista na ordem do relógio', async () => {
     id: data.id,
     contact: { id: me.ana.id, name: 'Ana' },
     collaborator: null,
+    amount: null,
+    commissionPaid: false,
     title: 'Visita técnica',
     date: '2026-03-10',
     start: '09:00',

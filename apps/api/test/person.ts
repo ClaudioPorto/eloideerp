@@ -429,6 +429,7 @@ export class Person {
       .post(`${path}/contacts`)
       .send({
         ...{ name: 'Bia Fictícia', specialty: 'Cabeleireira' },
+        ...{ bond: 'COMMISSION', commissionRate: '40' },
         ...{ isCustomer: false, isSupplier: false, isCollaborator: true },
       })
       .expect(201);
@@ -444,6 +445,25 @@ export class Person {
         end: '10:00',
       })
       .expect(201);
+    // Dois serviços concluídos: um com a comissão paga, e outro que falta pagar.
+    const service = async () => {
+      const id = randomUUID();
+      await post('appointments', {
+        ...{ id, collaboratorId: collaborator.body.id as string, title: 'Corte fictício' },
+        ...{ date: '2025-01-16', start: '09:00', end: '10:00', status: 'DONE', amount: '100' },
+      });
+      return id;
+    };
+    const [paidServiceId, serviceId] = [await service(), await service()];
+    const commissionPaymentId = randomUUID();
+    await post(`collaborators/${collaborator.body.id}/commission-payments`, {
+      ...{ id: commissionPaymentId, appointmentIds: [paidServiceId] },
+      expense: {
+        ...{ id: randomUUID(), categoryId: expense.body.id as string, amount: '40' },
+        purchaseDate: '2025-01-17',
+        payment: { when: 'NOW', accountId: account.body.id as string },
+      },
+    });
     const agreement = await this.http
       .post(`${path}/agreements`)
       .send({
@@ -494,6 +514,9 @@ export class Person {
       tripId,
       appointmentId: appointment.body.id as string,
       collaboratorId: collaborator.body.id as string,
+      serviceId,
+      commissionPaymentId,
+      expenseCategoryId: expense.body.id as string,
       agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,

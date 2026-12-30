@@ -22,7 +22,13 @@ export function PurchaseFields({
   cards,
   categories,
   today,
-}: PurchaseOptions & { companyId: string; today: string }) {
+  event = 'compra',
+}: PurchaseOptions & {
+  companyId: string;
+  today: string;
+  /** O que está sendo pago, para o nome da data. */
+  event?: string;
+}) {
   const [origin, setOrigin] = useState<Origin>(
     accounts.some(({ kind }) => kind !== 'CASH') ? 'bank' : 'cash',
   );
@@ -58,7 +64,7 @@ export function PurchaseFields({
       {origin === 'card' && (
         <CardFields companyId={companyId} cards={cards} today={today} canRepeat={false} />
       )}
-      {origin === 'later' && <LaterFields event="compra" today={today} canRepeat={false} />}
+      {origin === 'later' && <LaterFields event={event} today={today} canRepeat={false} />}
     </>
   );
 }

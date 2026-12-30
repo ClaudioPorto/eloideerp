@@ -8,9 +8,16 @@ import { RowButton } from '../../../../components/row-button';
 import { secondaryButtonClass } from '../../../../components/ui';
 import { APPOINTMENT_STATUS, confirmationLink, whoServes } from '../../../../lib/agenda';
 import { formatLongDay } from '../../../../lib/dates';
+import { formatReais } from '../../../../lib/money';
 import { changeAppointment } from '../../../../lib/sales-client';
 import type { Appointment, AppointmentStatus } from '../../../../lib/session';
-import { AppointmentFields, type People, readAppointment } from './appointment-form';
+import {
+  AppointmentFields,
+  type People,
+  PriceField,
+  readAppointment,
+  sendPrice,
+} from './appointment-form';
 import { STATUS_ICONS } from './status-icons';
 
 const CHOICES = Object.entries(APPOINTMENT_STATUS).map(([value, { label }]) => ({
@@ -89,7 +96,11 @@ function AppointmentDialogs({
       <FormDialog
         title={`Editar ${title}`}
         submitLabel="Salvar"
-        submit={(data) => changeAppointment(companyId, id, readAppointment(data))}
+        submit={(data) =>
+          sendPrice(data, (amount) =>
+            changeAppointment(companyId, id, { ...readAppointment(data), amount }),
+          )
+        }
         onClose={close}
       >
         <AppointmentFields
@@ -143,20 +154,28 @@ function StatusDialog({
   onEdit,
   onClose,
 }: StatusDialogProps) {
-  const { id, title, contact, date, start, end, place, notes } = appointment;
+  const { id, title, contact, date, start, end, place, notes, amount, commissionPaid } =
+    appointment;
   const [status, setStatus] = useState(appointment.status);
+  // Ao concluir com alguém do cadastro, o valor é a base da comissão.
+  const asksPrice = status === 'DONE' && appointment.collaborator !== null && !commissionPaid;
   const details = [
     ['Cliente', contact?.name],
     ['Quando', `${formatLongDay(date)}, das ${start} às ${end}`],
     ['Local', place],
     ['Quem atende', whoServes(appointment)],
+    ['Valor do serviço', amount && formatReais(amount)],
     ['Observações', notes],
   ].filter(([, value]) => value);
   return (
     <FormDialog
       title={title}
       submitLabel="Salvar situação"
-      submit={() => changeAppointment(companyId, id, { status })}
+      submit={(data) =>
+        asksPrice
+          ? sendPrice(data, (price) => changeAppointment(companyId, id, { status, amount: price }))
+          : changeAppointment(companyId, id, { status })
+      }
       onClose={onClose}
     >
       <dl className="flex flex-col gap-2 wrap-anywhere">
@@ -191,6 +210,13 @@ function StatusDialog({
         value={status}
         onChange={setStatus}
       />
+      {asksPrice && <PriceField amount={amount} />}
+      {commissionPaid && (
+        <p className="text-sm">
+          A comissão deste serviço já foi paga. Para mudar a situação, o valor ou quem atende,
+          desfaça antes o pagamento em Cadastros, Colaboradores.
+        </p>
+      )}
     </FormDialog>
   );
 }

@@ -8,6 +8,7 @@ import { ActiveChip } from '../../../../components/icon-tile';
 import { PageHeader } from '../../../../components/page-header';
 import { linkClass } from '../../../../components/ui';
 import { AGENDA_DAYS, agendaPath, dayPath, upcoming } from '../../../../lib/agenda';
+import { describeBond } from '../../../../lib/collaborators';
 import { addDays, timeInBrazil, todayInBrazil } from '../../../../lib/dates';
 import { formatDocument, formatPhone } from '../../../../lib/document';
 import { isEnabled } from '../../../../lib/features';
@@ -58,6 +59,7 @@ async function Collaborators({ company }: { company: Company }) {
         columns={[
           { key: 'name', label: 'Nome', sorts: true },
           { key: 'specialty', label: 'O que faz', sorts: true },
+          { key: 'bond', label: 'Vínculo', sorts: true },
           { key: 'phone', label: 'Telefone' },
           ...(hasAgenda
             ? [
@@ -76,21 +78,27 @@ async function Collaborators({ company }: { company: Company }) {
         empty="Nenhum colaborador cadastrado ainda. Só o nome é obrigatório."
         rows={collaborators.map((collaborator) => {
           const { id, name, specialty, document, email, phone, archived } = collaborator;
+          const bond = describeBond(collaborator);
           const isTheirs = (item: (typeof around)[number]) => item.collaborator?.id === id;
           const marked = next.filter(isTheirs).length;
           const done = around.filter((item) => isTheirs(item) && item.status === 'DONE').length;
           return {
             id,
             search: [
-              ...[name, specialty, email],
+              ...[name, specialty, bond, email],
               ...(document ? [document, formatDocument(document)] : []),
               ...(phone ? [phone, formatPhone(phone)] : []),
             ].join(' '),
-            sort: { name, specialty, next: marked, done },
+            sort: { name, specialty, bond, next: marked, done },
             filters: { status: statusOf(collaborator) },
             cells: {
-              name,
+              name: (
+                <Link href={`/colaboradores/${id}`} className={`${linkClass} inline-block py-1.5`}>
+                  {name}
+                </Link>
+              ),
               specialty,
+              bond,
               phone: phone && <Phone name={name} phone={phone} />,
               document: document && (
                 <span className="whitespace-nowrap">{formatDocument(document)}</span>

@@ -171,7 +171,15 @@ export type ContactData = Record<'name' | 'document' | 'email' | 'phone', string
   Partial<
     Pick<
       Contact,
-      'minOrder' | 'freight' | 'specialty' | 'isCustomer' | 'isSupplier' | 'isCollaborator'
+      | 'minOrder'
+      | 'freight'
+      | 'specialty'
+      | 'bond'
+      | 'commissionRate'
+      | 'rentedSpace'
+      | 'isCustomer'
+      | 'isSupplier'
+      | 'isCollaborator'
     >
   >;
 

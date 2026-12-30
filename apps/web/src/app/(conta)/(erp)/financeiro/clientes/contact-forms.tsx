@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { AddForm } from '../../../../../components/add-form';
 import { Checkbox } from '../../../../../components/checkbox';
-import { Field, text } from '../../../../../components/form';
+import { Field, SelectField, text } from '../../../../../components/form';
 import { RegistryActions } from '../../../../../components/registry-actions';
 import type { ActionResult } from '../../../../../lib/api-client';
+import { BONDS, parseRate } from '../../../../../lib/collaborators';
 import { formatDocument, formatPhone } from '../../../../../lib/document';
 import {
   changeContact,
@@ -14,7 +15,7 @@ import {
 } from '../../../../../lib/financial-client';
 import { parseReais } from '../../../../../lib/money';
 import { typedAmount } from '../../../../../lib/quote';
-import type { Contact } from '../../../../../lib/session';
+import type { CollaboratorBond, Contact } from '../../../../../lib/session';
 
 export type ContactRole = 'customer' | 'supplier' | 'collaborator';
 
@@ -27,6 +28,11 @@ const ADD_LABELS: Record<ContactRole, string> = {
 const INVALID_TERMS: ActionResult = {
   ok: false,
   message: 'Informe o pedido mínimo e o frete em reais, como 150,00, ou deixe em branco.',
+};
+
+const INVALID_RATE: ActionResult = {
+  ok: false,
+  message: 'Informe a comissão em porcentagem, como 40 ou 12,5.',
 };
 
 /** Lê o formulário e envia; sem valores que dê para entender, nem envia. */
@@ -48,7 +54,15 @@ export async function sendContact(
     isSupplier: data.has('isSupplier'),
     isCollaborator: data.has('isCollaborator'),
   };
-  const work = data.has('specialty') && { specialty: text(data, 'specialty') };
+  const typedRate = text(data, 'commissionRate').trim();
+  const commissionRate = typedRate ? parseRate(typedRate) : null;
+  if (typedRate && commissionRate === null) return INVALID_RATE;
+  const work = data.has('specialty') && {
+    specialty: text(data, 'specialty'),
+    bond: (text(data, 'bond') || null) as CollaboratorBond | null,
+    commissionRate,
+    rentedSpace: text(data, 'rentedSpace') || null,
+  };
   return send({ ...readContact(data), ...terms, ...work, ...roles });
 }
 
@@ -178,15 +192,18 @@ export function ContactFields({
         defaultValue={contact?.email ?? ''}
       />
       {collaborator && (
-        <Field
-          label="Se é colaborador: o que faz"
-          name="specialty"
-          autoComplete="off"
-          required={false}
-          maxLength={60}
-          defaultValue={contact?.specialty ?? ''}
-          hint="Por exemplo, Motorista ou Cabeleireira."
-        />
+        <>
+          <Field
+            label="Se é colaborador: o que faz"
+            name="specialty"
+            autoComplete="off"
+            required={false}
+            maxLength={60}
+            defaultValue={contact?.specialty ?? ''}
+            hint="Por exemplo, Motorista ou Cabeleireira."
+          />
+          <BondFields contact={contact} />
+        </>
       )}
       {supplier && (
         <>
@@ -211,6 +228,51 @@ export function ContactFields({
             hint="Quanto ele cobra para entregar cada compra."
           />
         </>
+      )}
+    </>
+  );
+}
+
+/** Como a pessoa trabalha com a empresa. O vínculo diz o que mais perguntar. */
+function BondFields({ contact }: { contact: Contact | undefined }) {
+  const [bond, setBond] = useState<string>(contact?.bond ?? '');
+  return (
+    <>
+      <SelectField
+        label="Como trabalha com você"
+        name="bond"
+        required={false}
+        options={{ '': 'Não informar', ...BONDS }}
+        value={bond}
+        onChange={(event) => setBond(event.target.value)}
+      />
+      {(bond === 'COMMISSION' || bond === 'EMPLOYEE') && (
+        <Field
+          label={bond === 'COMMISSION' ? 'Comissão (%)' : 'Comissão (%), se também recebe'}
+          name="commissionRate"
+          inputMode="decimal"
+          autoComplete="off"
+          required={bond === 'COMMISSION'}
+          maxLength={8}
+          defaultValue={contact?.commissionRate?.replace('.', ',') ?? ''}
+          hint="Quanto a pessoa ganha do valor de cada serviço. Vale para os próximos que forem marcados como atendidos."
+        />
+      )}
+      {bond === 'SPACE_RENTAL' && (
+        <Field
+          label="O que aluga"
+          name="rentedSpace"
+          autoComplete="off"
+          required={false}
+          maxLength={60}
+          defaultValue={contact?.rentedSpace ?? ''}
+          hint="Por exemplo, Cadeira de corte, Cadeira para unhas ou Sala."
+        />
+      )}
+      {(bond === 'EMPLOYEE' || bond === 'SPACE_RENTAL') && (
+        <p className="text-sm">
+          Depois de salvar, toque no nome da pessoa para registrar o valor de todo mês.
+        </p>
       )}
     </>
   );

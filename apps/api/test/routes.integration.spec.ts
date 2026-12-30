@@ -389,6 +389,30 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/appointments/${appointmentId}`,
     body: { status: 'CONFIRMED' },
   }),
+  'GET /v1/companies/:companyId/collaborators/:collaboratorId/commissions': ({
+    companyId,
+    collaboratorId,
+  }) => ({ path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/commissions` }),
+  'POST /v1/companies/:companyId/collaborators/:collaboratorId/commission-payments': ({
+    companyId,
+    collaboratorId,
+    serviceId,
+    expenseCategoryId,
+    accountId,
+  }) => ({
+    path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/commission-payments`,
+    body: {
+      ...{ id: randomUUID(), appointmentIds: [serviceId] },
+      expense: {
+        ...{ id: randomUUID(), categoryId: expenseCategoryId, amount: '40' },
+        ...{ purchaseDate: '2025-01-17', payment: { when: 'NOW', accountId } },
+      },
+    },
+  }),
+  'POST /v1/companies/:companyId/collaborators/:collaboratorId/commission-payments/:commissionPaymentId/cancellation':
+    ({ companyId, collaboratorId, commissionPaymentId }) => ({
+      path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/commission-payments/${commissionPaymentId}/cancellation`,
+    }),
   'GET /v1/companies/:companyId/agreements': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/agreements`,
   }),
@@ -614,6 +638,10 @@ interface Target {
   emptyShiftId: string;
   tripId: string;
   appointmentId: string;
+  collaboratorId: string;
+  serviceId: string;
+  commissionPaymentId: string;
+  expenseCategoryId: string;
   agreementId: string;
   productionId: string;
   orderId: string;
@@ -700,6 +728,10 @@ it.each(Object.entries(REQUESTS))(
       emptyShiftId: randomUUID(),
       tripId: randomUUID(),
       appointmentId: randomUUID(),
+      collaboratorId: randomUUID(),
+      serviceId: randomUUID(),
+      commissionPaymentId: randomUUID(),
+      expenseCategoryId: randomUUID(),
       agreementId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),

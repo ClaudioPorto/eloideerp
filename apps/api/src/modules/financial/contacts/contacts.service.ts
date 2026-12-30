@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
+import type { CollaboratorBond } from '../../../generated/prisma/enums.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -28,6 +29,12 @@ export interface NewContact {
   freight: Prisma.Decimal | null;
   /** O que a pessoa faz, se é colaborador. */
   specialty: string | null;
+  /** Como o colaborador trabalha com a empresa. Nulo se ainda não foi informado. */
+  bond: CollaboratorBond | null;
+  /** Percentual do valor de cada serviço. Obrigatório para quem recebe comissão. */
+  commissionRate: Prisma.Decimal | null;
+  /** O que a pessoa aluga na empresa, como uma cadeira. */
+  rentedSpace: string | null;
   /** O que ela é: pelo menos um. */
   isCustomer: boolean;
   isSupplier: boolean;
@@ -46,7 +53,7 @@ export type ContactRole = (typeof CONTACT_ROLES)[number];
 /** De que lado de uma venda ou compra o cadastro está. */
 type TradeRole = Exclude<ContactRole, 'collaborator'>;
 
-export const roleOf = (kind: 'INCOME' | 'EXPENSE'): TradeRole =>
+const roleOf = (kind: 'INCOME' | 'EXPENSE'): TradeRole =>
   kind === 'INCOME' ? 'customer' : 'supplier';
 
 /** Sem `id`, quem o cria é a API. */
@@ -108,13 +115,41 @@ export class ContactsService {
     });
     if (!contact) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
     if (contact.archivedAt) {
-      throw new ConflictException('Este cliente ou fornecedor está arquivado. Reative-o antes.');
+      throw new ConflictException('Este cadastro está arquivado. Reative-o antes.');
     }
     if (role && !contact[role]) await this.#addRole(tx, tenantId, id, role);
   }
 
-  /** Confere se dá para marcar horários com a pessoa. */
-  async requireActiveCollaborator(
+  /**
+   * Como `requireActive`, para quem paga ou recebe no Financeiro. Um colaborador continua só nas
+   * listas em que está: o salário não faz dele fornecedor, nem o aluguel do espaço, cliente.
+   */
+  async requireParty(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    id: string,
+    kind: 'INCOME' | 'EXPENSE',
+  ) {
+    const collaborator = await tx.collaborator.findUnique({
+      where: { tenantId_personId: { tenantId, personId: id } },
+      select: { personId: true },
+    });
+    const role = collaborator ? undefined : roleOf(kind);
+    await this.requireActive(tx, tenantId, companyId, id, role);
+  }
+
+  /** Percentual de comissão que vale agora. */
+  async commissionRate(tx: TenantTransaction, tenantId: string, id: string) {
+    const collaborator = await tx.collaborator.findUnique({
+      where: { tenantId_personId: { tenantId, personId: id } },
+      select: { commissionRate: true },
+    });
+    return collaborator?.commissionRate ?? null;
+  }
+
+  /** Confere se a pessoa é colaborador da empresa, mesmo arquivada. */
+  async requireCollaborator(
     tx: TenantTransaction,
     tenantId: string,
     companyId: string,
@@ -124,6 +159,17 @@ export class ContactsService {
       where: { tenantId, companyId, id, collaborator: { isNot: null } },
     });
     if (!person) throw new NotFoundException('Colaborador não encontrado.');
+    return person;
+  }
+
+  /** Confere se dá para marcar horários com a pessoa. */
+  async requireActiveCollaborator(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    id: string,
+  ) {
+    const person = await this.requireCollaborator(tx, tenantId, companyId, id);
     if (person.archivedAt) {
       throw new ConflictException('Este colaborador está arquivado. Reative-o antes.');
     }
@@ -135,9 +181,11 @@ export class ContactsService {
    */
   create(
     { tenantId, companyId, userId }: CompanyTarget,
-    { id = randomUUID(), ...data }: ContactCreation,
+    { id = randomUUID(), ...sent }: ContactCreation,
   ) {
-    requireRole(data);
+    requireRole(sent);
+    const data = withoutUnused(sent);
+    requireCommission(data);
     return this.#refusingRepeated(
       retryOnDuplicate('Person', () =>
         this.database.withTenant(tenantId, async (tx) => {
@@ -257,11 +305,12 @@ export class ContactsService {
           WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
         const person = await requirePerson(tx, tenantId, companyId, id);
         const current = toData(person);
-        const next = { ...current, ...definedIn(change) };
+        const next = withoutUnused({ ...current, ...definedIn(change) });
         requireRole(next);
+        requireCommission(next);
         const { data, events } = registryUpdate(
           { ...current, archivedAt: person.archivedAt },
-          { ...withoutUnused(next), archived },
+          { ...next, archived },
         );
         if (events.length === 0) return toView(person);
         const { name, document, email, phone } = next;
@@ -288,7 +337,7 @@ export class ContactsService {
 
   /** Deixa a pessoa só com os papéis marcados, cada um com os dados dele. */
   async #saveRoles(tx: TenantTransaction, tenantId: string, personId: string, data: NewContact) {
-    const { minOrder, freight, specialty } = data;
+    const { minOrder, freight, specialty, bond, commissionRate, rentedSpace } = data;
     const key = { tenantId, personId };
     const where = { tenantId_personId: key };
     if (data.isCustomer) await this.#addRole(tx, tenantId, personId, 'customer');
@@ -298,11 +347,8 @@ export class ContactsService {
       await tx.supplier.upsert({ where, create: { ...key, ...terms }, update: terms });
     } else await tx.supplier.deleteMany({ where: key });
     if (data.isCollaborator) {
-      await tx.collaborator.upsert({
-        where,
-        create: { ...key, specialty },
-        update: { specialty },
-      });
+      const work = { specialty, bond, commissionRate, rentedSpace };
+      await tx.collaborator.upsert({ where, create: { ...key, ...work }, update: work });
     } else await tx.collaborator.deleteMany({ where: key });
   }
 
@@ -331,6 +377,12 @@ function requireRole({ isCustomer, isSupplier, isCollaborator }: NewContact) {
   }
 }
 
+function requireCommission({ bond, commissionRate }: NewContact) {
+  if (bond === 'COMMISSION' && !commissionRate) {
+    throw new BadRequestException('Informe o percentual da comissão.');
+  }
+}
+
 async function requirePerson(
   tx: TenantTransaction,
   tenantId: string,
@@ -351,11 +403,15 @@ const definedIn = (fields: Partial<Record<keyof NewContact, unknown>>) =>
     Object.entries(fields).filter(([, value]) => value !== undefined),
   ) as Partial<NewContact>;
 
-/** O que é só de um papel some com ele. */
+/** O que é só de um papel, ou de um vínculo, some com ele. */
 const withoutUnused = (data: NewContact): NewContact => ({
   ...data,
   ...(!data.isSupplier && { minOrder: null, freight: null }),
-  ...(!data.isCollaborator && { specialty: null }),
+  ...(!data.isCollaborator && { specialty: null, bond: null }),
+  ...(!(data.isCollaborator && (data.bond === 'EMPLOYEE' || data.bond === 'COMMISSION')) && {
+    commissionRate: null,
+  }),
+  ...(!(data.isCollaborator && data.bond === 'SPACE_RENTAL') && { rentedSpace: null }),
 });
 
 const toData = ({ name, document, email, phone, ...roles }: WithRoles): NewContact => ({
@@ -363,18 +419,22 @@ const toData = ({ name, document, email, phone, ...roles }: WithRoles): NewConta
   minOrder: roles.supplier?.minOrder ?? null,
   freight: roles.supplier?.freight ?? null,
   specialty: roles.collaborator?.specialty ?? null,
+  bond: roles.collaborator?.bond ?? null,
+  commissionRate: roles.collaborator?.commissionRate ?? null,
+  rentedSpace: roles.collaborator?.rentedSpace ?? null,
   isCustomer: roles.customer !== null,
   isSupplier: roles.supplier !== null,
   isCollaborator: roles.collaborator !== null,
 });
 
 function toView(person: WithRoles) {
-  const { minOrder, freight, ...data } = toData(person);
+  const { minOrder, freight, commissionRate, ...data } = toData(person);
   return {
     id: person.id,
     ...data,
     minOrder: minOrder && moneyToJson(minOrder),
     freight: freight && moneyToJson(freight),
+    commissionRate: commissionRate && commissionRate.toFixed(),
     createdAt: person.createdAt.toISOString(),
     archived: person.archivedAt !== null,
   };
