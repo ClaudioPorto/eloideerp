@@ -148,8 +148,8 @@ export function searchData(data: Data, query: string): ResultGroup[] {
     {
       title: 'Agenda',
       results: data.appointments
-        .filter(({ title, contact, assignee, place }) =>
-          matches([title, contact?.name, assignee, place].join(' '), query),
+        .filter(({ title, contact, professional, assignee, place }) =>
+          matches([title, contact?.name, professional?.name, assignee, place].join(' '), query),
         )
         .map(({ id, title, contact, date, start }) => ({
           id,

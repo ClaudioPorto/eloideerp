@@ -5,39 +5,48 @@ import { AddForm } from '../../../../components/add-form';
 import { Field, text, TextAreaField } from '../../../../components/form';
 import { hourAfter } from '../../../../lib/agenda';
 import { type AppointmentData, createAppointment } from '../../../../lib/sales-client';
-import type { Appointment, Contact } from '../../../../lib/session';
+import type { Appointment, Contact, Professional } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
+import { ProfessionalPicker } from '../profissionais/professional-forms';
 
 export const readAppointment = (data: FormData): AppointmentData => ({
   contactId: text(data, 'contactId') || null,
+  professionalId: text(data, 'professionalId') || null,
   title: text(data, 'title'),
   date: text(data, 'date'),
   start: text(data, 'start'),
   end: text(data, 'end'),
   place: text(data, 'place'),
-  assignee: text(data, 'assignee'),
   notes: text(data, 'notes'),
 });
 
-interface AddAppointmentProps {
+/** Quem pode ser escolhido. */
+export interface People {
   companyId: string;
   /** Só os ativos. */
   contacts: Contact[];
-  /** Dia que já vem escolhido. */
-  date: string;
+  /** Só os ativos. */
+  professionals: Professional[];
 }
 
-export function AddAppointment({ companyId, contacts, date }: AddAppointmentProps) {
+interface AddAppointmentProps extends People {
+  /** Dia que já vem escolhido. */
+  date: string;
+  /** Profissional que já vem escolhido. */
+  professionalId?: string | undefined;
+}
+
+export function AddAppointment(props: AddAppointmentProps) {
   const withRequestId = useRequestId();
   return (
     <AddForm
       label="Novo agendamento"
       submit={(data) =>
-        withRequestId((id) => createAppointment(companyId, { ...readAppointment(data), id }))
+        withRequestId((id) => createAppointment(props.companyId, { ...readAppointment(data), id }))
       }
     >
-      <AppointmentFields companyId={companyId} contacts={contacts} date={date} />
+      <AppointmentFields {...props} />
     </AddForm>
   );
 }
@@ -45,7 +54,9 @@ export function AddAppointment({ companyId, contacts, date }: AddAppointmentProp
 export function AppointmentFields({
   companyId,
   contacts,
+  professionals,
   date,
+  professionalId,
   appointment,
 }: AddAppointmentProps & { appointment?: Appointment }) {
   const [start, setStart] = useState(appointment?.start ?? '09:00');
@@ -65,6 +76,13 @@ export function AppointmentFields({
         kind="INCOME"
         contacts={contacts}
         current={appointment?.contact ?? null}
+      />
+      <ProfessionalPicker
+        companyId={companyId}
+        professionals={professionals}
+        current={appointment?.professional ?? null}
+        initial={professionalId}
+        written={appointment?.assignee ?? null}
       />
       <Field
         label="Dia"
@@ -101,14 +119,6 @@ export function AppointmentFields({
         required={false}
         maxLength={200}
         defaultValue={appointment?.place ?? ''}
-      />
-      <Field
-        label="Quem vai atender, se quiser"
-        name="assignee"
-        autoComplete="off"
-        required={false}
-        maxLength={60}
-        defaultValue={appointment?.assignee ?? ''}
       />
       <TextAreaField
         label="Observações, se quiser"

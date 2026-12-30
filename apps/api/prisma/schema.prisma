@@ -192,6 +192,10 @@ enum AuditAction {
   AGREEMENT_ENDED
   COMPANY_ACTIVITIES_CHANGED
   COMPANY_FEATURE_CHANGED
+  PROFESSIONAL_CREATED
+  PROFESSIONAL_CHANGED
+  PROFESSIONAL_ARCHIVED
+  PROFESSIONAL_RESTORED
   AGREEMENT_REOPENED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
@@ -279,6 +283,7 @@ model Company {
   vehicles             Vehicle[]
   driverGoal           DriverGoal?
   appointments         Appointment[]
+  professionals        Professional[]
   agreements           Agreement[]
   activities           CompanyActivity[]
   features             CompanyFeature[]
@@ -776,41 +781,41 @@ model Quote {
 /// Produto ou serviço, vendido ou não. É insumo quando entra na ficha técnica de outro. O orçamento
 /// copia o nome e o preço: mudar aqui não muda os que já existem.
 model Product {
-  tenantId        String              @map("tenant_id") @db.Uuid
+  tenantId        String                @map("tenant_id") @db.Uuid
   /// Pode ser gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id              String              @db.Uuid
-  companyId       String              @map("company_id") @db.Uuid
+  id              String                @db.Uuid
+  companyId       String                @map("company_id") @db.Uuid
   kind            ProductKind
   /// Se a empresa vende. Só o que é vendido aparece nos orçamentos.
-  forSale         Boolean             @default(true) @map("for_sale")
+  forSale         Boolean               @default(true) @map("for_sale")
   name            String
   /// Nulo se o preço muda a cada venda.
-  price           Decimal?            @db.Decimal(15, 2)
+  price           Decimal?              @db.Decimal(15, 2)
   /// Quanto custa para a empresa. Nulo usa o preço do fornecedor principal. Com receita, não conta.
-  cost            Decimal?            @db.Decimal(15, 2)
+  cost            Decimal?              @db.Decimal(15, 2)
   /// Em que o preço, a receita e o estoque são contados.
-  unit            ProductUnit         @default(UNIT)
+  unit            ProductUnit           @default(UNIT)
   /// Quanto há em cada unidade, como 0,3 litro. Só para o que é contado em unidades.
-  contentQuantity Decimal?            @map("content_quantity") @db.Decimal(9, 3)
-  contentUnit     ProductUnit?        @map("content_unit")
+  contentQuantity Decimal?              @map("content_quantity") @db.Decimal(9, 3)
+  contentUnit     ProductUnit?          @map("content_unit")
   /// Quantos quilos tem um litro. Só para o que é contado em quilos. Nulo vale 1.
-  literWeight     Decimal?            @map("liter_weight") @db.Decimal(9, 3)
+  literWeight     Decimal?              @map("liter_weight") @db.Decimal(9, 3)
   /// Quanto uma receita faz, na unidade do produto. Nulo se não tem ficha técnica.
-  recipeYield     Decimal?            @map("recipe_yield") @db.Decimal(9, 3)
+  recipeYield     Decimal?              @map("recipe_yield") @db.Decimal(9, 3)
   /// Se o saldo interessa. Desligado, nada entra nem sai, e o que já houve fica guardado.
-  tracksStock     Boolean             @default(true) @map("tracks_stock")
+  tracksStock     Boolean               @default(true) @map("tracks_stock")
   /// Avisa quando o estoque chega a esta quantidade.
-  minStock        Decimal?            @map("min_stock") @db.Decimal(9, 3)
+  minStock        Decimal?              @map("min_stock") @db.Decimal(9, 3)
   /// Fornecedor principal: de quem o produto costuma ser comprado.
-  supplierId      String?             @map("supplier_id") @db.Uuid
+  supplierId      String?               @map("supplier_id") @db.Uuid
   /// Arquivado não aparece para escolher.
-  archivedAt      DateTime?           @map("archived_at") @db.Timestamptz(3)
-  createdAt       DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
-  company         Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  supplier        Contact?            @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
+  archivedAt      DateTime?             @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  company         Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  supplier        Contact?              @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
   suppliers       ProductSupplier[]
-  recipe          RecipeItem[]        @relation("product")
-  usedIn          RecipeItem[]        @relation("component")
+  recipe          RecipeItem[]          @relation("product")
+  usedIn          RecipeItem[]          @relation("component")
   movements       StockMovement[]
   productions     Production[]
   quoteItems      QuoteItem[]
@@ -877,36 +882,36 @@ model RecipeItem {
 /// O que entrou ou saiu do estoque. Não é alterado nem apagado: o saldo é a soma, e um engano se
 /// corrige com uma contagem.
 model StockMovement {
-  tenantId        String            @map("tenant_id") @db.Uuid
+  tenantId          String            @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não conte duas vezes.
-  id              String            @db.Uuid
-  companyId       String            @map("company_id") @db.Uuid
-  productId       String            @map("product_id") @db.Uuid
-  kind            StockMovementKind
+  id                String            @db.Uuid
+  companyId         String            @map("company_id") @db.Uuid
+  productId         String            @map("product_id") @db.Uuid
+  kind              StockMovementKind
   /// Na unidade do produto. Negativo quando sai.
-  quantity        Decimal           @db.Decimal(15, 6)
+  quantity          Decimal           @db.Decimal(15, 6)
   /// O que a pessoa contou. Só nas contagens, em que `quantity` é a diferença.
-  counted         Decimal?          @db.Decimal(9, 3)
-  note            String?
+  counted           Decimal?          @db.Decimal(9, 3)
+  note              String?
   /// Produção que gastou ou fez o produto.
-  productionId    String?           @map("production_id") @db.Uuid
+  productionId      String?           @map("production_id") @db.Uuid
   /// Orçamento que virou venda.
-  quoteId         String?           @map("quote_id") @db.Uuid
+  quoteId           String?           @map("quote_id") @db.Uuid
   /// Compra que chegou.
-  purchaseOrderId String?           @map("purchase_order_id") @db.Uuid
+  purchaseOrderId   String?           @map("purchase_order_id") @db.Uuid
   /// Nota de compra importada ou, se negativo, desfeita.
   purchaseInvoiceId String?           @map("purchase_invoice_id") @db.Uuid
   /// Troca de um item de um veículo.
-  vehicleLogId    String?           @map("vehicle_log_id") @db.Uuid
-  createdBy       String            @map("created_by") @db.Uuid
-  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  product         Product           @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "stock_movement_product_fkey")
-  production      Production?       @relation(fields: [tenantId, productionId], references: [tenantId, id], onDelete: Restrict)
-  quote           Quote?            @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
-  purchaseOrder   PurchaseOrder?    @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
+  vehicleLogId      String?           @map("vehicle_log_id") @db.Uuid
+  createdBy         String            @map("created_by") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  product           Product           @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "stock_movement_product_fkey")
+  production        Production?       @relation(fields: [tenantId, productionId], references: [tenantId, id], onDelete: Restrict)
+  quote             Quote?            @relation(fields: [tenantId, quoteId], references: [tenantId, id], onDelete: Restrict)
+  purchaseOrder     PurchaseOrder?    @relation(fields: [tenantId, purchaseOrderId], references: [tenantId, id], onDelete: Restrict)
   purchaseInvoice   PurchaseInvoice?  @relation(fields: [tenantId, purchaseInvoiceId], references: [tenantId, id], onDelete: Restrict)
-  vehicleLog      VehicleLog?       @relation(fields: [tenantId, vehicleLogId], references: [tenantId, id], onDelete: Restrict)
-  author          User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  vehicleLog        VehicleLog?       @relation(fields: [tenantId, vehicleLogId], references: [tenantId, id], onDelete: Restrict)
+  author            User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, productId, createdAt])
@@ -1832,32 +1837,55 @@ enum AppointmentStatus {
 
 /// Compromisso da agenda. Não é apagado, só cancelado.
 model Appointment {
-  tenantId    String            @map("tenant_id") @db.Uuid
+  tenantId       String            @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não marque duas vezes.
-  id          String            @db.Uuid
-  companyId   String            @map("company_id") @db.Uuid
-  contactId   String?           @map("contact_id") @db.Uuid
+  id             String            @db.Uuid
+  companyId      String            @map("company_id") @db.Uuid
+  contactId      String?           @map("contact_id") @db.Uuid
+  professionalId String?           @map("professional_id") @db.Uuid
   /// O que vai ser feito, como "Visita técnica".
-  title       String
-  date        DateTime          @db.Date
+  title          String
+  date           DateTime          @db.Date
   /// Minutos desde a meia-noite, no relógio de quem marcou: não muda com o fuso.
-  startMinute Int               @map("start_minute")
-  endMinute   Int               @map("end_minute")
-  /// Quem vai atender.
-  assignee    String?
-  place       String?
-  notes       String?
-  status      AppointmentStatus @default(PENDING)
-  createdBy   String            @map("created_by") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  company     Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact     Contact?          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
-  author      User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  startMinute    Int               @map("start_minute")
+  endMinute      Int               @map("end_minute")
+  /// Quem vai atender, se não está no cadastro de profissionais.
+  assignee       String?
+  place          String?
+  notes          String?
+  status         AppointmentStatus @default(PENDING)
+  createdBy      String            @map("created_by") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact        Contact?          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
+  professional   Professional?     @relation(fields: [tenantId, companyId, professionalId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_professional_fkey")
+  author         User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, date])
   @@index([tenantId, contactId])
+  @@index([tenantId, professionalId])
   @@map("appointment")
+  @@schema("public")
+}
+
+/// Quem atende na empresa. Não é quem usa o sistema: não tem senha nem acesso.
+/// A migração garante que o nome não se repita entre os ativos.
+model Professional {
+  tenantId     String        @map("tenant_id") @db.Uuid
+  id           String        @db.Uuid
+  companyId    String        @map("company_id") @db.Uuid
+  name         String
+  /// O que a pessoa faz, como "Cabeleireira".
+  specialty    String?
+  archivedAt   DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  company      Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  appointments Appointment[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@map("professional")
   @@schema("public")
 }
 

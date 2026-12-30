@@ -36,6 +36,10 @@ export const formatWeekday = (date: string) => format(WEEKDAY, date);
 /** "2026-03-10" vira "10 de mar". */
 export const formatDayAndMonth = (date: string) => format(DAY_AND_MONTH, date);
 
+/** Quem atende: do cadastro ou, nos mais antigos, o nome escrito. */
+export const whoServes = ({ professional, assignee }: Appointment) =>
+  professional?.name ?? assignee;
+
 const isOpen = ({ status }: Appointment) => status === 'PENDING' || status === 'CONFIRMED';
 
 /** Os que ainda vão acontecer, do mais próximo ao mais distante. `now` é HH:MM. */
@@ -51,6 +55,21 @@ export const toConfirm = (appointments: Appointment[], today: string) =>
 /** O dia passou, e a pessoa não disse se aconteceu. */
 export const withoutOutcome = (appointments: Appointment[], today: string) =>
   appointments.filter((item) => isOpen(item) && item.date < today);
+
+/**
+ * Os que começam antes de o mesmo profissional terminar outro. Só avisa: quem espera a tinta agir
+ * pode atender outra pessoa. `appointments` vem na ordem do relógio.
+ */
+export function clashes(appointments: Appointment[], today: string): Appointment[] {
+  const busyUntil = new Map<string, string>();
+  return appointments.filter((item) => {
+    if (!item.professional || !isOpen(item) || item.date < today) return false;
+    const key = `${item.date} ${item.professional.id}`;
+    const until = busyUntil.get(key) ?? '';
+    if (item.end > until) busyUntil.set(key, item.end);
+    return item.start < until;
+  });
+}
 
 const HOUR = 60;
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * HOUR + Number(time.slice(3));
@@ -113,19 +132,24 @@ export function hourAfter(time: string): string {
 
 /** Conversa no WhatsApp com o pedido de confirmação já escrito. Só para celular. */
 export function confirmationLink(
-  { contact, title, date, start, place }: Appointment,
+  { contact, professional, title, date, start, place }: Appointment,
   phone: string | null | undefined,
 ): string | null {
   if (!contact || phone?.length !== 11) return null;
   const text = [
     `Olá, ${contact.name}!`,
-    `Posso confirmar: ${title}, dia ${formatDate(date)}, às ${start}?`,
+    `Posso confirmar: ${title}, dia ${formatDate(date)}, às ${start}${professional ? `, com ${professional.name}` : ''}?`,
     ...(place ? [`Local: ${place}.`] : []),
   ].join(' ');
   return `https://wa.me/55${phone}?${new URLSearchParams({ text })}`;
 }
 
-export const agendaPath = (date: string) => `/agenda?semana=${date}`;
+/** Semana de `date`, de todos ou de um profissional. */
+export const agendaPath = (date: string, professionalId?: string) =>
+  `/agenda?semana=${date}${professionalId ? `&profissional=${professionalId}` : ''}`;
+
+/** O dia, com uma coluna para cada profissional. */
+export const dayPath = (date: string) => `/agenda?dia=${date}`;
 
 /** O que falta confirmar até amanhã e o que passou sem a pessoa dizer se aconteceu. */
 export function appointmentNotices(appointments: Appointment[], today: string): Notice[] {

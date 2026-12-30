@@ -389,6 +389,20 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/appointments/${appointmentId}`,
     body: { status: 'CONFIRMED' },
   }),
+  'GET /v1/companies/:companyId/professionals': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/professionals`,
+  }),
+  'POST /v1/companies/:companyId/professionals': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/professionals`,
+    body: { id: randomUUID(), name: `Profissional ${randomUUID()}` },
+  }),
+  'PATCH /v1/companies/:companyId/professionals/:professionalId': ({
+    companyId,
+    professionalId,
+  }) => ({
+    path: `/v1/companies/${companyId}/professionals/${professionalId}`,
+    body: { specialty: 'Manicure' },
+  }),
   'GET /v1/companies/:companyId/agreements': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/agreements`,
   }),
@@ -614,6 +628,7 @@ interface Target {
   emptyShiftId: string;
   tripId: string;
   appointmentId: string;
+  professionalId: string;
   agreementId: string;
   productionId: string;
   orderId: string;
@@ -700,6 +715,7 @@ it.each(Object.entries(REQUESTS))(
       emptyShiftId: randomUUID(),
       tripId: randomUUID(),
       appointmentId: randomUUID(),
+      professionalId: randomUUID(),
       agreementId: randomUUID(),
       productionId: randomUUID(),
       orderId: randomUUID(),

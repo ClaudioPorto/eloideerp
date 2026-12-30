@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agendaPath,
   appointmentNotices,
+  clashes,
   confirmationLink,
   formatDayAndMonth,
   formatWeekday,
@@ -21,6 +23,7 @@ const appointment = (start: string, end: string, data: Partial<Appointment> = {}
   date: TODAY,
   start,
   end,
+  professional: null,
   assignee: null,
   place: null,
   notes: null,
@@ -71,6 +74,30 @@ it('sugere uma hora de duração sem passar da meia-noite', () => {
   expect(hourAfter('23:30')).toBe('23:59');
 });
 
+it('aponta só o horário que cruza outro do mesmo profissional', () => {
+  const [bia, caio] = [
+    { id: 'bia', name: 'Bia' },
+    { id: 'caio', name: 'Caio' },
+  ];
+  const clash = appointment('10:30', '11:30', { professional: bia });
+  const items = [
+    appointment('08:00', '12:00'),
+    appointment('09:00', '11:00', { professional: bia }),
+    appointment('09:30', '10:00', { professional: bia, status: 'CANCELLED' }),
+    appointment('10:00', '11:00', { professional: caio }),
+    clash,
+    appointment('11:30', '12:00', { professional: bia }),
+    appointment('10:00', '11:00', { professional: caio, date: '2026-12-29' }),
+  ];
+  expect(clashes(items, TODAY)).toEqual([clash]);
+  expect(clashes(items, '2026-12-29')).toEqual([]);
+});
+
+it('leva à agenda de todos ou de um profissional', () => {
+  expect(agendaPath(TODAY)).toBe('/agenda?semana=2026-12-28');
+  expect(agendaPath(TODAY, 'bia')).toBe('/agenda?semana=2026-12-28&profissional=bia');
+});
+
 it('os próximos não incluem o que já terminou nem o cancelado', () => {
   const items = [
     appointment('08:00', '09:00'),
@@ -106,6 +133,10 @@ it('pede a confirmação pelo WhatsApp só para celular', () => {
   expect(link.pathname).toBe('/5551991234567');
   expect(link.searchParams.get('text')).toBe(
     'Olá, Ana! Posso confirmar: Visita, dia 28/12/2026, às 09:00? Local: Rua Fictícia, 10.',
+  );
+  const withBia = { ...item, place: null, professional: { id: 'bia', name: 'Bia' } };
+  expect(new URL(confirmationLink(withBia, '51991234567')!).searchParams.get('text')).toBe(
+    'Olá, Ana! Posso confirmar: Visita, dia 28/12/2026, às 09:00, com Bia?',
   );
   expect(confirmationLink(item, '5133334444')).toBeNull();
   expect(confirmationLink(item, null)).toBeNull();

@@ -47,6 +47,7 @@ export const EXPORTED_TABLES = {
   driver_shift: 'Turnos de quem dirige, com horário de início e de fim e o custo por km.',
   driver_trip: 'Corridas de cada turno, com horário, valor e km.',
   driver_goal: 'Quanto você quer ganhar por mês dirigindo e em quantos dias.',
+  professional: 'Quem atende na sua empresa, com o nome e o que faz.',
   appointment: 'Compromissos da agenda, com cliente, horário e local.',
   agreement: 'Contratos e garantias com os seus clientes e fornecedores.',
   revenue_classification: 'Atividade de cada categoria na receita bruta do MEI.',

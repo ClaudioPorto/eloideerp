@@ -6,11 +6,11 @@ import { type Choice, ChoiceField } from '../../../../components/choice-field';
 import { FormDialog } from '../../../../components/form-dialog';
 import { RowButton } from '../../../../components/row-button';
 import { secondaryButtonClass } from '../../../../components/ui';
-import { APPOINTMENT_STATUS, confirmationLink } from '../../../../lib/agenda';
+import { APPOINTMENT_STATUS, confirmationLink, whoServes } from '../../../../lib/agenda';
 import { formatLongDay } from '../../../../lib/dates';
 import { changeAppointment } from '../../../../lib/sales-client';
-import type { Appointment, AppointmentStatus, Contact } from '../../../../lib/session';
-import { AppointmentFields, readAppointment } from './appointment-form';
+import type { Appointment, AppointmentStatus } from '../../../../lib/session';
+import { AppointmentFields, type People, readAppointment } from './appointment-form';
 import { STATUS_ICONS } from './status-icons';
 
 const CHOICES = Object.entries(APPOINTMENT_STATUS).map(([value, { label }]) => ({
@@ -19,11 +19,8 @@ const CHOICES = Object.entries(APPOINTMENT_STATUS).map(([value, { label }]) => (
   icon: STATUS_ICONS[value as AppointmentStatus],
 })) as Choice<AppointmentStatus>[];
 
-interface AppointmentProps {
-  companyId: string;
+interface AppointmentProps extends People {
   appointment: Appointment;
-  /** Só os ativos. */
-  contacts: Contact[];
 }
 
 type Open = 'status' | 'edit' | 'cancel';
@@ -81,6 +78,7 @@ function AppointmentDialogs({
   companyId,
   appointment,
   contacts,
+  professionals,
   open,
   onOpen,
 }: AppointmentProps & { open: Open | undefined; onOpen: (open: Open | undefined) => void }) {
@@ -97,6 +95,7 @@ function AppointmentDialogs({
         <AppointmentFields
           companyId={companyId}
           contacts={contacts}
+          professionals={professionals}
           date={date}
           appointment={appointment}
         />
@@ -144,13 +143,13 @@ function StatusDialog({
   onEdit,
   onClose,
 }: StatusDialogProps) {
-  const { id, title, contact, date, start, end, place, assignee, notes } = appointment;
+  const { id, title, contact, date, start, end, place, notes } = appointment;
   const [status, setStatus] = useState(appointment.status);
   const details = [
     ['Cliente', contact?.name],
     ['Quando', `${formatLongDay(date)}, das ${start} às ${end}`],
     ['Local', place],
-    ['Quem atende', assignee],
+    ['Quem atende', whoServes(appointment)],
     ['Observações', notes],
   ].filter(([, value]) => value);
   return (

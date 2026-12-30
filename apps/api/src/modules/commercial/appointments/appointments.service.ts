@@ -17,18 +17,21 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type ChangeOf, changesOf } from '../fields.ts';
+import { ProfessionalsService } from '../professionals/professionals.service.ts';
 import { fromMinutes, toMinutes } from './clock.ts';
 
 export interface AppointmentData {
   /** Nulo se o compromisso não é com alguém cadastrado. */
   contactId: string | null;
+  /** De quem é o horário. */
+  professionalId: string | null;
   /** O que vai ser feito. */
   title: string;
   /** Dia e horário no relógio de quem marca: AAAA-MM-DD e HH:MM. */
   date: string;
   start: string;
   end: string;
-  /** Quem vai atender. */
+  /** Quem vai atender, se não está no cadastro. Com `professionalId`, é nulo. */
   assignee: string | null;
   place: string | null;
   notes: string | null;
@@ -46,6 +49,7 @@ export interface Period {
 
 const RELATED = {
   contact: { select: { id: true, name: true } },
+  professional: { select: { id: true, name: true } },
 } satisfies Prisma.AppointmentInclude;
 
 type WithRelated = Prisma.AppointmentGetPayload<{ include: typeof RELATED }>;
@@ -56,6 +60,7 @@ export class AppointmentsService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
+    @Inject(ProfessionalsService) private readonly professionals: ProfessionalsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -88,7 +93,7 @@ export class AppointmentsService {
         if (existing?.companyId === companyId) return toView(existing);
         if (existing) throw new ConflictException('Este identificador já foi usado.');
         requireOrder(data);
-        await this.#requireContact(tx, target, data.contactId);
+        await this.#requirePeople(tx, target, data);
         await tx.appointment.create({
           data: { ...toRow(data), tenantId, id, companyId, createdBy: userId },
         });
@@ -110,7 +115,8 @@ export class AppointmentsService {
       if (Object.keys(changes).length === 0) return toView(appointment);
       const next = { ...current, ...changes };
       requireOrder(next);
-      if (changes.contactId) await this.#requireContact(tx, target, changes.contactId);
+      // Só quem foi trocado: o que já estava marcado aceita quem foi arquivado depois.
+      await this.#requirePeople(tx, target, changes);
       await tx.appointment.update({
         where: { tenantId_id: { tenantId, id } },
         data: toRow(next),
@@ -120,12 +126,15 @@ export class AppointmentsService {
   }
 
   /** Marcar um horário não diz se a pessoa compra ou vende: ela continua só nas listas em que está. */
-  async #requireContact(
+  async #requirePeople(
     tx: TenantTransaction,
     { tenantId, companyId }: CompanyTarget,
-    contactId: string | null,
+    { contactId, professionalId }: Partial<AppointmentData>,
   ) {
     if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
+    if (professionalId) {
+      await this.professionals.requireActive(tx, tenantId, companyId, professionalId);
+    }
   }
 
   async #finish(tx: TenantTransaction, target: CompanyTarget, id: string, action: AuditAction) {
@@ -154,8 +163,9 @@ async function requireAppointment(
   return appointment;
 }
 
-const toRow = ({ date, start, end, ...data }: AppointmentData) => ({
+const toRow = ({ date, start, end, assignee, ...data }: AppointmentData) => ({
   ...data,
+  assignee: data.professionalId ? null : assignee,
   date: toDbDate(date),
   startMinute: toMinutes(start),
   endMinute: toMinutes(end),
@@ -163,6 +173,7 @@ const toRow = ({ date, start, end, ...data }: AppointmentData) => ({
 
 const toData = (appointment: WithRelated): AppointmentData => ({
   contactId: appointment.contactId,
+  professionalId: appointment.professionalId,
   ...detailsOf(appointment),
 });
 
@@ -180,5 +191,6 @@ function detailsOf(appointment: WithRelated) {
 const toView = (appointment: WithRelated) => ({
   id: appointment.id,
   contact: appointment.contact,
+  professional: appointment.professional,
   ...detailsOf(appointment),
 });
