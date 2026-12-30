@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../../../shared/config/config.ts';
 import { PublicCnpjRegistry } from './cnpj-registry.ts';
 
-/** Respostas fictícias, no formato da BrasilAPI. */
+/** Respostas fictícias, no formato da Minha Receita. */
 const ANSWERS: Record<string, [status: number, body: unknown]> = {
   completo: [
     200,

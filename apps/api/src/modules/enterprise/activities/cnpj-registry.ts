@@ -24,7 +24,8 @@ export abstract class CnpjRegistry {
 }
 
 /**
- * Consulta pública e gratuita (BrasilAPI), que copia os dados abertos da Receita. A resposta traz
+ * Consulta pública e gratuita (Minha Receita), que copia os dados abertos da Receita Federal. A
+ * BrasilAPI usa a mesma fonte, mas recusa chamadas de servidores. A resposta traz
  * sócios, endereço e telefone: só os códigos das atividades são lidos, e o resto é descartado.
  */
 @Injectable()

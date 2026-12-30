@@ -21,7 +21,7 @@ const schema = z
      */
     CNPJ_LOOKUP_URL: z
       .union([z.literal('off'), z.url({ protocol: /^https?$/ })])
-      .default('https://brasilapi.com.br/api/cnpj/v1'),
+      .default('https://minhareceita.org'),
     /**
      * Proxies que podem informar o IP do cliente, no formato do Express. Um número é a quantidade
      * de proxies na frente da API; na Vercel, 1.
