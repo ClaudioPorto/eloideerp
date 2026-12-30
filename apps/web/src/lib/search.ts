@@ -35,7 +35,9 @@ export interface ResultGroup {
 export const MIN_QUERY = 2;
 
 interface Data {
+  /** Clientes e fornecedores. */
   contacts: Contact[];
+  collaborators: Contact[];
   products: Product[];
   vehicles: Vehicle[];
   quotes: Quote[];
@@ -73,7 +75,7 @@ export function searchScreens(access: Access, query: string): ResultGroup {
 /** O que há em cada cadastro e registro com todas as palavras de `query`. */
 export function searchData(data: Data, query: string): ResultGroup[] {
   return [
-    ...contactGroups(data.contacts, query),
+    ...contactGroups(data, query),
     {
       title: 'Produtos e serviços',
       list: listed('/vendas/produtos', query),
@@ -148,8 +150,8 @@ export function searchData(data: Data, query: string): ResultGroup[] {
     {
       title: 'Agenda',
       results: data.appointments
-        .filter(({ title, contact, professional, assignee, place }) =>
-          matches([title, contact?.name, professional?.name, assignee, place].join(' '), query),
+        .filter(({ title, contact, collaborator, assignee, place }) =>
+          matches([title, contact?.name, collaborator?.name, assignee, place].join(' '), query),
         )
         .map(({ id, title, contact, date, start }) => ({
           id,
@@ -177,19 +179,23 @@ export function searchData(data: Data, query: string): ResultGroup[] {
   ].filter(({ results }) => results.length > 0);
 }
 
-/** O mesmo cadastro aparece nas duas listas se é cliente e fornecedor. */
-function contactGroups(contacts: Contact[], query: string): ResultGroup[] {
-  const found = contacts.filter(({ name, document, email, phone }) =>
+/** O mesmo cadastro aparece em cada lista de que faz parte. */
+function contactGroups(
+  { contacts, collaborators }: Pick<Data, 'contacts' | 'collaborators'>,
+  query: string,
+): ResultGroup[] {
+  const isFound = ({ name, specialty, document, email, phone }: Contact) =>
     matches(
       [
         name,
+        specialty,
         email,
         ...(document ? [document, formatDocument(document)] : []),
         ...(phone ? [phone, formatPhone(phone)] : []),
       ].join(' '),
       query,
-    ),
-  );
+    );
+  const found = contacts.filter(isFound);
   const group = (title: string, path: string, items: Contact[]): ResultGroup => ({
     title,
     list: listed(path, query),
@@ -211,6 +217,7 @@ function contactGroups(contacts: Contact[], query: string): ResultGroup[] {
       '/financeiro/fornecedores',
       found.filter(({ isSupplier }) => isSupplier),
     ),
+    group('Colaboradores', '/colaboradores', collaborators.filter(isFound)),
   ];
 }
 

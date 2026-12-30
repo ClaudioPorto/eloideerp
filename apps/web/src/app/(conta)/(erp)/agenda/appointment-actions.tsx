@@ -78,7 +78,7 @@ function AppointmentDialogs({
   companyId,
   appointment,
   contacts,
-  professionals,
+  collaborators,
   open,
   onOpen,
 }: AppointmentProps & { open: Open | undefined; onOpen: (open: Open | undefined) => void }) {
@@ -95,7 +95,7 @@ function AppointmentDialogs({
         <AppointmentFields
           companyId={companyId}
           contacts={contacts}
-          professionals={professionals}
+          collaborators={collaborators}
           date={date}
           appointment={appointment}
         />

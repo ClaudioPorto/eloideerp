@@ -1,9 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AppointmentStatus } from '../../../generated/prisma/enums.ts';
-import { lineSchema } from '../../../shared/http/line-schema.ts';
+import { lineSchema, optionalLineSchema } from '../../../shared/http/line-schema.ts';
 import { daysBetween } from '../../../shared/time/civil-date.ts';
-import { dateSchema, MAX_NOTES, notesSchema, optionalLineSchema } from '../fields.ts';
+import { dateSchema, MAX_NOTES, notesSchema } from '../fields.ts';
 import type { AppointmentChange, NewAppointment, Period } from './appointments.service.ts';
 
 const MAX_TITLE = 140;
@@ -15,7 +15,7 @@ const time = (message: string) => z.string(message).regex(/^([01]\d|2[0-3]):[0-5
 
 const fields = {
   contactId: z.uuid('Escolha o cliente.').toLowerCase().nullable(),
-  professionalId: z.uuid('Escolha quem vai atender.').toLowerCase().nullable(),
+  collaboratorId: z.uuid('Escolha quem vai atender.').toLowerCase().nullable(),
   title: lineSchema(MAX_TITLE, `Diga o que vai ser feito, com até ${MAX_TITLE} caracteres.`),
   date: dateSchema('Informe o dia.'),
   start: time('Informe a que horas começa.'),
@@ -34,7 +34,7 @@ export const newAppointmentSchema: z.ZodType<NewAppointment> = z.object(
     ...fields,
     id: z.uuid('Identificador inválido.'),
     contactId: fields.contactId.default(null),
-    professionalId: fields.professionalId.default(null),
+    collaboratorId: fields.collaboratorId.default(null),
     assignee: fields.assignee.default(null),
     place: fields.place.default(null),
     notes: fields.notes.default(null),
@@ -67,9 +67,9 @@ export class AppointmentChangeRequest {
     format: 'uuid',
     nullable: true,
     required: false,
-    description: 'Profissional do cadastro. Apaga o nome escrito em `assignee`',
+    description: 'Colaborador do cadastro. Apaga o nome escrito em `assignee`',
   })
-  professionalId?: string | null;
+  collaboratorId?: string | null;
 
   @ApiProperty({ maxLength: MAX_TITLE, required: false, description: 'O que vai ser feito' })
   title?: string;
@@ -88,7 +88,7 @@ export class AppointmentChangeRequest {
     nullable: true,
     required: false,
     maxLength: MAX_ASSIGNEE,
-    description: 'Quem vai atender, se não está no cadastro de profissionais',
+    description: 'Quem vai atender, se não está no cadastro de colaboradores',
   })
   assignee?: string | null;
 
@@ -136,7 +136,7 @@ export class AppointmentResponse {
   contact!: AppointmentPerson | null;
 
   @ApiProperty({ type: AppointmentPerson, nullable: true })
-  professional!: AppointmentPerson | null;
+  collaborator!: AppointmentPerson | null;
 
   @ApiProperty()
   title!: string;
@@ -150,7 +150,7 @@ export class AppointmentResponse {
   @ApiProperty(TIME)
   end!: string;
 
-  @ApiProperty({ type: String, nullable: true, description: 'Nulo se há `professional`' })
+  @ApiProperty({ type: String, nullable: true, description: 'Nulo se há `collaborator`' })
   assignee!: string | null;
 
   @ApiProperty({ type: String, nullable: true })

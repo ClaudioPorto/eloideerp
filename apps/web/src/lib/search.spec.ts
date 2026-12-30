@@ -18,8 +18,10 @@ const contact = (name: string, data: Partial<Contact> = {}): Contact => ({
   phone: '51991234567',
   minOrder: null,
   freight: null,
+  specialty: null,
   isCustomer: true,
   isSupplier: false,
+  isCollaborator: false,
   createdAt: '2026-12-01T12:00:00.000Z',
   archived: false,
   ...data,
@@ -63,7 +65,15 @@ const movement: FoundMovement = {
 };
 
 const NOTHING = {
-  ...{ contacts: [], products: [], vehicles: [], quotes: [], orders: [], movements: [] },
+  ...{
+    contacts: [],
+    collaborators: [],
+    products: [],
+    vehicles: [],
+    quotes: [],
+    orders: [],
+    movements: [],
+  },
   ...{ appointments: [], agreements: [] },
 };
 
@@ -103,6 +113,11 @@ it('quem é cliente e fornecedor aparece nos dois', () => {
     ['Clientes', 'Ana'],
     ['Fornecedores', 'Ana'],
   ]);
+});
+
+it('acha o colaborador também pelo que ele faz', () => {
+  const collaborators = [contact('Bia', { specialty: 'Manicure', isCollaborator: true })];
+  expect(titles('manicure', { collaborators })).toEqual([['Colaboradores', 'Bia']]);
 });
 
 it('abre o registro no mês dele, com a lista já filtrada', () => {

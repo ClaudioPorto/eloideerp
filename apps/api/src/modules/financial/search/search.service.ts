@@ -70,7 +70,7 @@ export class SearchService {
           ) AS movement
           JOIN financial_category category
             ON category.tenant_id = movement.tenant_id AND category.id = movement.category_id
-          LEFT JOIN contact
+          LEFT JOIN person AS contact
             ON contact.tenant_id = movement.tenant_id AND contact.id = movement.contact_id
         ) AS found
         WHERE ${matches}

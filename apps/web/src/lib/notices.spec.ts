@@ -40,8 +40,10 @@ const contact = (archived = false): Contact => ({
   phone: null,
   minOrder: null,
   freight: null,
+  specialty: null,
   isCustomer: false,
   isSupplier: true,
+  isCollaborator: false,
   createdAt: '2026-12-01T12:00:00.000Z',
   archived,
 });

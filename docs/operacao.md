@@ -46,6 +46,8 @@ No plano gratuito, só dá para voltar à publicação imediatamente anterior. P
 
 A versão anterior precisa funcionar com o banco novo. Por isso, uma migração só acrescenta. Para remover ou renomear uma coluna, são dois PRs: o primeiro para de usar, e o segundo, depois de publicado o primeiro, remove. É a mesma regra que permite atualizar o banco antes do merge.
 
+**Exceção:** a migração `20261230230000_pessoas` (COM-07) renomeia tabelas, porque nesta fase só há dados de teste. A versão anterior não funciona com ela: faça o merge logo depois de atualizar o banco e, se algo falhar, corrija em um PR em vez de voltar.
+
 Se uma migração estragar dados, use o backup: [Backup e restauração](../README.md#backup-e-restauração).
 
 ### Ensaio

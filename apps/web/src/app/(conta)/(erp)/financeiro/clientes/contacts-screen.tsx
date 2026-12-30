@@ -14,7 +14,9 @@ import { openAmounts } from '../../../../../lib/open-amounts';
 import { type Company, type Contact, getContacts, getTitles } from '../../../../../lib/session';
 import { codesOf, periodsOf, shareOf } from '../../../../../lib/table';
 import { requireWorkspace } from '../../../../../lib/workspace';
-import { AddContact, ContactActions, type ContactRole } from './contact-forms';
+import { AddContact, ContactActions } from './contact-forms';
+
+type TradeRole = 'customer' | 'supplier';
 
 const TEXTS = {
   customer: {
@@ -38,8 +40,8 @@ const KINDS = { pessoa: 'Pessoa física', empresa: 'Empresa', nenhum: 'Sem docum
 const kindOf = ({ document }: Contact) =>
   !document ? 'nenhum' : document.length === 11 ? 'pessoa' : 'empresa';
 
-/** Clientes e fornecedores são o mesmo cadastro, em duas listas. */
-export async function ContactsScreen({ role }: { role: ContactRole }) {
+/** Clientes e fornecedores são o mesmo cadastro, em duas listas. Colaboradores têm outra tela. */
+export async function ContactsScreen({ role }: { role: TradeRole }) {
   await requireWorkspace();
   const { title, icon, about } = TEXTS[role];
   return (
@@ -54,7 +56,7 @@ export async function ContactsScreen({ role }: { role: ContactRole }) {
   );
 }
 
-async function Contacts({ company, role }: { company: Company; role: ContactRole }) {
+async function Contacts({ company, role }: { company: Company; role: TradeRole }) {
   const [all, open] = await Promise.all([getContacts(company.id), getTitles(company.id)]);
   const texts = TEXTS[role];
   const amounts = openAmounts(open?.titles ?? []);
@@ -174,7 +176,7 @@ async function Contacts({ company, role }: { company: Company; role: ContactRole
 }
 
 /** O celular abre uma conversa no WhatsApp. O fixo é só texto. */
-function Phone({ name, phone }: { name: string; phone: string }) {
+export function Phone({ name, phone }: { name: string; phone: string }) {
   const text = <span className="whitespace-nowrap">{formatPhone(phone)}</span>;
   if (phone.length !== 11) return text;
   return (

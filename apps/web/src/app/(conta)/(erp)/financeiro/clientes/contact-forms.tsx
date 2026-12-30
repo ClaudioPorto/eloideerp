@@ -16,7 +16,13 @@ import { parseReais } from '../../../../../lib/money';
 import { typedAmount } from '../../../../../lib/quote';
 import type { Contact } from '../../../../../lib/session';
 
-export type ContactRole = 'customer' | 'supplier';
+export type ContactRole = 'customer' | 'supplier' | 'collaborator';
+
+const ADD_LABELS: Record<ContactRole, string> = {
+  customer: 'Novo cliente',
+  supplier: 'Novo fornecedor',
+  collaborator: 'Novo colaborador',
+};
 
 const INVALID_TERMS: ActionResult = {
   ok: false,
@@ -40,8 +46,10 @@ export async function sendContact(
   const roles = data.has('asksRoles') && {
     isCustomer: data.has('isCustomer'),
     isSupplier: data.has('isSupplier'),
+    isCollaborator: data.has('isCollaborator'),
   };
-  return send({ ...readContact(data), ...terms, ...roles });
+  const work = data.has('specialty') && { specialty: text(data, 'specialty') };
+  return send({ ...readContact(data), ...terms, ...work, ...roles });
 }
 
 const readContact = (data: FormData) => ({
@@ -54,10 +62,14 @@ const readContact = (data: FormData) => ({
 export function AddContact({ companyId, role }: { companyId: string; role: ContactRole }) {
   return (
     <AddForm
-      label={role === 'customer' ? 'Novo cliente' : 'Novo fornecedor'}
+      label={ADD_LABELS[role]}
       submit={(data) => sendContact(data, (contact) => createContact(companyId, contact))}
     >
-      <RoleFields isCustomer={role === 'customer'} isSupplier={role === 'supplier'} />
+      <RoleFields
+        isCustomer={role === 'customer'}
+        isSupplier={role === 'supplier'}
+        isCollaborator={role === 'collaborator'}
+      />
     </AddForm>
   );
 }
@@ -77,7 +89,7 @@ export function ContactActions({ companyId, contact }: { companyId: string; cont
   );
 }
 
-interface RoleFieldsProps extends Pick<Contact, 'isCustomer' | 'isSupplier'> {
+interface RoleFieldsProps extends Pick<Contact, 'isCustomer' | 'isSupplier' | 'isCollaborator'> {
   contact?: Contact;
 }
 
@@ -85,6 +97,7 @@ interface RoleFieldsProps extends Pick<Contact, 'isCustomer' | 'isSupplier'> {
 function RoleFields({ contact, ...initial }: RoleFieldsProps) {
   const [isCustomer, setCustomer] = useState(initial.isCustomer);
   const [isSupplier, setSupplier] = useState(initial.isSupplier);
+  const [isCollaborator, setCollaborator] = useState(initial.isCollaborator);
   return (
     <>
       <fieldset>
@@ -97,9 +110,16 @@ function RoleFields({ contact, ...initial }: RoleFieldsProps) {
           <Checkbox name="isSupplier" checked={isSupplier} onChange={setSupplier}>
             Fornecedor
           </Checkbox>
+          <Checkbox name="isCollaborator" checked={isCollaborator} onChange={setCollaborator}>
+            Colaborador
+          </Checkbox>
         </div>
       </fieldset>
-      <ContactFields {...(contact && { contact })} supplier={isSupplier} />
+      <ContactFields
+        {...(contact && { contact })}
+        supplier={isSupplier}
+        collaborator={isCollaborator}
+      />
     </>
   );
 }
@@ -109,9 +129,18 @@ interface ContactFieldsProps {
   contact?: Contact;
   /** Pergunta também o que só um fornecedor tem. */
   supplier?: boolean;
+  /** Pergunta também o que a pessoa faz. */
+  collaborator?: boolean;
+  /** Nome que já vem escrito, se o cadastro é novo. */
+  name?: string;
 }
 
-export function ContactFields({ contact, supplier = false }: ContactFieldsProps) {
+export function ContactFields({
+  contact,
+  supplier = false,
+  collaborator = false,
+  name = contact?.name ?? '',
+}: ContactFieldsProps) {
   return (
     <>
       <Field
@@ -120,7 +149,7 @@ export function ContactFields({ contact, supplier = false }: ContactFieldsProps)
         autoComplete="off"
         autoFocus
         maxLength={120}
-        defaultValue={contact?.name}
+        defaultValue={name}
       />
       <Field
         label="CPF ou CNPJ, se tiver"
@@ -148,6 +177,17 @@ export function ContactFields({ contact, supplier = false }: ContactFieldsProps)
         maxLength={254}
         defaultValue={contact?.email ?? ''}
       />
+      {collaborator && (
+        <Field
+          label="Se é colaborador: o que faz"
+          name="specialty"
+          autoComplete="off"
+          required={false}
+          maxLength={60}
+          defaultValue={contact?.specialty ?? ''}
+          hint="Por exemplo, Motorista ou Cabeleireira."
+        />
+      )}
       {supplier && (
         <>
           <Field

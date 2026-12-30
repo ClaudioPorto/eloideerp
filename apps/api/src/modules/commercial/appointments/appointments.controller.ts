@@ -47,7 +47,7 @@ import {
   description: 'Sem vínculo, permissão, recurso ligado ou direito contratual',
 })
 @ApiNotFoundResponse({
-  description: 'A empresa, o cliente, o profissional ou o agendamento não existe neste tenant',
+  description: 'A empresa, o cliente, o colaborador ou o agendamento não existe neste tenant',
 })
 @ApiBadRequestResponse({ description: 'Dados inválidos' })
 @Controller('companies/:companyId/appointments')
@@ -73,7 +73,7 @@ export class AppointmentsController {
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
   @ApiBody({ type: NewAppointmentRequest })
   @ApiCreatedResponse({ type: AppointmentResponse })
-  @ApiConflictResponse({ description: 'Cliente ou profissional arquivado, ou `id` já usado' })
+  @ApiConflictResponse({ description: 'Cliente ou colaborador arquivado, ou `id` já usado' })
   create(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
@@ -88,7 +88,7 @@ export class AppointmentsController {
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
   @ApiBody({ type: AppointmentChangeRequest })
   @ApiOkResponse({ type: AppointmentResponse })
-  @ApiConflictResponse({ description: 'Cliente ou profissional arquivado' })
+  @ApiConflictResponse({ description: 'Cliente ou colaborador arquivado' })
   change(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,

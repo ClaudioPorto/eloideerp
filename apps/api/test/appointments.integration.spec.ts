@@ -53,7 +53,7 @@ it('marca, sem duplicar, e lista na ordem do relógio', async () => {
   expect(created).toEqual({
     id: data.id,
     contact: { id: me.ana.id, name: 'Ana' },
-    professional: null,
+    collaborator: null,
     title: 'Visita técnica',
     date: '2026-03-10',
     start: '09:00',

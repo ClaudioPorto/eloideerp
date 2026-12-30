@@ -126,7 +126,7 @@ export class PurchaseInvoicesService {
       );
     } catch (error) {
       // Outro cadastro com o mesmo nome entrou enquanto esta nota era gravada.
-      if (!isUniqueViolation(error, 'Contact') && !isUniqueViolation(error, 'Product')) throw error;
+      if (!isUniqueViolation(error, 'Person') && !isUniqueViolation(error, 'Product')) throw error;
       throw new ConflictException(
         'Um fornecedor ou produto com o mesmo nome acabou de ser cadastrado. Atualize a página e confira.',
       );

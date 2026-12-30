@@ -1,16 +1,19 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 import { z } from 'zod';
-import { lineSchema } from '../../../shared/http/line-schema.ts';
+import { lineSchema, optionalLineSchema } from '../../../shared/http/line-schema.ts';
 import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import {
+  CONTACT_ROLES,
   type ContactChange,
   type ContactCreation,
+  type ContactRole,
   MAX_NAME,
   type SupplierData,
 } from './contacts.service.ts';
 import { parseDocument } from './document.ts';
 
 const MAX_EMAIL = 254;
+const MAX_SPECIALTY = 60;
 
 /** Texto que pode ficar vazio. `parse` devolve o que gravar, ou `null` se for inválido. */
 const optionalText = (message: string, parse: (value: string) => string | null) =>
@@ -45,7 +48,16 @@ const minOrder = positiveOrZeroMoneySchema(
 const freight = positiveOrZeroMoneySchema(
   'Informe o frete em reais, com até duas casas decimais, ou deixe em branco.',
 ).nullable();
-const role = z.boolean('Informe se é cliente ou fornecedor.');
+const specialty = optionalLineSchema(
+  MAX_SPECIALTY,
+  `Diga o que a pessoa faz, com até ${MAX_SPECIALTY} caracteres.`,
+);
+const role = z.boolean('Informe se é cliente, fornecedor ou colaborador.');
+
+/** Uma lista só. Sem dizer qual, clientes e fornecedores, como o app espera. */
+export const contactListSchema = z
+  .object({ role: z.enum(CONTACT_ROLES, 'Lista inválida.').optional() }, 'Lista inválida.')
+  .transform(({ role }): ContactRole[] => (role ? [role] : ['customer', 'supplier']));
 
 export const newContactSchema: z.ZodType<ContactCreation> = z.object(
   {
@@ -58,6 +70,8 @@ export const newContactSchema: z.ZodType<ContactCreation> = z.object(
     freight: freight.default(null),
     isCustomer: role.default(true),
     isSupplier: role.default(true),
+    isCollaborator: role.default(false),
+    specialty: specialty.default(null),
   },
   'Dados inválidos.',
 );
@@ -84,6 +98,8 @@ export const contactChangeSchema: z.ZodType<ContactChange> = z
       freight: freight.optional(),
       isCustomer: role.optional(),
       isSupplier: role.optional(),
+      isCollaborator: role.optional(),
+      specialty: specialty.optional(),
       archived: z.boolean('Informe se está arquivado.').optional(),
     },
     'Dados inválidos.',
@@ -125,6 +141,15 @@ const FREIGHT = {
 };
 const IS_CUSTOMER = { required: false, description: 'Aparece na lista de clientes' };
 const IS_SUPPLIER = { required: false, description: 'Aparece na lista de fornecedores' };
+const IS_COLLABORATOR = { required: false, description: 'Aparece na lista de colaboradores' };
+const SPECIALTY = {
+  type: String,
+  nullable: true,
+  required: false,
+  maxLength: MAX_SPECIALTY,
+  example: 'Cabeleireira',
+  description: 'Colaborador: o que a pessoa faz',
+};
 
 export class NewContactRequest {
   @ApiProperty({
@@ -157,6 +182,12 @@ export class NewContactRequest {
 
   @ApiProperty(IS_SUPPLIER)
   isSupplier?: boolean;
+
+  @ApiProperty(IS_COLLABORATOR)
+  isCollaborator?: boolean;
+
+  @ApiProperty(SPECIALTY)
+  specialty?: string | null;
 }
 
 export class NewSupplierRequest extends PickType(NewContactRequest, [
@@ -192,6 +223,12 @@ export class ContactChangeRequest {
   @ApiProperty(IS_SUPPLIER)
   isSupplier?: boolean;
 
+  @ApiProperty(IS_COLLABORATOR)
+  isCollaborator?: boolean;
+
+  @ApiProperty(SPECIALTY)
+  specialty?: string | null;
+
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
 }
@@ -223,6 +260,12 @@ export class ContactResponse {
 
   @ApiProperty({ ...IS_SUPPLIER, required: true })
   isSupplier!: boolean;
+
+  @ApiProperty({ ...IS_COLLABORATOR, required: true })
+  isCollaborator!: boolean;
+
+  @ApiProperty({ ...SPECIALTY, required: true })
+  specialty!: string | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

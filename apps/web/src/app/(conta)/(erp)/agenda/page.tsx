@@ -39,10 +39,10 @@ import { addDays, formatLongDay, isDay, timeInBrazil, todayInBrazil } from '../.
 import {
   type Appointment,
   type Company,
+  type Contact,
   getAppointments,
   getContacts,
-  getProfessionals,
-  type Professional,
+  getCollaborators,
 } from '../../../../lib/session';
 import { shareOf } from '../../../../lib/table';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -58,7 +58,7 @@ const MAX_REMINDERS = 5;
 
 export default async function AgendaPage({ searchParams }: PageProps<'/agenda'>) {
   await requireWorkspace();
-  const { semana, dia, profissional } = await searchParams;
+  const { semana, dia, colaborador } = await searchParams;
   const today = todayInBrazil();
   const byDay = isDay(dia);
   const date = byDay ? dia : isDay(semana) ? semana : today;
@@ -76,7 +76,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/agenda'>)
             date={date}
             today={today}
             byDay={byDay}
-            professionalId={byDay ? undefined : String(profissional ?? '')}
+            collaboratorId={byDay ? undefined : String(colaborador ?? '')}
           />
         )}
       </Area>
@@ -89,33 +89,33 @@ interface AgendaProps {
   /** O dia mostrado ou qualquer um da semana. */
   date: string;
   today: string;
-  /** Um dia, com uma coluna por profissional, no lugar da semana. */
+  /** Um dia, com uma coluna por colaborador, no lugar da semana. */
   byDay: boolean;
   /** Mostra só a agenda desta pessoa. */
-  professionalId: string | undefined;
+  collaboratorId: string | undefined;
 }
 
-async function Agenda({ company, date, today, byDay, professionalId }: AgendaProps) {
+async function Agenda({ company, date, today, byDay, collaboratorId }: AgendaProps) {
   const days = byDay ? [date] : weekOf(date);
   const [first, last] = [days[0]!, days.at(-1)!];
   const [allAround, allShown, allContacts, everyone] = await Promise.all([
     getAppointments(company.id, addDays(today, -AGENDA_DAYS), addDays(today, AGENDA_DAYS)),
     getAppointments(company.id, first, last),
     getContacts(company.id),
-    getProfessionals(company.id),
+    getCollaborators(company.id),
   ]);
   // Quem não existe não filtra nada.
-  const chosen = everyone.find(({ id }) => id === professionalId);
+  const chosen = everyone.find(({ id }) => id === collaboratorId);
   const ofChosen = (items: Appointment[]) =>
-    chosen ? items.filter(({ professional }) => professional?.id === chosen.id) : items;
+    chosen ? items.filter(({ collaborator }) => collaborator?.id === chosen.id) : items;
   const [around, shown] = [ofChosen(allAround), ofChosen(allShown)];
-  const professionals = everyone.filter(({ archived }) => !archived);
+  const collaborators = everyone.filter(({ archived }) => !archived);
   const contacts = allContacts.filter(({ archived }) => !archived);
   const active = (items: Appointment[]) => items.filter(({ status }) => status !== 'CANCELLED');
   const waiting = toConfirm(around, today);
   const done = around.filter(({ status }) => status === 'DONE').length;
   const missed = around.filter(({ status }) => status === 'MISSED').length;
-  const shared = { companyId: company.id, contacts, professionals };
+  const shared = { companyId: company.id, contacts, collaborators };
   const title = byDay ? 'Agenda do dia' : 'Agenda da semana';
   return (
     <Columns
@@ -151,12 +151,12 @@ async function Agenda({ company, date, today, byDay, professionalId }: AgendaPro
         <AddAppointment
           {...shared}
           date={days.includes(today) ? today : first}
-          professionalId={chosen && !chosen.archived ? chosen.id : undefined}
+          collaboratorId={chosen && !chosen.archived ? chosen.id : undefined}
         />
       </Toolbar>
       {everyone.length > 0 && (
         <ViewLinks
-          professionals={chosen?.archived ? [...professionals, chosen] : professionals}
+          collaborators={chosen?.archived ? [...collaborators, chosen] : collaborators}
           date={byDay || !days.includes(today) ? date : today}
           byDay={byDay}
           chosen={chosen}
@@ -196,7 +196,7 @@ async function Agenda({ company, date, today, byDay, professionalId }: AgendaPro
       >
         <Board
           {...shared}
-          columns={byDay ? dayColumns(professionals, shown) : weekColumns(days, today, shown)}
+          columns={byDay ? dayColumns(collaborators, shown) : weekColumns(days, today, shown)}
           empty={byDay ? 'Nada marcado neste dia.' : 'Nada marcado nesta semana.'}
           showsWho={!byDay && !chosen}
         />
@@ -206,16 +206,16 @@ async function Agenda({ company, date, today, byDay, professionalId }: AgendaPro
   );
 }
 
-/** Uma coluna por profissional ativo e, se houver horários, para quem saiu ou não foi informado. */
-function dayColumns(professionals: Professional[], appointments: Appointment[]): BoardColumn[] {
+/** Uma coluna por colaborador ativo e, se houver horários, para quem saiu ou não foi informado. */
+function dayColumns(collaborators: Contact[], appointments: Appointment[]): BoardColumn[] {
   const columns = new Map<string, { name: string; specialty?: string | null }>(
-    professionals.map((professional) => [professional.id, professional]),
+    collaborators.map((collaborator) => [collaborator.id, collaborator]),
   );
-  for (const { professional } of appointments) {
-    if (professional && !columns.has(professional.id)) columns.set(professional.id, professional);
+  for (const { collaborator } of appointments) {
+    if (collaborator && !columns.has(collaborator.id)) columns.set(collaborator.id, collaborator);
   }
-  if (appointments.some(({ professional }) => !professional)) {
-    columns.set('', { name: 'Sem profissional' });
+  if (appointments.some(({ collaborator }) => !collaborator)) {
+    columns.set('', { name: 'Sem colaborador' });
   }
   return [...columns].map(([id, { name, specialty }]) => ({
     key: id,
@@ -226,26 +226,26 @@ function dayColumns(professionals: Professional[], appointments: Appointment[]):
         {specialty}
       </>
     ),
-    appointments: appointments.filter(({ professional }) => (professional?.id ?? '') === id),
+    appointments: appointments.filter(({ collaborator }) => (collaborator?.id ?? '') === id),
   }));
 }
 
 /** Troca entre a semana de todos, o dia lado a lado e a semana de cada um. */
 function ViewLinks({
-  professionals,
+  collaborators,
   date,
   byDay,
   chosen,
 }: {
-  professionals: Professional[];
+  collaborators: Contact[];
   date: string;
   byDay: boolean;
-  chosen: Professional | undefined;
+  chosen: Contact | undefined;
 }) {
   const views = [
     { key: 'todos', label: 'Todos', href: agendaPath(date), isCurrent: !byDay && !chosen },
-    { key: 'dia', label: 'Dia por profissional', href: dayPath(date), isCurrent: byDay },
-    ...professionals.map(({ id, name }) => ({
+    { key: 'dia', label: 'Dia por colaborador', href: dayPath(date), isCurrent: byDay },
+    ...collaborators.map(({ id, name }) => ({
       key: id,
       label: name,
       href: agendaPath(date, id),
@@ -415,7 +415,7 @@ function Reminders({
   const reminders = [
     ...repeated.map((appointment) => ({
       appointment,
-      text: `${appointment.professional!.name} já tem outro horário`,
+      text: `${appointment.collaborator!.name} já tem outro horário`,
     })),
     ...past.map((appointment) => ({ appointment, text: 'Aconteceu?' })),
     ...waiting.map((appointment) => ({ appointment, text: 'Confirmar' })),

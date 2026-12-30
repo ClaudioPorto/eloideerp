@@ -108,7 +108,9 @@ describe('cadastro', () => {
     await create(target, { isCustomer: false, isSupplier: false }).expect(400);
     const { id } = await created(target, { isSupplier: false });
     const refused = await change(target, id, { isCustomer: false }).expect(400);
-    expect(refused.body).toMatchObject({ message: 'Marque se é cliente, fornecedor ou os dois.' });
+    expect(refused.body).toMatchObject({
+      message: 'Marque se é cliente, fornecedor ou colaborador.',
+    });
     // Ao ser escolhido como fornecedor de um produto, passa a ser os dois.
     await target.person.http
       .post(`/v1/companies/${target.companyId}/products`)
@@ -188,7 +190,7 @@ describe('cadastro', () => {
   it('o banco recusa exclusão e troca de empresa', async () => {
     const target = await owner();
     await created(target);
-    for (const sql of ['DELETE FROM contact', 'UPDATE contact SET company_id = id']) {
+    for (const sql of ['DELETE FROM person', 'UPDATE person SET company_id = id']) {
       await expect(
         test.database.withTenant(target.tenantId, (tx) => tx.$executeRawUnsafe(sql)),
       ).rejects.toThrow(/permission/);

@@ -7,7 +7,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
-import type { ContactModel } from '../../../generated/prisma/models.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -27,9 +26,12 @@ export interface NewContact {
   minOrder: Prisma.Decimal | null;
   /** Quanto o fornecedor cobra para entregar uma compra. */
   freight: Prisma.Decimal | null;
-  /** Em quais listas aparece: pelo menos uma. */
+  /** O que a pessoa faz, se é colaborador. */
+  specialty: string | null;
+  /** O que ela é: pelo menos um. */
   isCustomer: boolean;
   isSupplier: boolean;
+  isCollaborator: boolean;
 }
 
 /** O que um documento recebido diz do fornecedor. */
@@ -37,10 +39,14 @@ export type SupplierData = Pick<NewContact, 'name' | 'document' | 'email' | 'pho
 
 export const MAX_NAME = 120;
 
-/** De que lado de uma venda ou compra o cadastro está. */
-export type ContactRole = 'customer' | 'supplier';
+export const CONTACT_ROLES = ['customer', 'supplier', 'collaborator'] as const;
 
-export const roleOf = (kind: 'INCOME' | 'EXPENSE'): ContactRole =>
+export type ContactRole = (typeof CONTACT_ROLES)[number];
+
+/** De que lado de uma venda ou compra o cadastro está. */
+type TradeRole = Exclude<ContactRole, 'collaborator'>;
+
+export const roleOf = (kind: 'INCOME' | 'EXPENSE'): TradeRole =>
   kind === 'INCOME' ? 'customer' : 'supplier';
 
 /** Sem `id`, quem o cria é a API. */
@@ -50,13 +56,20 @@ export type ContactChange = { [Field in keyof NewContact]?: NewContact[Field] | 
   archived?: boolean | undefined;
 };
 
-/** Clientes e fornecedores. A mesma pessoa pode ser os dois. */
+const ROLES = { customer: true, supplier: true, collaborator: true } satisfies Prisma.PersonInclude;
+
+type WithRoles = Prisma.PersonGetPayload<{ include: typeof ROLES }>;
+
 export interface ContactSummary {
   id: string;
   name: string;
   document: string | null;
 }
 
+/**
+ * Cadastro único de pessoas e empresas. Nome, documento e contato ficam em `person`, e o que é só de
+ * cliente, fornecedor ou colaborador, na tabela de cada um. A mesma pessoa pode ser mais de um.
+ */
 @Injectable()
 export class ContactsService {
   constructor(
@@ -65,13 +78,14 @@ export class ContactsService {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
-  /** Inclui os arquivados. */
-  list(tenantId: string, companyId: string) {
+  /** Os que têm pelo menos um dos papéis, com os arquivados. */
+  list(tenantId: string, companyId: string, roles: readonly ContactRole[]) {
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
-      const contacts = await tx.contact.findMany({
-        where: { tenantId, companyId },
+      const contacts = await tx.person.findMany({
+        where: { tenantId, companyId, OR: roles.map((role) => ({ [role]: { isNot: null } })) },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        include: ROLES,
       });
       return contacts.map(toView);
     });
@@ -79,27 +93,39 @@ export class ContactsService {
 
   /**
    * Confere se o cadastro pode receber registros novos. Quem passa a ser usado de outro jeito entra
-   * também na outra lista. Sem `role`, continua só nas que já está.
+   * também na lista que faltava. Sem `role`, continua só nas que já está.
    */
   async requireActive(
     tx: TenantTransaction,
     tenantId: string,
     companyId: string,
     id: string,
-    role?: ContactRole,
+    role?: TradeRole,
   ) {
-    const contact = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
+    const contact = await tx.person.findFirst({
+      where: { tenantId, companyId, id },
+      include: ROLES,
+    });
     if (!contact) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
     if (contact.archivedAt) {
       throw new ConflictException('Este cliente ou fornecedor está arquivado. Reative-o antes.');
     }
-    if (!role) return;
-    const field = role === 'customer' ? 'isCustomer' : 'isSupplier';
-    if (!contact[field]) {
-      await tx.contact.update({
-        where: { tenantId_id: { tenantId, id } },
-        data: { [field]: true },
-      });
+    if (role && !contact[role]) await this.#addRole(tx, tenantId, id, role);
+  }
+
+  /** Confere se dá para marcar horários com a pessoa. */
+  async requireActiveCollaborator(
+    tx: TenantTransaction,
+    tenantId: string,
+    companyId: string,
+    id: string,
+  ) {
+    const person = await tx.person.findFirst({
+      where: { tenantId, companyId, id, collaborator: { isNot: null } },
+    });
+    if (!person) throw new NotFoundException('Colaborador não encontrado.');
+    if (person.archivedAt) {
+      throw new ConflictException('Este colaborador está arquivado. Reative-o antes.');
     }
   }
 
@@ -113,22 +139,27 @@ export class ContactsService {
   ) {
     requireRole(data);
     return this.#refusingRepeated(
-      retryOnDuplicate('Contact', () =>
+      retryOnDuplicate('Person', () =>
         this.database.withTenant(tenantId, async (tx) => {
           await this.companies.requireCompany(tx, tenantId, companyId);
-          const existing = await tx.contact.findUnique({
+          const existing = await tx.person.findUnique({
             where: { tenantId_id: { tenantId, id } },
+            include: ROLES,
           });
           if (existing?.companyId === companyId) return toView(existing);
           if (existing) throw new ConflictException('Este identificador já foi usado.');
-          const contact = await tx.contact.create({ data: { ...data, tenantId, id, companyId } });
+          const { name, document, email, phone } = data;
+          await tx.person.create({
+            data: { tenantId, id, companyId, name, document, email, phone },
+          });
+          await this.#saveRoles(tx, tenantId, id, data);
           await this.audit.record(tx, {
             tenantId,
             userId,
             action: 'CONTACT_CREATED',
-            subjectId: contact.id,
+            subjectId: id,
           });
-          return toView(contact);
+          return toView(await requirePerson(tx, tenantId, companyId, id));
         }),
       ),
     );
@@ -145,7 +176,7 @@ export class ContactsService {
     { name, document, email, phone }: SupplierData,
   ): Promise<string> {
     if (document) {
-      const known = await tx.contact.findFirst({
+      const known = await tx.person.findFirst({
         where: { tenantId, companyId, document },
         // Ativo primeiro.
         orderBy: { archivedAt: { sort: 'asc', nulls: 'first' } },
@@ -157,7 +188,7 @@ export class ContactsService {
     }
     // A mesma comparação do índice que impede nomes repetidos.
     const [namesake] = await tx.$queryRaw<{ id: string; document: string | null }[]>`
-      SELECT id, document FROM contact
+      SELECT id, document FROM person
       WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
         AND archived_at IS NULL AND lower(name) = lower(${name})`;
     if (namesake && (!document || !namesake.document)) {
@@ -167,20 +198,21 @@ export class ContactsService {
       return namesake.id;
     }
     const suffix = namesake ? ` (${document})` : '';
-    const contact = await tx.contact.create({
+    const id = randomUUID();
+    await tx.person.create({
       data: {
-        ...{ tenantId, id: randomUUID(), companyId, document, email, phone },
+        ...{ tenantId, id, companyId, document, email, phone },
         name: name.slice(0, MAX_NAME - suffix.length) + suffix,
-        ...{ isCustomer: false, isSupplier: true },
       },
     });
+    await this.#addRole(tx, tenantId, id, 'supplier');
     await this.audit.record(tx, {
       tenantId,
       userId,
       action: 'CONTACT_CREATED',
-      subjectId: contact.id,
+      subjectId: id,
     });
-    return contact.id;
+    return id;
   }
 
   /** Guarda o documento de quem ainda não tem um, se nenhum outro cadastro ativo já o usa. */
@@ -190,12 +222,12 @@ export class ContactsService {
     id: string,
     document: string,
   ) {
-    const used = await tx.contact.findFirst({
+    const used = await tx.person.findFirst({
       where: { tenantId, companyId, document, archivedAt: null },
       select: { id: true },
     });
     if (used) return;
-    const { count } = await tx.contact.updateMany({
+    const { count } = await tx.person.updateMany({
       where: { tenantId, companyId, id, document: null },
       data: { document },
     });
@@ -205,7 +237,7 @@ export class ContactsService {
 
   /** Como outro módulo mostra cada cadastro, pelo `id`, também os arquivados. */
   async summaries(tx: TenantTransaction, tenantId: string, ids: string[]) {
-    const contacts = await tx.contact.findMany({
+    const contacts = await tx.person.findMany({
       where: { tenantId, id: { in: ids } },
       select: { id: true, name: true, document: true },
     });
@@ -213,18 +245,34 @@ export class ContactsService {
   }
 
   /** Pedido repetido não muda nada. */
-  change({ tenantId, companyId, userId }: CompanyTarget, id: string, change: ContactChange) {
+  change(
+    { tenantId, companyId, userId }: CompanyTarget,
+    id: string,
+    { archived, ...change }: ContactChange,
+  ) {
     return this.#refusingRepeated(
       this.database.withTenant(tenantId, async (tx) => {
-        const current = await tx.contact.findFirst({ where: { tenantId, companyId, id } });
-        if (!current) throw new NotFoundException('Cliente ou fornecedor não encontrado.');
-        const { data, events } = registryUpdate(current, change);
-        if (events.length === 0) return toView(current);
-        requireRole({ ...current, ...data });
-        const contact = await tx.contact.update({
+        await tx.$queryRaw`
+          SELECT id FROM person
+          WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+        const person = await requirePerson(tx, tenantId, companyId, id);
+        const current = toData(person);
+        const next = { ...current, ...definedIn(change) };
+        requireRole(next);
+        const { data, events } = registryUpdate(
+          { ...current, archivedAt: person.archivedAt },
+          { ...withoutUnused(next), archived },
+        );
+        if (events.length === 0) return toView(person);
+        const { name, document, email, phone } = next;
+        await tx.person.update({
           where: { tenantId_id: { tenantId, id } },
-          data,
+          data: {
+            ...{ name, document, email, phone },
+            ...('archivedAt' in data && { archivedAt: data.archivedAt }),
+          },
         });
+        await this.#saveRoles(tx, tenantId, id, next);
         for (const event of events) {
           await this.audit.record(tx, {
             tenantId,
@@ -233,38 +281,101 @@ export class ContactsService {
             subjectId: id,
           });
         }
-        return toView(contact);
+        return toView(await requirePerson(tx, tenantId, companyId, id));
       }),
     );
+  }
+
+  /** Deixa a pessoa só com os papéis marcados, cada um com os dados dele. */
+  async #saveRoles(tx: TenantTransaction, tenantId: string, personId: string, data: NewContact) {
+    const { minOrder, freight, specialty } = data;
+    const key = { tenantId, personId };
+    const where = { tenantId_personId: key };
+    if (data.isCustomer) await this.#addRole(tx, tenantId, personId, 'customer');
+    else await tx.customer.deleteMany({ where: key });
+    if (data.isSupplier) {
+      const terms = { minOrder, freight };
+      await tx.supplier.upsert({ where, create: { ...key, ...terms }, update: terms });
+    } else await tx.supplier.deleteMany({ where: key });
+    if (data.isCollaborator) {
+      await tx.collaborator.upsert({
+        where,
+        create: { ...key, specialty },
+        update: { specialty },
+      });
+    } else await tx.collaborator.deleteMany({ where: key });
+  }
+
+  /** Dois pedidos ao mesmo tempo não se atrapalham. */
+  async #addRole(tx: TenantTransaction, tenantId: string, personId: string, role: TradeRole) {
+    const insert = { data: [{ tenantId, personId }], skipDuplicates: true };
+    if (role === 'customer') await tx.customer.createMany(insert);
+    else await tx.supplier.createMany(insert);
   }
 
   async #refusingRepeated<T>(work: Promise<T>): Promise<T> {
     try {
       return await work;
     } catch (error) {
-      if (!isUniqueViolation(error, 'Contact')) throw error;
+      if (!isUniqueViolation(error, 'Person')) throw error;
       throw new ConflictException(
-        'Já existe um cliente ou fornecedor ativo com este nome ou este CPF ou CNPJ.',
+        'Já existe um cadastro ativo com este nome ou este CPF ou CNPJ. Se é a mesma pessoa, edite o cadastro dela em Clientes, Fornecedores ou Colaboradores e marque também este.',
       );
     }
   }
 }
 
-function requireRole({ isCustomer, isSupplier }: Pick<NewContact, 'isCustomer' | 'isSupplier'>) {
-  if (!isCustomer && !isSupplier) {
-    throw new BadRequestException('Marque se é cliente, fornecedor ou os dois.');
+function requireRole({ isCustomer, isSupplier, isCollaborator }: NewContact) {
+  if (!isCustomer && !isSupplier && !isCollaborator) {
+    throw new BadRequestException('Marque se é cliente, fornecedor ou colaborador.');
   }
 }
 
-function toView(contact: ContactModel) {
-  const { id, name, document, email, phone, minOrder, freight, archivedAt } = contact;
-  const { isCustomer, isSupplier, createdAt } = contact;
+async function requirePerson(
+  tx: TenantTransaction,
+  tenantId: string,
+  companyId: string,
+  id: string,
+) {
+  const person = await tx.person.findFirst({
+    where: { tenantId, companyId, id },
+    include: ROLES,
+  });
+  if (!person) throw new NotFoundException('Cadastro não encontrado.');
+  return person;
+}
+
+/** Só os campos enviados. */
+const definedIn = (fields: Partial<Record<keyof NewContact, unknown>>) =>
+  Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined),
+  ) as Partial<NewContact>;
+
+/** O que é só de um papel some com ele. */
+const withoutUnused = (data: NewContact): NewContact => ({
+  ...data,
+  ...(!data.isSupplier && { minOrder: null, freight: null }),
+  ...(!data.isCollaborator && { specialty: null }),
+});
+
+const toData = ({ name, document, email, phone, ...roles }: WithRoles): NewContact => ({
+  ...{ name, document, email, phone },
+  minOrder: roles.supplier?.minOrder ?? null,
+  freight: roles.supplier?.freight ?? null,
+  specialty: roles.collaborator?.specialty ?? null,
+  isCustomer: roles.customer !== null,
+  isSupplier: roles.supplier !== null,
+  isCollaborator: roles.collaborator !== null,
+});
+
+function toView(person: WithRoles) {
+  const { minOrder, freight, ...data } = toData(person);
   return {
-    ...{ id, name, document, email, phone },
+    id: person.id,
+    ...data,
     minOrder: minOrder && moneyToJson(minOrder),
     freight: freight && moneyToJson(freight),
-    ...{ isCustomer, isSupplier },
-    createdAt: createdAt.toISOString(),
-    archived: archivedAt !== null,
+    createdAt: person.createdAt.toISOString(),
+    archived: person.archivedAt !== null,
   };
 }

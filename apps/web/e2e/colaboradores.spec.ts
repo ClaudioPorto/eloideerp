@@ -4,7 +4,7 @@ import { todayInBrazil } from '../src/lib/dates';
 import { expectAccessible } from './accessible';
 import { createAccount, post } from './account';
 
-test('profissionais: cadastra, marca e vê a agenda de cada um', async ({ page }) => {
+test('colaboradores: cadastra, marca e vê a agenda de cada um', async ({ page }) => {
   const { companyId } = await createAccount(page);
   const today = todayInBrazil();
   // Marcado antes de haver o cadastro, só com o nome escrito.
@@ -12,11 +12,11 @@ test('profissionais: cadastra, marca e vê a agenda de cada um', async ({ page }
     ...{ id: randomUUID(), title: 'Escova', assignee: 'Caio Fictício' },
     ...{ date: today, start: '09:00', end: '10:00' },
   });
-  await page.goto('/profissionais');
-  await expect(page.getByText('Nenhum profissional cadastrado ainda.')).toBeVisible();
-  await page.getByRole('button', { name: 'Novo profissional' }).click();
+  await page.goto('/colaboradores');
+  await expect(page.getByText('Nenhum colaborador cadastrado ainda.')).toBeVisible();
+  await page.getByRole('button', { name: 'Novo colaborador' }).click();
   await page.getByLabel('Nome').fill('Bia Fictícia');
-  await page.getByLabel('O que faz, se quiser').fill('Cabeleireira');
+  await page.getByLabel('Se é colaborador: o que faz').fill('Cabeleireira');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar' }).click();
   const person = page.getByRole('main').getByRole('row').filter({ hasText: 'Bia Fictícia' });
@@ -51,15 +51,15 @@ test('profissionais: cadastra, marca e vê a agenda de cada um', async ({ page }
   await expect(week.getByRole('button', { name: /Escova.*Com Caio Fictício/ })).toBeVisible();
   await page.getByRole('button', { name: 'Editar Escova' }).click();
   await expect(page.getByText('Está escrito “Caio Fictício”')).toBeVisible();
-  await page.getByRole('button', { name: 'Novo profissional' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Novo profissional' });
+  await page.getByRole('button', { name: 'Novo colaborador' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo colaborador' });
   await expect(dialog.getByLabel('Nome')).toHaveValue('Caio Fictício');
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
-  await views.getByRole('link', { name: 'Dia por profissional' }).click();
+  await views.getByRole('link', { name: 'Dia por colaborador' }).click();
   const day = page.getByRole('region', { name: 'Quadro do dia' });
   const columnOf = (name: string) =>
     page.viewportSize()!.width < 1024
@@ -69,8 +69,17 @@ test('profissionais: cadastra, marca e vê a agenda de cada um', async ({ page }
   await expect(columnOf('Caio Fictício').getByRole('button')).toHaveCount(1);
   await expectAccessible(page);
 
+  // A mesma pessoa também é cliente, no mesmo cadastro.
+  await page.goto('/colaboradores');
+  await page.getByRole('button', { name: 'Editar Bia Fictícia' }).click();
+  await page.getByRole('checkbox', { name: 'Cliente' }).check();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.goto('/financeiro/clientes');
+  await expect(page.getByRole('main').getByRole('row').filter({ hasText: 'Bia' })).toBeVisible();
+
   // Arquivar não apaga o que já está marcado.
-  await page.goto('/profissionais');
+  await page.goto('/colaboradores');
   await page.getByRole('button', { name: 'Arquivar Caio Fictício' }).click();
   await page.getByRole('button', { name: 'Confirmar arquivamento' }).click();
   await expect(page.getByRole('button', { name: 'Reativar Caio Fictício' })).toBeVisible();

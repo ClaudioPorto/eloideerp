@@ -4,7 +4,6 @@ import type {
   Appointment,
   Fuel,
   Product,
-  Professional,
   PurchaseInvoice,
   Vehicle,
   VehicleFuel,
@@ -254,10 +253,10 @@ const appointments = (companyId: string) => `companies/${companyId}/appointments
 
 export type AppointmentData = Omit<
   Appointment,
-  'id' | 'contact' | 'professional' | 'assignee' | 'status'
+  'id' | 'contact' | 'collaborator' | 'assignee' | 'status'
 > & {
   contactId: string | null;
-  professionalId: string | null;
+  collaboratorId: string | null;
 };
 
 export const createAppointment = (companyId: string, data: AppointmentData & { id: string }) =>
@@ -268,20 +267,6 @@ export const changeAppointment = (
   id: string,
   change: AppointmentData | Pick<Appointment, 'status'>,
 ) => callApi(`${appointments(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
-
-const professionals = (companyId: string) => `companies/${companyId}/professionals`;
-
-/** Texto vazio apaga o que a pessoa faz. */
-export type ProfessionalData = Record<'name' | 'specialty', string>;
-
-export const createProfessional = (companyId: string, data: ProfessionalData & { id: string }) =>
-  callApi(professionals(companyId), jsonPost(data), apiErrorMessage);
-
-export const changeProfessional = (
-  companyId: string,
-  id: string,
-  change: ProfessionalData | Pick<Professional, 'archived'>,
-) => callApi(`${professionals(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
 
 const agreements = (companyId: string) => `companies/${companyId}/agreements`;
 

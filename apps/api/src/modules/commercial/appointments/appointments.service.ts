@@ -17,21 +17,20 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
 import { type ChangeOf, changesOf } from '../fields.ts';
-import { ProfessionalsService } from '../professionals/professionals.service.ts';
 import { fromMinutes, toMinutes } from './clock.ts';
 
 export interface AppointmentData {
   /** Nulo se o compromisso não é com alguém cadastrado. */
   contactId: string | null;
   /** De quem é o horário. */
-  professionalId: string | null;
+  collaboratorId: string | null;
   /** O que vai ser feito. */
   title: string;
   /** Dia e horário no relógio de quem marca: AAAA-MM-DD e HH:MM. */
   date: string;
   start: string;
   end: string;
-  /** Quem vai atender, se não está no cadastro. Com `professionalId`, é nulo. */
+  /** Quem vai atender, se não está no cadastro. Com `collaboratorId`, é nulo. */
   assignee: string | null;
   place: string | null;
   notes: string | null;
@@ -49,7 +48,7 @@ export interface Period {
 
 const RELATED = {
   contact: { select: { id: true, name: true } },
-  professional: { select: { id: true, name: true } },
+  collaborator: { select: { id: true, name: true } },
 } satisfies Prisma.AppointmentInclude;
 
 type WithRelated = Prisma.AppointmentGetPayload<{ include: typeof RELATED }>;
@@ -60,7 +59,6 @@ export class AppointmentsService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(ContactsService) private readonly contacts: ContactsService,
-    @Inject(ProfessionalsService) private readonly professionals: ProfessionalsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -129,11 +127,11 @@ export class AppointmentsService {
   async #requirePeople(
     tx: TenantTransaction,
     { tenantId, companyId }: CompanyTarget,
-    { contactId, professionalId }: Partial<AppointmentData>,
+    { contactId, collaboratorId }: Partial<AppointmentData>,
   ) {
     if (contactId) await this.contacts.requireActive(tx, tenantId, companyId, contactId);
-    if (professionalId) {
-      await this.professionals.requireActive(tx, tenantId, companyId, professionalId);
+    if (collaboratorId) {
+      await this.contacts.requireActiveCollaborator(tx, tenantId, companyId, collaboratorId);
     }
   }
 
@@ -165,7 +163,7 @@ async function requireAppointment(
 
 const toRow = ({ date, start, end, assignee, ...data }: AppointmentData) => ({
   ...data,
-  assignee: data.professionalId ? null : assignee,
+  assignee: data.collaboratorId ? null : assignee,
   date: toDbDate(date),
   startMinute: toMinutes(start),
   endMinute: toMinutes(end),
@@ -173,7 +171,7 @@ const toRow = ({ date, start, end, assignee, ...data }: AppointmentData) => ({
 
 const toData = (appointment: WithRelated): AppointmentData => ({
   contactId: appointment.contactId,
-  professionalId: appointment.professionalId,
+  collaboratorId: appointment.collaboratorId,
   ...detailsOf(appointment),
 });
 
@@ -191,6 +189,6 @@ function detailsOf(appointment: WithRelated) {
 const toView = (appointment: WithRelated) => ({
   id: appointment.id,
   contact: appointment.contact,
-  professional: appointment.professional,
+  collaborator: appointment.collaborator,
   ...detailsOf(appointment),
 });
