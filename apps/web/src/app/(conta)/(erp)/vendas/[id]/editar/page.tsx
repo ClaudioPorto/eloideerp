@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '../../../../../../components/page-header';
 import { todayInBrazil } from '../../../../../../lib/dates';
+import { isEnabled } from '../../../../../../lib/features';
 import { getContacts, getProducts, getVehicles } from '../../../../../../lib/session';
 import { findQuote } from '../../find-quote';
 import { QuoteForm } from '../../quote-form';
@@ -34,7 +35,9 @@ export default async function EditQuotePage({ params }: PageProps<'/vendas/[id]/
           ({ id, forSale, archived }) =>
             (forSale && !archived) || quote.items.some(({ productId }) => productId === id),
         )}
-        vehicles={vehicles.filter(({ archived }) => !archived)}
+        vehicles={
+          isEnabled(company, 'VEHICLES') ? vehicles.filter(({ archived }) => !archived) : null
+        }
         today={todayInBrazil()}
         source={quote}
         editing

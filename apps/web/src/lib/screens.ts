@@ -30,18 +30,21 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import type { Capability } from './session';
+import type { Capability, Feature } from './session';
 
 export interface Screen {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Só aparece para os ramos que usam ou para quem ligou. */
+  feature?: Feature;
 }
 
 export interface Area {
   label: string;
   icon: LucideIcon;
   ownerNeeds?: Capability;
+  feature?: Feature;
   /** O item abre a primeira. */
   screens: [Screen, ...Screen[]];
   /** Não aparece na barra do celular: lá, abre pelo alto da tela. */
@@ -63,7 +66,7 @@ const AREAS: Area[] = [
       { href: '/financeiro/clientes', label: 'Clientes', icon: Users },
       { href: '/financeiro/fornecedores', label: 'Fornecedores', icon: Truck },
       { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
-      { href: '/vendas/veiculos', label: 'Veículos', icon: Car },
+      { href: '/vendas/veiculos', label: 'Veículos', icon: Car, feature: 'VEHICLES' },
       { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
       { href: '/contratos', label: 'Contratos e garantias', icon: FileText },
     ],
@@ -74,7 +77,7 @@ const AREAS: Area[] = [
     ownerNeeds: 'FINANCIAL',
     screens: [
       { href: '/vendas', label: 'Orçamentos', icon: ShoppingCart },
-      { href: '/vendas/turnos', label: 'Turnos', icon: Gauge },
+      { href: '/vendas/turnos', label: 'Turnos', icon: Gauge, feature: 'DRIVER_SHIFTS' },
     ],
   },
   {
@@ -97,6 +100,7 @@ const AREAS: Area[] = [
     label: 'Estoque',
     icon: Package,
     ownerNeeds: 'FINANCIAL',
+    feature: 'STOCK',
     screens: [
       { href: '/vendas/estoque', label: 'Estoque atual', icon: PackageSearch },
       { href: '/vendas/estoque/previsao', label: 'Previsão', icon: CalendarClock },
@@ -108,6 +112,7 @@ const AREAS: Area[] = [
     label: 'Agenda',
     icon: CalendarDays,
     ownerNeeds: 'FINANCIAL',
+    feature: 'APPOINTMENTS',
     sideOnly: true,
     screens: [{ href: '/agenda', label: 'Agenda', icon: CalendarDays }],
   },
@@ -134,8 +139,16 @@ const AREAS: Area[] = [
 export interface Access {
   isOwner: boolean;
   capabilities: Capability[];
+  features: Feature[];
 }
 
 /** As que a pessoa pode abrir. Só decide o que mostrar: quem autoriza é a API. */
-export const areasFor = ({ isOwner, capabilities }: Access): Area[] =>
-  AREAS.filter(({ ownerNeeds }) => !ownerNeeds || (isOwner && capabilities.includes(ownerNeeds)));
+export function areasFor({ isOwner, capabilities, features }: Access): Area[] {
+  const isShown = ({ feature }: { feature?: Feature }) => !feature || features.includes(feature);
+  return AREAS.flatMap((area) => {
+    const { ownerNeeds } = area;
+    if (ownerNeeds && !(isOwner && capabilities.includes(ownerNeeds))) return [];
+    const [first, ...others] = area.screens.filter(isShown);
+    return first && isShown(area) ? [{ ...area, screens: [first, ...others] }] : [];
+  });
+}

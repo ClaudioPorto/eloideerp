@@ -26,7 +26,7 @@ export function CompanyForm() {
         autoCapitalize="characters"
         spellCheck={false}
         maxLength={24}
-        hint="Pode ter letras. A pontuação é opcional."
+        hint="Pode ter letras. A pontuação é opcional. Por ele, buscamos em uma consulta pública o que a empresa faz, para mostrar só o que ela usa."
       />
       <Field
         label="Nome empresarial"

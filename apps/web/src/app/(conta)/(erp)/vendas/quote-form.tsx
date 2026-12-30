@@ -46,7 +46,8 @@ interface QuoteFormProps {
   /** Os ativos que se vendem e, ao editar, os que o orçamento já tem. */
   products: Product[];
   /** Os ativos, com o principal em primeiro. */
-  vehicles: Vehicle[];
+  /** Nulo se a empresa não usa veículos. */
+  vehicles: Vehicle[] | null;
   today: string;
   /** Orçamento que está sendo editado ou copiado. */
   source?: Quote | undefined;
@@ -85,7 +86,7 @@ export function QuoteForm({
     !source?.vehicle &&
     products.some((product) => isTrip(product) && isIn(source, product));
   const [vehicleId, setVehicleId] = useState(
-    source?.vehicle?.id ?? (wasWithout ? '' : (vehicles[0]?.id ?? '')),
+    source?.vehicle?.id ?? (wasWithout ? '' : (vehicles?.[0]?.id ?? '')),
   );
 
   // O que acabou de ser cadastrado aparece antes de a tela ser atualizada.
@@ -255,9 +256,9 @@ export function QuoteForm({
           </button>
         )}
 
-        {hasTrip && (
+        {hasTrip && (vehicles || source?.vehicle) && (
           <VehicleField
-            vehicles={vehicles}
+            vehicles={vehicles ?? []}
             current={source?.vehicle ?? null}
             value={vehicleId}
             onChange={setVehicleId}

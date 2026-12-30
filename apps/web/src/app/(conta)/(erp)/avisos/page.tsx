@@ -28,7 +28,7 @@ export default async function NoticesPage() {
 }
 
 async function Notices({ company }: { company: Company }) {
-  const notices = await getNotices(company.id);
+  const notices = await getNotices(company);
   if (notices.length === 0) {
     return (
       <p className={`${cardClass} flex items-center gap-4`}>

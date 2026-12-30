@@ -38,7 +38,10 @@ describe('API', () => {
   it('publica o contrato OpenAPI fora de produção', async () => {
     const { body } = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(Object.keys(body.paths).sort()).toEqual([
+      '/v1/cnaes',
       '/v1/companies',
+      '/v1/companies/{companyId}/activities',
+      '/v1/companies/{companyId}/activities/lookup',
       '/v1/companies/{companyId}/agreements',
       '/v1/companies/{companyId}/agreements/{agreementId}',
       '/v1/companies/{companyId}/appointments',
@@ -58,6 +61,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/driver-shifts/{shiftId}/reopening',
       '/v1/companies/{companyId}/driver-shifts/{shiftId}/trips',
       '/v1/companies/{companyId}/driver-shifts/{shiftId}/trips/{tripId}/cancellation',
+      '/v1/companies/{companyId}/features/{feature}',
       '/v1/companies/{companyId}/financial-accounts',
       '/v1/companies/{companyId}/financial-accounts/{accountId}',
       '/v1/companies/{companyId}/financial-cash-flow',

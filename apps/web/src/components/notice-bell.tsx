@@ -45,7 +45,7 @@ export function NoticeBell({ companies, className = '' }: NoticeBellProps) {
 
 /** Se a leitura falhar, a tela continua, e o painel diz que falhou. */
 const readNotices = async (companies: Company[]) =>
-  (await Promise.all(companies.map(({ id }) => getNotices(id))).catch(() => null))?.flat() ?? null;
+  (await Promise.all(companies.map(getNotices)).catch(() => null))?.flat() ?? null;
 
 async function Count({ companies }: { companies: Company[] }) {
   const count = (await readNotices(companies))?.length;

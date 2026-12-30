@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
+import { enabledFeatures } from './features';
 import { getCompanies, getContract, getMe } from './session';
 
 /**
@@ -15,11 +16,13 @@ export const requireWorkspace = cache(async () => {
   if (!contract) redirect('/entrar');
   if (!contract.capabilities.includes('COMPANY')) redirect('/sem-contrato');
   const active = me.memberships.find(({ tenantId }) => tenantId === me.activeTenantId);
+  const companies = await getCompanies();
   // Só decide o que mostrar. Quem autoriza é a API.
   return {
     me,
     isOwner: active?.role === 'OWNER',
     ...contract,
-    companies: await getCompanies(),
+    companies,
+    features: enabledFeatures(companies),
   };
 });

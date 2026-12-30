@@ -5,6 +5,11 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { AuditService, TenantsService } from '../../platform/index.ts';
+import {
+  ActivitiesService,
+  activitySelect,
+  toActivityView,
+} from '../activities/activities.service.ts';
 import { ProfilesService, toProfileView, validToday } from '../profiles/profiles.service.ts';
 
 export interface NewCompany {
@@ -21,14 +26,18 @@ export class CompaniesService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(TenantsService) private readonly tenants: TenantsService,
     @Inject(ProfilesService) private readonly profiles: ProfilesService,
+    @Inject(ActivitiesService) private readonly activities: ActivitiesService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /**
-   * Cria tenant, organização, empresa, estabelecimento e perfil de MEI em uma única transação.
+   * Cria tenant, organização, empresa, estabelecimento, atividades e perfil de MEI em uma única
+   * transação. Se a consulta do CNPJ falhar, a empresa nasce sem atividades.
    * Repetir o pedido com o mesmo CNPJ devolve o cadastro existente, sem alterá-lo.
    */
   async register(userId: string, data: NewCompany): Promise<string> {
+    // Antes da transação: a resposta pode demorar.
+    const codes = await this.activities.codesFor(data.cnpj);
     const { tenantId, created } = await this.tenants.provision(userId, async (tx, tenantId) => {
       const organizationId = randomUUID();
       const companyId = randomUUID();
@@ -47,6 +56,7 @@ export class CompaniesService {
           tradeName: data.tradeName,
         },
       });
+      await this.activities.create(tx, { tenantId, companyId }, codes);
       await this.profiles.createMei(tx, { tenantId, companyId, userId }, data.meiSince);
       await this.audit.record(tx, {
         tenantId,
@@ -83,12 +93,14 @@ export class CompaniesService {
             orderBy: { createdAt: 'asc' },
           },
           profiles: { where: validToday(), include: { legalNature: true } },
+          ...activitySelect,
         },
         orderBy: { createdAt: 'asc' },
       }),
     );
-    return companies.map(({ profiles: [current], ...company }) => ({
+    return companies.map(({ profiles: [current], activities, features, ...company }) => ({
       ...company,
+      ...toActivityView({ activities, features }),
       currentProfile: current ? toProfileView(current) : null,
     }));
   }

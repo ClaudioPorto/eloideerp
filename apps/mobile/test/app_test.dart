@@ -1197,6 +1197,36 @@ Entrega no sábado.''');
     );
   });
 
+  testWidgets('mostra só o que o ramo da empresa usa', (tester) async {
+    Map<String, Object?> features({required bool enabled}) => {
+      'GET companies': [
+        {
+          'id': 'c1',
+          'legalName': 'Salão Fictício',
+          'establishments': <Object>[],
+          'features': [
+            for (final feature in ['VEHICLES', 'STOCK']) {'feature': feature, 'enabled': enabled},
+          ],
+        },
+      ],
+    };
+    final api = FakeApi({...garage, ...features(enabled: false)});
+    await open(tester, api);
+    expect(find.byTooltip('Avisos'), findsOneWidget);
+    await tapText(tester, 'Vendas');
+    expect(find.text('Produtos e estoque'), findsOneWidget);
+    expect(find.text('Veículos'), findsNothing);
+    expect(find.text('Compras'), findsNothing);
+
+    // Ligado no site, aparece na próxima atualização.
+    api.routes.addAll(features(enabled: true));
+    await api.sync.sync();
+    await tester.pumpAndSettle();
+    expect(find.text('Veículos'), findsOneWidget);
+    expect(find.text('Compras'), findsOneWidget);
+    expect(find.byTooltip('Avisos: 1'), findsOneWidget);
+  });
+
   testWidgets('sem internet, abastece, troca os pneus e vende uma viagem', (tester) async {
     final api = FakeApi(garage);
     await open(tester, api);

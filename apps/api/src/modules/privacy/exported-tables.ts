@@ -12,6 +12,8 @@ export const EXPORTED_TABLES = {
   company: 'Empresa.',
   establishment: 'Estabelecimentos da empresa, com CNPJ e nome fantasia.',
   company_profile: 'Enquadramento e regime da empresa em cada período.',
+  company_activity: 'O que a empresa faz, pelos códigos CNAE.',
+  company_feature: 'Partes do sistema que você ligou ou desligou por conta própria.',
   financial_account: 'Contas: caixa, bancos e outras.',
   financial_category: 'Categorias de receita e de despesa.',
   credit_card: 'Seus cartões de crédito, só com o nome e os dias de fechamento e vencimento.',

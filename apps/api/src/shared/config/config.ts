@@ -17,6 +17,12 @@ const schema = z
     SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
     MAIL_FROM: z.string().min(3).default('EloideERP <nao-responda@localhost>'),
     /**
+     * Serviço público que diz as atividades de um CNPJ. `off` desliga: a pessoa escolhe na lista.
+     */
+    CNPJ_LOOKUP_URL: z
+      .union([z.literal('off'), z.url({ protocol: /^https?$/ })])
+      .default('https://brasilapi.com.br/api/cnpj/v1'),
+    /**
      * Proxies que podem informar o IP do cliente, no formato do Express. Um número é a quantidade
      * de proxies na frente da API; na Vercel, 1.
      */

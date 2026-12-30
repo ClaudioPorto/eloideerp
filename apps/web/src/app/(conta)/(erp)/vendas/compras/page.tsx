@@ -60,7 +60,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<'/vendas
         O sistema monta os pedidos com o que falta e com o que a previsão pede. Você confere, muda o
         que quiser e envia ao fornecedor.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="STOCK">
         {(company) => <Purchases key={company.id} company={company} search={search} />}
       </Area>
     </>

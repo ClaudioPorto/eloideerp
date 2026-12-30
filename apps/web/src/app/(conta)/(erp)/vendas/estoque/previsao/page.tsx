@@ -26,7 +26,7 @@ export default async function ForecastPage() {
         O que vai faltar nos próximos dias, pelo que você vendeu e usou até hoje. Já conta o que
         está a caminho.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="STOCK">
         {(company) => <Forecasts key={company.id} company={company} />}
       </Area>
     </>

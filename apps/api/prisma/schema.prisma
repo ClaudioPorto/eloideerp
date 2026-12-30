@@ -190,6 +190,8 @@ enum AuditAction {
   AGREEMENT_CREATED
   AGREEMENT_CHANGED
   AGREEMENT_ENDED
+  COMPANY_ACTIVITIES_CHANGED
+  COMPANY_FEATURE_CHANGED
   AGREEMENT_REOPENED
   REVENUE_CATEGORY_CLASSIFIED
   MEI_OBLIGATION_MARKED
@@ -278,6 +280,8 @@ model Company {
   driverGoal           DriverGoal?
   appointments         Appointment[]
   agreements           Agreement[]
+  activities           CompanyActivity[]
+  features             CompanyFeature[]
 
   @@id([tenantId, id])
   @@index([tenantId, organizationId])
@@ -379,6 +383,58 @@ model LegalNature {
 
   @@map("legal_nature")
   @@schema("catalog")
+}
+
+/// Atividade econômica (CNAE), no nível de subclasse. Inclui códigos anteriores à versão 2.3.
+model Cnae {
+  /// Sete dígitos, sem pontuação.
+  code       String            @id @db.Char(7)
+  name       String
+  sourceUrl  String            @map("source_url")
+  checkedOn  DateTime          @map("checked_on") @db.Date
+  activities CompanyActivity[]
+
+  @@map("cnae")
+  @@schema("catalog")
+}
+
+/// O que a empresa faz. A posição 0 é a atividade principal.
+model CompanyActivity {
+  tenantId  String  @map("tenant_id") @db.Uuid
+  companyId String  @map("company_id") @db.Uuid
+  position  Int
+  cnaeCode  String  @map("cnae_code") @db.Char(7)
+  company   Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  cnae      Cnae    @relation(fields: [cnaeCode], references: [code], onDelete: Restrict)
+
+  @@id([tenantId, companyId, position])
+  @@unique([tenantId, companyId, cnaeCode])
+  @@map("company_activity")
+  @@schema("public")
+}
+
+/// Só o que a pessoa ligou ou desligou diferente do que o ramo sugere.
+model CompanyFeature {
+  tenantId  String      @map("tenant_id") @db.Uuid
+  companyId String      @map("company_id") @db.Uuid
+  feature   FeatureCode
+  enabled   Boolean
+  company   Company     @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, companyId, feature])
+  @@map("company_feature")
+  @@schema("public")
+}
+
+/// Partes do sistema que dependem do ramo. O resto aparece para todas as empresas.
+enum FeatureCode {
+  VEHICLES
+  DRIVER_SHIFTS
+  APPOINTMENTS
+  STOCK
+
+  @@map("company_feature_code")
+  @@schema("public")
 }
 
 /// Onde o dinheiro da empresa fica: caixa, banco ou outro. Não é apagada, só arquivada.

@@ -5,6 +5,7 @@ import { PageHeader } from '../../../../components/page-header';
 import { SearchForm } from '../../../../components/search-form';
 import { cardClass, cardTitleClass, linkClass } from '../../../../components/ui';
 import { addDays, todayInBrazil } from '../../../../lib/dates';
+import { isEnabled } from '../../../../lib/features';
 import { MIN_QUERY, type ResultGroup, searchData, searchScreens } from '../../../../lib/search';
 import {
   type Company,
@@ -30,7 +31,7 @@ const MAX_QUERY = 100;
 const AGENDA_REACH = 180;
 
 export default async function SearchPage({ searchParams }: PageProps<'/busca'>) {
-  const { companies, isOwner, capabilities } = await requireWorkspace();
+  const { companies, isOwner, capabilities, features } = await requireWorkspace();
   const { q } = await searchParams;
   const query = (typeof q === 'string' ? q : '').trim().slice(0, MAX_QUERY);
   const canSearch = query.length >= MIN_QUERY;
@@ -39,7 +40,7 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
       ? await Promise.all(companies.map((company) => searchCompany(company, query)))
       : [];
   const groups = canSearch
-    ? [searchScreens({ isOwner, capabilities }, query), ...found.flat()].filter(
+    ? [searchScreens({ isOwner, capabilities, features }, query), ...found.flat()].filter(
         ({ results }) => results.length > 0,
       )
     : [];
@@ -65,16 +66,19 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
   );
 }
 
-async function searchCompany({ id }: Company, query: string): Promise<ResultGroup[]> {
+async function searchCompany(company: Company, query: string): Promise<ResultGroup[]> {
+  const { id } = company;
   const today = todayInBrazil();
   const [contacts, products, vehicles, orders, movements, appointments, agreements, ...quotes] =
     await Promise.all([
       getContacts(id),
       getProducts(id),
-      getVehicles(id),
-      getPurchaseOrders(id),
+      isEnabled(company, 'VEHICLES') ? getVehicles(id) : [],
+      isEnabled(company, 'STOCK') ? getPurchaseOrders(id) : [],
       searchMovements(id, query),
-      getAppointments(id, addDays(today, -AGENDA_REACH), addDays(today, AGENDA_REACH)),
+      isEnabled(company, 'APPOINTMENTS')
+        ? getAppointments(id, addDays(today, -AGENDA_REACH), addDays(today, AGENDA_REACH))
+        : [],
       getAgreements(id),
       getQuotes(id, 'OPEN'),
       getQuotes(id, 'APPROVED'),

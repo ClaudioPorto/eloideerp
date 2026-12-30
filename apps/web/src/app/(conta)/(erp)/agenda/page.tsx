@@ -63,7 +63,7 @@ export default async function AgendaPage({ searchParams }: PageProps<'/agenda'>)
         Suas visitas e atendimentos da semana. Toque em um deles para confirmar, remarcar ou dizer
         se aconteceu.
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="APPOINTMENTS">
         {(company) => <Agenda key={company.id} company={company} date={date} today={today} />}
       </Area>
     </>

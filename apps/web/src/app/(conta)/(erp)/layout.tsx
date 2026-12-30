@@ -15,7 +15,7 @@ import { MENU_COOKIE } from '../../../lib/menu';
 import { requireWorkspace } from '../../../lib/workspace';
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const { me, companies, isOwner, capabilities } = await requireWorkspace();
+  const { me, companies, isOwner, capabilities, features } = await requireWorkspace();
   const hasNotices = isOwner && capabilities.includes('FINANCIAL');
   const isCollapsed = (await cookies()).get(MENU_COOKIE)?.value === 'recolhido';
   return (
@@ -40,7 +40,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             >
               <Search aria-hidden="true" className="size-6" strokeWidth={1.75} />
             </Link>
-            {hasNotices && (
+            {hasNotices && features.includes('APPOINTMENTS') && (
               <Link
                 href="/agenda"
                 aria-label="Agenda"
@@ -61,7 +61,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             </Link>
           </div>
         </div>
-        <MainNav isOwner={isOwner} capabilities={capabilities} />
+        <MainNav isOwner={isOwner} capabilities={capabilities} features={features} />
         <Companion />
       </header>
       <div className="flex min-w-0 flex-col">
@@ -84,7 +84,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             <UserMenu name={me.name} avatar={<Avatar name={me.name} />} />
           </div>
         </div>
-        <AreaNav isOwner={isOwner} capabilities={capabilities} />
+        <AreaNav isOwner={isOwner} capabilities={capabilities} features={features} />
         <main
           id="conteudo"
           tabIndex={-1}

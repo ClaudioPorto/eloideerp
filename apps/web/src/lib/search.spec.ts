@@ -1,6 +1,14 @@
 import { expect, it } from 'vitest';
 import { searchData, searchScreens } from './search';
-import type { Contact, FoundMovement, Product, PurchaseOrder, Quote, Vehicle } from './session';
+import type {
+  Contact,
+  Feature,
+  FoundMovement,
+  Product,
+  PurchaseOrder,
+  Quote,
+  Vehicle,
+} from './session';
 
 const contact = (name: string, data: Partial<Contact> = {}): Contact => ({
   id: name,
@@ -113,11 +121,16 @@ it('abre o registro no mês dele, com a lista já filtrada', () => {
 
 it('acha as telas que a pessoa pode abrir', () => {
   const access = { isOwner: true, capabilities: ['COMPANY', 'FINANCIAL'] as const };
-  const screens = (query: string, isOwner = true) =>
-    searchScreens({ isOwner, capabilities: [...access.capabilities] }, query).results.map(
+  const screens = (query: string, isOwner = true, features: Feature[] = []) =>
+    searchScreens({ isOwner, capabilities: [...access.capabilities], features }, query).results.map(
       ({ title }) => title,
     );
   expect(screens('fluxo')).toEqual(['Fluxo de caixa']);
   expect(screens('fluxo', false)).toEqual([]);
   expect(screens('obrigacoes')).toEqual([]);
+  // Só para os ramos que usam.
+  expect(screens('veiculos')).toEqual([]);
+  expect(screens('estoque atual')).toEqual([]);
+  expect(screens('veiculos', true, ['VEHICLES'])).toEqual(['Veículos']);
+  expect(screens('estoque atual', true, ['STOCK'])).toEqual(['Estoque atual']);
 });

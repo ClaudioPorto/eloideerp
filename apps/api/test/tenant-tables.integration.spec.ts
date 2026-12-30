@@ -65,6 +65,8 @@ type Row = Record<string, unknown>;
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
 const UNIQUE_VALUES: Record<string, Row> = {
   agreement: { number: 999 },
+  company_activity: { position: 1, cnae_code: '9602501' },
+  company_feature: { feature: 'VEHICLES' },
   // Cancelado, não disputa o lugar do turno aberto do veículo.
   driver_shift: { cancelled_at: '2025-01-10', sale_entry_id: null, sale_title_id: null },
   establishment: { cnpj: '11222333000181' },
@@ -143,6 +145,10 @@ async function populate(): Promise<string> {
     .put(`/v1/companies/${companyId}/mei-obligations/DAS/2025-01-01`)
     .send({ doneOn: '2025-02-20' })
     .expect(204);
+  await person.http
+    .put(`/v1/companies/${companyId}/features/STOCK`)
+    .send({ enabled: false })
+    .expect(200);
   await person.http.put('/v1/deletion-request').expect(204);
   await setContract(owner, { email: person.email, resources: ['financeiro', 'fiscal'] });
   return tenantId;

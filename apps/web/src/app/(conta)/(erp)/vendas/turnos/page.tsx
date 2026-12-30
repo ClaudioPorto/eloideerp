@@ -79,7 +79,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<'/vendas/tu
         </Link>
         .
       </PageHeader>
-      <Area capability="FINANCIAL">
+      <Area capability="FINANCIAL" feature="DRIVER_SHIFTS">
         {(company) => <Shifts key={company.id} company={company} month={month} />}
       </Area>
     </>
