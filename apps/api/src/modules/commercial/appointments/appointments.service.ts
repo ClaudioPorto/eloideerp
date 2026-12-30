@@ -12,6 +12,7 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
+import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, toDbDate } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService } from '../../financial/index.ts';
@@ -35,6 +36,8 @@ export interface AppointmentData {
   place: string | null;
   notes: string | null;
   status: AppointmentStatus;
+  /** Valor do serviço, base da comissão. Não registra receita. */
+  amount: Prisma.Decimal | null;
 }
 
 export type NewAppointment = AppointmentData & { id: string };
@@ -93,14 +96,21 @@ export class AppointmentsService {
         requireOrder(data);
         await this.#requirePeople(tx, target, data);
         await tx.appointment.create({
-          data: { ...toRow(data), tenantId, id, companyId, createdBy: userId },
+          data: {
+            ...toRow(data),
+            ...{ tenantId, id, companyId, createdBy: userId },
+            commissionRate: await this.#commissionRate(tx, tenantId, data),
+          },
         });
         return this.#finish(tx, target, id, 'APPOINTMENT_CREATED');
       }),
     );
   }
 
-  /** Muda qualquer campo, inclusive a situação, em qualquer sentido: um toque errado se desfaz. */
+  /**
+   * Muda qualquer campo, inclusive a situação, em qualquer sentido: um toque errado se desfaz. Com a
+   * comissão paga, a conta dela não muda.
+   */
   change(target: CompanyTarget, id: string, change: AppointmentChange) {
     const { tenantId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
@@ -113,11 +123,24 @@ export class AppointmentsService {
       if (Object.keys(changes).length === 0) return toView(appointment);
       const next = { ...current, ...changes };
       requireOrder(next);
+      const affectsCommission = ['status', 'collaboratorId', 'amount'].some(
+        (field) => field in changes,
+      );
+      if (affectsCommission && appointment.commissionPaymentId) {
+        throw new ConflictException(
+          'A comissão deste serviço já foi paga. Desfaça o pagamento em Colaboradores antes.',
+        );
+      }
       // Só quem foi trocado: o que já estava marcado aceita quem foi arquivado depois.
       await this.#requirePeople(tx, target, changes);
       await tx.appointment.update({
         where: { tenantId_id: { tenantId, id } },
-        data: toRow(next),
+        data: {
+          ...toRow(next),
+          ...(affectsCommission && {
+            commissionRate: await this.#commissionRate(tx, tenantId, next, appointment),
+          }),
+        },
       });
       return this.#finish(tx, target, id, 'APPOINTMENT_CHANGED');
     });
@@ -133,6 +156,21 @@ export class AppointmentsService {
     if (collaboratorId) {
       await this.contacts.requireActiveCollaborator(tx, tenantId, companyId, collaboratorId);
     }
+  }
+
+  /**
+   * O percentual fica guardado no serviço quando ele é concluído: mudar o do colaborador depois não
+   * muda o que ele já ganhou.
+   */
+  async #commissionRate(
+    tx: TenantTransaction,
+    tenantId: string,
+    { status, collaboratorId }: AppointmentData,
+    current?: WithRelated,
+  ) {
+    if (status !== 'DONE' || !collaboratorId) return null;
+    const kept = current?.collaboratorId === collaboratorId ? current.commissionRate : null;
+    return kept ?? this.contacts.commissionRate(tx, tenantId, collaboratorId);
   }
 
   async #finish(tx: TenantTransaction, target: CompanyTarget, id: string, action: AuditAction) {
@@ -176,13 +214,14 @@ const toData = (appointment: WithRelated): AppointmentData => ({
 });
 
 function detailsOf(appointment: WithRelated) {
-  const { title, date, startMinute, endMinute, assignee, place, notes, status } = appointment;
+  const { title, date, startMinute, endMinute, assignee, place, notes, status, amount } =
+    appointment;
   return {
     title,
     date: fromDbDate(date),
     start: fromMinutes(startMinute),
     end: fromMinutes(endMinute),
-    ...{ assignee, place, notes, status },
+    ...{ assignee, place, notes, status, amount },
   };
 }
 
@@ -191,4 +230,6 @@ const toView = (appointment: WithRelated) => ({
   contact: appointment.contact,
   collaborator: appointment.collaborator,
   ...detailsOf(appointment),
+  amount: appointment.amount && moneyToJson(appointment.amount),
+  commissionPaid: appointment.commissionPaymentId !== null,
 });

@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { AppointmentStatus } from '../../../generated/prisma/enums.ts';
 import { lineSchema, optionalLineSchema } from '../../../shared/http/line-schema.ts';
+import { moneySchema } from '../../../shared/money/money.ts';
 import { daysBetween } from '../../../shared/time/civil-date.ts';
 import { dateSchema, MAX_NOTES, notesSchema } from '../fields.ts';
 import type { AppointmentChange, NewAppointment, Period } from './appointments.service.ts';
@@ -12,6 +13,8 @@ const MAX_PLACE = 200;
 const MAX_DAYS = 366;
 
 const time = (message: string) => z.string(message).regex(/^([01]\d|2[0-3]):[0-5]\d$/, message);
+
+const AMOUNT_MESSAGE = 'Informe o valor do serviço em reais, maior que zero, ou deixe em branco.';
 
 const fields = {
   contactId: z.uuid('Escolha o cliente.').toLowerCase().nullable(),
@@ -27,6 +30,9 @@ const fields = {
   place: optionalLineSchema(MAX_PLACE, `Informe o local, com até ${MAX_PLACE} caracteres.`),
   notes: notesSchema,
   status: z.enum(AppointmentStatus, 'Situação inválida.'),
+  amount: moneySchema(AMOUNT_MESSAGE)
+    .refine((amount) => amount.gt(0), AMOUNT_MESSAGE)
+    .nullable(),
 };
 
 export const newAppointmentSchema: z.ZodType<NewAppointment> = z.object(
@@ -39,6 +45,7 @@ export const newAppointmentSchema: z.ZodType<NewAppointment> = z.object(
     place: fields.place.default(null),
     notes: fields.notes.default(null),
     status: fields.status.default('PENDING'),
+    amount: fields.amount.default(null),
   },
   'Dados inválidos.',
 );
@@ -55,6 +62,13 @@ export const periodSchema: z.ZodType<Period> = z
     const days = daysBetween(from, to);
     return days >= 0 && days <= MAX_DAYS;
   }, PERIOD_MESSAGE);
+
+const AMOUNT = {
+  type: String,
+  nullable: true,
+  example: '80.00',
+  description: 'Valor do serviço, base da comissão. Não registra receita no Financeiro',
+} as const;
 
 const TIME = { example: '09:30', description: 'HH:MM, no relógio de quem marca' } as const;
 
@@ -100,6 +114,9 @@ export class AppointmentChangeRequest {
 
   @ApiProperty({ enum: AppointmentStatus, required: false })
   status?: AppointmentStatus;
+
+  @ApiProperty({ ...AMOUNT, required: false })
+  amount?: string | null;
 }
 
 /** O `id` é gerado por quem envia: repetir o pedido com o mesmo `id` não duplica. */
@@ -161,4 +178,10 @@ export class AppointmentResponse {
 
   @ApiProperty({ enum: AppointmentStatus })
   status!: AppointmentStatus;
+
+  @ApiProperty(AMOUNT)
+  amount!: string | null;
+
+  @ApiProperty({ description: 'A comissão já foi paga: situação, valor e colaborador não mudam' })
+  commissionPaid!: boolean;
 }

@@ -4,13 +4,36 @@ import { useState } from 'react';
 import { AddForm } from '../../../../components/add-form';
 import { Field, text, TextAreaField } from '../../../../components/form';
 import { hourAfter } from '../../../../lib/agenda';
+import type { ActionResult } from '../../../../lib/api-client';
+import { parseReais } from '../../../../lib/money';
+import { typedAmount } from '../../../../lib/quote';
 import { type AppointmentData, createAppointment } from '../../../../lib/sales-client';
 import type { Appointment, Contact } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
 import { CollaboratorPicker } from '../colaboradores/collaborator-picker';
 
-export const readAppointment = (data: FormData): AppointmentData => ({
+const INVALID_PRICE: ActionResult = {
+  ok: false,
+  message: 'Informe o valor do serviço em reais, como 80,00, ou deixe em branco.',
+};
+
+/** Valor do serviço, `null` se está em branco ou `undefined` se não dá para entender. */
+function readPrice(data: FormData): string | null | undefined {
+  const typed = text(data, 'amount').trim();
+  return typed ? (parseReais(typed) ?? undefined) : null;
+}
+
+/** Envia com o valor do serviço; se ele não fizer sentido, nem envia. */
+export async function sendPrice(
+  data: FormData,
+  send: (amount: string | null) => Promise<ActionResult>,
+): Promise<ActionResult> {
+  const amount = readPrice(data);
+  return amount === undefined ? INVALID_PRICE : send(amount);
+}
+
+export const readAppointment = (data: FormData): Omit<AppointmentData, 'amount'> => ({
   contactId: text(data, 'contactId') || null,
   collaboratorId: text(data, 'collaboratorId') || null,
   title: text(data, 'title'),
@@ -43,7 +66,11 @@ export function AddAppointment(props: AddAppointmentProps) {
     <AddForm
       label="Novo agendamento"
       submit={(data) =>
-        withRequestId((id) => createAppointment(props.companyId, { ...readAppointment(data), id }))
+        sendPrice(data, (amount) =>
+          withRequestId((id) =>
+            createAppointment(props.companyId, { ...readAppointment(data), amount, id }),
+          ),
+        )
       }
     >
       <AppointmentFields {...props} />
@@ -112,6 +139,7 @@ export function AppointmentFields({
           onChange={({ target }) => setEnd(target.value)}
         />
       </div>
+      <PriceField amount={appointment?.amount ?? null} />
       <Field
         label="Local, se quiser"
         name="place"
@@ -131,3 +159,16 @@ export function AppointmentFields({
     </>
   );
 }
+
+export const PriceField = ({ amount }: { amount: string | null }) => (
+  <Field
+    label="Valor do serviço (R$), se quiser"
+    name="amount"
+    inputMode="decimal"
+    autoComplete="off"
+    required={false}
+    maxLength={24}
+    defaultValue={amount ? typedAmount(amount) : ''}
+    hint="Serve para calcular a comissão. Não registra a entrada no Financeiro."
+  />
+);

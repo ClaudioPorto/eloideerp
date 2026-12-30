@@ -37,6 +37,7 @@ import {
   getCards,
   getCashFlow,
   getCategories,
+  getCollaborators,
   getContacts,
   getTitles,
   type Settlement,
@@ -84,9 +85,12 @@ interface TitlesProps {
 }
 
 async function Titles({ company, month: requestedMonth, contactId }: TitlesProps) {
-  const contacts = await getContacts(company.id);
-  const contact = contacts.find(({ id }) => id === contactId);
-  // Os de um cliente ou fornecedor aparecem só em aberto, de todos os meses.
+  const [contacts, collaborators] = await Promise.all([
+    getContacts(company.id),
+    getCollaborators(company.id),
+  ]);
+  const contact = [...contacts, ...collaborators].find(({ id }) => id === contactId);
+  // Os de uma pessoa do cadastro aparecem só em aberto, de todos os meses.
   const month = contact ? undefined : requestedMonth;
   const filter = { ...(month && { month }), ...(contact && { contactId: contact.id }) };
   // A lateral mostra sempre o que está em aberto, de todos.

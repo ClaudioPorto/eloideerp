@@ -88,7 +88,7 @@ export class AppointmentsController {
   @Access({ permission: 'financial.manage', capability: 'FINANCIAL' })
   @ApiBody({ type: AppointmentChangeRequest })
   @ApiOkResponse({ type: AppointmentResponse })
-  @ApiConflictResponse({ description: 'Cliente ou colaborador arquivado' })
+  @ApiConflictResponse({ description: 'Cliente ou colaborador arquivado, ou comissão já paga' })
   change(
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,

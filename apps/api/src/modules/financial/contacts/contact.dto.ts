@@ -1,5 +1,7 @@
 import { ApiProperty, PickType } from '@nestjs/swagger';
 import { z } from 'zod';
+import { Prisma } from '../../../generated/prisma/client.ts';
+import { CollaboratorBond } from '../../../generated/prisma/enums.ts';
 import { lineSchema, optionalLineSchema } from '../../../shared/http/line-schema.ts';
 import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import {
@@ -52,6 +54,18 @@ const specialty = optionalLineSchema(
   MAX_SPECIALTY,
   `Diga o que a pessoa faz, com até ${MAX_SPECIALTY} caracteres.`,
 );
+const RATE_MESSAGE = 'Informe a comissão em porcentagem, maior que 0 e até 100, como 40 ou 12.5.';
+const commissionRate = z
+  .string(RATE_MESSAGE)
+  .regex(/^\d{1,3}(\.\d{1,2})?$/, RATE_MESSAGE)
+  .transform((value) => new Prisma.Decimal(value))
+  .refine((rate) => rate.gt(0) && rate.lte(100), RATE_MESSAGE)
+  .nullable();
+const bond = z.enum(CollaboratorBond, 'Vínculo inválido.').nullable();
+const rentedSpace = optionalLineSchema(
+  MAX_SPECIALTY,
+  `Diga o que a pessoa aluga, com até ${MAX_SPECIALTY} caracteres.`,
+);
 const role = z.boolean('Informe se é cliente, fornecedor ou colaborador.');
 
 /** Uma lista só. Sem dizer qual, clientes e fornecedores, como o app espera. */
@@ -72,6 +86,9 @@ export const newContactSchema: z.ZodType<ContactCreation> = z.object(
     isSupplier: role.default(true),
     isCollaborator: role.default(false),
     specialty: specialty.default(null),
+    bond: bond.default(null),
+    commissionRate: commissionRate.default(null),
+    rentedSpace: rentedSpace.default(null),
   },
   'Dados inválidos.',
 );
@@ -100,6 +117,9 @@ export const contactChangeSchema: z.ZodType<ContactChange> = z
       isSupplier: role.optional(),
       isCollaborator: role.optional(),
       specialty: specialty.optional(),
+      bond: bond.optional(),
+      commissionRate: commissionRate.optional(),
+      rentedSpace: rentedSpace.optional(),
       archived: z.boolean('Informe se está arquivado.').optional(),
     },
     'Dados inválidos.',
@@ -151,6 +171,30 @@ const SPECIALTY = {
   description: 'Colaborador: o que a pessoa faz',
 };
 
+const BOND = {
+  enum: CollaboratorBond,
+  enumName: 'CollaboratorBond',
+  nullable: true,
+  required: false,
+  description:
+    'Colaborador: empregado CLT, terceiro que recebe comissão ou terceiro que aluga um espaço',
+};
+const COMMISSION_RATE = {
+  type: String,
+  nullable: true,
+  required: false,
+  example: '40',
+  description: 'Percentual do valor de cada serviço. Obrigatório em `COMMISSION`',
+};
+const RENTED_SPACE = {
+  type: String,
+  nullable: true,
+  required: false,
+  maxLength: MAX_SPECIALTY,
+  example: 'Cadeira de corte',
+  description: 'O que a pessoa aluga, em `SPACE_RENTAL`',
+};
+
 export class NewContactRequest {
   @ApiProperty({
     format: 'uuid',
@@ -188,6 +232,15 @@ export class NewContactRequest {
 
   @ApiProperty(SPECIALTY)
   specialty?: string | null;
+
+  @ApiProperty(BOND)
+  bond?: CollaboratorBond | null;
+
+  @ApiProperty(COMMISSION_RATE)
+  commissionRate?: string | null;
+
+  @ApiProperty(RENTED_SPACE)
+  rentedSpace?: string | null;
 }
 
 export class NewSupplierRequest extends PickType(NewContactRequest, [
@@ -229,6 +282,15 @@ export class ContactChangeRequest {
   @ApiProperty(SPECIALTY)
   specialty?: string | null;
 
+  @ApiProperty(BOND)
+  bond?: CollaboratorBond | null;
+
+  @ApiProperty(COMMISSION_RATE)
+  commissionRate?: string | null;
+
+  @ApiProperty(RENTED_SPACE)
+  rentedSpace?: string | null;
+
   @ApiProperty({ required: false, description: 'Falso reativa' })
   archived?: boolean;
 }
@@ -266,6 +328,15 @@ export class ContactResponse {
 
   @ApiProperty({ ...SPECIALTY, required: true })
   specialty!: string | null;
+
+  @ApiProperty({ ...BOND, required: true })
+  bond!: CollaboratorBond | null;
+
+  @ApiProperty({ ...COMMISSION_RATE, required: true })
+  commissionRate!: string | null;
+
+  @ApiProperty({ ...RENTED_SPACE, required: true })
+  rentedSpace!: string | null;
 
   @ApiProperty({ format: 'date-time' })
   createdAt!: string;

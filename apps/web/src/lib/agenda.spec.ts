@@ -28,6 +28,8 @@ const appointment = (start: string, end: string, data: Partial<Appointment> = {}
   place: null,
   notes: null,
   status: 'PENDING',
+  amount: null,
+  commissionPaid: false,
   ...data,
 });
 

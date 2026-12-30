@@ -79,6 +79,9 @@ export interface Category {
   archived: boolean;
 }
 
+/** CLT, terceiro que recebe comissão ou terceiro que aluga um espaço. */
+export type CollaboratorBond = 'EMPLOYEE' | 'COMMISSION' | 'SPACE_RENTAL';
+
 /** Pessoa ou empresa do cadastro: cliente, fornecedor, colaborador ou mais de um. */
 export interface Contact {
   id: string;
@@ -94,6 +97,12 @@ export interface Contact {
   freight: string | null;
   /** O que o colaborador faz. */
   specialty: string | null;
+  /** Como o colaborador trabalha com a empresa. Nulo se ainda não foi informado. */
+  bond: CollaboratorBond | null;
+  /** Percentual do valor de cada serviço, como "12.5". */
+  commissionRate: string | null;
+  /** O que a pessoa aluga, como uma cadeira. */
+  rentedSpace: string | null;
   /** Em quais listas aparece: pelo menos uma. */
   isCustomer: boolean;
   isSupplier: boolean;
@@ -393,6 +402,35 @@ export interface Appointment {
   place: string | null;
   notes: string | null;
   status: AppointmentStatus;
+  /** Valor do serviço, base da comissão. */
+  amount: string | null;
+  /** Situação, valor e colaborador não mudam mais. */
+  commissionPaid: boolean;
+}
+
+/** Comissões de um colaborador pelos serviços concluídos na agenda. */
+export interface Commissions {
+  pending: {
+    id: string;
+    title: string;
+    date: string;
+    contact: { id: string; name: string } | null;
+    amount: string;
+    /** Percentual de quando o serviço foi concluído. */
+    rate: string;
+    commission: string;
+  }[];
+  total: string;
+  /** Serviços concluídos sem valor, que ficam fora da soma. */
+  withoutAmount: number;
+  payments: {
+    id: string;
+    services: number;
+    amount: string;
+    expense: { entryId: string | null; titleId: string | null };
+    createdAt: string;
+    cancelled: boolean;
+  }[];
 }
 
 export type AgreementKind =
@@ -764,6 +802,9 @@ export const getCollaborators = cache(
   async (companyId: string) =>
     (await read<Contact[]>(`companies/${companyId}/contacts?role=collaborator`)) ?? [],
 );
+
+export const getCommissions = (companyId: string, collaboratorId: string) =>
+  read<Commissions>(`companies/${companyId}/collaborators/${collaboratorId}/commissions`);
 
 /** Produtos e serviços, com os arquivados. Só para componentes de servidor. */
 export const getProducts = cache(async (companyId: string) =>

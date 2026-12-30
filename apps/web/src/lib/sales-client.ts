@@ -253,7 +253,7 @@ const appointments = (companyId: string) => `companies/${companyId}/appointments
 
 export type AppointmentData = Omit<
   Appointment,
-  'id' | 'contact' | 'collaborator' | 'assignee' | 'status'
+  'id' | 'contact' | 'collaborator' | 'assignee' | 'status' | 'commissionPaid'
 > & {
   contactId: string | null;
   collaboratorId: string | null;
@@ -265,8 +265,25 @@ export const createAppointment = (companyId: string, data: AppointmentData & { i
 export const changeAppointment = (
   companyId: string,
   id: string,
-  change: AppointmentData | Pick<Appointment, 'status'>,
+  change: AppointmentData | (Pick<Appointment, 'status'> & Partial<Pick<Appointment, 'amount'>>),
 ) => callApi(`${appointments(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
+
+const commissionPayments = (companyId: string, collaboratorId: string) =>
+  `companies/${companyId}/collaborators/${collaboratorId}/commission-payments`;
+
+/** `expense.amount` é a soma das comissões dos serviços. */
+export const payCommissions = (
+  companyId: string,
+  collaboratorId: string,
+  data: { id: string; appointmentIds: string[]; expense: PurchaseExpense },
+) => callApi(commissionPayments(companyId, collaboratorId), jsonPost(data), apiErrorMessage);
+
+export const undoCommissionPayment = (companyId: string, collaboratorId: string, id: string) =>
+  callApi(
+    `${commissionPayments(companyId, collaboratorId)}/${id}/cancellation`,
+    jsonPost({}),
+    apiErrorMessage,
+  );
 
 const agreements = (companyId: string) => `companies/${companyId}/agreements`;
 

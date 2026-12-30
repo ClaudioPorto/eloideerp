@@ -205,6 +205,8 @@ enum AuditAction {
   DATA_EXPORTED
   DELETION_REQUESTED
   DELETION_REQUEST_CANCELLED
+  COMMISSION_PAID
+  COMMISSION_PAYMENT_CANCELLED
 
   @@map("audit_action")
   @@schema("public")
@@ -286,6 +288,7 @@ model Company {
   driverGoal           DriverGoal?
   appointments         Appointment[]
   agreements           Agreement[]
+  commissionPayments   CommissionPayment[]
   activities           CompanyActivity[]
   features             CompanyFeature[]
 
@@ -534,33 +537,34 @@ model CardInvoicePayment {
 /// `Collaborator`; a API garante pelo menos um. Não é apagada, só arquivada, e isso vale para todos
 /// os papéis. A migração garante que o nome e o documento não se repitam entre os ativos.
 model Person {
-  tenantId         String            @map("tenant_id") @db.Uuid
-  id               String            @db.Uuid
-  companyId        String            @map("company_id") @db.Uuid
-  name             String
+  tenantId           String              @map("tenant_id") @db.Uuid
+  id                 String              @db.Uuid
+  companyId          String              @map("company_id") @db.Uuid
+  name               String
   /// CPF ou CNPJ, sem pontuação. O CNPJ pode ter letras.
-  document         String?
-  email            String?
+  document           String?
+  email              String?
   /// Só números, com DDD.
-  phone            String?
-  archivedAt       DateTime?         @map("archived_at") @db.Timestamptz(3)
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  company          Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  customer         Customer?
-  supplier         Supplier?
-  collaborator     Collaborator?
-  entries          FinancialEntry[]
-  titles           FinancialTitle[]
-  recurringTitles  RecurringTitle[]
-  financialEdits   FinancialEdit[]
-  quotes           Quote[]
-  suppliedProducts Product[]
-  offers           ProductSupplier[]
-  purchaseOrders   PurchaseOrder[]
-  purchaseInvoices PurchaseInvoice[]
-  appointments     Appointment[]     @relation("AppointmentContact")
-  schedule         Appointment[]     @relation("AppointmentCollaborator")
-  agreements       Agreement[]
+  phone              String?
+  archivedAt         DateTime?           @map("archived_at") @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  company            Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  customer           Customer?
+  supplier           Supplier?
+  collaborator       Collaborator?
+  entries            FinancialEntry[]
+  titles             FinancialTitle[]
+  recurringTitles    RecurringTitle[]
+  financialEdits     FinancialEdit[]
+  quotes             Quote[]
+  suppliedProducts   Product[]
+  offers             ProductSupplier[]
+  purchaseOrders     PurchaseOrder[]
+  purchaseInvoices   PurchaseInvoice[]
+  appointments       Appointment[]       @relation("AppointmentContact")
+  schedule           Appointment[]       @relation("AppointmentCollaborator")
+  agreements         Agreement[]
+  commissionPayments CommissionPayment[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -596,11 +600,17 @@ model Supplier {
 
 /// Quem trabalha na empresa. Não é quem usa o sistema: não tem senha nem acesso.
 model Collaborator {
-  tenantId  String  @map("tenant_id") @db.Uuid
-  personId  String  @map("person_id") @db.Uuid
+  tenantId       String            @map("tenant_id") @db.Uuid
+  personId       String            @map("person_id") @db.Uuid
   /// O que a pessoa faz, como "Cabeleireira".
-  specialty String?
-  person    Person  @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "collaborator_person_fkey")
+  specialty      String?
+  /// Nulo se ainda não foi informado.
+  bond           CollaboratorBond?
+  /// Percentual sobre o valor de cada serviço. Obrigatório em COMMISSION, possível em EMPLOYEE.
+  commissionRate Decimal?          @map("commission_rate") @db.Decimal(5, 2)
+  /// O que a pessoa aluga, como "Cadeira de corte". Só em SPACE_RENTAL.
+  rentedSpace    String?           @map("rented_space")
+  person         Person            @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "collaborator_person_fkey")
 
   @@id([tenantId, personId])
   @@map("collaborator")
@@ -647,48 +657,49 @@ enum FinancialCategoryKind {
 /// Receita recebida ou despesa paga. Não é alterada nem apagada: o erro é corrigido por estorno.
 /// O que ainda não foi pago é um título, não um lançamento.
 model FinancialEntry {
-  tenantId         String                  @map("tenant_id") @db.Uuid
+  tenantId          String                  @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o lançamento.
-  id               String                  @db.Uuid
-  companyId        String                  @map("company_id") @db.Uuid
-  accountId        String                  @map("account_id") @db.Uuid
-  categoryId       String                  @map("category_id") @db.Uuid
+  id                String                  @db.Uuid
+  companyId         String                  @map("company_id") @db.Uuid
+  accountId         String                  @map("account_id") @db.Uuid
+  categoryId        String                  @map("category_id") @db.Uuid
   /// Sempre igual ao tipo da categoria; a chave estrangeira garante.
-  kind             FinancialCategoryKind
+  kind              FinancialCategoryKind
   /// Sempre positivo. O tipo diz se entra ou sai.
-  amount           Decimal                 @db.Decimal(15, 2)
+  amount            Decimal                 @db.Decimal(15, 2)
   /// Parte de `amount` que é juros e multa por atraso. Só na baixa de um título.
-  lateFee          Decimal                 @default(0) @map("late_fee") @db.Decimal(15, 2)
+  lateFee           Decimal                 @default(0) @map("late_fee") @db.Decimal(15, 2)
   /// Abatido do título sem ser pago; não faz parte de `amount`. Só na baixa de um título.
-  discount         Decimal                 @default(0) @db.Decimal(15, 2)
-  description      String
+  discount          Decimal                 @default(0) @db.Decimal(15, 2)
+  description       String
   /// Dia em que a venda ou a compra aconteceu.
-  competenceDate   DateTime                @map("competence_date") @db.Date
+  competenceDate    DateTime                @map("competence_date") @db.Date
   /// Dia em que o dinheiro entrou ou saiu da conta.
-  paymentDate      DateTime                @map("payment_date") @db.Date
+  paymentDate       DateTime                @map("payment_date") @db.Date
   /// De quem se recebeu ou a quem se pagou. Vazio na baixa de um título: vale o do título.
-  contactId        String?                 @map("contact_id") @db.Uuid
-  createdBy        String                  @map("created_by") @db.Uuid
-  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  account          FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
-  category         FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
-  contact          Person?                 @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
-  author           User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  reversal         FinancialEntryReversal?
+  contactId         String?                 @map("contact_id") @db.Uuid
+  createdBy         String                  @map("created_by") @db.Uuid
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  account           FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
+  category          FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
+  contact           Person?                 @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
+  author            User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  reversal          FinancialEntryReversal?
   /// Preenchido quando o lançamento é a baixa de um título. A chave estrangeira garante que a
   /// categoria, o tipo e a competência sejam os dele.
-  titleId          String?                 @map("title_id") @db.Uuid
-  title            FinancialTitle?         @relation(fields: [tenantId, companyId, titleId, categoryId, kind, competenceDate], references: [tenantId, companyId, id, categoryId, kind, competenceDate], onDelete: Restrict, map: "financial_entry_title_fkey")
+  titleId           String?                 @map("title_id") @db.Uuid
+  title             FinancialTitle?         @relation(fields: [tenantId, companyId, titleId, categoryId, kind, competenceDate], references: [tenantId, companyId, id, categoryId, kind, competenceDate], onDelete: Restrict, map: "financial_entry_title_fkey")
   /// Preenchido quando a baixa faz parte do pagamento de uma fatura. A chave estrangeira garante a
   /// mesma conta e a mesma data.
-  invoicePaymentId String?                 @map("invoice_payment_id") @db.Uuid
-  invoicePayment   CardInvoicePayment?     @relation(fields: [tenantId, companyId, invoicePaymentId, accountId, paymentDate], references: [tenantId, companyId, id, accountId, paymentDate], onDelete: Restrict, map: "financial_entry_invoice_payment_fkey")
-  edits            FinancialEdit[]
-  quote            Quote?
-  purchaseOrder    PurchaseOrder?
-  purchaseInvoice  PurchaseInvoice?
-  vehicleLog       VehicleLog?
-  driverShift      DriverShift?
+  invoicePaymentId  String?                 @map("invoice_payment_id") @db.Uuid
+  invoicePayment    CardInvoicePayment?     @relation(fields: [tenantId, companyId, invoicePaymentId, accountId, paymentDate], references: [tenantId, companyId, id, accountId, paymentDate], onDelete: Restrict, map: "financial_entry_invoice_payment_fkey")
+  edits             FinancialEdit[]
+  quote             Quote?
+  purchaseOrder     PurchaseOrder?
+  purchaseInvoice   PurchaseInvoice?
+  commissionPayment CommissionPayment?
+  vehicleLog        VehicleLog?
+  driverShift       DriverShift?
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -755,6 +766,7 @@ model FinancialTitle {
   quote             Quote?
   purchaseOrder     PurchaseOrder?
   purchaseInvoice   PurchaseInvoice?
+  commissionPayment CommissionPayment?
   vehicleLog        VehicleLog?
   driverShift       DriverShift?
 
@@ -1231,6 +1243,7 @@ model User {
   driverTrips            DriverTrip[]
   appointments           Appointment[]
   agreements             Agreement[]
+  commissionPayments     CommissionPayment[]
 
   @@map("user")
   @@schema("identity")
@@ -1860,6 +1873,19 @@ model DriverGoal {
 }
 
 /// Situação de um compromisso da agenda.
+/// Como o colaborador trabalha com a empresa.
+enum CollaboratorBond {
+  /// Empregado com carteira assinada: recebe salário.
+  EMPLOYEE
+  /// Terceiro que recebe um percentual de cada serviço.
+  COMMISSION
+  /// Terceiro que paga para usar um espaço da empresa.
+  SPACE_RENTAL
+
+  @@map("collaborator_bond")
+  @@schema("public")
+}
+
 enum AppointmentStatus {
   /// Marcado, e o cliente ainda não confirmou.
   PENDING
@@ -1875,35 +1901,77 @@ enum AppointmentStatus {
 
 /// Compromisso da agenda. Não é apagado, só cancelado.
 model Appointment {
-  tenantId       String            @map("tenant_id") @db.Uuid
+  tenantId            String             @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não marque duas vezes.
-  id             String            @db.Uuid
-  companyId      String            @map("company_id") @db.Uuid
-  contactId      String?           @map("contact_id") @db.Uuid
-  collaboratorId String?           @map("collaborator_id") @db.Uuid
+  id                  String             @db.Uuid
+  companyId           String             @map("company_id") @db.Uuid
+  contactId           String?            @map("contact_id") @db.Uuid
+  collaboratorId      String?            @map("collaborator_id") @db.Uuid
   /// O que vai ser feito, como "Visita técnica".
-  title          String
-  date           DateTime          @db.Date
+  title               String
+  date                DateTime           @db.Date
   /// Minutos desde a meia-noite, no relógio de quem marcou: não muda com o fuso.
-  startMinute    Int               @map("start_minute")
-  endMinute      Int               @map("end_minute")
+  startMinute         Int                @map("start_minute")
+  endMinute           Int                @map("end_minute")
   /// Quem vai atender, se não está no cadastro de colaboradores.
-  assignee       String?
-  place          String?
-  notes          String?
-  status         AppointmentStatus @default(PENDING)
-  createdBy      String            @map("created_by") @db.Uuid
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  company        Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact        Person?           @relation("AppointmentContact", fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
-  collaborator   Person?           @relation("AppointmentCollaborator", fields: [tenantId, companyId, collaboratorId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_collaborator_fkey")
-  author         User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  assignee            String?
+  place               String?
+  notes               String?
+  status              AppointmentStatus  @default(PENDING)
+  /// Valor do serviço. Serve de base para a comissão; não registra receita.
+  amount              Decimal?           @db.Decimal(15, 2)
+  /// Percentual do colaborador quando o serviço foi concluído. Nulo se não havia comissão.
+  commissionRate      Decimal?           @map("commission_rate") @db.Decimal(5, 2)
+  /// Pagamento que incluiu a comissão deste serviço.
+  commissionPaymentId String?            @map("commission_payment_id") @db.Uuid
+  createdBy           String             @map("created_by") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  company             Company            @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  contact             Person?            @relation("AppointmentContact", fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
+  collaborator        Person?            @relation("AppointmentCollaborator", fields: [tenantId, companyId, collaboratorId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_collaborator_fkey")
+  commissionPayment   CommissionPayment? @relation(fields: [tenantId, companyId, commissionPaymentId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_commission_payment_fkey")
+  author              User               @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, date])
   @@index([tenantId, contactId])
   @@index([tenantId, collaboratorId])
+  @@index([tenantId, commissionPaymentId])
   @@map("appointment")
+  @@schema("public")
+}
+
+/// Pagamento das comissões de um colaborador. No Financeiro, é uma despesa como as outras.
+model CommissionPayment {
+  tenantId       String          @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não pague duas vezes.
+  id             String          @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
+  collaboratorId String          @map("collaborator_id") @db.Uuid
+  /// Quantos serviços o pagamento incluiu. Continua depois de desfeito.
+  services       Int
+  amount         Decimal         @db.Decimal(15, 2)
+  /// A despesa, se já foi paga.
+  expenseEntryId String?         @map("expense_entry_id") @db.Uuid
+  /// A despesa, se é a pagar. Parcelada, é a primeira parcela.
+  expenseTitleId String?         @map("expense_title_id") @db.Uuid
+  /// Desfeito: a despesa voltou atrás, e os serviços voltaram a esperar pagamento.
+  cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz(3)
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  collaborator   Person          @relation(fields: [tenantId, companyId, collaboratorId], references: [tenantId, companyId, id], onDelete: Restrict, map: "commission_payment_collaborator_fkey")
+  expenseEntry   FinancialEntry? @relation(fields: [tenantId, expenseEntryId], references: [tenantId, id], onDelete: Restrict)
+  expenseTitle   FinancialTitle? @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
+  author         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  appointments   Appointment[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, id])
+  @@unique([tenantId, expenseEntryId])
+  @@unique([tenantId, expenseTitleId])
+  @@index([tenantId, collaboratorId])
+  @@map("commission_payment")
   @@schema("public")
 }
 
