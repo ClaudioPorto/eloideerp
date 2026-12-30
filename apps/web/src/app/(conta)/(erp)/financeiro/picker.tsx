@@ -38,13 +38,14 @@ interface PickerProps {
   placeholder?: string | undefined;
   /** Botão e título da janela de cadastro. */
   addLabel: string;
+  hint?: string | undefined;
   fields: ReactNode;
   create: (id: string, data: FormData) => Promise<ActionResult>;
   onChange?: ((id: string) => void) | undefined;
 }
 
 /** Lista de seleção que também cadastra. O que foi cadastrado já fica escolhido. */
-function Picker({
+export function Picker({
   label,
   name,
   items,
@@ -52,6 +53,7 @@ function Picker({
   optional = false,
   placeholder,
   addLabel,
+  hint,
   fields,
   create,
   onChange,
@@ -80,6 +82,7 @@ function Picker({
               ...(placeholder && { '': placeholder }),
               ...byId(all),
             }}
+            {...(hint && { hint })}
             value={value ?? (optional || placeholder ? '' : all[0]?.id)}
             onChange={(event) => choose(event.target.value)}
           />
@@ -270,6 +273,6 @@ export function CardPicker({
 }
 
 /** O que está no registro continua na lista, mesmo arquivado depois. */
-function withCurrent(items: Item[], current: Item | null | undefined): Item[] {
+export function withCurrent(items: Item[], current: Item | null | undefined): Item[] {
   return !current || items.some(({ id }) => id === current.id) ? items : [current, ...items];
 }

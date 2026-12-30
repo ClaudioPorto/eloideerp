@@ -425,11 +425,16 @@ export class Person {
       .put(`${path}/driver-goal`)
       .send({ monthlyIncome: '4000', daysPerMonth: 24 })
       .expect(200);
+    const professional = await this.http
+      .post(`${path}/professionals`)
+      .send({ id: randomUUID(), name: 'Bia Fictícia', specialty: 'Cabeleireira' })
+      .expect(201);
     const appointment = await this.http
       .post(`${path}/appointments`)
       .send({
         id: randomUUID(),
         contactId: contact.body.id,
+        professionalId: professional.body.id,
         title: 'Visita fictícia',
         date: '2025-01-15',
         start: '09:00',
@@ -485,6 +490,7 @@ export class Person {
       emptyShiftId,
       tripId,
       appointmentId: appointment.body.id as string,
+      professionalId: professional.body.id as string,
       agreementId: agreement.body.id as string,
       planId: plan.body[0].installmentPlanId as string,
       transferId: transfer.body.id as string,

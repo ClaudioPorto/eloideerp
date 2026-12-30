@@ -18,6 +18,16 @@ const answerSchema = z.object({
 export type RegistryAnswer =
   { status: 'found'; codes: string[] } | { status: 'not-found' | 'unavailable' };
 
+/**
+ * O que é lido da resposta. A Vercel compila a API com outros tipos globais, em que `Response` vem
+ * vazio, e recusa a publicação de quem depende deles.
+ */
+interface Reply {
+  status: number;
+  ok: boolean;
+  json: () => Promise<unknown>;
+}
+
 /** Atividades de um CNPJ no cadastro da Receita Federal. */
 export abstract class CnpjRegistry {
   abstract activitiesOf(cnpj: string): Promise<RegistryAnswer>;
@@ -40,10 +50,10 @@ export class PublicCnpjRegistry extends CnpjRegistry {
     const url = this.config.CNPJ_LOOKUP_URL;
     if (url === 'off') return { status: 'unavailable' };
     try {
-      const response = await fetch(`${url}/${cnpj}`, {
+      const response = (await fetch(`${url}/${cnpj}`, {
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      })) as unknown as Reply;
       // 400: o serviço não aceita este CNPJ. Para a pessoa, é o mesmo que não achar.
       if (response.status === 404 || response.status === 400) return { status: 'not-found' };
       if (!response.ok) return this.#unavailable(`HTTP ${response.status}`);

@@ -373,6 +373,15 @@ export interface DriverGoal {
 
 export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';
 
+/** Quem atende na empresa. Não tem acesso ao sistema. */
+export interface Professional {
+  id: string;
+  name: string;
+  /** O que a pessoa faz. */
+  specialty: string | null;
+  archived: boolean;
+}
+
 /** Compromisso da agenda. Os horários são HH:MM, no relógio de quem marcou. */
 export interface Appointment {
   id: string;
@@ -382,7 +391,9 @@ export interface Appointment {
   date: string;
   start: string;
   end: string;
-  /** Quem vai atender. */
+  /** De quem é o horário. */
+  professional: { id: string; name: string } | null;
+  /** Quem vai atender, se não está no cadastro. */
   assignee: string | null;
   place: string | null;
   notes: string | null;
@@ -778,6 +789,12 @@ export const getAppointments = async (companyId: string, from: string, to: strin
   (await read<Appointment[]>(
     `companies/${companyId}/appointments?${new URLSearchParams({ from, to })}`,
   )) ?? [];
+
+/** Quem atende, em ordem alfabética, com os arquivados. Só para componentes de servidor. */
+export const getProfessionals = cache(
+  async (companyId: string) =>
+    (await read<Professional[]>(`companies/${companyId}/professionals`)) ?? [],
+);
 
 /** Contratos e garantias, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getAgreements = cache(

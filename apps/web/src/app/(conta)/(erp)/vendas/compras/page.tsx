@@ -12,6 +12,7 @@ import {
   linkClass,
   primaryButtonClass,
   secondaryButtonClass,
+  optionClass,
 } from '../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../lib/dates';
 import { formatReais } from '../../../../../lib/money';
@@ -174,7 +175,7 @@ function FocusLinks({ focus, search }: { focus: Focus | null; search: Record<str
             href={`/vendas/compras?${new URLSearchParams({ ...search, ...(option && { foco: FOCUS_IN_URL[option] }) })}`}
             aria-current={option === focus ? 'true' : undefined}
             scroll={false}
-            className="inline-flex min-h-11 items-center rounded-xl border border-primaria/60 bg-white px-4 font-medium transition-colors hover:bg-primaria-claro aria-[current]:border-acao aria-[current]:bg-acao-claro aria-[current]:text-acao"
+            className={optionClass}
           >
             {label}
           </Link>

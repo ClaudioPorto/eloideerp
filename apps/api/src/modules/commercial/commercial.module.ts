@@ -12,6 +12,8 @@ import { DriverShiftsController } from './driving/driver-shifts.controller.ts';
 import { DriverShiftsService } from './driving/driver-shifts.service.ts';
 import { PurchaseInvoicesController } from './invoices/purchase-invoices.controller.ts';
 import { PurchaseInvoicesService } from './invoices/purchase-invoices.service.ts';
+import { ProfessionalsController } from './professionals/professionals.controller.ts';
+import { ProfessionalsService } from './professionals/professionals.service.ts';
 import { ProductSuppliersService } from './products/product-suppliers.service.ts';
 import { ProductsController } from './products/products.controller.ts';
 import { ProductsService } from './products/products.service.ts';
@@ -33,6 +35,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     DriverGoalController,
     DriverShiftsController,
     ProductsController,
+    ProfessionalsController,
     PurchaseInvoicesController,
     PurchaseOrdersController,
     QuotesController,
@@ -46,6 +49,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     DriverShiftsService,
     ProductSuppliersService,
     ProductsService,
+    ProfessionalsService,
     PurchaseInvoicesService,
     PurchaseOrdersService,
     QuotesService,
