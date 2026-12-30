@@ -95,8 +95,6 @@ describe('API', () => {
       '/v1/companies/{companyId}/products/{productId}/recipe',
       '/v1/companies/{companyId}/products/{productId}/stock-movements',
       '/v1/companies/{companyId}/products/{productId}/suppliers/{contactId}',
-      '/v1/companies/{companyId}/professionals',
-      '/v1/companies/{companyId}/professionals/{professionalId}',
       '/v1/companies/{companyId}/profiles',
       '/v1/companies/{companyId}/purchase-invoices',
       '/v1/companies/{companyId}/purchase-invoices/{invoiceId}',

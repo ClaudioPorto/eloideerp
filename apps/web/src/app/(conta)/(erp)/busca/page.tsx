@@ -11,6 +11,7 @@ import {
   type Company,
   getAgreements,
   getAppointments,
+  getCollaborators,
   getContacts,
   getProducts,
   getPurchaseOrders,
@@ -69,24 +70,35 @@ export default async function SearchPage({ searchParams }: PageProps<'/busca'>) 
 async function searchCompany(company: Company, query: string): Promise<ResultGroup[]> {
   const { id } = company;
   const today = todayInBrazil();
-  const [contacts, products, vehicles, orders, movements, appointments, agreements, ...quotes] =
-    await Promise.all([
-      getContacts(id),
-      getProducts(id),
-      isEnabled(company, 'VEHICLES') ? getVehicles(id) : [],
-      isEnabled(company, 'STOCK') ? getPurchaseOrders(id) : [],
-      searchMovements(id, query),
-      isEnabled(company, 'APPOINTMENTS')
-        ? getAppointments(id, addDays(today, -AGENDA_REACH), addDays(today, AGENDA_REACH))
-        : [],
-      getAgreements(id),
-      getQuotes(id, 'OPEN'),
-      getQuotes(id, 'APPROVED'),
-      getQuotes(id, 'DECLINED'),
-    ]);
+  const [
+    contacts,
+    collaborators,
+    products,
+    vehicles,
+    orders,
+    movements,
+    appointments,
+    agreements,
+    ...quotes
+  ] = await Promise.all([
+    getContacts(id),
+    getCollaborators(id),
+    getProducts(id),
+    isEnabled(company, 'VEHICLES') ? getVehicles(id) : [],
+    isEnabled(company, 'STOCK') ? getPurchaseOrders(id) : [],
+    searchMovements(id, query),
+    isEnabled(company, 'APPOINTMENTS')
+      ? getAppointments(id, addDays(today, -AGENDA_REACH), addDays(today, AGENDA_REACH))
+      : [],
+    getAgreements(id),
+    getQuotes(id, 'OPEN'),
+    getQuotes(id, 'APPROVED'),
+    getQuotes(id, 'DECLINED'),
+  ]);
   return searchData(
     {
       contacts,
+      collaborators,
       products,
       vehicles,
       orders,

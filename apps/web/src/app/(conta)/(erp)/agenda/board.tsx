@@ -24,7 +24,7 @@ const LOOKS: Record<AppointmentStatus, string> = {
   CANCELLED: 'border-acao bg-acao-claro text-acao',
 };
 
-/** Um dia da semana ou, na visão do dia, um profissional. */
+/** Um dia da semana ou, na visão do dia, um colaborador. */
 export interface BoardColumn {
   key: string;
   /** Nome completo, para o leitor de tela e as telas estreitas. */

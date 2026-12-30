@@ -128,6 +128,7 @@ enum AuditAction {
   FINANCIAL_CATEGORY_RESTORED
   FINANCIAL_ENTRY_CREATED
   FINANCIAL_ENTRY_REVERSED
+  /// Pessoa, em qualquer papel.
   CONTACT_CREATED
   CONTACT_CHANGED
   CONTACT_ARCHIVED
@@ -192,6 +193,7 @@ enum AuditAction {
   AGREEMENT_ENDED
   COMPANY_ACTIVITIES_CHANGED
   COMPANY_FEATURE_CHANGED
+  /// Sem uso desde que os profissionais viraram colaboradores. Ficam pelo histórico.
   PROFESSIONAL_CREATED
   PROFESSIONAL_CHANGED
   PROFESSIONAL_ARCHIVED
@@ -274,7 +276,7 @@ model Company {
   financialAccounts    FinancialAccount[]
   financialCategories  FinancialCategory[]
   creditCards          CreditCard[]
-  contacts             Contact[]
+  people               Person[]
   products             Product[]
   meiObligationRecords MeiObligationRecord[]
   quotes               Quote[]
@@ -283,7 +285,6 @@ model Company {
   vehicles             Vehicle[]
   driverGoal           DriverGoal?
   appointments         Appointment[]
-  professionals        Professional[]
   agreements           Agreement[]
   activities           CompanyActivity[]
   features             CompanyFeature[]
@@ -529,9 +530,10 @@ model CardInvoicePayment {
   @@schema("public")
 }
 
-/// Cliente ou fornecedor. Não é apagado, só arquivado. A migração garante que o nome e o documento
-/// não se repitam entre os ativos.
-model Contact {
+/// Pessoa ou empresa com quem a empresa se relaciona. Os papéis ficam em `Customer`, `Supplier` e
+/// `Collaborator`; a API garante pelo menos um. Não é apagada, só arquivada, e isso vale para todos
+/// os papéis. A migração garante que o nome e o documento não se repitam entre os ativos.
+model Person {
   tenantId         String            @map("tenant_id") @db.Uuid
   id               String            @db.Uuid
   companyId        String            @map("company_id") @db.Uuid
@@ -541,16 +543,12 @@ model Contact {
   email            String?
   /// Só números, com DDD.
   phone            String?
-  /// Menor valor de compra que o fornecedor aceita.
-  minOrder         Decimal?          @map("min_order") @db.Decimal(15, 2)
-  /// Quanto o fornecedor cobra para entregar uma compra.
-  freight          Decimal?          @db.Decimal(15, 2)
-  /// Em quais listas aparece. A migração garante pelo menos uma.
-  isCustomer       Boolean           @default(true) @map("is_customer")
-  isSupplier       Boolean           @default(true) @map("is_supplier")
   archivedAt       DateTime?         @map("archived_at") @db.Timestamptz(3)
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   company          Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  customer         Customer?
+  supplier         Supplier?
+  collaborator     Collaborator?
   entries          FinancialEntry[]
   titles           FinancialTitle[]
   recurringTitles  RecurringTitle[]
@@ -560,12 +558,52 @@ model Contact {
   offers           ProductSupplier[]
   purchaseOrders   PurchaseOrder[]
   purchaseInvoices PurchaseInvoice[]
-  appointments     Appointment[]
+  appointments     Appointment[]     @relation("AppointmentContact")
+  schedule         Appointment[]     @relation("AppointmentCollaborator")
   agreements       Agreement[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
-  @@map("contact")
+  @@map("person")
+  @@schema("public")
+}
+
+/// Quem compra da empresa.
+model Customer {
+  tenantId String @map("tenant_id") @db.Uuid
+  personId String @map("person_id") @db.Uuid
+  person   Person @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "customer_person_fkey")
+
+  @@id([tenantId, personId])
+  @@map("customer")
+  @@schema("public")
+}
+
+/// De quem a empresa compra.
+model Supplier {
+  tenantId String   @map("tenant_id") @db.Uuid
+  personId String   @map("person_id") @db.Uuid
+  /// Menor valor de compra que aceita.
+  minOrder Decimal? @map("min_order") @db.Decimal(15, 2)
+  /// Quanto cobra para entregar uma compra.
+  freight  Decimal? @db.Decimal(15, 2)
+  person   Person   @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "supplier_person_fkey")
+
+  @@id([tenantId, personId])
+  @@map("supplier")
+  @@schema("public")
+}
+
+/// Quem trabalha na empresa. Não é quem usa o sistema: não tem senha nem acesso.
+model Collaborator {
+  tenantId  String  @map("tenant_id") @db.Uuid
+  personId  String  @map("person_id") @db.Uuid
+  /// O que a pessoa faz, como "Cabeleireira".
+  specialty String?
+  person    Person  @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "collaborator_person_fkey")
+
+  @@id([tenantId, personId])
+  @@map("collaborator")
   @@schema("public")
 }
 
@@ -634,7 +672,7 @@ model FinancialEntry {
   createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   account          FinancialAccount        @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_account_fkey")
   category         FinancialCategory       @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "financial_entry_category_fkey")
-  contact          Contact?                @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
+  contact          Person?                 @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_entry_contact_fkey")
   author           User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   reversal         FinancialEntryReversal?
   /// Preenchido quando o lançamento é a baixa de um título. A chave estrangeira garante que a
@@ -708,7 +746,7 @@ model FinancialTitle {
   author            User                        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   firstInstallment  FinancialTitle?             @relation("installments", fields: [tenantId, installmentPlanId], references: [tenantId, id], onDelete: Restrict)
   installments      FinancialTitle[]            @relation("installments")
-  contact           Contact?                    @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_contact_fkey")
+  contact           Person?                     @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_contact_fkey")
   card              CreditCard?                 @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_card_fkey")
   recurringTitle    RecurringTitle?             @relation(fields: [tenantId, companyId, recurringTitleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_title_recurring_fkey")
   settlements       FinancialEntry[]
@@ -760,7 +798,7 @@ model Quote {
   createdBy      String          @map("created_by") @db.Uuid
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   company        Company         @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact        Contact         @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
+  contact        Person          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_contact_fkey")
   vehicle        Vehicle?        @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "quote_vehicle_fkey")
   saleEntry      FinancialEntry? @relation(fields: [tenantId, saleEntryId], references: [tenantId, id], onDelete: Restrict)
   saleTitle      FinancialTitle? @relation(fields: [tenantId, saleTitleId], references: [tenantId, id], onDelete: Restrict)
@@ -812,7 +850,7 @@ model Product {
   archivedAt      DateTime?             @map("archived_at") @db.Timestamptz(3)
   createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   company         Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  supplier        Contact?              @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
+  supplier        Person?               @relation(fields: [tenantId, companyId, supplierId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_fkey")
   suppliers       ProductSupplier[]
   recipe          RecipeItem[]          @relation("product")
   usedIn          RecipeItem[]          @relation("component")
@@ -851,7 +889,7 @@ model ProductSupplier {
   /// Nota da empresa para o produto deste fornecedor, de 1 a 5.
   quality         Int?     @db.SmallInt
   product         Product  @relation(fields: [tenantId, companyId, productId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_product_fkey")
-  contact         Contact  @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_contact_fkey")
+  contact         Person   @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "product_supplier_contact_fkey")
 
   @@id([tenantId, productId, contactId])
   @@index([tenantId, contactId])
@@ -1053,7 +1091,7 @@ model RecurringTitle {
   createdBy   String                @map("created_by") @db.Uuid
   createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   category    FinancialCategory     @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "recurring_title_category_fkey")
-  contact     Contact?              @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_contact_fkey")
+  contact     Person?               @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_contact_fkey")
   card        CreditCard?           @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_card_fkey")
   author      User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   titles      FinancialTitle[]
@@ -1088,7 +1126,7 @@ model FinancialEdit {
   invoicePayment   CardInvoicePayment? @relation(fields: [tenantId, invoicePaymentId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_invoice_payment_fkey")
   account          FinancialAccount?   @relation(fields: [tenantId, accountId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_account_fkey")
   category         FinancialCategory?  @relation(fields: [tenantId, categoryId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_category_fkey")
-  contact          Contact?            @relation(fields: [tenantId, contactId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_contact_fkey")
+  contact          Person?             @relation(fields: [tenantId, contactId], references: [tenantId, id], onDelete: Restrict, map: "financial_edit_contact_fkey")
   author           User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
@@ -1421,7 +1459,7 @@ model PurchaseOrder {
   createdBy      String              @map("created_by") @db.Uuid
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   company        Company             @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact        Contact?            @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_order_contact_fkey")
+  contact        Person?             @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_order_contact_fkey")
   expenseEntry   FinancialEntry?     @relation(fields: [tenantId, expenseEntryId], references: [tenantId, id], onDelete: Restrict)
   expenseTitle   FinancialTitle?     @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
   author         User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
@@ -1501,7 +1539,7 @@ model PurchaseInvoice {
   createdBy       String                @map("created_by") @db.Uuid
   createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   company         Company               @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact         Contact               @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_contact_fkey")
+  contact         Person                @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_contact_fkey")
   purchaseOrder   PurchaseOrder?        @relation(fields: [tenantId, companyId, purchaseOrderId], references: [tenantId, companyId, id], onDelete: Restrict, map: "purchase_invoice_order_fkey")
   expenseEntry    FinancialEntry?       @relation(fields: [tenantId, expenseEntryId], references: [tenantId, id], onDelete: Restrict)
   expenseTitle    FinancialTitle?       @relation(fields: [tenantId, expenseTitleId], references: [tenantId, id], onDelete: Restrict)
@@ -1842,14 +1880,14 @@ model Appointment {
   id             String            @db.Uuid
   companyId      String            @map("company_id") @db.Uuid
   contactId      String?           @map("contact_id") @db.Uuid
-  professionalId String?           @map("professional_id") @db.Uuid
+  collaboratorId String?           @map("collaborator_id") @db.Uuid
   /// O que vai ser feito, como "Visita técnica".
   title          String
   date           DateTime          @db.Date
   /// Minutos desde a meia-noite, no relógio de quem marcou: não muda com o fuso.
   startMinute    Int               @map("start_minute")
   endMinute      Int               @map("end_minute")
-  /// Quem vai atender, se não está no cadastro de profissionais.
+  /// Quem vai atender, se não está no cadastro de colaboradores.
   assignee       String?
   place          String?
   notes          String?
@@ -1857,35 +1895,15 @@ model Appointment {
   createdBy      String            @map("created_by") @db.Uuid
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   company        Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact        Contact?          @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
-  professional   Professional?     @relation(fields: [tenantId, companyId, professionalId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_professional_fkey")
+  contact        Person?           @relation("AppointmentContact", fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_contact_fkey")
+  collaborator   Person?           @relation("AppointmentCollaborator", fields: [tenantId, companyId, collaboratorId], references: [tenantId, companyId, id], onDelete: Restrict, map: "appointment_collaborator_fkey")
   author         User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, date])
   @@index([tenantId, contactId])
-  @@index([tenantId, professionalId])
+  @@index([tenantId, collaboratorId])
   @@map("appointment")
-  @@schema("public")
-}
-
-/// Quem atende na empresa. Não é quem usa o sistema: não tem senha nem acesso.
-/// A migração garante que o nome não se repita entre os ativos.
-model Professional {
-  tenantId     String        @map("tenant_id") @db.Uuid
-  id           String        @db.Uuid
-  companyId    String        @map("company_id") @db.Uuid
-  name         String
-  /// O que a pessoa faz, como "Cabeleireira".
-  specialty    String?
-  archivedAt   DateTime?     @map("archived_at") @db.Timestamptz(3)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  company      Company       @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  appointments Appointment[]
-
-  @@id([tenantId, id])
-  @@unique([tenantId, companyId, id])
-  @@map("professional")
   @@schema("public")
 }
 
@@ -1948,7 +1966,7 @@ model Agreement {
   createdBy     String            @map("created_by") @db.Uuid
   createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   company       Company           @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  contact       Contact           @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "agreement_contact_fkey")
+  contact       Person            @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "agreement_contact_fkey")
   author        User              @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])

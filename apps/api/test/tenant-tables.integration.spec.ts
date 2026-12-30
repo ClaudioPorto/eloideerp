@@ -67,12 +67,12 @@ const UNIQUE_VALUES: Record<string, Row> = {
   agreement: { number: 999 },
   company_activity: { position: 1, cnae_code: '9602501' },
   company_feature: { feature: 'VEHICLES' },
+  person: { name: 'Outro nome', document: null },
   // Cancelado, não disputa o lugar do turno aberto do veículo.
   driver_shift: { cancelled_at: '2025-01-10', sale_entry_id: null, sale_title_id: null },
   establishment: { cnpj: '11222333000181' },
   financial_category: { name: 'Outro nome' },
   product: { name: 'Outro nome' },
-  professional: { name: 'Outro nome' },
   purchase_invoice_item: { position: 999 },
   purchase_order: { number: 999 },
   quote: { number: 999 },

@@ -14,16 +14,6 @@ export const notesSchema = z
   .transform((text) => text || null)
   .nullable();
 
-/** Texto de uma linha que pode ficar vazio. */
-export const optionalLineSchema = (maxLength: number, message: string) =>
-  z
-    .string(message)
-    .trim()
-    .max(maxLength, message)
-    .regex(/^\P{Cc}*$/u, message)
-    .transform((text) => text || null)
-    .nullable();
-
 export const dateSchema = (message: string) =>
   z.iso.date(message).refine((date) => date >= '2000-01-01' && date <= '2099-12-31', message);
 

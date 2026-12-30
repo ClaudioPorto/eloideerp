@@ -49,13 +49,15 @@ export class DataExportService {
 async function readTenant(tx: TenantTransaction, tenantId: string): Promise<string> {
   const tables = Object.entries(EXPORTED_TABLES).map(([table, description]) => {
     const key = Prisma.raw(table === 'tenant' ? 'id' : 'tenant_id');
-    return Prisma.sql`${table}::text, json_build_object(
+    return Prisma.sql`(${table}::text, json_build_object(
       'description', ${description}::text,
       'rows', (SELECT coalesce(json_agg(t), '[]') FROM ${Prisma.raw(`"${table}"`)} t WHERE t.${key} = ${tenantId}::uuid)
-    )`;
+    ))`;
   });
   const [result] = await tx.$queryRaw<{ content: string }[]>(
-    Prisma.sql`SELECT json_build_object(${Prisma.join(tables)})::text AS content`,
+    // Uma linha por tabela: uma função do PostgreSQL recebe no máximo 100 argumentos.
+    Prisma.sql`SELECT json_object_agg(name, content)::text AS content
+      FROM (VALUES ${Prisma.join(tables)}) AS exported (name, content)`,
   );
   return result!.content;
 }

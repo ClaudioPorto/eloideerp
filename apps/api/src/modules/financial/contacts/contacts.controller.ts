@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Inject, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
@@ -7,6 +17,7 @@ import {
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -17,11 +28,18 @@ import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../pla
 import {
   ContactChangeRequest,
   contactChangeSchema,
+  contactListSchema,
   ContactResponse,
   NewContactRequest,
   newContactSchema,
 } from './contact.dto.ts';
-import { type ContactChange, type ContactCreation, ContactsService } from './contacts.service.ts';
+import {
+  CONTACT_ROLES,
+  type ContactChange,
+  type ContactCreation,
+  type ContactRole,
+  ContactsService,
+} from './contacts.service.ts';
 
 @ApiTags('financeiro')
 @ApiUnauthorizedResponse({ description: 'Sem sessão válida' })
@@ -33,15 +51,23 @@ import { type ContactChange, type ContactCreation, ContactsService } from './con
 export class ContactsController {
   constructor(@Inject(ContactsService) private readonly contacts: ContactsService) {}
 
-  /** Clientes e fornecedores, em ordem alfabética, com os arquivados. */
+  /** Em ordem alfabética, com os arquivados. */
   @Get()
   @Access({ permission: 'financial.read', capability: 'FINANCIAL' })
+  @ApiQuery({
+    name: 'role',
+    enum: CONTACT_ROLES,
+    required: false,
+    description: 'Só quem é isto. Sem ele, clientes e fornecedores',
+  })
   @ApiOkResponse({ type: [ContactResponse] })
+  @ApiBadRequestResponse({ description: 'Lista inválida' })
   list(
     @CurrentScope() scope: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
+    @Query(new ZodBodyPipe(contactListSchema)) roles: ContactRole[],
   ): Promise<ContactResponse[]> {
-    return this.contacts.list(scope.tenantId, companyId);
+    return this.contacts.list(scope.tenantId, companyId, roles);
   }
 
   @Post()

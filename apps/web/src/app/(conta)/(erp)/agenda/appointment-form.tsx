@@ -5,14 +5,14 @@ import { AddForm } from '../../../../components/add-form';
 import { Field, text, TextAreaField } from '../../../../components/form';
 import { hourAfter } from '../../../../lib/agenda';
 import { type AppointmentData, createAppointment } from '../../../../lib/sales-client';
-import type { Appointment, Contact, Professional } from '../../../../lib/session';
+import type { Appointment, Contact } from '../../../../lib/session';
 import { useRequestId } from '../../../../lib/use-request-id';
 import { ContactPicker } from '../financeiro/picker';
-import { ProfessionalPicker } from '../profissionais/professional-forms';
+import { CollaboratorPicker } from '../colaboradores/collaborator-picker';
 
 export const readAppointment = (data: FormData): AppointmentData => ({
   contactId: text(data, 'contactId') || null,
-  professionalId: text(data, 'professionalId') || null,
+  collaboratorId: text(data, 'collaboratorId') || null,
   title: text(data, 'title'),
   date: text(data, 'date'),
   start: text(data, 'start'),
@@ -27,14 +27,14 @@ export interface People {
   /** Só os ativos. */
   contacts: Contact[];
   /** Só os ativos. */
-  professionals: Professional[];
+  collaborators: Contact[];
 }
 
 interface AddAppointmentProps extends People {
   /** Dia que já vem escolhido. */
   date: string;
-  /** Profissional que já vem escolhido. */
-  professionalId?: string | undefined;
+  /** Colaborador que já vem escolhido. */
+  collaboratorId?: string | undefined;
 }
 
 export function AddAppointment(props: AddAppointmentProps) {
@@ -54,9 +54,9 @@ export function AddAppointment(props: AddAppointmentProps) {
 export function AppointmentFields({
   companyId,
   contacts,
-  professionals,
+  collaborators,
   date,
-  professionalId,
+  collaboratorId,
   appointment,
 }: AddAppointmentProps & { appointment?: Appointment }) {
   const [start, setStart] = useState(appointment?.start ?? '09:00');
@@ -77,11 +77,11 @@ export function AppointmentFields({
         contacts={contacts}
         current={appointment?.contact ?? null}
       />
-      <ProfessionalPicker
+      <CollaboratorPicker
         companyId={companyId}
-        professionals={professionals}
-        current={appointment?.professional ?? null}
-        initial={professionalId}
+        collaborators={collaborators}
+        current={appointment?.collaborator ?? null}
+        initial={collaboratorId}
         written={appointment?.assignee ?? null}
       />
       <Field

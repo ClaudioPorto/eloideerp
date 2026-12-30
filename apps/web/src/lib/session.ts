@@ -79,7 +79,7 @@ export interface Category {
   archived: boolean;
 }
 
-/** Cliente ou fornecedor. */
+/** Pessoa ou empresa do cadastro: cliente, fornecedor, colaborador ou mais de um. */
 export interface Contact {
   id: string;
   name: string;
@@ -92,9 +92,13 @@ export interface Contact {
   minOrder: string | null;
   /** Quanto o fornecedor cobra para entregar uma compra. */
   freight: string | null;
+  /** O que o colaborador faz. */
+  specialty: string | null;
   /** Em quais listas aparece: pelo menos uma. */
   isCustomer: boolean;
   isSupplier: boolean;
+  /** Trabalha na empresa. Não tem acesso ao sistema. */
+  isCollaborator: boolean;
   createdAt: string;
   archived: boolean;
 }
@@ -373,15 +377,6 @@ export interface DriverGoal {
 
 export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';
 
-/** Quem atende na empresa. Não tem acesso ao sistema. */
-export interface Professional {
-  id: string;
-  name: string;
-  /** O que a pessoa faz. */
-  specialty: string | null;
-  archived: boolean;
-}
-
 /** Compromisso da agenda. Os horários são HH:MM, no relógio de quem marcou. */
 export interface Appointment {
   id: string;
@@ -392,7 +387,7 @@ export interface Appointment {
   start: string;
   end: string;
   /** De quem é o horário. */
-  professional: { id: string; name: string } | null;
+  collaborator: { id: string; name: string } | null;
   /** Quem vai atender, se não está no cadastro. */
   assignee: string | null;
   place: string | null;
@@ -765,6 +760,11 @@ export const getContacts = cache(
   async (companyId: string) => (await read<Contact[]>(`companies/${companyId}/contacts`)) ?? [],
 );
 
+export const getCollaborators = cache(
+  async (companyId: string) =>
+    (await read<Contact[]>(`companies/${companyId}/contacts?role=collaborator`)) ?? [],
+);
+
 /** Produtos e serviços, com os arquivados. Só para componentes de servidor. */
 export const getProducts = cache(async (companyId: string) =>
   ((await read<Product[]>(`companies/${companyId}/products`)) ?? []).sort((a, b) =>
@@ -791,10 +791,6 @@ export const getAppointments = async (companyId: string, from: string, to: strin
   )) ?? [];
 
 /** Quem atende, em ordem alfabética, com os arquivados. Só para componentes de servidor. */
-export const getProfessionals = cache(
-  async (companyId: string) =>
-    (await read<Professional[]>(`companies/${companyId}/professionals`)) ?? [],
-);
 
 /** Contratos e garantias, do mais novo para o mais antigo. Só para componentes de servidor. */
 export const getAgreements = cache(

@@ -66,9 +66,9 @@ const AREAS: Area[] = [
     screens: [
       { href: '/financeiro/clientes', label: 'Clientes', icon: Users },
       { href: '/financeiro/fornecedores', label: 'Fornecedores', icon: Truck },
+      { href: '/colaboradores', label: 'Colaboradores', icon: IdCard },
       { href: '/vendas/produtos', label: 'Produtos e serviços', icon: Package },
       { href: '/vendas/veiculos', label: 'Veículos', icon: Car, feature: 'VEHICLES' },
-      { href: '/profissionais', label: 'Profissionais', icon: IdCard, feature: 'APPOINTMENTS' },
       { href: '/financeiro/categorias', label: 'Categorias', icon: Tags },
       { href: '/contratos', label: 'Contratos e garantias', icon: FileText },
     ],
