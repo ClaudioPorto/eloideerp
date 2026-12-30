@@ -5,7 +5,7 @@ import { formatReais } from '../lib/money';
 import { chartColor } from './chart-colors';
 import { linkClass } from './ui';
 
-/** Um valor por mês, em reais, no formato da API. */
+/** Um valor por mês ou por dia, em reais, no formato da API. */
 export interface Series {
   label: string;
   values: string[];
@@ -13,8 +13,20 @@ export interface Series {
 
 const AXIS = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
 
+/** Como escrever cada ponto do gráfico. */
+export interface PointNames {
+  /** Título da coluna na tabela. */
+  column: string;
+  long: (point: string) => string;
+  short: (point: string) => string;
+}
+
+const MONTHS: PointNames = { column: 'Mês', long: formatMonth, short: formatShortMonth };
+
 interface ChartFrameProps {
+  /** Os pontos, da esquerda para a direita. São meses, a não ser que `names` diga outra coisa. */
   months: string[];
+  names?: PointNames;
   series: Series[];
   scale: Scale;
   /** As barras ou linhas, em uma área que vai de `scale.low` a `scale.high`. */
@@ -22,7 +34,7 @@ interface ChartFrameProps {
 }
 
 /** Eixos, legenda, valores ao passar o mouse e a tabela com os mesmos números. */
-export function ChartFrame({ months, series, scale, children }: ChartFrameProps) {
+export function ChartFrame({ months, names = MONTHS, series, scale, children }: ChartFrameProps) {
   const { ticks } = scale;
   return (
     <div className="flex flex-col gap-4">
@@ -62,7 +74,7 @@ export function ChartFrame({ months, series, scale, children }: ChartFrameProps)
                     index < months.length / 2 ? 'left-0' : 'right-0'
                   }`}
                 >
-                  <p className="font-semibold first-letter:uppercase">{formatMonth(month)}</p>
+                  <p className="font-semibold first-letter:uppercase">{names.long(month)}</p>
                   {series.map(({ label, values }) => (
                     <p key={label}>
                       {label}: {formatReais(values[index]!)}
@@ -84,7 +96,7 @@ export function ChartFrame({ months, series, scale, children }: ChartFrameProps)
                   : 'text-sm'
               }`}
             >
-              {formatShortMonth(month)}
+              {names.short(month)}
             </span>
           ))}
         </div>
@@ -96,7 +108,7 @@ export function ChartFrame({ months, series, scale, children }: ChartFrameProps)
             <thead>
               <tr className="border-b border-areia text-left">
                 <th scope="col" className="py-2">
-                  Mês
+                  {names.column}
                 </th>
                 {series.map(({ label }) => (
                   <th key={label} scope="col" className="py-2 pl-3 text-right">
@@ -109,7 +121,7 @@ export function ChartFrame({ months, series, scale, children }: ChartFrameProps)
               {months.map((month, index) => (
                 <tr key={month} className="border-b border-areia">
                   <th scope="row" className="py-2 text-left font-normal">
-                    {formatMonth(month)}
+                    {names.long(month)}
                   </th>
                   {series.map(({ label, values }) => (
                     <td key={label} className="py-2 pl-3 text-right whitespace-nowrap">

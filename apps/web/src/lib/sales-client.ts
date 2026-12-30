@@ -279,3 +279,9 @@ export const changeAgreement = (
   id: string,
   change: Partial<AgreementData> | { ended: boolean },
 ) => callApi(`${agreements(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
+
+/** Muda quanto quem dirige quer ganhar e em quantos dias. */
+export const setDriverGoal = (
+  companyId: string,
+  goal: { monthlyIncome: string; daysPerMonth: number },
+) => callApi(`companies/${companyId}/driver-goal`, jsonPut(goal), apiErrorMessage);

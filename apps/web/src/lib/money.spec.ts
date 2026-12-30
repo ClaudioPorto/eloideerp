@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatReais, parseReais, subtractAmounts } from './money';
+import { formatReais, parseReais, subtractAmounts, sumAmounts } from './money';
 
 it.each([
   ['1.234,56', '1234.56'],
@@ -26,4 +26,10 @@ it('subtrai com sinal, sem perder centavos', () => {
   expect(subtractAmounts('0.30', '0.10')).toBe('0.20');
   expect(subtractAmounts('10.00', '10.05')).toBe('-0.05');
   expect(subtractAmounts('5.00', '5.00')).toBe('0.00');
+});
+
+it('soma valores com e sem sinal', () => {
+  expect(sumAmounts(['-0.50', '0.20'])).toBe('-0.30');
+  expect(sumAmounts(['-10.05', '20.10'])).toBe('10.05');
+  expect(sumAmounts([])).toBe('0.00');
 });

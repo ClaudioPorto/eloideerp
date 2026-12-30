@@ -12,6 +12,7 @@ import {
   Coins,
   CreditCard,
   FileText,
+  Gauge,
   HandCoins,
   House,
   Landmark,
@@ -71,7 +72,10 @@ const AREAS: Area[] = [
     label: 'Vendas',
     icon: ShoppingCart,
     ownerNeeds: 'FINANCIAL',
-    screens: [{ href: '/vendas', label: 'Orçamentos', icon: ShoppingCart }],
+    screens: [
+      { href: '/vendas', label: 'Orçamentos', icon: ShoppingCart },
+      { href: '/vendas/turnos', label: 'Turnos', icon: Gauge },
+    ],
   },
   {
     label: 'Financeiro',

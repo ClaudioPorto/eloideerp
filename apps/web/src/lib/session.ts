@@ -310,6 +310,54 @@ export interface VehicleLog {
   expense: { entryId: string | null; titleId: string | null } | null;
 }
 
+/** Corrida de um turno. Custo e lucro são nulos se falta o combustível do veículo. */
+export interface DriverTrip {
+  id: string;
+  occurredAt: string;
+  amount: string;
+  kilometers: string;
+  cost: string | null;
+  profit: string | null;
+}
+
+/** Turno de quem dirige, registrado no app oMotora. */
+export interface DriverShift {
+  id: string;
+  status: 'OPEN' | 'CLOSED';
+  vehicle: { id: string; name: string };
+  fuel: Fuel | null;
+  startedAt: string;
+  endedAt: string | null;
+  startOdometer: number;
+  endOdometer: number | null;
+  /** Da primeira para a última. */
+  trips: DriverTrip[];
+  revenue: string;
+  /** Do painel. Com o turno aberto, só os das corridas. */
+  kilometers: string;
+  /** Rodados sem passageiro. Nulo com o turno aberto. */
+  emptyKilometers: string | null;
+  /** Nulo, como os três seguintes, se falta o combustível do veículo. */
+  costPerKm: string | null;
+  cost: string | null;
+  profit: string | null;
+  /** Receita menos combustível e desgaste: é o que se compara com a meta. */
+  leftover: string | null;
+  sale: { entryId: string | null; titleId: string | null } | null;
+}
+
+/** Quanto precisa sobrar por dia de trabalho. Tudo nulo, menos as contas, enquanto não há meta. */
+export interface DriverGoal {
+  monthlyIncome: string | null;
+  daysPerMonth: number | null;
+  /** Soma das contas fixas de despesa. */
+  monthlyBills: string;
+  /** Só para as contas. */
+  dailyMinimum: string | null;
+  /** Para as contas e para a pessoa. */
+  dailyTarget: string | null;
+}
+
 export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';
 
 /** Compromisso da agenda. Os horários são HH:MM, no relógio de quem marcou. */
@@ -780,11 +828,26 @@ export const searchMovements = async (companyId: string, text: string) =>
 export const getQuotes = async (companyId: string, status: Quote['status']) =>
   (await read<Quote[]>(`companies/${companyId}/quotes?status=${status}`)) ?? [];
 
+const isUuid = (id: string) => /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id);
+
+/**
+ * Turnos que começaram no mês (AAAA-MM) e os que ainda estão abertos, do mais novo para o mais
+ * antigo. Só para componentes de servidor.
+ */
+export const getDriverShifts = async (companyId: string, month: string) =>
+  (await read<DriverShift[]>(`companies/${companyId}/driver-shifts?month=${month}`)) ?? [];
+
+/** Um turno, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
+export const getDriverShift = async (companyId: string, id: string) =>
+  isUuid(id) ? read<DriverShift>(`companies/${companyId}/driver-shifts/${id}`, 404) : null;
+
+/** A meta de quem dirige. Só para componentes de servidor. */
+export const getDriverGoal = (companyId: string) =>
+  read<DriverGoal>(`companies/${companyId}/driver-goal`);
+
 /** Um orçamento, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
 export const getQuote = async (companyId: string, id: string) =>
-  /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
-    ? read<Quote>(`companies/${companyId}/quotes/${id}`, 404)
-    : null;
+  isUuid(id) ? read<Quote>(`companies/${companyId}/quotes/${id}`, 404) : null;
 
 /** Lançamentos do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getEntries = (companyId: string, month: string) =>
