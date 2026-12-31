@@ -207,6 +207,7 @@ enum AuditAction {
   DELETION_REQUEST_CANCELLED
   COMMISSION_PAID
   COMMISSION_PAYMENT_CANCELLED
+  RATE_PLAN_SAVED
 
   @@map("audit_action")
   @@schema("public")
@@ -610,6 +611,12 @@ model Collaborator {
   commissionRate Decimal?          @map("commission_rate") @db.Decimal(5, 2)
   /// O que a pessoa aluga, como "Cadeira de corte". Só em SPACE_RENTAL.
   rentedSpace    String?           @map("rented_space")
+  /// Plano do terceiro para o valor da hora: os cinco campos juntos ou nenhum.
+  workAs         SelfEmployedKind? @map("work_as")
+  desiredPay     Decimal?          @map("desired_pay") @db.Decimal(15, 2)
+  daysPerMonth   Int?              @map("days_per_month") @db.SmallInt
+  hoursPerDay    Decimal?          @map("hours_per_day") @db.Decimal(4, 2)
+  workExpenses   Decimal?          @map("work_expenses") @db.Decimal(15, 2)
   person         Person            @relation(fields: [tenantId, personId], references: [tenantId, id], onDelete: Restrict, map: "collaborator_person_fkey")
 
   @@id([tenantId, personId])
@@ -1418,6 +1425,49 @@ model PayrollRule {
   @@schema("catalog")
 }
 
+model SelfEmployedRule {
+  /// Primeiro dia de validade. Vale até a seguinte começar.
+  fromDate              DateTime @id @map("from_date") @db.Date
+  /// Sobre o salário mínimo.
+  dasPercent            Decimal  @map("das_percent") @db.Decimal(5, 2)
+  /// Parte fixa do DAS de quem presta serviço.
+  dasServiceAmount      Decimal  @map("das_service_amount") @db.Decimal(15, 2)
+  /// INSS de quem paga por conta própria.
+  ownPercent            Decimal  @map("own_percent") @db.Decimal(5, 2)
+  /// INSS que a empresa desconta do pagamento.
+  withheldPercent       Decimal  @map("withheld_percent") @db.Decimal(5, 2)
+  contributionCeiling   Decimal  @map("contribution_ceiling") @db.Decimal(15, 2)
+  simplifiedDiscount    Decimal  @map("simplified_discount") @db.Decimal(15, 2)
+  exemptUpTo            Decimal  @map("exempt_up_to") @db.Decimal(15, 2)
+  reductionUpTo         Decimal  @map("reduction_up_to") @db.Decimal(15, 2)
+  reductionAmount       Decimal  @map("reduction_amount") @db.Decimal(15, 2)
+  reductionFactor       Decimal  @map("reduction_factor") @db.Decimal(9, 6)
+  /// De que ano são o teto do INSS e a tabela do imposto de renda.
+  tablesYear            Int      @map("tables_year") @db.SmallInt
+  dasBasis              String   @map("das_basis")
+  dasSourceUrl          String   @map("das_source_url")
+  contributionBasis     String   @map("contribution_basis")
+  contributionSourceUrl String   @map("contribution_source_url")
+  incomeTaxBasis        String   @map("income_tax_basis")
+  incomeTaxSourceUrl    String   @map("income_tax_source_url")
+  checkedOn             DateTime @map("checked_on") @db.Date
+
+  @@map("self_employed_rule")
+  @@schema("catalog")
+}
+
+/// Tabela mensal do imposto de renda.
+model IncomeTaxBracket {
+  fromDate  DateTime @map("from_date") @db.Date
+  above     Decimal  @db.Decimal(15, 2)
+  percent   Decimal  @db.Decimal(5, 2)
+  deduction Decimal  @db.Decimal(15, 2)
+
+  @@id([fromDate, above])
+  @@map("income_tax_bracket")
+  @@schema("catalog")
+}
+
 model MeiObligationRule {
   obligation         MeiObligation
   fromYear           Int           @map("from_year") @db.SmallInt
@@ -1887,6 +1937,15 @@ model DriverGoal {
 
   @@id([tenantId, companyId])
   @@map("driver_goal")
+  @@schema("public")
+}
+
+/// Como um terceiro recebe: pelo CNPJ de MEI ou só com CPF.
+enum SelfEmployedKind {
+  MEI
+  INDIVIDUAL
+
+  @@map("self_employed_kind")
   @@schema("public")
 }
 

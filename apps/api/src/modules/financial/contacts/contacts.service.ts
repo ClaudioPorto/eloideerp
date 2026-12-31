@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
-import type { CollaboratorBond } from '../../../generated/prisma/enums.ts';
+import type { CollaboratorBond, SelfEmployedKind } from '../../../generated/prisma/enums.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -43,6 +43,16 @@ export interface NewContact {
 
 /** O que um documento recebido diz do fornecedor. */
 export type SupplierData = Pick<NewContact, 'name' | 'document' | 'email' | 'phone'>;
+
+/** O que um terceiro quer ganhar e quanto trabalha. */
+export interface RatePlanData {
+  workAs: SelfEmployedKind;
+  desiredPay: Prisma.Decimal;
+  /** Por mês: material, transporte, aluguel do espaço. */
+  workExpenses: Prisma.Decimal;
+  daysPerMonth: number;
+  hoursPerDay: Prisma.Decimal;
+}
 
 export const MAX_NAME = 120;
 
@@ -173,6 +183,38 @@ export class ContactsService {
     if (person.archivedAt) {
       throw new ConflictException('Este colaborador está arquivado. Reative-o antes.');
     }
+  }
+
+  /** O plano do terceiro, ou `null` antes de informar. */
+  async ratePlan(tx: TenantTransaction, tenantId: string, companyId: string, id: string) {
+    await this.requireCollaborator(tx, tenantId, companyId, id);
+    const { bond, workAs, desiredPay, workExpenses, daysPerMonth, hoursPerDay } =
+      await tx.collaborator.findUniqueOrThrow({
+        where: { tenantId_personId: { tenantId, personId: id } },
+      });
+    // O banco só aceita os cinco juntos.
+    const plan =
+      workAs && desiredPay && workExpenses && daysPerMonth && hoursPerDay
+        ? { workAs, desiredPay, workExpenses, daysPerMonth, hoursPerDay }
+        : null;
+    return { bond, plan };
+  }
+
+  async saveRatePlan(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    id: string,
+    data: RatePlanData,
+  ) {
+    await this.requireActiveCollaborator(tx, tenantId, companyId, id);
+    const { count } = await tx.collaborator.updateMany({
+      where: { tenantId, personId: id, bond: { in: ['COMMISSION', 'SPACE_RENTAL'] } },
+      data,
+    });
+    if (count === 0) {
+      throw new ConflictException('O valor da hora é só de quem trabalha como terceiro.');
+    }
+    await this.audit.record(tx, { tenantId, userId, action: 'RATE_PLAN_SAVED', subjectId: id });
   }
 
   /**

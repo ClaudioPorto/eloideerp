@@ -433,6 +433,13 @@ export class Person {
         ...{ isCustomer: false, isSupplier: false, isCollaborator: true },
       })
       .expect(201);
+    await this.http
+      .put(`${path}/collaborators/${collaborator.body.id}/hourly-rate`)
+      .send({
+        ...{ workAs: 'MEI', desiredPay: '3000', workExpenses: '200' },
+        ...{ daysPerMonth: 22, hoursPerDay: '7.5' },
+      })
+      .expect(200);
     const appointment = await this.http
       .post(`${path}/appointments`)
       .send({

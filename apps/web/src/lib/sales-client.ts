@@ -5,6 +5,7 @@ import type {
   Fuel,
   Product,
   PurchaseInvoice,
+  RatePlan,
   Vehicle,
   VehicleFuel,
   VehiclePart,
@@ -270,6 +271,13 @@ export const changeAppointment = (
 
 const commissionPayments = (companyId: string, collaboratorId: string) =>
   `companies/${companyId}/collaborators/${collaboratorId}/commission-payments`;
+
+export const saveRatePlan = (companyId: string, collaboratorId: string, plan: RatePlan) =>
+  callApi(
+    `companies/${companyId}/collaborators/${collaboratorId}/hourly-rate`,
+    jsonPut(plan),
+    apiErrorMessage,
+  );
 
 /** `expense.amount` é a soma das comissões dos serviços. */
 export const payCommissions = (
