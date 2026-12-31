@@ -1,2 +1,2 @@
 /** Migração mais nova que este código exige. Um teste confere com a pasta `prisma/migrations`. */
-export const LATEST_MIGRATION = '20261231160000_salario_do_dono';
+export const LATEST_MIGRATION = '20261231190000_contas_fixas_do_veiculo';

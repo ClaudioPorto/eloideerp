@@ -13,6 +13,12 @@ export function parseReais(typed: string): string | null {
   return text.replaceAll('.', '').replace(',', '.');
 }
 
+/** A pessoa digita "2400"; a API devolve "2400.00". */
+export function withCents(amount: string): string {
+  const [whole, fraction = ''] = amount.split('.');
+  return `${whole}.${fraction.padEnd(2, '0')}`;
+}
+
 /** Centavos exatos de um valor da API. */
 export const toCents = (amount: string): bigint => BigInt(amount.replace('.', ''));
 

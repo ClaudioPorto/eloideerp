@@ -9,10 +9,16 @@ import {
 import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
-import { newPurchaseSchema, PurchaseRequest } from '../../financial/index.ts';
+import {
+  InstallmentProgress,
+  newPurchaseSchema,
+  PurchaseRequest,
+  startDateSchema,
+} from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
 import { SalaryResponse } from '../owner-pay/owner-pay.dto.ts';
-import type { ExtraCost, PartStatus, PriceSource } from './vehicle-costs.ts';
+import type { ExtraCostData } from './vehicle-bills.service.ts';
+import type { PartStatus, PriceSource } from './vehicle-costs.ts';
 import type {
   FixedCostsChange,
   FuelData,
@@ -97,17 +103,60 @@ const MAX_DAILY_KM = 2_000;
 const DAILY_KM_MESSAGE = 'Informe quantos km roda por dia, de 1 a 2.000, sem casas decimais.';
 
 const MAX_EXTRAS = 20;
-const extraSchema: z.ZodType<ExtraCost> = z.object(
+const MAX_BILL_INSTALLMENTS = 480;
+const INSTALLMENTS_MESSAGE = `Informe quantas parcelas são no total, de 1 a ${MAX_BILL_INSTALLMENTS}.`;
+const PAID_MESSAGE = 'As parcelas já pagas precisam ser menos que o total.';
+const billSchema = z.object(
   {
-    name,
-    amount: positiveOrZeroMoneySchema('Informe o valor da conta, em reais.').refine(
-      (amount) => amount.gt(0),
-      'Informe o valor da conta, em reais.',
+    recurringTitleId: z.uuid('Dados inválidos.').optional(),
+    nextDueDate: startDateSchema(
+      'Informe o vencimento da próxima parcela, de um ano atrás até daqui a um ano.',
     ),
-    period: z.enum(VehicleCostPeriod, 'Informe se a conta é por mês ou por ano.'),
+    installments: z
+      .object(
+        {
+          total: z
+            .int(INSTALLMENTS_MESSAGE)
+            .min(1, INSTALLMENTS_MESSAGE)
+            .max(MAX_BILL_INSTALLMENTS, INSTALLMENTS_MESSAGE),
+          paid: z.int(PAID_MESSAGE).min(0, PAID_MESSAGE),
+        },
+        INSTALLMENTS_MESSAGE,
+      )
+      .refine(({ total, paid }) => paid < total, PAID_MESSAGE)
+      .nullable()
+      .default(null),
   },
   'Dados inválidos.',
 );
+
+const extraSchema: z.ZodType<ExtraCostData> = z
+  .object(
+    {
+      name,
+      amount: positiveOrZeroMoneySchema('Informe o valor da conta, em reais.').refine(
+        (amount) => amount.gt(0),
+        'Informe o valor da conta, em reais.',
+      ),
+      period: z.enum(VehicleCostPeriod, 'Informe se a conta é por mês ou por ano.'),
+      financedAmount: positiveOrZeroMoneySchema('Informe quanto financiou, em reais.')
+        .refine((amount) => amount.gt(0), 'Informe quanto financiou, em reais.')
+        .nullable()
+        .optional(),
+      bill: billSchema.nullable().optional(),
+    },
+    'Dados inválidos.',
+  )
+  .superRefine(({ amount, period, financedAmount, bill }, context) => {
+    const refuse = (message: string) => context.addIssue({ code: 'custom', message });
+    if (bill && period !== 'MONTH') {
+      refuse('Só a conta de todo mês vira conta fixa.');
+    } else if (financedAmount && !bill?.installments) {
+      refuse('Para separar os juros, informe as parcelas do financiamento.');
+    } else if (financedAmount && financedAmount.gt(amount.times(bill!.installments!.total))) {
+      refuse('O valor financiado não pode passar da soma das parcelas.');
+    }
+  });
 
 const fixedCostsSchema: z.ZodType<FixedCostsChange> = z
   .object(
@@ -310,6 +359,28 @@ const YEARLY = { type: String, nullable: true, example: '2400.00', description: 
 
 const PERIOD = { enum: VehicleCostPeriod, enumName: 'VehicleCostPeriod' };
 
+class BillInstallments {
+  @ApiProperty({ example: 48, maximum: MAX_BILL_INSTALLMENTS, description: 'Com as já pagas' })
+  total!: number;
+
+  @ApiProperty({ example: 12 })
+  paid!: number;
+}
+
+class BillRequest {
+  @ApiProperty({ format: 'uuid', required: false, description: 'Como veio, se já existe' })
+  recurringTitleId?: string;
+
+  @ApiProperty({ format: 'date', description: 'Próxima que ainda não foi paga' })
+  nextDueDate!: string;
+
+  @ApiProperty({
+    ...{ type: BillInstallments, nullable: true, required: false },
+    description: 'Nulo repete sem limite',
+  })
+  installments?: BillInstallments | null;
+}
+
 class ExtraCostRequest {
   @ApiProperty({ maxLength: MAX_NAME, example: 'Financiamento' })
   name!: string;
@@ -319,6 +390,19 @@ class ExtraCostRequest {
 
   @ApiProperty(PERIOD)
   period!: VehicleCostPeriod;
+
+  @ApiProperty({
+    ...{ type: String, nullable: true, required: false, example: '30000.00' },
+    description: 'Quanto financiou. Com a desvalorização, só os juros entram no custo por km',
+  })
+  financedAmount?: string | null;
+
+  @ApiProperty({
+    ...{ type: BillRequest, nullable: true, required: false },
+    description:
+      'Conta fixa que ela cria no Financeiro, só para a de todo mês. Sem o campo, a conta de mesmo nome continua como está',
+  })
+  bill?: BillRequest | null;
 }
 
 class FixedCostsRequest {
@@ -616,9 +700,38 @@ class VehiclePartResponse {
   status!: PartStatus;
 }
 
-class ExtraCostResponse extends ExtraCostRequest {
-  @ApiProperty({ example: '10800.00' })
+class BillResponse {
+  @ApiProperty({ format: 'uuid' })
+  recurringTitleId!: string;
+
+  @ApiProperty({ format: 'date', description: 'Primeira sem pagamento' })
+  nextDueDate!: string;
+
+  @ApiProperty({ type: InstallmentProgress, nullable: true, description: 'Nulo: sem limite' })
+  installments!: InstallmentProgress | null;
+}
+
+class ExtraCostResponse {
+  @ApiProperty({ example: 'Financiamento' })
+  name!: string;
+
+  @ApiProperty({ example: '900.00', description: 'Em cada mês ou em cada ano' })
+  amount!: string;
+
+  @ApiProperty(PERIOD)
+  period!: VehicleCostPeriod;
+
+  @ApiProperty({ type: String, nullable: true, example: '30000.00' })
+  financedAmount!: string | null;
+
+  @ApiProperty({ type: BillResponse, nullable: true, description: 'Nulo se não é conta fixa' })
+  bill!: BillResponse | null;
+
+  @ApiProperty({ example: '10800.00', description: 'O que pesa no custo do ano' })
   perYear!: string;
+
+  @ApiProperty({ description: 'Se só os juros entram: o preço já está na desvalorização' })
+  isInterestOnly!: boolean;
 }
 
 class FixedCostsResponse {

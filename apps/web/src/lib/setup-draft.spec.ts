@@ -87,6 +87,15 @@ describe('rascunho', () => {
       ...{ dailyMinimum: '55.20', dailyTarget: '191.57' },
       driving: { kilometers: 150, cost: '93.00', revenue: '284.57' },
     });
+    // A parcela do veículo é conta fixa: entra inteira, uma vez só.
+    const bill900 = { nextDueDate: '2027-01-10', installments: { total: 48, paid: 12 } };
+    const extras = [
+      { name: 'Financiamento', amount: '900', period: 'MONTH' as const, bill: bill900 },
+    ];
+    const financed = setupOfDraft(draft({ costs: { ...draft().costs!, extras } }));
+    expect(financed.goal).toMatchObject({ recurringBills: '900.00', monthlyBills: '1928.52' });
+    expect(financed.goal!.vehicleBills.map(({ name }) => name)).toEqual(['Seguro', 'IPVA']);
+    expect(financed.vehicles[0]!.fixedCosts).toMatchObject({ perYear: '14400.00' });
     // O DAS que já é uma conta do mês não entra duas vezes.
     expect(goal([bill('DAS do MEI', '92.15')])).toMatchObject({ monthlyBills: '1028.52' });
   });

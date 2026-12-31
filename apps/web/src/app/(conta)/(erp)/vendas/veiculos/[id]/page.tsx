@@ -1,10 +1,12 @@
 import { Car } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Area } from '../../../../../../components/area';
 import { DataTable } from '../../../../../../components/data-table';
 import { Chip } from '../../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../../components/page-header';
-import { cardClass, cardTitleClass } from '../../../../../../components/ui';
+import { cardClass, cardTitleClass, linkClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
 import { formatReais, toAmount, toCents } from '../../../../../../lib/money';
 import { chargeLines, ownerPayOf } from '../../../../../../lib/salary';
@@ -12,6 +14,7 @@ import { formatQuantity } from '../../../../../../lib/quote';
 import {
   type Company,
   type DriverGoal,
+  type FixedCosts,
   getDriverGoal,
   getProducts,
   getVehicleLogs,
@@ -20,6 +23,7 @@ import {
   type VehicleLog,
   type VehiclePart,
 } from '../../../../../../lib/session';
+import { upcomingInstallments } from '../../../../../../lib/vehicle-bills';
 import {
   formatKm,
   formatPlate,
@@ -184,9 +188,15 @@ function FixedCostsCard({
           amount: toAmount(toCents(amount) * 12n),
         }))
       : []),
-    ...costs.extras.map(({ name, amount, period, perYear }) => ({
-      label: period === 'MONTH' ? `${name} (${formatReais(amount)} por mês)` : name,
-      amount: perYear,
+    ...costs.extras.map((extra) => ({
+      label:
+        extra.period === 'MONTH'
+          ? `${extra.name} (${formatReais(extra.amount)} por mês)`
+          : extra.name,
+      amount: extra.perYear,
+      detail: extra.period === 'MONTH' && (
+        <BillDetail extra={extra} hasDepreciation={costs.yearlyDepreciation !== null} />
+      ),
     })),
     { label: 'Seguro', amount: costs.insurance },
     { label: 'IPVA', amount: costs.vehicleTax },
@@ -203,17 +213,24 @@ function FixedCostsCard({
         Custos do ano
       </h2>
       <p className="text-sm">
-        Servem para calcular o custo de cada km e a meta do dia. Quando pagar o seguro, a parcela ou
-        o salário, registre a saída no Financeiro. A desvalorização é a perda de valor do veículo,
-        não um pagamento.
+        Servem para calcular o custo de cada km e a meta do dia. As contas de todo mês aparecem
+        sozinhas em{' '}
+        <Link href="/financeiro/titulos" className={linkClass}>
+          A pagar e a receber
+        </Link>
+        . Quando pagar o seguro ou o IPVA, registre a saída no Financeiro. A desvalorização é a
+        perda de valor do veículo, não um pagamento.
       </p>
       {rows && (
         <dl className="flex flex-col divide-y divide-areia">
           {rows.map(
-            ({ label, amount }, index) =>
+            ({ label, amount, detail }: CostRow, index) =>
               amount !== null && (
                 <div key={index} className={rowClass}>
-                  <dt className="wrap-anywhere">{label}</dt>
+                  <dt className="min-w-0 wrap-anywhere">
+                    {label}
+                    {detail}
+                  </dt>
                   <dd className="font-medium">{formatReais(amount)}</dd>
                 </div>
               ),
@@ -233,6 +250,67 @@ function FixedCostsCard({
         />
       )}
     </section>
+  );
+}
+
+interface CostRow {
+  label: string;
+  amount: string | null;
+  detail?: ReactNode;
+}
+
+interface BillDetailProps {
+  extra: FixedCosts['extras'][number];
+  hasDepreciation: boolean;
+}
+
+/** Quando vence, em que parcela está e o que ainda falta. */
+function BillDetail({ extra, hasDepreciation }: BillDetailProps) {
+  const { amount, bill, isInterestOnly } = extra;
+  if (!bill) {
+    return (
+      <span className="block text-sm">
+        Ainda não é uma conta fixa. Edite e informe o vencimento para ela aparecer todo mês.
+      </span>
+    );
+  }
+  const { installments, nextDueDate } = bill;
+  const left = installments ? upcomingInstallments(nextDueDate, installments) : [];
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <p>
+        Vence em {formatDate(nextDueDate)}.{' '}
+        {installments
+          ? `Parcela ${left[0]!.number} de ${installments.total}, a última em ${formatDate(left.at(-1)!.dueDate)}.`
+          : 'Repete todo mês, sem data para acabar.'}
+      </p>
+      {isInterestOnly && <p>No total do ano, entram só os juros.</p>}
+      {installments && hasDepreciation && !isInterestOnly && (
+        <p>
+          A parcela e a desvalorização contam o preço do veículo duas vezes. Edite e diga quanto
+          financiou para contar só os juros.
+        </p>
+      )}
+      {installments && (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2 font-medium text-acao">
+            {left.length === 1
+              ? 'Ver a parcela que falta'
+              : `Ver as ${left.length} parcelas que faltam`}
+          </summary>
+          <ol className="grid max-h-72 gap-x-6 overflow-y-auto sm:grid-cols-2" tabIndex={0}>
+            {left.map(({ number, dueDate }) => (
+              <li key={number} className="flex justify-between gap-3 py-1">
+                <span>
+                  {number} de {installments.total}, em {formatDate(dueDate)}
+                </span>
+                <span>{formatReais(amount)}</span>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+    </div>
   );
 }
 

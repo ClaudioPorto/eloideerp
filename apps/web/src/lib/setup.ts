@@ -268,9 +268,7 @@ export function suggestedBills(
     { name: 'Aluguel', category: BILLS_CATEGORY },
     ...(usesVehicle(company)
       ? [
-          ...(hasExtras
-            ? []
-            : [{ name: 'Parcela ou aluguel do veículo', category: BILLS_CATEGORY }]),
+          ...(hasExtras ? [] : [{ name: 'Aluguel do veículo', category: BILLS_CATEGORY }]),
           ...(costs?.insurance
             ? []
             : [{ name: 'Seguro do veículo', category: 'Seguro e impostos do veículo' }]),

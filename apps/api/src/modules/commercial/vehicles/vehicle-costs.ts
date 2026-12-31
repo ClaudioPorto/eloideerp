@@ -131,10 +131,24 @@ export interface ExtraCost {
   amount: Decimal;
   /** De quanto em quanto tempo se paga o valor. */
   period: VehicleCostPeriod;
+  /** Só no financiamento em que a pessoa disse quanto pegou emprestado. */
+  financed?: { amount: Decimal; installments: number } | null;
 }
 
 export const yearlyAmountOf = ({ amount, period }: ExtraCost): Decimal =>
   period === 'MONTH' ? amount.times(MONTHS) : amount;
+
+/**
+ * O que a conta pesa no custo do ano. A parcela paga o veículo e os juros. Se a desvalorização já
+ * conta o preço dele, só os juros entram: 48 × R$ 900,00 para financiar R$ 30.000,00 são R$ 275,00
+ * de juros por mês.
+ */
+export function yearlyCostOf(extra: ExtraCost, hasDepreciation: boolean): Decimal {
+  const { amount, financed } = extra;
+  if (!financed || !hasDepreciation) return yearlyAmountOf(extra);
+  const interest = amount.minus(financed.amount.div(financed.installments));
+  return Prisma.Decimal.max(interest, 0).times(MONTHS);
+}
 
 /** O que o veículo custa por ano, rodando ou não. Nulo é o que a pessoa não informou. */
 export interface FixedCosts {
@@ -185,7 +199,7 @@ export function fixedCostOf(costs: FixedCosts, readings: Reading[]) {
     ...[insurance, vehicleTax, licensing, otherYearly, depreciation].filter(
       (cost) => cost !== null,
     ),
-    ...costs.extras.map(yearlyAmountOf),
+    ...costs.extras.map((extra) => yearlyCostOf(extra, depreciation !== null)),
   ]);
   const measured = measuredYearlyKm(readings);
   const kilometers = measured ?? costs.yearlyKm;
