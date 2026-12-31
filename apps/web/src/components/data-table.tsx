@@ -30,6 +30,8 @@ export interface Column {
 export interface Row extends TableRow {
   /** O que aparece em cada coluna. O que for nulo não aparece no celular. */
   cells: Record<string, ReactNode>;
+  /** Nome da linha para o leitor de tela, nas listas em que se escolhem várias. */
+  name?: string;
   actions?: ReactNode;
 }
 
@@ -40,6 +42,9 @@ export interface Filter {
   all: string;
   options: Record<string, string>;
 }
+
+/** O que fazer com as linhas marcadas. `clear` desmarca todas. */
+export type SelectionActions = (ids: string[], clear: () => void) => ReactNode;
 
 interface DataTableProps {
   /** Nome da lista para o leitor de tela. */
@@ -53,6 +58,8 @@ interface DataTableProps {
   filters?: Filter[];
   /** Botão que cadastra. */
   action?: ReactNode;
+  /** Com isto, cada linha pode ser marcada. */
+  selectionActions?: SelectionActions;
   /** O que dizer enquanto não há nada. */
   empty: ReactNode;
 }
@@ -73,6 +80,7 @@ export function DataTable({
   rows,
   filters = [],
   action,
+  selectionActions,
   empty,
 }: DataTableProps) {
   // A busca geral abre a lista já filtrada.
@@ -82,6 +90,7 @@ export function DataTable({
   const [sorting, setSorting] = useState<Sorting | null>(null);
   const [size, setSize] = useState(PAGE_SIZES[0]!);
   const [requestedPage, setPage] = useState(1);
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
 
   const found = selectRows(rows, query.trim(), chosen, sorting);
   const pageCount = Math.max(1, Math.ceil(found.length / size));
@@ -89,6 +98,16 @@ export function DataTable({
   const page = Math.min(requestedPage, pageCount);
   const start = (page - 1) * size;
   const shown = found.slice(start, start + size);
+  // O que o filtro esconde não conta: a ação só vale para o que a pessoa pode conferir na lista.
+  const selected = found.flatMap(({ id }) => (marked.has(id) ? [id] : []));
+  const mark = (ids: string[], isMarked: boolean) => {
+    const next = new Set(selected);
+    for (const id of ids) {
+      if (isMarked) next.add(id);
+      else next.delete(id);
+    }
+    setMarked(next);
+  };
   const hasActions = rows.some(({ actions }) => actions);
 
   if (rows.length === 0) {
@@ -141,6 +160,17 @@ export function DataTable({
         )}
       </div>
 
+      {selectionActions && shown.length > 0 && (
+        <SelectionBar
+          page={shown.map(({ id }) => id)}
+          found={found.map(({ id }) => id)}
+          selected={selected}
+          onMark={mark}
+        >
+          {selectionActions(selected, () => setMarked(new Set()))}
+        </SelectionBar>
+      )}
+
       {shown.length > 0 ? (
         // Só rola de lado se um texto sem espaços for maior que a coluna.
         <div className="@4xl:overflow-x-auto">
@@ -151,6 +181,11 @@ export function DataTable({
           >
             <thead role="rowgroup" className="hidden @4xl:table-header-group">
               <tr role="row" className="bg-primaria-claro text-sm">
+                {selectionActions && (
+                  <th role="columnheader" className="w-0 rounded-l-xl">
+                    <span className="sr-only">Selecionar</span>
+                  </th>
+                )}
                 {columns.map((column) => (
                   <HeaderCell
                     key={column.key}
@@ -176,6 +211,22 @@ export function DataTable({
                   role="row"
                   className="flex flex-col gap-2 rounded-2xl border border-areia p-4 @4xl:table-row @4xl:rounded-none @4xl:border-x-0 @4xl:hover:bg-fundo"
                 >
+                  {selectionActions && (
+                    <td role="cell" className="-order-2 @4xl:table-cell @4xl:align-middle">
+                      <label className="flex min-h-11 items-center gap-3 text-sm @4xl:min-w-11 @4xl:justify-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Selecionar ${row.name ?? row.id}`}
+                          checked={marked.has(row.id)}
+                          onChange={(event) => mark([row.id], event.target.checked)}
+                          className="size-5 accent-acao"
+                        />
+                        <span aria-hidden="true" className="@4xl:hidden">
+                          Selecionar
+                        </span>
+                      </label>
+                    </td>
+                  )}
                   {columns.map((column) => (
                     <Cell key={column.key} column={column} isTitle={column.key === title}>
                       {row.cells[column.key]}
@@ -244,6 +295,57 @@ export function DataTable({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+interface SelectionBarProps {
+  /** As linhas à vista. */
+  page: string[];
+  /** Todas as que a busca e os filtros encontraram. */
+  found: string[];
+  selected: string[];
+  onMark: (ids: string[], isMarked: boolean) => void;
+  children: ReactNode;
+}
+
+function SelectionBar({ page, found, selected, onMark, children }: SelectionBarProps) {
+  const chosen = new Set(selected);
+  const onPage = page.filter((id) => chosen.has(id)).length;
+  const isPageMarked = onPage === page.length;
+  return (
+    <div
+      role="group"
+      aria-label="Seleção"
+      className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-fundo px-3 py-2 text-sm"
+    >
+      <label className="flex min-h-11 items-center gap-3 font-medium">
+        <input
+          type="checkbox"
+          checked={isPageMarked}
+          ref={(input) => {
+            if (input) input.indeterminate = onPage > 0 && !isPageMarked;
+          }}
+          onChange={() => onMark(page, !isPageMarked)}
+          className="size-5 accent-acao"
+        />
+        Selecionar esta página
+      </label>
+      {isPageMarked && selected.length < found.length && (
+        <button
+          type="button"
+          onClick={() => onMark(found, true)}
+          className={`${linkClass} min-h-11`}
+        >
+          Selecionar todas as {found.length} da lista
+        </button>
+      )}
+      <p role="status">
+        {selected.length === 0
+          ? 'Nenhuma selecionada'
+          : `${selected.length} ${selected.length === 1 ? 'selecionada' : 'selecionadas'}`}
+      </p>
+      <div className="flex flex-wrap items-center gap-3 sm:ml-auto">{children}</div>
     </div>
   );
 }
