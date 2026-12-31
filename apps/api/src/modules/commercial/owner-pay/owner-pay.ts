@@ -1,6 +1,7 @@
-import type { Prisma } from '../../../generated/prisma/client.ts';
+import { Prisma } from '../../../generated/prisma/client.ts';
 import type { TenantTransaction } from '../../../shared/database/database.service.ts';
-import { moneyToJson } from '../../../shared/money/money.ts';
+import { moneyToJson, roundMoney } from '../../../shared/money/money.ts';
+import { fromDbDate, monthRange } from '../../../shared/time/civil-date.ts';
 import { currentProfile } from '../../enterprise/index.ts';
 import { reservesFor } from '../hourly-rate/hourly-rate.ts';
 import { currentDas } from '../hourly-rate/rules.ts';
@@ -60,6 +61,47 @@ export async function ownerPayOf(
   const { monthlyIncome: salary, daysPerMonth } = goal;
   const isMei = (await currentProfile(tx, tenantId, companyId))?.framework === 'MEI';
   return { salary, daysPerMonth, charges: await salaryChargesOf(tx, salary, { isMei }) };
+}
+
+/** Quem já cadastrou o DAS como conta fixa não o paga duas vezes. */
+export const hasDasIn = (bills: { description: string }[]) =>
+  bills.some(({ description }) => /\bDAS\b/i.test(description));
+
+/**
+ * O próximo dia do pagamento, de hoje em diante, sem voltar a um mês anterior a `month` (AAAA-MM).
+ * `day` vai até 28 e existe em todos os meses.
+ */
+export function nextPayDate(month: string, day: number, today: string): string {
+  const dayOf = (of: string) => `${of}-${String(day).padStart(2, '0')}`;
+  const thisMonth = today.slice(0, 7);
+  const date = dayOf(month > thisMonth ? month : thisMonth);
+  return date < today ? dayOf(monthAfter(date)) : date;
+}
+
+/** O mês (AAAA-MM) seguinte ao de uma data. */
+export const monthAfter = (date: string): string =>
+  fromDbDate(monthRange(date.slice(0, 7)).lt).slice(0, 7);
+
+export type ReserveKind = 'THIRTEENTH' | 'VACATION' | 'DAS';
+
+/**
+ * Quanto guardar neste mês de cada encargo. O 13º e as férias param quando já há um inteiro guardado;
+ * o DAS vence todo mês e se acumula se não for pago.
+ */
+export function reservesToAdd(
+  salary: Decimal,
+  das: Decimal | null,
+  saved: Partial<Record<ReserveKind, Decimal>>,
+): [ReserveKind, Decimal][] {
+  const { thirteenth, vacation } = reservesFor(salary);
+  const upTo = (goal: Decimal, amount: Decimal, kind: ReserveKind) =>
+    Prisma.Decimal.min(amount, goal.minus(saved[kind] ?? 0));
+  const all: [ReserveKind, Decimal | null][] = [
+    ['THIRTEENTH', upTo(salary, thirteenth, 'THIRTEENTH')],
+    ['VACATION', upTo(roundMoney(salary.times(4).dividedBy(3)), vacation, 'VACATION')],
+    ['DAS', das],
+  ];
+  return all.flatMap(([kind, amount]) => (amount?.gt(0) ? [[kind, amount]] : []));
 }
 
 export const chargesToView = ({ thirteenth, vacation, das, total }: SalaryCharges) => ({

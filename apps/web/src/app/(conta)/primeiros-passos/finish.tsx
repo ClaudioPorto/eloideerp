@@ -14,6 +14,7 @@ import { GoalSummary } from '../../../components/goal-summary';
 import type { DriverGoal } from '../../../lib/session';
 import { CostSoFar } from './cost-so-far';
 import { GuideFrame } from './guide-frame';
+import { StepLink } from './step-link';
 
 /** O que ficou pronto, o que falta e por onde começar. */
 export function Finish({ data, steps }: { data: SetupData; steps: SetupStep[] }) {
@@ -102,7 +103,10 @@ export const StepStatusList = ({ steps, pathOf = stepPath }: StepStatusListProps
   <ul className="flex flex-col divide-y divide-areia">
     {steps.map(({ id, title, done, need }) => (
       <li key={id}>
-        <Link href={pathOf(id)} className="flex min-h-12 items-center gap-3 py-2 hover:underline">
+        <StepLink
+          href={pathOf(id)}
+          className="flex min-h-12 items-center gap-3 py-2 hover:underline"
+        >
           {done ? (
             <Check aria-hidden="true" className="size-5 shrink-0 text-sucesso" />
           ) : (
@@ -116,7 +120,7 @@ export const StepStatusList = ({ steps, pathOf = stepPath }: StepStatusListProps
             {done ? 'Pronto' : need === 'optional' ? 'Nenhuma' : 'Falta'}
           </span>
           <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-primaria" />
-        </Link>
+        </StepLink>
       </li>
     ))}
   </ul>

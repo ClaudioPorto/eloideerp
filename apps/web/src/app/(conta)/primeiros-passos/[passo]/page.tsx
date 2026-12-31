@@ -30,6 +30,7 @@ export default async function StepPage({ params }: PageProps<'/primeiros-passos/
           next={nextPath(steps, step)}
           today={todayInBrazil()}
           products={products.filter(({ archived }) => !archived)}
+          legalName={company.legalName}
           companyId={company.id}
         />
       </CompanySetup>

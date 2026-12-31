@@ -10,6 +10,7 @@ import {
   type SetupStep,
   stepPath,
 } from '../../../lib/setup';
+import { StepLink } from './step-link';
 
 interface GuideFrameProps {
   steps: SetupStep[];
@@ -50,7 +51,7 @@ export function GuideFrame(props: GuideFrameProps) {
             {(isCounted ? steps : steps.filter(({ id }) => id === 'empresa' || id === 'ramo')).map(
               (step, index) => (
                 <li key={step.id}>
-                  <Link
+                  <StepLink
                     href={pathOf(step.id)}
                     aria-current={step === current ? 'step' : undefined}
                     className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-1.5 hover:bg-primaria-claro aria-[current]:bg-acao-claro aria-[current]:font-semibold aria-[current]:text-acao"
@@ -65,7 +66,7 @@ export function GuideFrame(props: GuideFrameProps) {
                       {step.title}
                       {step.done && <span className="sr-only"> (feito)</span>}
                     </span>
-                  </Link>
+                  </StepLink>
                 </li>
               ),
             )}
@@ -91,9 +92,9 @@ export function GuideFrame(props: GuideFrameProps) {
           </div>
           {children}
           {previous && (
-            <Link href={pathOf(previous.id)} className={`${linkClass} self-start py-2`}>
+            <StepLink href={pathOf(previous.id)} className={`${linkClass} self-start py-2`}>
               Voltar para {previous.title}
-            </Link>
+            </StepLink>
           )}
         </main>
       </div>

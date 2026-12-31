@@ -20,7 +20,7 @@ const TITLES = [
 
 it('prevê o saldo em 30 dias, com o que já venceu', () => {
   expect(forecastCash(TITLES, '200.00', TODAY)).toEqual({
-    ...{ receivable: '300.00', payable: '1000.00', projected: '-500.00' },
+    ...{ receivable: '300.00', payable: '1000.00', projected: '-500.00', toReserve: '0.00' },
   });
   expect(forecastCash([], '-20.00', TODAY).projected).toBe('-20.00');
 });

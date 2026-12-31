@@ -208,6 +208,9 @@ enum AuditAction {
   COMMISSION_PAID
   COMMISSION_PAYMENT_CANCELLED
   RATE_PLAN_SAVED
+  OWNER_PAY_CHANGED
+  RESERVE_USED
+  RESERVE_RELEASED
 
   @@map("audit_action")
   @@schema("public")
@@ -566,6 +569,7 @@ model Person {
   schedule           Appointment[]       @relation("AppointmentCollaborator")
   agreements         Agreement[]
   commissionPayments CommissionPayment[]
+  ownerPay           OwnerPay?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -707,6 +711,7 @@ model FinancialEntry {
   commissionPayment CommissionPayment?
   vehicleLog        VehicleLog?
   driverShift       DriverShift?
+  reserveMovement   ReserveMovement?
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -1114,6 +1119,7 @@ model RecurringTitle {
   card        CreditCard?           @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_card_fkey")
   author      User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   titles      FinancialTitle[]
+  ownerPay    OwnerPay?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1251,6 +1257,7 @@ model User {
   appointments           Appointment[]
   agreements             Agreement[]
   commissionPayments     CommissionPayment[]
+  reserveMovements       ReserveMovement[]
 
   @@map("user")
   @@schema("identity")
@@ -1932,15 +1939,75 @@ model DriverTrip {
 
 /// Quanto a pessoa quer ganhar por mês dirigindo e em quantos dias. Uma por empresa.
 model DriverGoal {
-  tenantId      String  @map("tenant_id") @db.Uuid
-  companyId     String  @map("company_id") @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  companyId     String    @map("company_id") @db.Uuid
   /// Salário do dono, além das contas do mês. Os encargos são calculados dele.
-  monthlyIncome Decimal @map("monthly_income") @db.Decimal(15, 2)
-  daysPerMonth  Int     @map("days_per_month")
-  company       Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  monthlyIncome Decimal   @map("monthly_income") @db.Decimal(15, 2)
+  daysPerMonth  Int       @map("days_per_month")
+  company       Company   @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  ownerPay      OwnerPay?
 
   @@id([tenantId, companyId])
   @@map("driver_goal")
+  @@schema("public")
+}
+
+/// O dono do MEI como colaborador: quem é e em que dia recebe. O salário está em `DriverGoal`.
+model OwnerPay {
+  tenantId         String            @map("tenant_id") @db.Uuid
+  companyId        String            @map("company_id") @db.Uuid
+  personId         String            @map("person_id") @db.Uuid
+  /// De 1 a 28.
+  payDay           Int               @map("pay_day") @db.SmallInt
+  /// Conta fixa do salário. Nula se o salário é zero.
+  recurringTitleId String?           @map("recurring_title_id") @db.Uuid
+  /// Primeiro dia do primeiro mês cujo salário ainda pode mudar.
+  salaryFrom       DateTime          @map("salary_from") @db.Date
+  /// Quando os encargos serão guardados de novo.
+  nextReserveOn    DateTime          @map("next_reserve_on") @db.Date
+  goal             DriverGoal        @relation(fields: [tenantId, companyId], references: [tenantId, companyId], onDelete: Restrict, map: "owner_pay_goal_fkey")
+  person           Person            @relation(fields: [tenantId, companyId, personId], references: [tenantId, companyId, id], onDelete: Restrict, map: "owner_pay_person_fkey")
+  recurringTitle   RecurringTitle?   @relation(fields: [tenantId, companyId, recurringTitleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "owner_pay_recurring_title_fkey")
+  movements        ReserveMovement[]
+
+  @@id([tenantId, companyId])
+  @@unique([tenantId, companyId, personId])
+  @@unique([tenantId, companyId, recurringTitleId])
+  @@map("owner_pay")
+  @@schema("public")
+}
+
+enum ReserveKind {
+  THIRTEENTH
+  VACATION
+  DAS
+
+  @@map("reserve_kind")
+  @@schema("public")
+}
+
+/// Dinheiro separado para os encargos do dono. Continua na conta, mas não está disponível.
+model ReserveMovement {
+  tenantId       String          @map("tenant_id") @db.Uuid
+  id             String          @db.Uuid
+  companyId      String          @map("company_id") @db.Uuid
+  kind           ReserveKind
+  /// Positivo quando guarda, negativo quando sai.
+  amount         Decimal         @db.Decimal(15, 2)
+  movedOn        DateTime        @map("moved_on") @db.Date
+  /// Pagamento que usou a reserva. Se for estornado, o valor volta. Nulo ao guardar ou liberar.
+  expenseEntryId String?         @map("expense_entry_id") @db.Uuid
+  /// Nulo quando foi o sistema que guardou.
+  createdBy      String?         @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  ownerPay       OwnerPay        @relation(fields: [tenantId, companyId], references: [tenantId, companyId], onDelete: Restrict, map: "reserve_movement_owner_pay_fkey")
+  expenseEntry   FinancialEntry? @relation(fields: [tenantId, expenseEntryId], references: [tenantId, id], onDelete: Restrict, map: "reserve_movement_expense_entry_fkey")
+  author         User?           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, expenseEntryId])
+  @@index([tenantId, companyId, movedOn])
+  @@map("reserve_movement")
   @@schema("public")
 }
 
@@ -1962,6 +2029,8 @@ enum CollaboratorBond {
   COMMISSION
   /// Terceiro que paga para usar um espaço da empresa.
   SPACE_RENTAL
+  /// Dono do MEI: não é empregado, e o salário é o que ele retira.
+  OWNER
 
   @@map("collaborator_bond")
   @@schema("public")

@@ -64,6 +64,34 @@ export class CategoriesService {
     return category;
   }
 
+  /**
+   * Categoria de despesa ativa com este nome, criada dentro de `parent` se ainda não existe. Para o
+   * que o próprio sistema registra.
+   */
+  async findOrCreateExpense(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    name: string,
+    parent?: string,
+  ): Promise<string> {
+    const { tenantId, companyId, userId } = target;
+    await lockTree(tx, tenantId, companyId);
+    // A mesma comparação do índice que impede nomes repetidos.
+    const [existing] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM financial_category
+      WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
+        AND kind = 'EXPENSE' AND archived_at IS NULL AND lower(name) = lower(${name})`;
+    if (existing) return existing.id;
+    const parentId = parent ? await this.findOrCreateExpense(tx, target, parent) : null;
+    const id = randomUUID();
+    await tx.financialCategory.create({
+      data: { tenantId, id, companyId, name, kind: 'EXPENSE', parentId },
+    });
+    const action = 'FINANCIAL_CATEGORY_CREATED';
+    await this.audit.record(tx, { tenantId, userId, action, subjectId: id });
+    return id;
+  }
+
   /** Repetir o pedido com o mesmo `id` devolve o que já foi gravado. */
   async create(
     { tenantId, companyId, userId }: CompanyTarget,

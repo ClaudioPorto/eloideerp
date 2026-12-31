@@ -53,13 +53,15 @@ import {
   type DriverShift,
   getDriverGoal,
   getDriverShifts,
-  getRecurringTitles,
+  getMonthlyBills,
+  getOwnerRecord,
   type RecurringTitle,
 } from '../../../../../lib/session';
 import { shareOf } from '../../../../../lib/table';
 import { formatKm, FUELS } from '../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../../financeiro/month-nav';
+import { type OwnerDefaults, ownerDefaults } from '../../../../../lib/owner-pay';
 import { GoalForm } from './goal-form';
 
 export const metadata: Metadata = { title: 'Turnos' };
@@ -91,10 +93,11 @@ const MISSING_FUEL = 'Falta o combustível';
 const reaisOr = (value: string | null) => (value === null ? MISSING_FUEL : formatReais(value));
 
 async function Shifts({ company, month }: { company: Company; month: string }) {
-  const [found, goal, titles] = await Promise.all([
+  const [found, goal, titles, record] = await Promise.all([
     getDriverShifts(company.id, month),
     getDriverGoal(company.id),
-    getRecurringTitles(company.id),
+    getMonthlyBills(company.id),
+    getOwnerRecord(company.id),
   ]);
   if (!goal) return null;
   // A API traz também os turnos de outros meses que ficaram abertos.
@@ -164,6 +167,7 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
           <Goal
             company={company}
             goal={goal}
+            owner={ownerDefaults(company, record)}
             days={days.length}
             leftover={shifts.length > 0 ? total.leftover : null}
           />
@@ -195,12 +199,13 @@ const shareText = (part: string, total: string) => {
 interface GoalProps {
   company: Company;
   goal: DriverGoal;
+  owner: OwnerDefaults | null;
   days: number;
   /** Nulo se não houve turno ou falta o combustível. */
   leftover: string | null;
 }
 
-function Goal({ company, goal, days, leftover }: GoalProps) {
+function Goal({ company, goal, owner, days, leftover }: GoalProps) {
   const { monthlyIncome, daysPerMonth, monthlyBills, dailyMinimum, dailyTarget } = goal;
   if (monthlyIncome === null || dailyMinimum === null || dailyTarget === null) {
     return (
@@ -209,7 +214,7 @@ function Goal({ company, goal, days, leftover }: GoalProps) {
           Informe o seu salário e em quantos dias trabalha. O sistema calcula os encargos, soma as
           contas fixas e os custos do veículo e mostra quanto precisa sobrar em cada dia.
         </p>
-        <GoalForm companyId={company.id} goal={goal} />
+        <GoalForm companyId={company.id} goal={goal} owner={owner} />
       </>
     );
   }
@@ -223,7 +228,7 @@ function Goal({ company, goal, days, leftover }: GoalProps) {
           {days} de {daysPerMonth} dias de trabalho.
         </Progress>
       )}
-      <GoalForm companyId={company.id} goal={goal} />
+      <GoalForm companyId={company.id} goal={goal} owner={owner} />
     </>
   );
 }

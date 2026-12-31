@@ -19,9 +19,12 @@ export async function rulesOf(tx: TenantTransaction, today: string) {
   return { rule, rates: { ...rule, minimumWage, brackets }, limit: annualAmount };
 }
 
-/** O DAS de hoje de um MEI que presta serviços. */
-export async function currentDas(tx: TenantTransaction): Promise<Prisma.Decimal> {
-  const { rule, minimumWage } = await dasRulesOf(tx, todayInBrazil());
+/** O DAS de um MEI que presta serviços, de hoje ou do dia informado. */
+export async function currentDas(
+  tx: TenantTransaction,
+  date = todayInBrazil(),
+): Promise<Prisma.Decimal> {
+  const { rule, minimumWage } = await dasRulesOf(tx, date);
   return monthlyDas({ ...rule, minimumWage });
 }
 

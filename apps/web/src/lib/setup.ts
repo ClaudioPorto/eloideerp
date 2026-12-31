@@ -5,6 +5,7 @@ import type {
   Category,
   Company,
   DriverGoal,
+  OwnerRecord,
   RecurringTitle,
   RevenueActivity,
   RevenueCategory,
@@ -27,12 +28,14 @@ export interface SetupData {
   revenueCategories: RevenueCategory[];
   recurring: RecurringTitle[];
   goal: DriverGoal | null;
+  /** O dono do MEI. Nulo sem o financeiro. */
+  pay: Pick<OwnerRecord, 'isMei' | 'owner' | 'payDay'> | null;
 }
 
 const STEPS = {
   empresa: { title: 'Sua empresa', missing: 'os dados da empresa' },
   ramo: { title: 'O que a sua empresa faz', missing: 'o que a empresa faz' },
-  salario: { title: 'Salário e dias de trabalho', missing: 'o seu salário e os dias de trabalho' },
+  salario: { title: 'Você e o seu salário', missing: 'o seu cadastro e o seu salário' },
   veiculo: { title: 'Seu veículo', missing: 'o veículo' },
   combustiveis: { title: 'Combustíveis', missing: 'o consumo e o preço do combustível' },
   'custos-por-km': { title: 'Custos por km', missing: 'pneus, óleo e outras trocas' },
@@ -85,7 +88,8 @@ export const usesShifts = (company: SetupData['company']) =>
 
 /** As etapas desta empresa, na ordem. As que dependem do ramo só aparecem depois dele. */
 export function setupSteps(data: SetupData): SetupStep[] {
-  const { company, hasFinancial, accounts, categories, revenueCategories, recurring, goal } = data;
+  const { company, hasFinancial, accounts, categories, revenueCategories, recurring, goal, pay } =
+    data;
   const step = (id: StepId, done: boolean, need: SetupStep['need'] = 'required'): SetupStep => ({
     ...{ id, done, need },
     ...STEPS[id],
@@ -95,10 +99,13 @@ export function setupSteps(data: SetupData): SetupStep[] {
     step('ramo', company.activities.length > 0),
   ];
   if (!hasFinancial) return steps;
+  if (pay?.isMei) steps.push(step('salario', pay.owner !== null, 'important'));
+  else if (usesVehicle(company)) {
+    steps.push(step('salario', goal?.monthlyIncome != null, 'important'));
+  }
   if (usesVehicle(company)) {
     const vehicle = mainVehicle(data.vehicles);
     steps.push(
-      step('salario', goal?.monthlyIncome != null, 'important'),
       step('veiculo', vehicle !== undefined),
       step('combustiveis', typeof vehicle?.variableCostPerKm === 'string'),
       step('custos-por-km', (vehicle?.parts.length ?? 0) > 0, 'important'),
@@ -245,17 +252,18 @@ export interface BillSuggestion {
 
 /**
  * Contas comuns que se repetem todo mês e ainda não foram cadastradas. O que já está nos custos do
- * ano do veículo não aparece de novo: entraria duas vezes na meta.
+ * ano do veículo ou nos encargos do salário (`hasDas`) não aparece de novo: entraria duas vezes na
+ * meta.
  */
 export function suggestedBills(
   company: SetupData['company'],
   recurring: Pick<RecurringTitle, 'description'>[],
-  vehicle?: Vehicle,
+  { vehicle, hasDas = false }: { vehicle?: Vehicle | undefined; hasDas?: boolean } = {},
 ) {
   const costs = vehicle?.fixedCosts;
   const hasExtras = (costs?.extras.length ?? 0) > 0;
   const all: BillSuggestion[] = [
-    { name: 'DAS do MEI', category: 'Impostos e taxas' },
+    ...(hasDas ? [] : [{ name: 'DAS do MEI', category: 'Impostos e taxas' }]),
     { name: 'Celular e internet', category: BILLS_CATEGORY },
     { name: 'Aluguel', category: BILLS_CATEGORY },
     ...(usesVehicle(company)

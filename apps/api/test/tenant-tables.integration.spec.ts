@@ -223,7 +223,9 @@ describe('acesso de outro tenant', () => {
 describe('referência cruzada', () => {
   it.each(references)('$name: recusa registro de outro tenant', async (reference) => {
     const { from, to, columns, targets } = reference;
-    const column = columns[targets.indexOf('id')]!;
+    // Uma tabela com uma linha por empresa não tem `id`: a chave dela é a empresa.
+    const key = targets.includes('id') ? 'id' : 'company_id';
+    const column = columns[targets.indexOf(key)]!;
     // Parte da linha mais simples que já usa a referência, para outra regra não recusar antes.
     const filled = (item: Row) => Object.values(item).filter((value) => value !== null).length;
     const rows = (await as(attacker, () => rowsOf(from, attacker))).sort(
@@ -233,8 +235,15 @@ describe('referência cruzada', () => {
     const own = { ...row, id: randomUUID(), ...UNIQUE_VALUES[from] };
     const target = await firstRow(to, victim);
     // Só o identificador vem do outro tenant: assim, é esta referência que precisa recusar.
-    const crossed = { [column]: target.id };
-    await expect(as(attacker, () => insert(from, { ...own, ...crossed }))).rejects.toMatchObject({
+    const crossed = { [column]: target[key] };
+    // Onde só cabe uma linha por empresa, a tentativa é mudar a que existe.
+    const { key: primary } = tables.find(({ name }) => name === from)!;
+    const isSingle = primary.join() === 'tenant_id,company_id' && !primary.includes(column);
+    const cross = () =>
+      isSingle
+        ? raw.query(`UPDATE "${from}" SET "${column}" = $1`, [target[key]])
+        : insert(from, { ...own, ...crossed });
+    await expect(as(attacker, cross)).rejects.toMatchObject({
       code: '23503',
       constraint: reference.name,
     });

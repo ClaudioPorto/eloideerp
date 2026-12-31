@@ -1,7 +1,8 @@
 import { parseReais } from './money';
 import type { CollaboratorBond, Contact } from './session';
 
-export const BONDS: Record<CollaboratorBond, string> = {
+/** O que a pessoa escolhe. O dono do MEI tem um cadastro só dele. */
+export const BONDS: Record<Exclude<CollaboratorBond, 'OWNER'>, string> = {
   EMPLOYEE: 'CLT, com salário',
   COMMISSION: 'Terceiro, recebe comissão',
   SPACE_RENTAL: 'Terceiro, aluga um espaço',
@@ -20,6 +21,7 @@ export function describeBond({
   rentedSpace,
 }: Pick<Contact, 'bond' | 'commissionRate' | 'rentedSpace'>): string | null {
   if (!bond) return null;
+  if (bond === 'OWNER') return 'Dono do MEI';
   const rate = commissionRate && formatRate(commissionRate);
   if (bond === 'COMMISSION') return `Comissão de ${rate}`;
   if (bond === 'SPACE_RENTAL') return rentedSpace ? `Aluga: ${rentedSpace}` : 'Aluga um espaço';

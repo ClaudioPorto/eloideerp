@@ -13,7 +13,8 @@ interface RegistryActionsProps {
   editLabel: string;
   submitLabel: string;
   submit: (data: FormData) => Promise<ActionResult>;
-  archive: (archived: boolean) => Promise<ActionResult>;
+  /** Sem ela, o cadastro não pode ser arquivado. */
+  archive?: ((archived: boolean) => Promise<ActionResult>) | undefined;
   children: ReactNode;
 }
 
@@ -33,13 +34,15 @@ export function RegistryActions({
   return (
     <>
       <RowButton icon={Pencil} label={editLabel} item={name} onClick={() => setOpen('edit')} />
-      <RowButton
-        icon={archived ? ArchiveRestore : Trash2}
-        label={archiveLabel}
-        item={name}
-        tone={archived ? 'neutral' : 'danger'}
-        onClick={() => setOpen('archive')}
-      />
+      {archive && (
+        <RowButton
+          icon={archived ? ArchiveRestore : Trash2}
+          label={archiveLabel}
+          item={name}
+          tone={archived ? 'neutral' : 'danger'}
+          onClick={() => setOpen('archive')}
+        />
+      )}
       {open === 'edit' && (
         <FormDialog
           title={`${editLabel} ${name}`}
@@ -50,7 +53,7 @@ export function RegistryActions({
           {children}
         </FormDialog>
       )}
-      {open === 'archive' && (
+      {archive && open === 'archive' && (
         <FormDialog
           title={`${archiveLabel} ${name}`}
           submitLabel={archived ? 'Confirmar' : 'Confirmar arquivamento'}

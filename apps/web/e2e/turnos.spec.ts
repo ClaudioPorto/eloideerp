@@ -65,6 +65,9 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   await page.goto(`/vendas/turnos?mes=${day.slice(0, 7)}`);
   await expect(page.getByText(`Turno aberto desde ${formatDate(day)}`)).toBeVisible();
   await page.getByRole('button', { name: 'Informar salário e dias' }).click();
+  await page.getByLabel('Seu nome').fill('Motorista Fictício');
+  await page.getByLabel('Seu CPF').fill('529.982.247-25');
+  await page.getByLabel('O que você faz na empresa').fill('Motorista');
   await page.getByLabel('Seu salário').fill('3000.5');
   await page.getByLabel('Quantos dias trabalha por mês').fill('20');
   await page.getByRole('button', { name: 'Salvar' }).click();

@@ -4,6 +4,7 @@ import {
   ChartPie,
   FileText,
   ListChecks,
+  Lock,
   Scale,
   ShoppingCart,
   Target,
@@ -15,6 +16,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BiometricsOffer } from '../../../../components/biometrics';
+import { AvailableBalance } from '../../../../components/available-balance';
 import { AmountDonut } from '../../../../components/donut-chart';
 import { Chip } from '../../../../components/icon-tile';
 import { MonthChart } from '../../../../components/month-chart';
@@ -30,6 +32,7 @@ import { limitHeadline } from '../../../../lib/mei-limit';
 import { formatReais } from '../../../../lib/money';
 import { getNotices } from '../../../../lib/notices-of-company';
 import { obligationName } from '../../../../lib/obligations';
+import { availableOf, ownerPending } from '../../../../lib/owner-pay';
 import {
   type CashForecast,
   duePending,
@@ -50,6 +53,7 @@ import {
   getGrossRevenue,
   getMonthResults,
   getObligations,
+  getOwnerRecord,
   getResult,
   getTitles,
   type MeiLimit,
@@ -122,7 +126,7 @@ interface SummaryProps {
 async function Summary({ company, month, today, capabilities }: SummaryProps) {
   const fiscal = capabilities.includes('FISCAL');
   const months = lastMonths(month, CHART_MONTHS);
-  const [cashFlow, result, results, open, entries, notices, revenue, obligations, setup] =
+  const [cashFlow, result, results, open, entries, notices, revenue, obligations, setup, record] =
     await Promise.all([
       getCashFlow(company.id, today.slice(0, 7)),
       getResult(company.id, month),
@@ -133,13 +137,17 @@ async function Summary({ company, month, today, capabilities }: SummaryProps) {
       fiscal ? getGrossRevenue(company.id, Number(month.slice(0, 4))) : null,
       fiscal ? getOpenObligations(company.id, today) : [],
       loadSetup(company, capabilities),
+      getOwnerRecord(company.id),
     ]);
   if (!cashFlow || !result || !open || !entries) return null;
   const meiLimit = revenue?.meiLimit;
   // Só o que impede de usar: o que a pessoa pulou por escolha fica no resumo do guia.
   const missing = missingSteps(setupSteps(setup)).filter(({ need }) => need === 'required');
+  const balance = cashFlow.total.closing;
+  const available = availableOf(balance, record);
   const others = [
     ...limitPending(meiLimit),
+    ...ownerPending(record, open.titles, available, today),
     ...duePending(open.titles, today),
     ...obligations.map((item): PendingItem => ({
       id: `${item.obligation}-${item.period}`,
@@ -173,12 +181,12 @@ async function Summary({ company, month, today, capabilities }: SummaryProps) {
   }
 
   const expenses = resultItems(result, 'EXPENSE');
-  const balance = cashFlow.total.closing;
   return (
     <>
       <Toolbar title={monthView(month).title}>
         <MonthNav path="/painel" month={month} />
       </Toolbar>
+      <AvailableBalance balance={balance} record={record} open={open.titles} today={today} />
       <Stats
         items={[
           ...resultStats(result, results.at(-2)),
@@ -231,7 +239,11 @@ async function Summary({ company, month, today, capabilities }: SummaryProps) {
           items={latestMovements(entries.entries, open.titles, month, today, MAX_MOVEMENTS)}
           month={month}
         />
-        <Forecast balance={balance} forecast={forecastCash(open.titles, balance, today)} />
+        <Forecast
+          balance={available}
+          hasReserve={Boolean(record?.owner)}
+          forecast={forecastCash(open.titles, available, today, record?.nextReserve)}
+        />
         <Pending items={pending} />
       </PanelRow>
     </>
@@ -400,12 +412,30 @@ function Movements({ items, month }: { items: Movement[]; month: string }) {
   );
 }
 
-function Forecast({ balance, forecast }: { balance: string; forecast: CashForecast }) {
-  const { receivable, payable, projected } = forecast;
+interface ForecastProps {
+  /** Já sem o que está reservado. */
+  balance: string;
+  hasReserve: boolean;
+  forecast: CashForecast;
+}
+
+function Forecast({ balance, hasReserve, forecast }: ForecastProps) {
+  const { receivable, payable, toReserve, projected } = forecast;
   const lines = [
-    { label: 'Saldo de hoje', value: balance, icon: Wallet, color: 'text-primaria' },
+    {
+      label: hasReserve ? 'Disponível hoje' : 'Saldo de hoje',
+      ...{ value: balance, icon: Wallet, color: 'text-primaria' },
+    },
     { label: 'A receber', value: receivable, icon: TrendingUp, color: 'text-sucesso' },
     { label: 'A pagar', value: payable, icon: TrendingDown, color: 'text-acao' },
+    ...(Number(toReserve) > 0
+      ? [
+          {
+            label: 'A reservar para os encargos',
+            ...{ value: toReserve, icon: Lock, color: 'text-acao' },
+          },
+        ]
+      : []),
   ];
   return (
     <Panel icon={TrendingUp} title={`Próximos ${FORECAST_DAYS} dias`}>

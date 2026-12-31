@@ -8,7 +8,8 @@ import {
   getCategories,
   getDriverGoal,
   getGrossRevenue,
-  getRecurringTitles,
+  getMonthlyBills,
+  getOwnerRecord,
   getVehicles,
 } from './session';
 import type { SetupData } from './setup';
@@ -22,19 +23,20 @@ export async function loadSetup(
   const hasFinancial = capabilities.includes('FINANCIAL');
   const hasFiscal = capabilities.includes('FISCAL');
   const year = Number(todayInBrazil().slice(0, 4));
-  const [vehicles, accounts, cards, categories, revenue, recurring, goal] = hasFinancial
+  const [vehicles, accounts, cards, categories, revenue, recurring, goal, pay] = hasFinancial
     ? await Promise.all([
         isEnabled(company, 'VEHICLES') ? getVehicles(id) : [],
         getAccounts(id),
         getCards(id),
         getCategories(id),
         hasFiscal ? getGrossRevenue(id, year) : null,
-        getRecurringTitles(id),
-        isEnabled(company, 'VEHICLES') ? getDriverGoal(id) : null,
+        getMonthlyBills(id),
+        getDriverGoal(id),
+        getOwnerRecord(id),
       ])
-    : ([[], [], [], [], null, [], null] as const);
+    : ([[], [], [], [], null, [], null, null] as const);
   return {
-    ...{ company, hasFinancial, hasFiscal, goal },
+    ...{ company, hasFinancial, hasFiscal, goal, pay },
     vehicles: [...vehicles],
     accounts: [...accounts],
     cards: [...cards],

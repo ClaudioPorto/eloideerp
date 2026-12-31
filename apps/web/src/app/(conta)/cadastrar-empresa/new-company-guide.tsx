@@ -33,6 +33,7 @@ import { GuideFrame, nextPath } from '../primeiros-passos/guide-frame';
 import { companyStore, type SetupStore, SetupStoreProvider } from '../primeiros-passos/setup-store';
 import { STEP_TEXTS, StepContent } from '../primeiros-passos/step-content';
 import { CompanyForm } from './company-form';
+import { StepLink, useGoToStep } from '../primeiros-passos/step-link';
 
 interface NewCompanyGuideProps {
   owner: string;
@@ -58,6 +59,7 @@ const withoutRepeat = (names: string[], name: string, add: () => void): ActionRe
 /** Cadastro de uma empresa nova: a pessoa preenche tudo, confere, e só então salva. */
 export function NewCompanyGuide({ owner, hasCompany, today }: NewCompanyGuideProps) {
   const router = useRouter();
+  const goToStep = useGoToStep();
   const wanted = useSearchParams().get('etapa');
   const stored = useRemembered('cadastro');
   const draft = useMemo(() => parseDraft(stored, owner), [stored, owner]);
@@ -105,6 +107,7 @@ export function NewCompanyGuide({ owner, hasCompany, today }: NewCompanyGuidePro
           next={next}
           today={today}
           products={[]}
+          legalName={draft.company?.legalName ?? ''}
           changes={{
             setActivities: (activities) => keep({ ...draft, activities }),
             ...(!draft.companyId && { remove: (id) => keep(without(draft, id)) }),
@@ -115,16 +118,16 @@ export function NewCompanyGuide({ owner, hasCompany, today }: NewCompanyGuidePro
                 <p>
                   <strong>{draft.company!.legalName}</strong> já foi salva. Falta salvar o resto.
                 </p>
-                <Link href={next} className={primaryButtonClass}>
+                <StepLink href={next} className={primaryButtonClass}>
                   Continuar
-                </Link>
+                </StepLink>
               </>
             ) : (
               <CompanyForm
                 company={draft.company}
                 onReady={(company, activities) => {
                   keep({ ...draft, company, activities: activities ?? draft.activities });
-                  router.push(next);
+                  goToStep(next);
                 }}
               />
             )
@@ -274,7 +277,7 @@ function Review({ draft, data, keep, frame, onSaved }: ReviewProps) {
         <strong>{draft.company!.legalName}</strong>, CNPJ {formatCnpj(draft.company!.cnpj)}
       </p>
       {hasVehicle && vehicle && <CostSoFar vehicle={vehicle} />}
-      {hasVehicle && data.goal && <GoalSection goal={data.goal} />}
+      {data.goal && <GoalSection goal={data.goal} />}
       <StepStatusList steps={steps} pathOf={pathOf} />
       {missing && (
         <p className="rounded-xl bg-alerta-claro px-4 py-3">
@@ -285,9 +288,9 @@ function Review({ draft, data, keep, frame, onSaved }: ReviewProps) {
       {failure && (
         <div role="alert" className="flex flex-col items-start gap-1 font-medium text-acao">
           <p>{failure.message}</p>
-          <Link href={pathOf(failure.step)} className={`${linkClass} py-2`}>
+          <StepLink href={pathOf(failure.step)} className={`${linkClass} py-2`}>
             Corrigir em {steps.find(({ id }) => id === failure.step)?.title}
-          </Link>
+          </StepLink>
         </div>
       )}
       <button

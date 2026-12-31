@@ -1,6 +1,15 @@
 import { formatReais, toAmount, toCents } from './money';
 import type { DriverGoal, OwnerPay, SalaryCharges } from './session';
 
+/** O salário do dono e os dias de trabalho, que valem para a empresa toda. */
+export interface PayData {
+  monthlyIncome: string;
+  daysPerMonth: number;
+  /** Só no MEI: o dono também é um colaborador, com um dia para receber. */
+  payDay?: number;
+  owner?: { name: string; document: string; phone: string; specialty: string };
+}
+
 /** Quantos dias por mês, enquanto a empresa não informa os dela. A API usa o mesmo número. */
 export const USUAL_DAYS = 22;
 

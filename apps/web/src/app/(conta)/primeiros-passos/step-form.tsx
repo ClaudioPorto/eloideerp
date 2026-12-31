@@ -1,12 +1,11 @@
 'use client';
 
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { type ReactNode, useRef, useState } from 'react';
 import { Form } from '../../../components/form';
 import { secondaryButtonClass } from '../../../components/ui';
 import type { ActionResult } from '../../../lib/api-client';
 import { useSetupStore } from './setup-store';
+import { StepLink, useGoToStep } from './step-link';
 
 /** O que toda etapa recebe. */
 export interface StepProps {
@@ -24,7 +23,7 @@ interface StepFormProps {
 
 /** Guarda o que foi preenchido e vai para a próxima etapa. */
 export function StepForm({ next, skip, submit, children }: StepFormProps) {
-  const router = useRouter();
+  const goToStep = useGoToStep();
   const { refresh, submitLabel } = useSetupStore();
   return (
     <div className="flex flex-col gap-3">
@@ -32,7 +31,7 @@ export function StepForm({ next, skip, submit, children }: StepFormProps) {
         submitLabel={submitLabel}
         submit={submit}
         onSuccess={() => {
-          router.push(next);
+          goToStep(next);
           // Quem voltar uma etapa precisa ver o que acabou de salvar.
           refresh();
         }}
@@ -40,9 +39,9 @@ export function StepForm({ next, skip, submit, children }: StepFormProps) {
         {children}
       </Form>
       {skip && (
-        <Link href={next} className={secondaryButtonClass}>
+        <StepLink href={next} className={secondaryButtonClass}>
           {skip}
-        </Link>
+        </StepLink>
       )}
     </div>
   );

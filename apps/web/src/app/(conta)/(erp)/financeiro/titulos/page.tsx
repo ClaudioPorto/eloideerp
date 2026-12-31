@@ -29,6 +29,7 @@ import { formatDate, formatMonth, isMonth, todayInBrazil } from '../../../../../
 import { countByKind, openByMonth } from '../../../../../lib/due';
 import { foldInvoices, type Invoice, isInvoice } from '../../../../../lib/invoices';
 import { formatReais, sumAmounts } from '../../../../../lib/money';
+import { availableOf } from '../../../../../lib/owner-pay';
 import { FORECAST_DAYS, forecastCash } from '../../../../../lib/panel';
 import {
   type AccountBalance,
@@ -39,6 +40,7 @@ import {
   getCategories,
   getCollaborators,
   getContacts,
+  getOwnerRecord,
   getTitles,
   type Settlement,
   type Title,
@@ -96,13 +98,14 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
   // A lateral mostra sempre o que está em aberto, de todos.
   const allOpen = getTitles(company.id);
   const today = todayInBrazil();
-  const [accounts, cards, categories, open, data, cashFlow] = await Promise.all([
+  const [accounts, cards, categories, open, data, cashFlow, record] = await Promise.all([
     getAccounts(company.id),
     getCards(company.id),
     getCategories(company.id),
     allOpen,
     month || contact ? getTitles(company.id, filter) : allOpen,
     getCashFlow(company.id, today.slice(0, 7)),
+    getOwnerRecord(company.id),
   ]);
   const activeAccounts = accounts.filter(({ archived }) => !archived);
   const activeCategories = categories.filter(({ archived }) => !archived);
@@ -129,8 +132,8 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
     const total = sumAmounts(late.map(({ openAmount }) => openAmount));
     return late.length > 0 ? `${formatReais(total)} em atraso` : 'Nada em atraso';
   };
-  const forecast =
-    cashFlow && open ? forecastCash(open.titles, cashFlow.total.closing, today) : null;
+  const available = availableOf(cashFlow?.total.closing ?? '0.00', record);
+  const forecast = open && forecastCash(open.titles, available, today, record?.nextReserve);
 
   return (
     <Columns
@@ -193,7 +196,7 @@ async function Titles({ company, month: requestedMonth, contactId }: TitlesProps
           {
             label: `Saldo previsto em ${FORECAST_DAYS} dias`,
             value: formatReais(forecast?.projected ?? '0.00'),
-            note: `Hoje: ${formatReais(cashFlow?.total.closing ?? '0.00')}`,
+            note: `Disponível hoje: ${formatReais(available)}`,
             icon: Wallet,
             tone: 'neutral',
           },

@@ -41,6 +41,7 @@ const RELATED = {
   category: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
   card: { select: { id: true, name: true } },
+  ownerPay: { select: { personId: true } },
 } satisfies Prisma.RecurringTitleInclude;
 
 type WithRelated = Prisma.RecurringTitleGetPayload<{ include: typeof RELATED }>;
@@ -74,10 +75,10 @@ export class RecurringTitlesService {
     });
   }
 
-  /** As contas fixas de despesa em vigor. */
+  /** As contas fixas de despesa em vigor, sem o salário do dono, que a meta soma à parte. */
   monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
     return tx.recurringTitle.findMany({
-      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null },
+      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null, ownerPay: null },
       select: { description: true, amount: true },
     });
   }
@@ -137,48 +138,55 @@ export class RecurringTitlesService {
   }
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados não cria outra. */
-  create({ tenantId, companyId, userId }: CompanyTarget, data: NewRecurringTitle) {
+  create(target: CompanyTarget, data: NewRecurringTitle) {
     return retryOnDuplicate('RecurringTitle', () =>
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const existing = await tx.recurringTitle.findUnique({
-          where: { tenantId_id: { tenantId, id: data.id } },
-          include: RELATED,
-        });
-        if (existing) {
-          if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
-          throw new ConflictException(
-            'Esta conta fixa já foi gravada com outros dados. Atualize a página para conferir.',
-          );
-        }
-        const { categoryId, contactId, cardId } = data;
-        const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
-        if (contactId) {
-          await this.contacts.requireParty(tx, tenantId, companyId, contactId, kind);
-        }
-        if (cardId) {
-          if (kind !== 'EXPENSE') {
-            throw new BadRequestException('O cartão de crédito só vale para saídas.');
-          }
-          const card = await this.cards.requireCard(tx, { tenantId, companyId }, cardId);
-          const dueDate = invoiceDueDate(data.startDate, card);
-          await this.cards.requireUsable(tx, { tenantId, companyId }, cardId, dueDate);
-        }
-        const startDate = toDbDate(data.startDate);
-        const created = { startDate, nextDate: startDate, createdBy: userId };
-        await tx.recurringTitle.create({
-          data: { ...data, ...created, tenantId, companyId, kind },
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'RECURRING_TITLE_CREATED',
-          subjectId: data.id,
-        });
-        await this.createDue(tx, tenantId, companyId);
-        return toView(await requireRecurring(tx, { tenantId, companyId }, data.id));
-      }),
+      this.database.withTenant(target.tenantId, (tx) => this.createIn(tx, target, data)),
     );
+  }
+
+  /** Como `create`, dentro de uma transação já aberta. */
+  async createIn(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    data: NewRecurringTitle,
+  ) {
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const existing = await tx.recurringTitle.findUnique({
+      where: { tenantId_id: { tenantId, id: data.id } },
+      include: RELATED,
+    });
+    if (existing) {
+      if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
+      throw new ConflictException(
+        'Esta conta fixa já foi gravada com outros dados. Atualize a página para conferir.',
+      );
+    }
+    const { categoryId, contactId, cardId } = data;
+    const { kind } = await this.categories.requireActive(tx, tenantId, companyId, categoryId);
+    if (contactId) {
+      await this.contacts.requireParty(tx, tenantId, companyId, contactId, kind);
+    }
+    if (cardId) {
+      if (kind !== 'EXPENSE') {
+        throw new BadRequestException('O cartão de crédito só vale para saídas.');
+      }
+      const card = await this.cards.requireCard(tx, { tenantId, companyId }, cardId);
+      const dueDate = invoiceDueDate(data.startDate, card);
+      await this.cards.requireUsable(tx, { tenantId, companyId }, cardId, dueDate);
+    }
+    const startDate = toDbDate(data.startDate);
+    const created = { startDate, nextDate: startDate, createdBy: userId };
+    await tx.recurringTitle.create({
+      data: { ...data, ...created, tenantId, companyId, kind },
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'RECURRING_TITLE_CREATED',
+      subjectId: data.id,
+    });
+    await this.createDue(tx, tenantId, companyId);
+    return toView(await requireRecurring(tx, { tenantId, companyId }, data.id));
   }
 
   /** Vale para os títulos que ainda não foram criados. Repetir não muda nada. */
@@ -186,6 +194,7 @@ export class RecurringTitlesService {
     const { tenantId, userId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
       const item = await lockRecurring(tx, target, id);
+      requireNotSalary(item);
       if (item.endedAt) throw new ConflictException('Esta conta fixa já foi encerrada.');
       if (item.amount.equals(amount)) return toView(item);
       // Os meses que já deviam existir ficam com o valor antigo.
@@ -209,46 +218,52 @@ export class RecurringTitlesService {
    * vencidos continuam em aberto. Repetir não muda nada.
    */
   end(target: CompanyTarget, id: string) {
-    const { tenantId, companyId, userId } = target;
-    return this.database.withTenant(tenantId, async (tx) => {
-      const item = await lockRecurring(tx, target, id);
-      if (item.endedAt) return toView(item);
-      await this.createDue(tx, tenantId, companyId);
-      const findUpcoming = () =>
-        tx.financialTitle.findMany({
-          where: {
-            tenantId,
-            companyId,
-            recurringTitleId: id,
-            competenceDate: { gt: toDbDate(todayInBrazil()) },
-            cancellation: null,
-            settlements: { none: { reversal: null } },
-          },
-          select: { id: true },
-        });
-      const ids = (await findUpcoming()).map((title) => title.id);
-      await lockTitles(tx, tenantId, ids);
-      // Lê de novo: um pagamento pode ter terminado durante a espera.
-      await tx.financialTitleCancellation.createMany({
-        data: (await findUpcoming()).map((title) => ({
-          tenantId,
-          titleId: title.id,
-          reason: 'Conta fixa encerrada',
-          createdBy: userId,
-        })),
-      });
-      await tx.recurringTitle.update({
-        where: { tenantId_id: { tenantId, id } },
-        data: { endedAt: new Date() },
-      });
-      await this.audit.record(tx, {
-        tenantId,
-        userId,
-        action: 'RECURRING_TITLE_ENDED',
-        subjectId: id,
-      });
-      return toView(await requireRecurring(tx, target, id));
+    return this.database.withTenant(target.tenantId, async (tx) => {
+      requireNotSalary(await lockRecurring(tx, target, id));
+      return this.endIn(tx, target, id);
     });
+  }
+
+  /** Como `end`, dentro de uma transação já aberta. */
+  async endIn(tx: TenantTransaction, target: CompanyTarget, id: string) {
+    const { tenantId, companyId, userId } = target;
+    const item = await lockRecurring(tx, target, id);
+    if (item.endedAt) return toView(item);
+    await this.createDue(tx, tenantId, companyId);
+    const findUpcoming = () =>
+      tx.financialTitle.findMany({
+        where: {
+          tenantId,
+          companyId,
+          recurringTitleId: id,
+          competenceDate: { gt: toDbDate(todayInBrazil()) },
+          cancellation: null,
+          settlements: { none: { reversal: null } },
+        },
+        select: { id: true },
+      });
+    const ids = (await findUpcoming()).map((title) => title.id);
+    await lockTitles(tx, tenantId, ids);
+    // Lê de novo: um pagamento pode ter terminado durante a espera.
+    await tx.financialTitleCancellation.createMany({
+      data: (await findUpcoming()).map((title) => ({
+        tenantId,
+        titleId: title.id,
+        reason: 'Conta fixa encerrada',
+        createdBy: userId,
+      })),
+    });
+    await tx.recurringTitle.update({
+      where: { tenantId_id: { tenantId, id } },
+      data: { endedAt: new Date() },
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'RECURRING_TITLE_ENDED',
+      subjectId: id,
+    });
+    return toView(await requireRecurring(tx, target, id));
   }
 }
 
@@ -271,6 +286,12 @@ async function lockRecurring(tx: TenantTransaction, target: CompanyTarget, id: s
     SELECT id FROM recurring_title
     WHERE tenant_id = ${target.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
   return requireRecurring(tx, target, id);
+}
+
+/** O salário do dono segue o cadastro dele: mudar só aqui deixaria a meta e os encargos errados. */
+function requireNotSalary({ ownerPay }: WithRelated) {
+  if (!ownerPay) return;
+  throw new ConflictException('Mude o seu salário no seu cadastro, em Colaboradores.');
 }
 
 const isSame = (item: WithRelated, data: NewRecurringTitle): boolean =>
