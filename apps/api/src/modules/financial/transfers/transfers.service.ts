@@ -1,6 +1,9 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../../../generated/prisma/client.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import {
+  DatabaseService,
+  type TenantTransaction,
+} from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { fromDbDate, monthRange, toDbDate } from '../../../shared/time/civil-date.ts';
@@ -49,42 +52,45 @@ export class TransfersService {
 
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve a transferência já gravada. */
   create(target: CompanyTarget, data: NewTransfer) {
-    const { tenantId, companyId, userId } = target;
     return retryOnDuplicate('FinancialTransfer', () =>
-      this.database.withTenant(tenantId, async (tx) => {
-        await this.companies.requireCompany(tx, tenantId, companyId);
-        const existing = await tx.financialTransfer.findUnique({
-          where: { tenantId_id: { tenantId, id: data.id } },
-          include: RELATED,
-        });
-        if (existing) {
-          if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
-          throw new ConflictException(
-            'Esta transferência já foi gravada com outros dados. Atualize a página para conferir.',
-          );
-        }
-        for (const id of [data.fromAccountId, data.toAccountId]) {
-          await this.accounts.requireUsable(tx, target, id, data.transferDate, 'A transferência');
-        }
-        const transfer = await tx.financialTransfer.create({
-          data: {
-            ...data,
-            tenantId,
-            companyId,
-            transferDate: toDbDate(data.transferDate),
-            createdBy: userId,
-          },
-          include: RELATED,
-        });
-        await this.audit.record(tx, {
-          tenantId,
-          userId,
-          action: 'FINANCIAL_TRANSFER_CREATED',
-          subjectId: transfer.id,
-        });
-        return toView(transfer);
-      }),
+      this.database.withTenant(target.tenantId, (tx) => this.createIn(tx, target, data)),
     );
+  }
+
+  /** Como `create`, dentro de uma transação já aberta. */
+  async createIn(tx: TenantTransaction, target: CompanyTarget, data: NewTransfer) {
+    const { tenantId, companyId, userId } = target;
+    await this.companies.requireCompany(tx, tenantId, companyId);
+    const existing = await tx.financialTransfer.findUnique({
+      where: { tenantId_id: { tenantId, id: data.id } },
+      include: RELATED,
+    });
+    if (existing) {
+      if (existing.companyId === companyId && isSame(existing, data)) return toView(existing);
+      throw new ConflictException(
+        'Esta transferência já foi gravada com outros dados. Atualize a página para conferir.',
+      );
+    }
+    for (const id of [data.fromAccountId, data.toAccountId]) {
+      await this.accounts.requireUsable(tx, target, id, data.transferDate, 'A transferência');
+    }
+    const transfer = await tx.financialTransfer.create({
+      data: {
+        ...data,
+        tenantId,
+        companyId,
+        transferDate: toDbDate(data.transferDate),
+        createdBy: userId,
+      },
+      include: RELATED,
+    });
+    await this.audit.record(tx, {
+      tenantId,
+      userId,
+      action: 'FINANCIAL_TRANSFER_CREATED',
+      subjectId: transfer.id,
+    });
+    return toView(transfer);
   }
 
   /** Estornar de novo não muda nada e devolve o primeiro estorno. */

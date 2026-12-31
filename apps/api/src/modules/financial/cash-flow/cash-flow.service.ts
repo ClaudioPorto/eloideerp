@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.ts';
+import type { FinancialAccountModel } from '../../../generated/prisma/models.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -11,6 +12,7 @@ import {
   monthsOf,
   type Period,
   periodRange,
+  toDbDate,
 } from '../../../shared/time/civil-date.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 
@@ -77,6 +79,13 @@ export class CashFlowService {
         })),
       };
     });
+  }
+
+  /** Saldo de uma conta no fim do dia. Antes do saldo inicial dela, é o próprio saldo inicial. */
+  async balanceIn(tx: TenantTransaction, account: FinancialAccountModel, date: string) {
+    const { tenantId, companyId, id, openingBalance } = account;
+    const until = await movements(tx, { tenantId, companyId }, { lte: toDbDate(date) });
+    return openingBalance.plus(net(until(id)));
   }
 
   /**
