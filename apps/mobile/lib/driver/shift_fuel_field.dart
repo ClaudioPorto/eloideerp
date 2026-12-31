@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../vehicles.dart';
 import '../widgets/choice_list.dart';
 
-/// Combustível do turno, que muda o custo de cada km.
+/// Combustível do turno ou da corrida, que muda o custo de cada km.
 class ShiftFuelField extends StatelessWidget {
   const ShiftFuelField({
     super.key,

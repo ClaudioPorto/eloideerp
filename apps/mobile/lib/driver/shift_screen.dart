@@ -114,7 +114,11 @@ class ShiftScreen extends StatelessWidget {
             : null,
         children: [
           for (final trip in shift.trips.reversed)
-            TripRow(trip, onTap: shift.isOpen ? () => _undo(context, shift, trip) : null),
+            TripRow(
+              trip,
+              showFuel: shift.fuels.length > 1,
+              onTap: shift.isOpen ? () => _undo(context, shift, trip) : null,
+            ),
         ],
       ),
     ],

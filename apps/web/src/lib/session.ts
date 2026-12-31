@@ -428,6 +428,8 @@ export interface DriverTrip {
   occurredAt: string;
   amount: string;
   kilometers: string;
+  /** O usado nela ou, nas antigas, o do turno. */
+  fuel: Fuel | null;
   cost: string | null;
   profit: string | null;
 }
@@ -437,6 +439,7 @@ export interface DriverShift {
   id: string;
   status: 'OPEN' | 'CLOSED';
   vehicle: { id: string; name: string };
+  /** O padrão das corridas e o dos km sem passageiro. */
   fuel: Fuel | null;
   startedAt: string;
   endedAt: string | null;

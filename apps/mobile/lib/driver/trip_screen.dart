@@ -4,9 +4,11 @@ import 'package:uuid/uuid.dart';
 import '../api/workspace.dart';
 import '../format.dart';
 import '../vehicles.dart';
+import '../widgets/cards.dart';
 import '../widgets/form.dart';
 import 'odometer_field.dart';
 import 'shift.dart';
+import 'shift_fuel_field.dart';
 
 /// Registra a corrida que acabou de terminar.
 class TripScreen extends StatefulWidget {
@@ -24,15 +26,22 @@ class _TripScreenState extends State<TripScreen> {
   final _id = const Uuid().v4();
   DateTime? _occurredAt;
   final _amount = TextEditingController();
-  late final _start = TextEditingController(
-    text: formatKm(widget.shift.lastOdometer).split('\u00A0').first,
-  );
   final _end = TextEditingController();
+
+  /// `null` se o veículo foi arquivado durante o turno.
+  late final Vehicle? _vehicle = widget.workspace.vehicles
+      .where((vehicle) => vehicle.id == widget.shift.vehicle.id)
+      .firstOrNull;
+
+  /// Começa sempre no do turno, também depois de uma corrida com outro.
+  late VehicleFuel? _fuel = switch (_vehicle) {
+    final vehicle? => usualFuel(vehicle, [widget.shift]),
+    null => null,
+  };
 
   @override
   void dispose() {
     _amount.dispose();
-    _start.dispose();
     _end.dispose();
     super.dispose();
   }
@@ -43,8 +52,8 @@ class _TripScreenState extends State<TripScreen> {
       id: _id,
       occurredAt: _occurredAt ??= DateTime.now(),
       amount: parseReais(_amount.text)!,
-      startOdometer: parseKm(_start.text)!,
       endOdometer: parseKm(_end.text)!,
+      fuel: _fuel?.fuel,
     );
     return savedMessage('Corrida registrada.', sent: sent);
   }
@@ -56,22 +65,23 @@ class _TripScreenState extends State<TripScreen> {
       submitLabel: 'Registrar corrida',
       onSubmit: _save,
       children: [
-        ReceivedField(controller: _amount),
-        OdometerField(
-          controller: _start,
-          label: 'Km no começo',
-          hint: 'Mude se você rodou sem passageiro antes desta corrida.',
-          minimum: widget.shift.lastOdometer,
-        ),
+        ItemLine('Km no começo', formatKm(widget.shift.lastOdometer), strong: true),
         OdometerField(
           controller: _end,
+          autofocus: true,
           label: 'Km no fim',
           minimum: widget.shift.lastOdometer,
-          validator: (km) => switch (parseKm(_start.text)) {
-            final start? when km <= start => 'Precisa ser maior que o km do começo.',
-            _ => null,
-          },
+          validator: (km) =>
+              km == widget.shift.lastOdometer ? 'Precisa ser maior que o km do começo.' : null,
         ),
+        ReceivedField(controller: _amount),
+        if ((_vehicle, _fuel) case (final vehicle?, final fuel?) when vehicle.fuels.length > 1)
+          ShiftFuelField(
+            label: 'Qual combustível você usou?',
+            vehicle: vehicle,
+            value: fuel,
+            onChanged: (fuel) => setState(() => _fuel = fuel),
+          ),
       ],
     ),
   );
@@ -86,7 +96,6 @@ class ReceivedField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextFormField(
     controller: controller,
-    autofocus: true,
     decoration: const InputDecoration(
       labelText: r'Quanto você recebe (R$)',
       helperText: 'O valor que fica para você, já sem a parte do aplicativo.',

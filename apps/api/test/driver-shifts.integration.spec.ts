@@ -183,6 +183,37 @@ describe('turno', () => {
     });
   });
 
+  it('cada corrida pode ter o seu combustível, e fechar guarda o custo de cada um', async () => {
+    const { open, trip, close, act, get, person, base, car } = await driver();
+    const gasoline = { fuel: 'GASOLINE', consumption: '10', fuelPrice: '6' };
+    const setFuels = (fuels: object[]) =>
+      person.http.patch(`${base}/vehicles/${car.id}`).send({ fuels }).expect(200);
+    await setFuels([gasoline, { fuel: 'GAS', consumption: '12.5', fuelPrice: '5' }]);
+    const shift = await open({ fuel: 'GAS' });
+    await trip(shift, { fuel: 'ETHANOL' }, 400);
+    await trip(shift);
+    // O gás acabou: 12 × 0,52 na primeira e 8 × 0,72 nesta.
+    const ride = { ...{ id: randomUUID(), fuel: 'GASOLINE' }, amount: '5', kilometers: '8' };
+    const trips = [
+      { fuel: 'GAS', cost: '6.24', profit: '25.76' },
+      { fuel: 'GASOLINE', cost: '5.76', profit: '-0.76' },
+    ];
+    for (let time = 0; time < 2; time++) {
+      expect(await trip(shift, ride)).toMatchObject({ trips, cost: '12.00', leftover: '27.40' });
+    }
+    await trip(shift, { ...ride, fuel: 'GAS' }, 409);
+    // Os 10 km sem passageiro são os do turno: 12,00 + 10 × 0,52.
+    const closed = { trips, fuel: 'GAS', costPerKm: '0.52', cost: '17.20', leftover: '23.40' };
+    expect(await close(shift)).toMatchObject(closed);
+    await setFuels([{ ...gasoline, consumption: '5' }]);
+    expect(await get(`driver-shifts/${shift.id}`)).toMatchObject(closed);
+    // Reaberto, vale o custo de hoje, e o gás não está mais no veículo.
+    expect(await act(shift, 'reopening')).toMatchObject({
+      trips: [{ cost: '15.84' }, { cost: '10.56' }],
+    });
+    expect(await close(shift)).toMatchObject({ cost: '39.60' });
+  });
+
   it('abastecer durante o turno já muda o custo dele', async () => {
     const { open, trip, close, post, car } = await driver();
     const shift = await open();

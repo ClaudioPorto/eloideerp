@@ -27,7 +27,13 @@ import {
   type Scope,
   vehicleCostsOf,
 } from '../vehicles/vehicles.service.ts';
-import { type KilometerCost, rideResult, shiftResult, tripsFit } from './shift-result.ts';
+import {
+  type KilometerCost,
+  revenueOf,
+  rideResult,
+  shiftResult,
+  tripsFit,
+} from './shift-result.ts';
 
 export interface NewShift {
   id: string;
@@ -47,6 +53,8 @@ export interface NewTrip {
   kilometers: Prisma.Decimal;
   /** Km do painel no fim. `null` se a pessoa só sabe quantos km rodou. */
   endOdometer: number | null;
+  /** Sem ele, vale o do turno. */
+  fuel?: VehicleFuel | undefined;
 }
 
 export interface ShiftClosing {
@@ -55,7 +63,7 @@ export interface ShiftClosing {
   endedAt: Date;
   /** Km do painel na volta. */
   odometer: number;
-  /** O que mais se usou, se não foi o da abertura. */
+  /** O dos km sem passageiro e das corridas que não têm um, se não foi o da abertura. */
   fuel?: VehicleFuel | undefined;
   /** Receita do turno inteiro. `null` só se não houve corrida. */
   income: NewSale | null;
@@ -170,6 +178,7 @@ export class DriverShiftsService {
             existing.amount.equals(data.amount) &&
             existing.kilometers.equals(data.kilometers) &&
             existing.endOdometer === data.endOdometer &&
+            (data.fuel === undefined || existing.fuel === data.fuel) &&
             existing.occurredAt.getTime() === data.occurredAt.getTime();
           if (same) return readShift(tx, target, shiftId);
           throw alreadyRecorded();
@@ -178,13 +187,17 @@ export class DriverShiftsService {
         if (data.occurredAt < shift.startedAt) {
           throw new BadRequestException('A corrida não pode ser antes do início do turno.');
         }
-        const { endOdometer } = data;
+        const { endOdometer, fuel } = data;
+        if (fuel) requireFuel(await requireVehicle(tx, target, shift.vehicleId), fuel);
         const start = shift.startLog.odometer;
         if (endOdometer !== null && !tripsFit([data], endOdometer - start)) {
           throw new BadRequestException(`Confira o km: o turno começou com ${start}.`);
         }
         await tx.driverTrip.create({
-          data: { ...data, tenantId, id, companyId, shiftId: shift.id, createdBy: userId },
+          data: {
+            ...{ ...data, fuel: fuel ?? null },
+            ...{ tenantId, id, companyId, shiftId: shift.id, createdBy: userId },
+          },
         });
         await this.#record(tx, target, id, 'DRIVER_TRIP_RECORDED');
         return readShift(tx, target, shiftId);
@@ -259,6 +272,13 @@ export class DriverShiftsService {
       await createReading(tx, target, { id: closing.id, vehicleId, at: endedAt, odometer });
       const costs = (await vehicleCostsOf(tx, target)).get(vehicleId)!;
       const { fuel, perKm, variable } = costWith(costs, closing.fuel ?? shift.fuel);
+      for (const used of new Set(trips.flatMap((trip) => trip.fuel ?? []))) {
+        const cost = costWith(costs, used, fuel);
+        await tx.driverTrip.updateMany({
+          where: { tenantId, shiftId: id, fuel: used, cancelledAt: null },
+          data: { costPerKm: cost.perKm, variableCostPerKm: cost.variable },
+        });
+      }
       const sale = await this.#recordIncome(tx, target, shift, day, income);
       await tx.driverShift.update({
         where: { tenantId_id: { tenantId, id } },
@@ -347,7 +367,7 @@ export class DriverShiftsService {
     await this.sales.requireNew(tx, target.tenantId, income.id);
     const recorded = await this.sales.record(tx, target, income, {
       contactId: null,
-      amount: shiftResult(trips, null, { perKm: null, variable: null }).revenue,
+      amount: revenueOf(trips),
       description: `Corridas do turno · ${vehicle.name}`,
     });
     return 'entryId' in recorded
@@ -449,19 +469,26 @@ async function readShift(tx: TenantTransaction, scope: Scope, id: string) {
 type VehicleCosts =
   Awaited<ReturnType<typeof vehicleCostsOf>> extends Map<string, infer Costs> ? Costs : never;
 
-/** Custo com o combustível do turno. Se o veículo não o usa mais, ou se não há um, vale o principal. */
-function costWith({ fuels }: VehicleCosts, chosen: VehicleFuel | null) {
-  const fuel = chosen && fuels.has(chosen) ? chosen : [...fuels.keys()][0]!;
+/** Custo com o primeiro dos escolhidos que o veículo ainda usa. Sem nenhum, vale o principal. */
+function costWith({ fuels }: VehicleCosts, ...chosen: (VehicleFuel | null)[]) {
+  const fuel = chosen.find((item) => item && fuels.has(item)) ?? [...fuels.keys()][0]!;
   return { fuel, ...fuels.get(fuel)! };
 }
 
+const storedCost = (from: {
+  costPerKm: Prisma.Decimal | null;
+  variableCostPerKm: Prisma.Decimal | null;
+}): KilometerCost => ({ perKm: from.costPerKm, variable: from.variableCostPerKm });
+
 /** `costsToday` vale enquanto o turno está aberto; fechado, vale o custo guardado. */
 function toView(shift: ShiftWithRelated, costsToday: VehicleCosts | undefined) {
-  const { startLog, endLog, trips, endedAt } = shift;
-  const cost: KilometerCost =
-    endedAt || !costsToday
-      ? { perKm: shift.costPerKm, variable: shift.variableCostPerKm }
-      : costWith(costsToday, shift.fuel);
+  const { startLog, endLog, endedAt } = shift;
+  const today = endedAt ? undefined : costsToday;
+  const cost = today ? costWith(today, shift.fuel) : storedCost(shift);
+  const trips = shift.trips.map((trip) => ({
+    ...trip,
+    cost: !trip.fuel ? cost : today ? costWith(today, trip.fuel, shift.fuel) : storedCost(trip),
+  }));
   const result = shiftResult(trips, endLog && endLog.odometer - startLog.odometer, cost);
   return {
     id: shift.id,
@@ -477,13 +504,14 @@ function toView(shift: ShiftWithRelated, costsToday: VehicleCosts | undefined) {
     startOdometer: startLog.odometer,
     endOdometer: endLog?.odometer ?? null,
     trips: trips.map((trip) => {
-      const { cost: tripCost, profit } = rideResult(trip, cost);
+      const { cost: tripCost, profit } = rideResult(trip);
       return {
         id: trip.id,
         occurredAt: trip.occurredAt.toISOString(),
         amount: moneyToJson(trip.amount),
         kilometers: trip.kilometers.toFixed(),
         endOdometer: trip.endOdometer,
+        fuel: trip.fuel ?? shift.fuel,
         cost: tripCost && moneyToJson(tripCost),
         profit: profit && moneyToJson(profit),
       };

@@ -48,6 +48,7 @@ export const newTripSchema: z.ZodType<NewTrip> = z.object(
     amount: moneySchema(AMOUNT_MESSAGE).refine((amount) => amount.gt(0), AMOUNT_MESSAGE),
     kilometers: quantitySchema('Informe quantos km rodou, com até três casas decimais.'),
     endOdometer: odometer.nullable().default(null),
+    fuel,
   },
   'Dados inválidos.',
 );
@@ -111,6 +112,9 @@ export class NewTripRequest {
     description: 'Km do painel no fim da corrida, para sugerir o começo da próxima',
   })
   endOdometer?: number | null;
+
+  @ApiProperty({ ...FUEL, required: false, description: 'Sem ele, vale o do turno' })
+  fuel?: VehicleFuel;
 }
 
 export class ShiftClosingRequest {
@@ -125,7 +129,7 @@ export class ShiftClosingRequest {
 
   @ApiProperty({
     ...{ ...FUEL, required: false },
-    description: 'O que mais se usou, se não foi o da abertura',
+    description: 'O dos km sem passageiro e das corridas que não têm um, se não foi o da abertura',
   })
   fuel?: VehicleFuel;
 
@@ -240,6 +244,12 @@ class TripResponse {
 
   @ApiProperty({ type: Number, nullable: true, description: 'Km do painel no fim' })
   endOdometer!: number | null;
+
+  @ApiProperty({
+    ...{ ...FUEL, nullable: true },
+    description: 'O usado nela ou, se não foi informado, o do turno',
+  })
+  fuel!: VehicleFuel | null;
 
   @ApiProperty(optional('Custo dos km da corrida'))
   cost!: string | null;

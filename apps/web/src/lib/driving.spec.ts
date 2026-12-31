@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import {
+  amountPerKm,
   dayOf,
   dayStatus,
+  fuelsOf,
   groupShifts,
   revenuePace,
   splitAmongBills,
@@ -10,7 +12,7 @@ import {
   weekOf,
 } from './driving';
 import { sumAmounts } from './money';
-import type { DriverGoal, DriverShift, RecurringTitle } from './session';
+import type { DriverGoal, DriverShift, DriverTrip, RecurringTitle } from './session';
 
 const shift = (data: Partial<DriverShift> = {}): DriverShift => ({
   id: 'turno',
@@ -156,4 +158,22 @@ it('não divide prejuízo e funciona sem contas', () => {
   const split = splitAmongBills('-20.00', [bill('Internet', '100.00')]);
   expect(split).toMatchObject({ reserved: '0.00', missing: '100.00', rest: '0.00' });
   expect(splitAmongBills('80.00', [])).toMatchObject({ bills: [], total: '0.00', rest: '80.00' });
+});
+
+it('mostra os combustíveis usados no turno, a começar pelo padrão', () => {
+  const trip = (fuel: DriverTrip['fuel']): DriverTrip => ({
+    ...{ id: String(fuel), occurredAt: '2026-12-10T13:00:00Z', amount: '20.00', kilometers: '8' },
+    ...{ fuel, cost: null, profit: null },
+  });
+  expect(fuelsOf(shift())).toEqual(['GASOLINE']);
+  expect(fuelsOf(shift({ fuel: null }))).toEqual([]);
+  const trips = [trip('GASOLINE'), trip('GAS'), trip('GASOLINE')];
+  expect(fuelsOf(shift({ fuel: 'GAS', trips }))).toEqual(['GAS', 'GASOLINE']);
+  expect(fuelsOf(shift({ fuel: 'GAS', trips: [trip('GASOLINE')] }))).toEqual(['GASOLINE']);
+});
+
+it('a corrida mostra quanto pagou por km, com o meio centavo para o par', () => {
+  expect(amountPerKm('32.00', '10')).toBe('3.20');
+  expect(amountPerKm('1.00', '8')).toBe('0.12');
+  expect(amountPerKm('10.00', '2.5')).toBe('4.00');
 });

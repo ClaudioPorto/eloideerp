@@ -170,7 +170,8 @@ class _Projection {
         });
         _tally(shift);
         if (_vehicleOf(shift) case final vehicle?) {
-          _drive(vehicle, divideToEven(toParts(body['kilometers']), toParts('1')).toInt());
+          // Pelo painel: em um turno reaberto, parte destes km já estava contada.
+          _drive(vehicle, (body['endOdometer'] as int) - (vehicle['odometer'] as int));
         }
       case OperationType.driverTripCancellation:
         final shift = _shift(operation);
@@ -363,10 +364,12 @@ class _Projection {
     });
   }
 
-  /// Custo de cada km com o combustível do turno. Se o veículo não o usa mais, vale o principal.
-  static ({String? perKm, String? variable}) _costWith(Json? vehicle, String? fuel) {
+  /// Custo de cada km com o primeiro dos escolhidos que o veículo ainda usa. Sem nenhum, vale o
+  /// principal.
+  static ({String? perKm, String? variable}) _costWith(Json? vehicle, List<String?> chosen) {
     final fuels = (vehicle?['fuels'] as List? ?? const []).cast<Json>();
-    final use = fuels.where((item) => item['fuel'] == fuel).firstOrNull;
+    final use = [for (final fuel in chosen) ...fuels.where((item) => item['fuel'] == fuel)]
+        .firstOrNull;
     // A cópia de um app mais antigo só tem o custo com o principal.
     return use != null && use.containsKey('vehicleCostPerKm')
         ? (perKm: use['vehicleCostPerKm'], variable: use['vehicleVariableCostPerKm'])
@@ -376,17 +379,31 @@ class _Projection {
   /// Refaz as contas do turno com o custo do veículo de agora, como a API ao fechar. O Financeiro só
   /// muda com a resposta dela: o app de quem dirige não o mostra.
   void _tally(Json shift) {
-    final (:perKm, :variable) = _costWith(_vehicleOf(shift), shift['fuel']);
-    String? costOf(String kilometers, String? cost) => cost == null
+    final vehicle = _vehicleOf(shift);
+    final empty = _costWith(vehicle, [shift['fuel']]);
+    BigInt? times(String kilometers, String? cost) =>
+        cost == null ? null : toParts(kilometers) * toParts(cost);
+    // Arredonda uma vez só, no total.
+    String? totalOf(List<BigInt?> parts) => parts.contains(null)
         ? null
-        : fromCents(divideToEven(toParts(kilometers) * toParts(cost), BigInt.from(10).pow(10)));
+        : fromCents(
+            divideToEven(
+              parts.nonNulls.fold(BigInt.zero, (sum, part) => sum + part),
+              BigInt.from(10).pow(10),
+            ),
+          );
     String? minus(String amount, String? cost) =>
         cost == null ? null : fromCents(toCents(amount) - toCents(cost));
 
     var driven = '0';
+    final costs = <BigInt?>[];
+    final variables = <BigInt?>[];
     for (final trip in _tripsOf(shift)) {
       driven = addQuantities(driven, trip['kilometers']);
-      trip['cost'] = costOf(trip['kilometers'], perKm);
+      final (:perKm, :variable) = _costWith(vehicle, [trip['fuel'], shift['fuel']]);
+      costs.add(times(trip['kilometers'], perKm));
+      variables.add(times(trip['kilometers'], variable));
+      trip['cost'] = totalOf([costs.last]);
       trip['profit'] = minus(trip['amount'], trip['cost']);
     }
     final revenue = sumAmounts(_tripsOf(shift).map((trip) => trip['amount'] as String));
@@ -394,14 +411,15 @@ class _Projection {
     final panel = end == null ? driven : '${end - (shift['startOdometer'] as int)}';
     // O painel não mostra os metros: a soma das corridas pode passar dele.
     final kilometers = toParts(panel) < toParts(driven) ? driven : panel;
-    final cost = costOf(kilometers, perKm);
+    final emptyKilometers = subtractQuantities(kilometers, driven);
+    final cost = totalOf([...costs, times(emptyKilometers, empty.perKm)]);
     shift.addAll({
       'revenue': revenue,
       'kilometers': kilometers,
-      'emptyKilometers': end == null ? null : subtractQuantities(kilometers, driven),
+      'emptyKilometers': end == null ? null : emptyKilometers,
       'cost': cost,
       'profit': minus(revenue, cost),
-      'leftover': minus(revenue, costOf(kilometers, variable)),
+      'leftover': minus(revenue, totalOf([...variables, times(emptyKilometers, empty.variable)])),
     });
   }
 

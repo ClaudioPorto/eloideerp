@@ -57,7 +57,7 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   };
   await drive(start, minutesAgo(8), 50_000, '460');
   await drive(minutesAgo(7), minutesAgo(6), 50_100, '160');
-  await create('driver-shifts', {
+  const openId = await create('driver-shifts', {
     ...{ id: randomUUID(), vehicleId, odometer: 50_200, startedAt: minutesAgo(5) },
   });
 
@@ -110,4 +110,30 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   await expectAccessible(page);
   await page.getByRole('link', { name: 'Ver no Financeiro' }).click();
   await expect(page).toHaveURL(`/financeiro?mes=${day.slice(0, 7)}`);
+
+  // O gás é o padrão do turno; ele acabou, e a corrida com gasolina não pagou o custo.
+  const fuels = [
+    { fuel: 'GASOLINE', consumption: '10', fuelPrice: '6' },
+    { fuel: 'GAS', consumption: '12', fuelPrice: '4.8' },
+  ];
+  const updated = await page.request.patch(`/api/v1/${base}/vehicles/${vehicleId}`, {
+    data: { fuels },
+    headers: { Origin: 'http://localhost:3000' },
+  });
+  expect(updated.ok(), await updated.text()).toBe(true);
+  await post(page, `${base}/driver-shifts/${openId}/trips`, {
+    ...{ id: randomUUID(), occurredAt: minutesAgo(4), amount: '32', kilometers: '10' },
+    fuel: 'GAS',
+  });
+  await post(page, `${base}/driver-shifts/${openId}/trips`, {
+    ...{ id: randomUUID(), occurredAt: minutesAgo(3), amount: '5', kilometers: '10' },
+    fuel: 'GASOLINE',
+  });
+  await page.goto(`/vendas/turnos/${openId}`);
+  const trips = page.getByRole('table', { name: 'Corridas' }).getByRole('row');
+  await expect(trips.filter({ hasText: 'Gás (GNV)' })).toContainText('R$ 3,20');
+  const loss = trips.filter({ hasText: 'Gasolina' });
+  await expect(loss).toContainText('R$ 0,50');
+  await expect(loss).toContainText(/Prejuízo de R\$\s\d/);
+  await expectAccessible(page);
 });
