@@ -211,6 +211,7 @@ enum AuditAction {
   OWNER_PAY_CHANGED
   RESERVE_USED
   RESERVE_RELEASED
+  PROFIT_GOAL_CHANGED
 
   @@map("audit_action")
   @@schema("public")
@@ -290,6 +291,7 @@ model Company {
   purchaseInvoices     PurchaseInvoice[]
   vehicles             Vehicle[]
   driverGoal           DriverGoal?
+  profitGoal ProfitGoal?
   appointments         Appointment[]
   agreements           Agreement[]
   commissionPayments   CommissionPayment[]
@@ -855,6 +857,8 @@ model Product {
   price           Decimal?              @db.Decimal(15, 2)
   /// Quanto custa para a empresa. Nulo usa o preço do fornecedor principal. Com receita, não conta.
   cost            Decimal?              @db.Decimal(15, 2)
+  /// Lucro desejado, em % sobre o custo. Nulo usa o da empresa, em `profit_goal`.
+  profitPercent   Decimal?              @map("profit_percent") @db.Decimal(6, 2)
   /// Em que o preço, a receita e o estoque são contados.
   unit            ProductUnit           @default(UNIT)
   /// Quanto há em cada unidade, como 0,3 litro. Só para o que é contado em unidades.
@@ -1960,6 +1964,21 @@ model DriverGoal {
 
   @@id([tenantId, companyId])
   @@map("driver_goal")
+  @@schema("public")
+}
+
+/// Quanto a empresa quer ganhar além do que gasta. Vale para tudo o que ela vende.
+model ProfitGoal {
+  tenantId      String   @map("tenant_id") @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  /// Em % sobre o custo: com 30, o que custa R$ 1,00 é vendido por R$ 1,30.
+  profitPercent Decimal  @map("profit_percent") @db.Decimal(6, 2)
+  /// Quantas horas trabalha por dia, para saber o ganho por hora. Nulo se não informou.
+  hoursPerDay   Decimal? @map("hours_per_day") @db.Decimal(4, 2)
+  company       Company  @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, companyId])
+  @@map("profit_goal")
   @@schema("public")
 }
 

@@ -425,6 +425,7 @@ export class Person {
       .put(`${path}/driver-goal`)
       .send({ monthlyIncome: '4000', daysPerMonth: 24 })
       .expect(200);
+    await this.http.put(`${path}/profit-goal`).send({ profitPercent: '30' }).expect(200);
     await this.http
       .put(`${path}/owner-pay`)
       .send({

@@ -50,6 +50,7 @@ export const EXPORTED_TABLES = {
   driver_shift: 'Turnos de quem dirige, com horário de início e de fim e o custo por km.',
   driver_trip: 'Corridas de cada turno, com horário, valor e km.',
   driver_goal: 'O seu salário por mês e em quantos dias você trabalha.',
+  profit_goal: 'O lucro que você quer sobre o custo e quantas horas trabalha por dia.',
   owner_pay: 'O dono como colaborador: quem é e em que dia recebe.',
   reserve_movement: 'O que foi guardado para o 13º, as férias e o DAS do dono, e o que foi usado.',
   appointment: 'Compromissos da agenda, com cliente, horário, local e valor.',

@@ -922,3 +922,27 @@ const logToView = (log: LogWithRelated) => ({
       ? { entryId: log.expenseEntryId, titleId: log.expenseTitleId }
       : null,
 });
+
+/**
+ * O custo por km de cada veículo ativo, com os km de um ano e se o salário do dono já está nele. O
+ * principal vem primeiro.
+ */
+export async function kilometerCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
+  const vehicles = await tx.vehicle.findMany({
+    where: { tenantId, companyId, archivedAt: null },
+    include: RELATED,
+    orderBy: [{ isMain: 'desc' }, { name: 'asc' }, { id: 'asc' }],
+  });
+  const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
+  const pay = await payFor(tx, { tenantId, companyId }, vehicles);
+  return vehicles.map((vehicle) => {
+    const { perKm, fixed } = costsOf(vehicle, products, pay);
+    const kilometers = fixed?.kilometers ?? measuredYearlyKm(readingsOf(vehicle));
+    return {
+      ...{ id: vehicle.id, name: vehicle.name, isMain: vehicle.isMain, costPerKm: perKm },
+      yearlyKm: kilometers === null ? null : new Prisma.Decimal(kilometers),
+      hasSalary:
+        vehicle.includesSalary || vehicle.extraCosts.some(({ name }) => name === TYPED_SALARY),
+    };
+  });
+}

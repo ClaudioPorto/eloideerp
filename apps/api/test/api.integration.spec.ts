@@ -103,6 +103,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/products/{productId}/stock-movements',
       '/v1/companies/{companyId}/products/{productId}/suppliers/{contactId}',
       '/v1/companies/{companyId}/profiles',
+      '/v1/companies/{companyId}/profit-goal',
       '/v1/companies/{companyId}/purchase-invoices',
       '/v1/companies/{companyId}/purchase-invoices/{invoiceId}',
       '/v1/companies/{companyId}/purchase-invoices/{invoiceId}/cancellation',
