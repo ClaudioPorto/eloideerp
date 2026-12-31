@@ -573,13 +573,14 @@ class Workspace {
     'odometer': odometer,
   }, title: 'Início do turno, ${vehicle.name}');
 
+  /// Começa onde o painel parou. Sem `fuel`, vale o do turno.
   Future<bool> addTrip(
     Shift shift, {
     required String id,
     required DateTime occurredAt,
     required String amount,
-    required int startOdometer,
     required int endOdometer,
+    Fuel? fuel,
   }) => _submit(
     OperationType.driverTrip,
     'driver-shifts/${shift.id}/trips',
@@ -587,8 +588,9 @@ class Workspace {
       'id': id,
       'occurredAt': _instant(occurredAt),
       'amount': amount,
-      'kilometers': '${endOdometer - startOdometer}',
+      'kilometers': '${endOdometer - shift.lastOdometer}',
       'endOdometer': endOdometer,
+      'fuel': ?fuel?.code,
     },
     title: 'Corrida, ${shift.vehicle.name}',
     amount: amount,
@@ -604,13 +606,12 @@ class Workspace {
   );
 
   /// Fecha e registra a receita, já recebida em `accountId` ou a receber em `dueDate`. `income` só é
-  /// nulo se não houve corrida. `fuel` é o que mais se usou; sem ele, continua o da abertura.
+  /// nulo se não houve corrida.
   Future<bool> closeShift(
     Shift shift, {
     required String id,
     required DateTime endedAt,
     required int odometer,
-    Fuel? fuel,
     required ({String categoryId, String? accountId, DateTime? dueDate})? income,
   }) => _submit(
     OperationType.driverShiftClosing,
@@ -619,7 +620,6 @@ class Workspace {
       'id': id,
       'endedAt': _instant(endedAt),
       'odometer': odometer,
-      'fuel': ?fuel?.code,
       'income': income == null
           ? null
           : {

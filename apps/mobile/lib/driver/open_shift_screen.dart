@@ -75,7 +75,7 @@ class _OpenShiftScreenState extends State<OpenShiftScreen> {
         ),
         if (_vehicle.fuels.length > 1)
           ShiftFuelField(
-            label: 'Vai rodar com qual combustível?',
+            label: 'Qual é o combustível padrão deste turno?',
             vehicle: _vehicle,
             value: _fuel,
             onChanged: (fuel) => setState(() => _fuel = fuel),

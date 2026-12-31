@@ -1106,20 +1106,19 @@ void main() {
     }
 
     Shift shift() => driver.workspace!.shifts.single;
-    Future<void> ride(String amount, int from, int to) => driver.workspace!.addTrip(
+    Future<void> ride(String amount, int to, {Fuel? fuel}) => driver.workspace!.addTrip(
       shift(),
       id: id(),
       occurredAt: DateTime.now(),
       amount: amount,
-      startOdometer: from,
       endOdometer: to,
+      fuel: fuel,
     );
-    Future<void> close(int odometer, {Fuel? fuel}) => driver.workspace!.closeShift(
+    Future<void> close(int odometer) => driver.workspace!.closeShift(
       shift(),
       id: id(),
       endedAt: DateTime.now(),
       odometer: odometer,
-      fuel: fuel,
       income: (categoryId: income, accountId: bank.id, dueDate: null),
     );
     await drive((workspace) async {
@@ -1131,12 +1130,13 @@ void main() {
         odometer: 50510,
         fuel: Fuel.ethanol,
       );
-      await ride('32.50', 50510, 50523);
-      await ride('18', 50530, 50537);
+      await ride('32.50', 50523);
+      // Com gasolina, que tem outro custo por km.
+      await ride('18', 50537, fuel: Fuel.gasoline);
     });
     expect(shift().lastOdometer, 50537);
     await drive((workspace) async {
-      await ride('90', 50537, 50538);
+      await ride('90', 50538);
       await workspace.undoTrip(shift(), shift().trips.last);
       await close(50550);
     });
@@ -1147,9 +1147,8 @@ void main() {
     // Reabrir estorna, e fechar de novo registra a certa.
     await drive((workspace) async {
       await workspace.reopenShift(shift());
-      await ride('9.50', 50550, 50553);
-      // Rodou mais com gasolina, que tem outro custo por km.
-      await close(50560, fuel: Fuel.gasoline);
+      await ride('9.50', 50553, fuel: Fuel.ethanol);
+      await close(50560);
     });
     final incomes = (await refresh()).summary!.entries.where(
       (entry) => entry.description.startsWith('Corridas do turno'),

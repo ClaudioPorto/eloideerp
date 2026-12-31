@@ -12,6 +12,12 @@ String formatDriven(String kilometers) => formatStock(kilometers, Unit.kilometer
 /// "18:10", no horário do aparelho.
 String formatTime(DateTime moment) => formatMoment(moment).split(', ').last;
 
+String describeProfit(String profit) =>
+    '${profitLabel(profit)} de ${formatReais(withoutSign(profit))}';
+
+/// Vermelho no prejuízo. `null` deixa a cor de sempre.
+Color? lossColor(String? profit) => profit != null && isLoss(profit) ? Brand.acao : null;
+
 /// Quando o lucro não aparece, por falta do custo.
 const _noCost =
     'Para ver o lucro, informe no site o consumo e o preço do combustível deste veículo.';
@@ -40,8 +46,18 @@ class ShiftResult extends StatelessWidget {
       if (shift.cost case final cost?)
         Amount('Custo dos km', cost, icon: Icons.south_east, color: Brand.acao),
       if (shift.profit case final profit?)
-        Amount('Lucro', profit, icon: Icons.balance, strong: true),
-      if (shift.fuel case final fuel?) ItemLine('Combustível', fuel.title),
+        Amount(
+          profitLabel(profit),
+          withoutSign(profit),
+          icon: Icons.balance,
+          valueColor: lossColor(profit),
+          strong: true,
+        ),
+      if (shift.fuels case final fuels when fuels.isNotEmpty)
+        ItemLine(
+          fuels.length == 1 ? 'Combustível' : 'Combustíveis',
+          fuels.map((fuel) => fuel.title).join(', '),
+        ),
       ItemLine(shift.isOpen ? 'Rodados em corridas' : 'Rodados', formatDriven(shift.kilometers)),
       if (shift.emptyKilometers case final empty?) ItemLine('Sem passageiro', formatDriven(empty)),
       ...actions,
@@ -143,20 +159,30 @@ class GoalCard extends StatelessWidget {
   ];
 }
 
+/// Uma corrida, com o que cada km dela pagou. Fica em vermelho se não pagou o custo.
 class TripRow extends StatelessWidget {
-  const TripRow(this.trip, {super.key, this.onTap});
+  const TripRow(this.trip, {super.key, this.showFuel = false, this.onTap});
 
   final Trip trip;
+
+  /// Só faz falta quando o turno usou mais de um.
+  final bool showFuel;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Item(
     title: '${formatTime(trip.occurredAt)}, ${formatDriven(trip.kilometers)}',
     detail: [
-      if (trip.profit case final profit?) 'Lucro de ${formatReais(profit)}',
+      if (trip.profit case final profit?) describeProfit(profit),
+      if (trip.fuel case final fuel? when showFuel) fuel.title,
       if (trip.unsent) unsentNote,
     ].join('. '),
     value: formatReais(trip.amount),
+    valueNote: switch (averagePerKm(trip.amount, trip.kilometers)) {
+      final average? => '${formatReais(average)} por km',
+      null => null,
+    },
+    color: lossColor(trip.profit),
     onTap: onTap,
   );
 }

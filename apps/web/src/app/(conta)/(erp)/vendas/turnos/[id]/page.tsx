@@ -7,11 +7,12 @@ import { DataTable } from '../../../../../../components/data-table';
 import { PageHeader } from '../../../../../../components/page-header';
 import { Panel } from '../../../../../../components/panel';
 import { PanelRow } from '../../../../../../components/panel-row';
+import { ProfitAmount } from '../../../../../../components/profit-amount';
 import { SummaryList, TotalBox } from '../../../../../../components/summary';
 import { linkClass } from '../../../../../../components/ui';
 import { formatDate, timeInBrazil, todayInBrazil } from '../../../../../../lib/dates';
-import { dayOf } from '../../../../../../lib/driving';
-import { formatReais } from '../../../../../../lib/money';
+import { amountPerKm, dayOf, fuelsOf } from '../../../../../../lib/driving';
+import { formatReais, toCents } from '../../../../../../lib/money';
 import { type DriverShift, getDriverShift } from '../../../../../../lib/session';
 import { formatKm, formatUnitCost, FUELS } from '../../../../../../lib/vehicles';
 import { requireWorkspace } from '../../../../../../lib/workspace';
@@ -35,9 +36,9 @@ export default async function ShiftPage({ params }: PageProps<'/vendas/turnos/[i
         title={`Turno de ${formatDate(dayOf(shift))}`}
         parent={{ href: `/vendas/turnos?mes=${month}`, label: 'Turnos' }}
       >
-        {[shift.vehicle.name, shift.fuel && FUELS[shift.fuel].name, hours(shift)]
-          .filter(Boolean)
-          .join(' · ')}
+        {[shift.vehicle.name, ...fuelsOf(shift).map((fuel) => FUELS[fuel].name), hours(shift)].join(
+          ' · ',
+        )}
       </PageHeader>
       <PanelRow layout="pair">
         <Panel icon={ReceiptText} title="Resultado">
@@ -69,6 +70,8 @@ function hours(shift: DriverShift) {
 
 function Result({ shift }: { shift: DriverShift }) {
   const { status, revenue, cost, costPerKm, profit, leftover, sale } = shift;
+  const isMixed = shift.trips.some(({ fuel }) => fuel !== shift.fuel);
+  const isLoss = profit !== null && toCents(profit) < 0n;
   return (
     <>
       {status === 'OPEN' && (
@@ -80,10 +83,14 @@ function Result({ shift }: { shift: DriverShift }) {
         items={[
           ['Recebido', formatReais(revenue)],
           ...(cost !== null && costPerKm !== null
-            ? ([[`Custo dos km, a ${formatUnitCost(costPerKm)} cada`, formatReais(cost)]] as [
-                string,
-                string,
-              ][])
+            ? ([
+                [
+                  isMixed
+                    ? 'Custo dos km, com o combustível de cada corrida'
+                    : `Custo dos km, a ${formatUnitCost(costPerKm)} cada`,
+                  formatReais(cost),
+                ],
+              ] as [string, string][])
             : []),
           ...(leftover !== null
             ? ([['Sobrou depois do combustível e do desgaste', formatReais(leftover)]] as [
@@ -103,9 +110,9 @@ function Result({ shift }: { shift: DriverShift }) {
         </p>
       ) : (
         <TotalBox
-          label="Lucro"
-          value={formatReais(profit)}
-          tone={Number(profit) < 0 ? 'action' : 'success'}
+          label={isLoss ? 'Prejuízo' : 'Lucro'}
+          value={formatReais(isLoss ? profit.slice(1) : profit)}
+          tone={isLoss ? 'action' : 'success'}
         />
       )}
       {sale && (
@@ -139,6 +146,7 @@ const Mileage = ({ shift }: { shift: DriverShift }) => (
 
 function Trips({ shift }: { shift: DriverShift }) {
   const day = dayOf(shift);
+  const isMixed = fuelsOf(shift).length > 1;
   return (
     <section aria-labelledby="corridas" className="flex flex-col gap-3">
       <h2 id="corridas" className="text-xl font-semibold">
@@ -151,27 +159,32 @@ function Trips({ shift }: { shift: DriverShift }) {
         columns={[
           { key: 'time', label: 'Hora', sorts: true },
           { key: 'kilometers', label: 'Km', sorts: true, numeric: true },
+          ...(isMixed ? [{ key: 'fuel', label: 'Combustível' }] : []),
           { key: 'amount', label: 'Valor', sorts: true, numeric: true },
+          { key: 'perKm', label: 'Valor por km', sorts: true, numeric: true },
           { key: 'cost', label: 'Custo', numeric: true },
           { key: 'profit', label: 'Lucro', sorts: true, numeric: true },
         ]}
         empty="Nenhuma corrida neste turno."
-        rows={shift.trips.map(({ id, occurredAt, kilometers, amount, cost, profit }) => ({
+        rows={shift.trips.map(({ id, occurredAt, kilometers, amount, fuel, cost, profit }) => ({
           id,
           search: clock(occurredAt, day),
           sort: {
             time: occurredAt,
             kilometers: Number(kilometers),
             amount: Number(amount),
+            perKm: Number(amount) / Number(kilometers),
             profit: profit === null ? null : Number(profit),
           },
           filters: {},
           cells: {
             time: clock(occurredAt, day),
             kilometers: formatKm(kilometers),
+            fuel: fuel && FUELS[fuel].name,
             amount: formatReais(amount),
+            perKm: formatReais(amountPerKm(amount, kilometers)),
             cost: cost === null ? null : formatReais(cost),
-            profit: profit === null ? null : formatReais(profit),
+            profit: profit === null ? null : <ProfitAmount value={profit} />,
           },
         }))}
       />

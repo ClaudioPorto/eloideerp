@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:eloide_mobile/driver/driver_app.dart';
 import 'package:eloide_mobile/driver/shift.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
-import 'package:eloide_mobile/vehicles.dart' show Fuel;
+import 'package:eloide_mobile/theme.dart' show Brand;
+import 'package:eloide_mobile/vehicles.dart' show Fuel, VehicleFuel;
 import 'package:eloide_mobile/widgets/cards.dart' show Amount;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -123,8 +124,10 @@ void main() {
     expect(find.text('Turno aberto'), findsOneWidget);
 
     await tap(tester, find.byType(FloatingActionButton));
-    // Começa de onde o painel parou.
-    expect(find.widgetWithText(TextFormField, '50.010'), findsOneWidget);
+    // Começa sempre de onde o painel parou.
+    expect(find.text('Km no começo'), findsOneWidget);
+    expect(find.text('50.010\u00A0km'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNWidgets(2));
     await tester.enterText(field('Km no fim'), '50.010');
     await tap(tester, button('Registrar corrida'));
     expect(find.text('Precisa ser maior que o km do começo.'), findsOneWidget);
@@ -136,9 +139,10 @@ void main() {
     // 13 km × 0,972 = 12,636.
     expect(find.text('R\$\u00A019,36'), findsOneWidget);
     // Sem o seguro e o IPVA, 13 × 0,672 = 8,74: já estão nas contas.
-    expect(find.textContaining('As contas do dia estão pagas.'), findsOneWidget);
+    await reveal(tester, find.textContaining('As contas do dia estão pagas.'));
     await expectAccessible(tester);
 
+    await reveal(tester, button('Fechar turno'), up: true);
     await tap(tester, button('Fechar turno'));
     await tester.enterText(field('Km do painel agora'), '50.030');
     expect(find.textContaining('Você fez R\$\u00A032,00'), findsOneWidget);
@@ -177,7 +181,9 @@ void main() {
     expect(api.sync.unsent, isEmpty);
   });
 
-  testWidgets('escolhe o combustível do turno, e o custo é o dele', (tester) async {
+  testWidgets('escolhe o combustível do turno e o de cada corrida, e o custo é o de cada um', (
+    tester,
+  ) async {
     final fuels = [
       {
         ...fuel('GASOLINE', consumption: '10', price: '6', costPerKm: '0.6', saving: '0'),
@@ -220,16 +226,42 @@ void main() {
     // 10 km × 0,70.
     expect(find.text('R\$\u00A025,00'), findsOneWidget);
 
-    await tap(tester, button('Fechar turno'));
-    await tester.enterText(field('Km do painel agora'), '50.030');
+    // O gás acabou, e a gasolina custa mais do que esta corrida paga: 5,00 − 10 × 0,90.
+    await tap(tester, find.byType(FloatingActionButton));
+    await tester.enterText(field('Km no fim'), '50.030');
+    await tester.enterText(field('Quanto você recebe (R\$)'), '5');
     await tap(tester, find.text('Gasolina'));
     await expectAccessible(tester);
+    await tap(tester, button('Registrar corrida'));
+    await reveal(tester, button('Ver as 2 corridas'));
+    await tap(tester, button('Ver as 2 corridas'));
+    expect(find.text('Gás (GNV), Gasolina'), findsOneWidget);
+    // 37,00 − 7,00 − 9,00.
+    expect(find.text('R\$\u00A021,00'), findsOneWidget);
+    expect(find.textContaining('Lucro de R\$\u00A025,00. Gás (GNV)'), findsOneWidget);
+    expect(find.textContaining('R\$\u00A03,20 por km', findRichText: true), findsOneWidget);
+    expect(find.textContaining('R\$\u00A00,50 por km', findRichText: true), findsOneWidget);
+    Color? colorOf(String text) => tester.widget<Text>(find.textContaining(text)).style?.color;
+    expect(colorOf('Prejuízo de R\$\u00A04,00. Gasolina'), Brand.acao);
+    expect(colorOf('Lucro de'), isNull);
+    await expectAccessible(tester);
+
+    // A próxima volta ao padrão do turno.
+    await reveal(tester, button('Nova corrida'), up: true);
+    await tap(tester, button('Nova corrida'));
+    final radios = tester.widget<RadioGroup<VehicleFuel>>(find.byType(RadioGroup<VehicleFuel>));
+    expect(radios.groupValue?.fuel, Fuel.gas);
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
+    await tester.pumpAndSettle();
+
+    await tap(tester, button('Fechar turno'));
+    await tester.enterText(field('Km do painel agora'), '50.040');
     await tap(tester, button('Fechar turno').last);
     final shift = api.sync.workspace!.shifts.first;
-    // 20 km × 0,90.
-    expect((shift.fuel, shift.profit, shift.leftover), (Fuel.gasoline, '14.00', '18.00'));
+    // Os 10 km sem passageiro são com o padrão: 21,00 − 7,00 e 37,00 − 5,00 − 7,00 − 5,00.
+    expect((shift.fuel, shift.profit, shift.leftover), (Fuel.gas, '14.00', '20.00'));
     final sent = [for (final operation in api.sync.unsent) operation.body['fuel']];
-    expect(sent, ['GAS', null, 'GASOLINE']);
+    expect(sent, ['GAS', 'GAS', 'GASOLINE', null]);
   });
 
   testWidgets('avisa da troca e registra sem internet, também durante o turno', (tester) async {
@@ -279,7 +311,6 @@ void main() {
       id: 'r2',
       occurredAt: DateTime.now(),
       amount: '10.00',
-      startOdometer: 50012,
       endOdometer: 50015,
     );
     await workspace.closeShift(

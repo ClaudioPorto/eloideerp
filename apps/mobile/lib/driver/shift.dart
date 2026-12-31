@@ -13,6 +13,7 @@ class Trip {
       amount = json['amount'],
       kilometers = json['kilometers'],
       endOdometer = json['endOdometer'],
+      fuel = _fuelOf(json),
       profit = json['profit'],
       unsent = json['unsent'] == true;
 
@@ -24,10 +25,18 @@ class Trip {
   /// Km do painel no fim, se foi informado.
   final int? endOdometer;
 
+  /// O usado nela. `null` nas antigas: era o do turno.
+  final Fuel? fuel;
+
   /// `null` se falta o custo do veículo.
   final String? profit;
   final bool unsent;
 }
+
+Fuel? _fuelOf(Json json) => switch (json['fuel']) {
+  final code? => Fuel.parse(code),
+  null => null,
+};
 
 /// Turno de quem dirige. Os números vêm da API ou, sem internet, da mesma conta feita no aparelho.
 class Shift {
@@ -35,10 +44,7 @@ class Shift {
     : id = json['id'],
       isOpen = json['status'] == 'OPEN',
       vehicle = Option.fromJson(json['vehicle']),
-      fuel = switch (json['fuel']) {
-        final code? => Fuel.parse(code),
-        null => null,
-      },
+      fuel = _fuelOf(json),
       startedAt = DateTime.parse(json['startedAt']),
       endedAt = DateTime.tryParse(json['endedAt'] ?? ''),
       startOdometer = json['startOdometer'],
@@ -59,7 +65,7 @@ class Shift {
   final bool isOpen;
   final Option vehicle;
 
-  /// O que vale no custo. `null` nos turnos antigos: era o mais usado do veículo.
+  /// O padrão das corridas e o que vale nos km sem passageiro. `null` nos turnos antigos: era o mais usado do veículo.
   final Fuel? fuel;
   final DateTime startedAt;
   final DateTime? endedAt;
@@ -82,6 +88,12 @@ class Shift {
 
   /// Receita menos combustível e desgaste. É o que se compara com a meta: as contas fazem parte dela.
   final String? leftover;
+
+  /// Os usados, a começar pelo do turno.
+  Set<Fuel> get fuels => {
+    if (trips.isEmpty || trips.any((trip) => (trip.fuel ?? fuel) == fuel)) ?fuel,
+    for (final trip in trips) ?trip.fuel,
+  };
 
   /// Onde o painel estava no fim da última corrida.
   int get lastOdometer =>
@@ -141,6 +153,13 @@ class Goal {
   /// cadastro o combustível ou os km do dia.
   final ({int kilometers, String cost, String revenue})? driving;
 }
+
+bool isLoss(String profit) => toCents(profit) < BigInt.zero;
+
+String profitLabel(String profit) => isLoss(profit) ? 'Prejuízo' : 'Lucro';
+
+/// O nome já diz se é prejuízo.
+String withoutSign(String amount) => fromCents(toCents(amount).abs());
 
 /// Quanto entrou em cada km. `null` sem km.
 String? averagePerKm(String revenue, String kilometers) {

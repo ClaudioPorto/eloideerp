@@ -182,7 +182,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       shift,
       title: 'Turno aberto',
       actions: [
-        if (shift.trips.lastOrNull case final last?) TripRow(last),
+        if (shift.trips.lastOrNull case final last?)
+          TripRow(last, showFuel: shift.fuels.length > 1),
         OutlinedButton(
           onPressed: () =>
               _open((workspace) => CloseShiftScreen(workspace: workspace, shift: shift)),
@@ -252,9 +253,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     detail: [
       if (shift.isOpen) 'Aberto',
       formatDriven(shift.kilometers),
-      if (shift.profit case final profit?) 'Lucro de ${formatReais(profit)}',
+      if (shift.profit case final profit?) describeProfit(profit),
     ].join('. '),
     value: formatReais(shift.revenue),
+    color: lossColor(shift.profit),
     onTap: () => _details(shift),
   );
 }

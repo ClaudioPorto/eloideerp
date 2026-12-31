@@ -22,6 +22,7 @@ import { Chip, type Tone } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Panel } from '../../../../../components/panel';
 import { PanelRow } from '../../../../../components/panel-row';
+import { ProfitAmount } from '../../../../../components/profit-amount';
 import { ProfitPanel } from '../../../../../components/profit-panel';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
@@ -43,6 +44,7 @@ import {
   type DrivingGroup,
   type DrivingTotals,
   groupShifts,
+  fuelsOf,
   receivedPerKm,
   splitAmongBills,
   targetGap,
@@ -543,7 +545,7 @@ function ShiftList({ shifts, month }: { shifts: DriverShift[]; month: string }) 
         ]}
         empty={`Nenhum turno em ${formatMonth(month)}. Abra o turno e registre as corridas no app oMotora: elas aparecem aqui.`}
         rows={shifts.map((shift) => {
-          const { id, vehicle, fuel, startedAt, trips, kilometers, revenue, cost, profit, status } =
+          const { id, vehicle, startedAt, trips, kilometers, revenue, cost, profit, status } =
             shift;
           const start = startText(shift);
           return {
@@ -559,12 +561,12 @@ function ShiftList({ shifts, month }: { shifts: DriverShift[]; month: string }) 
             filters: { vehicle: [vehicle.id], status: [status] },
             cells: {
               start,
-              vehicle: fuel ? `${vehicle.name}, ${FUELS[fuel].name}` : vehicle.name,
+              vehicle: [vehicle.name, ...fuelsOf(shift).map((used) => FUELS[used].name)].join(', '),
               trips: trips.length,
               kilometers: formatKm(kilometers),
               revenue: formatReais(revenue),
               cost: cost === null ? null : formatReais(cost),
-              profit: reaisOr(profit),
+              profit: profit === null ? MISSING_FUEL : <ProfitAmount value={profit} />,
               status: (
                 <Chip dot tone={status === 'OPEN' ? 'warning' : 'success'}>
                   {STATUSES[status]}

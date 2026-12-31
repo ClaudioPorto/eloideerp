@@ -291,7 +291,7 @@ model Company {
   purchaseInvoices     PurchaseInvoice[]
   vehicles             Vehicle[]
   driverGoal           DriverGoal?
-  profitGoal ProfitGoal?
+  profitGoal           ProfitGoal?
   appointments         Appointment[]
   agreements           Agreement[]
   commissionPayments   CommissionPayment[]
@@ -1929,22 +1929,28 @@ model DriverShift {
 
 /// Corrida de um turno. Não guarda de onde nem para onde foi.
 model DriverTrip {
-  tenantId    String      @map("tenant_id") @db.Uuid
+  tenantId          String       @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não registre duas vezes.
-  id          String      @db.Uuid
-  companyId   String      @map("company_id") @db.Uuid
-  shiftId     String      @map("shift_id") @db.Uuid
-  occurredAt  DateTime    @map("occurred_at") @db.Timestamptz(3)
+  id                String       @db.Uuid
+  companyId         String       @map("company_id") @db.Uuid
+  shiftId           String       @map("shift_id") @db.Uuid
+  occurredAt        DateTime     @map("occurred_at") @db.Timestamptz(3)
   /// Quanto a pessoa recebe por ela.
-  amount      Decimal     @db.Decimal(15, 2)
-  kilometers  Decimal     @db.Decimal(9, 3)
+  amount            Decimal      @db.Decimal(15, 2)
+  kilometers        Decimal      @db.Decimal(9, 3)
   /// Km do painel no fim, se a pessoa o informou.
-  endOdometer Int?        @map("end_odometer")
-  cancelledAt DateTime?   @map("cancelled_at") @db.Timestamptz(3)
-  createdBy   String      @map("created_by") @db.Uuid
-  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  shift       DriverShift @relation(fields: [tenantId, companyId, shiftId], references: [tenantId, companyId, id], onDelete: Restrict, map: "driver_trip_shift_fkey")
-  author      User        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  endOdometer       Int?         @map("end_odometer")
+  /// O usado nela. Nulo nas antigas: vale o do turno.
+  fuel              VehicleFuel?
+  /// Custo de cada km com esse combustível, guardado ao fechar o turno.
+  costPerKm         Decimal?     @map("cost_per_km") @db.Decimal(15, 6)
+  /// Só combustível e desgaste, para comparar com a meta.
+  variableCostPerKm Decimal?     @map("variable_cost_per_km") @db.Decimal(15, 6)
+  cancelledAt       DateTime?    @map("cancelled_at") @db.Timestamptz(3)
+  createdBy         String       @map("created_by") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  shift             DriverShift  @relation(fields: [tenantId, companyId, shiftId], references: [tenantId, companyId, id], onDelete: Restrict, map: "driver_trip_shift_fkey")
+  author            User         @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@id([tenantId, id])
   @@index([tenantId, shiftId])

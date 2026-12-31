@@ -1,11 +1,22 @@
 import { addDays, todayInBrazil } from './dates';
 import { formatReais, subtractAmounts, sumAmounts, toAmount, toCents } from './money';
 import type { DriverGoal, DriverShift, RecurringTitle } from './session';
-import { fromParts, toParts } from './stock';
+import { divideToEven, fromParts, toParts } from './stock';
 
 /** Dia de trabalho de um turno: aquele em que ele começou, no horário de Brasília. */
 export const dayOf = ({ startedAt }: Pick<DriverShift, 'startedAt'>) =>
   todayInBrazil(new Date(startedAt));
+
+/** Combustíveis usados em um turno, a começar pelo padrão dele. */
+export const fuelsOf = ({ fuel, trips }: DriverShift) => {
+  const used = trips.map((trip) => trip.fuel ?? fuel);
+  const first = trips.length === 0 || used.includes(fuel) ? [fuel] : [];
+  return [...new Set([...first, ...used])].filter((item) => item !== null);
+};
+
+/** Quanto uma corrida pagou por km, com o meio centavo arredondado para o par. */
+export const amountPerKm = (amount: string, kilometers: string): string =>
+  toAmount(divideToEven(toCents(amount) * toParts('1'), toParts(kilometers)));
 
 export interface DrivingTotals {
   shifts: number;

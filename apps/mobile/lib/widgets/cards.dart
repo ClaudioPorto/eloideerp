@@ -65,12 +65,21 @@ class ItemLine extends StatelessWidget {
 
 /// Rótulo e valor em reais.
 class Amount extends StatelessWidget {
-  const Amount(this.label, this.value, {super.key, this.icon, this.color, this.strong = false});
+  const Amount(
+    this.label,
+    this.value, {
+    super.key,
+    this.icon,
+    this.color,
+    this.valueColor,
+    this.strong = false,
+  });
 
   final String label;
   final String value;
   final IconData? icon;
   final Color? color;
+  final Color? valueColor;
   final bool strong;
 
   @override
@@ -85,6 +94,7 @@ class Amount extends StatelessWidget {
             Text(
               formatReais(value),
               style: TextStyle(
+                color: valueColor,
                 fontSize: strong ? 18 : 16,
                 fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
               ),
@@ -105,6 +115,7 @@ class Item extends StatelessWidget {
     this.value,
     this.valueNote,
     this.alert = false,
+    this.color,
     this.onTap,
   });
 
@@ -115,6 +126,9 @@ class Item extends StatelessWidget {
   /// O que o valor é, quando a lista mistura os dois.
   final String? valueNote;
   final bool alert;
+
+  /// Da linha inteira.
+  final Color? color;
   final VoidCallback? onTap;
 
   @override
@@ -122,8 +136,8 @@ class Item extends StatelessWidget {
     final label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: const TextStyle(fontSize: 16)),
-        Text(detail, style: TextStyle(fontSize: 13, color: alert ? Brand.acao : null)),
+        Text(title, style: TextStyle(fontSize: 16, color: color)),
+        Text(detail, style: TextStyle(fontSize: 13, color: alert ? Brand.acao : color)),
       ],
     );
     final content = switch (value) {
@@ -142,7 +156,7 @@ class Item extends StatelessWidget {
             ],
           ),
           textAlign: TextAlign.end,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: color),
         ),
       ),
     };
