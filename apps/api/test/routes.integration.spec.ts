@@ -18,7 +18,12 @@ const PUBLIC = [
   'GET /v1/health/errors',
   'GET /v1/health/live',
   'GET /v1/health/ready',
+  // Exige a assinatura do Stripe no lugar da sessão.
+  'POST /v1/stripe-notices',
 ];
+
+/** Rotas de quem administra o EloideERP, que não dependem de um cliente. */
+const ADMIN = '/v1/admin/';
 
 /** Conferem o corpo antes da sessão; com um corpo válido, também a exigem. */
 const BODY_FIRST: Record<string, object> = {
@@ -736,8 +741,25 @@ it('sem sessão, só as rotas públicas respondem', async () => {
   expect(open.sort()).toEqual(PUBLIC.sort());
 });
 
+it('o dono de uma empresa não entra em nenhuma rota de administração', async () => {
+  const person = await new Person(test).join();
+  const { tenantId } = await person.registerCompany();
+  const admin = routes.filter(({ path }) => path.startsWith(ADMIN));
+  expect(admin.length).toBeGreaterThan(0);
+  for (const { method, path, key } of admin) {
+    const { status, body } = await send(person, method, path.replace(/:\w+/g, tenantId));
+    expect({ key, status, code: body.code }).toEqual({
+      key,
+      status: 403,
+      code: 'PERMISSION_DENIED',
+    });
+  }
+});
+
 it('toda rota que recebe um identificador tem um pedido de teste', () => {
-  const withParameter = routes.filter(({ path }) => path.includes(':')).map(({ key }) => key);
+  const withParameter = routes
+    .filter(({ path }) => path.includes(':') && !path.startsWith(ADMIN))
+    .map(({ key }) => key);
   expect(Object.keys(REQUESTS).sort()).toEqual(withParameter.sort());
 });
 

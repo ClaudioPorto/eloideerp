@@ -6,6 +6,7 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
+import { addDays, endOfDay, todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { MembershipsService } from '../access/memberships.service.ts';
 
 const BASE_CAPABILITIES: Capability[] = ['COMPANY', 'FINANCIAL', 'FISCAL'];
@@ -23,12 +24,45 @@ function ownTenantId(userId: string): string {
   return bytes.toString('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
+/** Quem cadastrou a empresa e desde quando, para quem administra o sistema. */
+export interface CustomerRecord {
+  tenantId: string;
+  createdAt: Date;
+  owner: { name: string; email: string } | null;
+  deletionRequestedAt: Date | null;
+}
+
 @Injectable()
 export class TenantsService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(MembershipsService) private readonly memberships: MembershipsService,
   ) {}
+
+  /** Todos os clientes, do mais novo ao mais antigo, ou só um. `tx` vem de `withPlatformAdmin`. */
+  async listForAdmin(tx: TenantTransaction, tenantId?: string): Promise<CustomerRecord[]> {
+    const tenants = await tx.tenant.findMany({
+      ...(tenantId && { where: { id: tenantId } }),
+      select: {
+        id: true,
+        createdAt: true,
+        memberships: {
+          where: { role: 'OWNER' },
+          select: { user: { select: { name: true, email: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+        deletionRequests: { where: { cancelledAt: null }, select: { requestedAt: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return tenants.map(({ id, createdAt, memberships, deletionRequests }) => ({
+      tenantId: id,
+      createdAt,
+      owner: memberships[0]?.user ?? null,
+      deletionRequestedAt: deletionRequests[0]?.requestedAt ?? null,
+    }));
+  }
 
   /**
    * Cria o tenant do usuário, com ele como dono, e executa `work` na mesma transação:
@@ -43,12 +77,20 @@ export class TenantsService {
       await this.database.withTenant(tenantId, async (tx) => {
         await tx.tenant.create({ data: { id: tenantId } });
         await tx.membership.create({ data: { tenantId, userId, role: 'OWNER' } });
-        // Todo tenant começa com os recursos básicos ligados e com direito a eles.
+        // Todo tenant começa com os recursos básicos ligados e com direito a eles, pelo
+        // prazo do teste grátis, se houver um.
         await tx.tenantCapability.createMany({
           data: BASE_CAPABILITIES.map((capability) => ({ tenantId, capability })),
         });
+        const { days } = await tx.trialOffer.findUniqueOrThrow({ where: { id: 1 } });
+        const validTo = days === null ? null : endOfDay(addDays(todayInBrazil(), days));
         await tx.tenantEntitlement.createMany({
-          data: BASE_CAPABILITIES.map((capability) => ({ tenantId, id: randomUUID(), capability })),
+          data: BASE_CAPABILITIES.map((capability) => ({
+            tenantId,
+            id: randomUUID(),
+            capability,
+            validTo,
+          })),
         });
         await work(tx, tenantId);
       });

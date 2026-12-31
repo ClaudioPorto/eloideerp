@@ -30,6 +30,32 @@ Os erros do servidor (5xx) ficam na tabela `operation.server_error` por 30 dias,
 | Página ou API não responde, ou responde 5xx | Publicação com defeito ou Vercel fora do ar | Se começou depois de um merge, [volte à versão anterior](#voltar-à-versão-anterior); veja também https://www.vercel-status.com |
 | Erros na última hora                        | Defeito em uma rota                         | Procure o identificador nos logs da API na Vercel, que duram uma hora; se for depois de um merge, volte à versão anterior      |
 
+## Cobrança pelo Stripe
+
+A decisão está na [ADR-0009](adr/0009-cobranca-e-administracao.md). As chaves ficam só na Vercel: nunca no repositório, em uma conversa ou em uma issue.
+
+### Ligar
+
+Comece com o **modo de teste** do Stripe, que não cobra ninguém.
+
+1. No Stripe, em Developers > Webhooks, crie um destino para `https://eloideerp-api.vercel.app/v1/stripe-notices` com os eventos `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused` e `customer.subscription.resumed`.
+2. No projeto [eloideerp-api](https://vercel.com/claudioportos-projects/eloideerp-api/settings/environment-variables) da Vercel, só em Production, crie `STRIPE_SECRET_KEY` (a chave secreta, `sk_test_...`) e `STRIPE_WEBHOOK_SECRET` (o segredo do destino, `whsec_...`). Publique de novo.
+3. No Stripe, em Settings > Billing > Customer portal, permita trocar o cartão e cancelar no fim do período, e salve. Sem isso, “Pagamento e recibos” não abre. Deixe desligada a troca de plano: os recursos seguem o plano, e trocar no meio do período gera cobrança proporcional.
+4. Em Settings > Billing > Subscriptions and emails, defina o que acontece quando todas as tentativas de cobrança falham: **cancelar** ou **marcar como não paga**. As duas fecham as telas do cliente. “Deixar como atrasada” não fecha nunca.
+5. Rode `pnpm admin:grant --email seu-email --hospedado`, entre no site e abra Conta > Abrir a administração. Em Planos e teste grátis, crie os planos.
+6. Assine com uma conta de teste e o [cartão 4242 4242 4242 4242](https://docs.stripe.com/testing).
+
+Para passar a cobrar de verdade, tire de venda os planos de teste, encerre as assinaturas de teste, repita os passos com as chaves de produção e crie os planos de novo: o que existe no modo de teste não existe no de produção. Clientes que assinaram no modo de teste precisam ter a linha de `billing_account` apagada; o melhor é começar a produção em um banco próprio.
+
+### Quando algo não confere
+
+| O que aparece                            | O que fazer                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| O cliente pagou e continua sem acesso    | Administração > cliente > “Atualizar do Stripe”; depois, veja em Developers > Webhooks se os avisos falharam |
+| “A cobrança ainda não foi configurada”   | Falta uma das duas variáveis na Vercel, ou a API não foi publicada depois delas                              |
+| “A cobrança não respondeu como esperado” | Procure `Stripe recusou` nos logs da API: o código ao lado está em https://docs.stripe.com/error-codes       |
+| O cliente pediu a exclusão dos dados     | Cancele antes a assinatura no Stripe, ou ele continua sendo cobrado                                          |
+
 ## Voltar à versão anterior
 
 Site e API são dois projetos na Vercel: volte **os dois**, para não misturar versões. O banco não volta.
@@ -64,7 +90,8 @@ Decisões de Claudio:
 - [ ] Hospedagem paga. O plano gratuito da Vercel proíbe uso comercial, e o do Supabase pausa e não faz backup ([ADR-0007](adr/0007-hospedagem.md))
 - [ ] Região do banco, da API e da web; a preferência é o Brasil
 - [ ] Domínio próprio, exigido também para mandar e-mail a clientes
-- [ ] Planos, preços e fornecedor de cobrança, ou abertura sem cobrança (COB-01)
+- [x] Planos, preços e fornecedor de cobrança (COB-01)
+- [ ] Conta do Stripe ativada, com as chaves de produção ([passos](#cobrança-pelo-stripe))
 
 Revisões de profissionais:
 

@@ -12,6 +12,8 @@ const config = parseConfig(process.env);
 const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(config), {
   logger: appLogger(config),
   abortOnError: false,
+  // A assinatura dos avisos do Stripe é conferida sobre o texto recebido, byte a byte.
+  rawBody: true,
 });
 // Sem `await`: a Vercel só atende depois de carregar este arquivo e não avisa o fim do `listen`.
 // Com ele, a API ficava presa ao iniciar.

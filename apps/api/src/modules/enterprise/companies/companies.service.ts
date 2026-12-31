@@ -20,6 +20,13 @@ export interface NewCompany {
   meiSince: string;
 }
 
+export interface CompanyName {
+  tenantId: string;
+  legalName: string;
+  tradeName: string | null;
+  cnpj: string | null;
+}
+
 @Injectable()
 export class CompaniesService {
   constructor(
@@ -79,6 +86,31 @@ export class CompaniesService {
   async requireCompany(tx: TenantTransaction, tenantId: string, companyId: string): Promise<void> {
     const count = await tx.company.count({ where: { tenantId, id: companyId } });
     if (count === 0) throw new NotFoundException('Empresa não encontrada.');
+  }
+
+  /**
+   * Nome e CNPJ das empresas de todos os clientes, ou de um só. `tx` vem de `withPlatformAdmin` ou
+   * de `withTenant`.
+   */
+  async listNames(tx: TenantTransaction, tenantId?: string): Promise<CompanyName[]> {
+    const companies = await tx.company.findMany({
+      ...(tenantId && { where: { tenantId } }),
+      select: {
+        tenantId: true,
+        legalName: true,
+        establishments: {
+          select: { cnpj: true, tradeName: true },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return companies.map(({ establishments: [main], ...company }) => ({
+      ...company,
+      tradeName: main?.tradeName ?? null,
+      cnpj: main?.cnpj ?? null,
+    }));
   }
 
   async list(tenantId: string) {

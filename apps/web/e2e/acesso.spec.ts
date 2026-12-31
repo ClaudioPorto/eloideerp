@@ -1370,7 +1370,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/conta');
   await expect(page.getByRole('main').getByText(email)).toBeVisible();
-  await expect(page.getByText('Acesso inicial, sem contrato e sem prazo.')).toBeVisible();
+  await expect(page.getByText(/^Teste grátis até \d{2}\/\d{2}\/\d{4}, inclusive\.$/)).toBeVisible();
   await expectAccessible(page);
 
   // O contrato muda na hora o que aparece, sem apagar o que foi lançado.

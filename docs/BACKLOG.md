@@ -2,61 +2,61 @@
 
 ## Sprint 3 — SaaS e mobile
 
-| Ordem | ID     | Entrega                                                         | Depende de                 | Estado                                         |
-| ----- | ------ | --------------------------------------------------------------- | -------------------------- | ---------------------------------------------- |
-| 1     | OPS-01 | Logs estruturados, sem dados pessoais                           | F0-07                      | Concluído                                      |
-| 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail                 | ADR-0007                   | No ar; falta a prova 3 da ADR-0007             |
-| 3     | OPS-03 | Backup e restauração ensaiados                                  | OPS-02                     | Ensaiado localmente; falta repetir no Supabase |
-| 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso           | F0-07                      | Concluído                                      |
-| 5     | SEG-01 | Limite de tentativas de entrada também por conta                | F0-04                      | Concluído                                      |
-| 6     | WEB-01 | Design do site e do sistema conforme as imagens                 | F0-09                      | Concluído                                      |
-| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido                 | OPS-02                     | Concluído                                      |
-| 8     | LGP-01 | Exportação, exclusão e retenção de dados                        | Revisão jurídica           | Cópia e pedido concluídos; falta apagar        |
-| 9     | COB-01 | Cobrança dos planos                                             | SAA-01, preço e fornecedor | Aguarda decisão de Claudio                     |
-| 10    | OPS-04 | Abertura da produção                                            | Todos os anteriores        | Alertas e retorno concluídos; falta abrir      |
-| 11    | MOB-02 | App: valores em aberto e obrigações do MEI                      | MOB-01                     | Concluído                                      |
-| 12    | FIN-07 | Transferência entre contas, no site e no app                    | FIN-04, MOB-02             | Concluído                                      |
-| 13    | FIN-08 | Parcelas mensais de uma venda ou compra                         | FIN-07                     | Concluído                                      |
-| 14    | FIN-09 | Juros, multa e desconto no pagamento                            | FIN-08                     | Concluído                                      |
-| 15    | MOB-03 | Página do site para baixar o app de testes                      | MOB-01, WEB-01             | Concluído                                      |
-| 16    | COM-01 | Clientes e fornecedores, no site e no app                       | FIN-08, MOB-02             | Concluído                                      |
-| 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos                | COM-01, FIN-08             | Concluído                                      |
-| 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão                     | FIN-10                     | Concluído                                      |
-| 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app        | F0-04, MOB-02              | Concluído                                      |
-| 20    | MOB-04 | App sem internet, com envio automático                          | MOB-02, FIN-11             | Concluído                                      |
-| 21    | FIN-12 | Contas que se repetem todo mês                                  | FIN-11, MOB-04             | Concluído                                      |
-| 22    | FIN-13 | Cadastrar no formulário e editar um registro                    | FIN-12                     | Concluído                                      |
-| 23    | COM-02 | Orçamentos que viram venda                                      | COM-01                     | Concluído                                      |
-| 24    | COM-03 | Produtos e serviços para escolher no orçamento                  | COM-02                     | Concluído                                      |
-| 25    | COM-04 | Estoque, ficha técnica e ordens de compra                       | COM-03                     | Concluído                                      |
-| 26    | WEB-05 | Listas do site em tabela, com busca e páginas                   | WEB-01, COM-04             | Concluído                                      |
-| 27    | EST-01 | Busca geral, avisos e previsão de estoque                       | WEB-05                     | Concluído                                      |
-| 28    | CUS-01 | Veículos, custo e lucro por km                                  | EST-01                     | Concluído                                      |
-| 29    | CUS-02 | Seguro, IPVA e desvalorização no custo por km                   | CUS-01                     | Concluído                                      |
-| 30    | COM-05 | Completar o cadastro logo depois de salvar                      | COM-04                     | Concluído                                      |
-| 31    | WEB-06 | Telas do site no padrão das imagens de referência               | WEB-05                     | Concluído                                      |
-| 32    | FIN-14 | Subcategorias, com total da categoria pai e detalhe             | FIN-13                     | Concluído                                      |
-| 33    | CUS-03 | Vários combustíveis, contas extras e custo pelo cadastro        | CUS-02                     | Concluído                                      |
-| 34    | AGE-01 | Agenda de visitas e atendimentos                                | COM-01, WEB-06             | Concluído                                      |
-| 35    | CTR-01 | Contratos e garantias, com aviso antes de vencer                | COM-01, WEB-06             | Concluído                                      |
-| 36    | FIN-15 | Importar notas de compra por XML, PDF ou foto                   | COM-04, FIN-13             | Concluído                                      |
-| 37    | WEB-07 | Painéis com indicadores, gráficos e análise                     | WEB-06, FIN-15             | Concluído                                      |
-| 38    | COM-06 | Comparar fornecedores por preço e qualidade                     | COM-04, FIN-15             | Concluído                                      |
-| 39    | MOT-01 | App do motorista: turnos, corridas e meta do dia                | CUS-03, MOB-04             | Concluído; falta publicar na loja              |
-| 40    | EMP-01 | Recursos conforme o ramo da empresa (CNAE)                      | F0-05, WEB-06              | Concluído                                      |
-| 41    | AGE-02 | Profissionais, com a agenda de cada um                          | AGE-01, EMP-01             | Concluído                                      |
-| 42    | COM-07 | Cadastro único de pessoas, com colaboradores                    | COM-01, AGE-02             | Concluído                                      |
-| 43    | COL-01 | Vínculo dos colaboradores: CLT, comissão e aluguel do espaço    | COM-07, AGE-02, FIN-12     | Concluído                                      |
-| 44    | COL-02 | Encargos e custo por mês de cada colaborador                    | COL-01, F0-06              | Concluído                                      |
-| 45    | COL-03 | Valor da hora e encargos do colaborador terceiro                | COL-02                     | Concluído                                      |
-| 46    | EMP-02 | Cadastro inicial passo a passo                                  | EMP-01, CUS-03, FIN-12     | Concluído                                      |
-| 47    | COL-04 | Dono do MEI como colaborador, com salário e encargos reservados | COL-01, EMP-02             | Concluído                                      |
-| 48    | CUS-04 | Contas do veículo como contas fixas, com parcelas               | CUS-03, FIN-12             | Concluído                                      |
-| 49    | CUS-05 | Lucro desejado e objetivo por km, hora e minuto                 | CUS-04, COL-04             | Concluído                                      |
-| 50    | CUS-06 | Meta em faturamento, que paga todas as contas do mês            | CUS-05                     | Em revisão                                     |
-| 51    | FIS-05 | Várias DAS marcadas como pagas de uma vez                       | FIS-03, WEB-05             | Em revisão                                     |
+| Ordem | ID     | Entrega                                                         | Depende de             | Estado                                         |
+| ----- | ------ | --------------------------------------------------------------- | ---------------------- | ---------------------------------------------- |
+| 1     | OPS-01 | Logs estruturados, sem dados pessoais                           | F0-07                  | Concluído                                      |
+| 2     | OPS-02 | Ambiente de homologação com API, banco e e-mail                 | ADR-0007               | No ar; falta a prova 3 da ADR-0007             |
+| 3     | OPS-03 | Backup e restauração ensaiados                                  | OPS-02                 | Ensaiado localmente; falta repetir no Supabase |
+| 4     | SAA-01 | Planos e contratos que concedem os direitos de acesso           | F0-07                  | Concluído                                      |
+| 5     | SEG-01 | Limite de tentativas de entrada também por conta                | F0-04                  | Concluído                                      |
+| 6     | WEB-01 | Design do site e do sistema conforme as imagens                 | F0-09                  | Concluído                                      |
+| 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido                 | OPS-02                 | Concluído                                      |
+| 8     | LGP-01 | Exportação, exclusão e retenção de dados                        | Revisão jurídica       | Cópia e pedido concluídos; falta apagar        |
+| 9     | COB-01 | Cobrança pelo Stripe, licenças e administração dos clientes     | SAA-01                 | Em revisão                                     |
+| 10    | OPS-04 | Abertura da produção                                            | Todos os anteriores    | Alertas e retorno concluídos; falta abrir      |
+| 11    | MOB-02 | App: valores em aberto e obrigações do MEI                      | MOB-01                 | Concluído                                      |
+| 12    | FIN-07 | Transferência entre contas, no site e no app                    | FIN-04, MOB-02         | Concluído                                      |
+| 13    | FIN-08 | Parcelas mensais de uma venda ou compra                         | FIN-07                 | Concluído                                      |
+| 14    | FIN-09 | Juros, multa e desconto no pagamento                            | FIN-08                 | Concluído                                      |
+| 15    | MOB-03 | Página do site para baixar o app de testes                      | MOB-01, WEB-01         | Concluído                                      |
+| 16    | COM-01 | Clientes e fornecedores, no site e no app                       | FIN-08, MOB-02         | Concluído                                      |
+| 17    | FIN-10 | Cliente ou fornecedor e parcelas nos lançamentos                | COM-01, FIN-08         | Concluído                                      |
+| 18    | FIN-11 | Entradas e saídas por caixa, banco e cartão                     | FIN-10                 | Concluído                                      |
+| 19    | SEG-02 | Lembrar a senha e entrar com biometria, no site e no app        | F0-04, MOB-02          | Concluído                                      |
+| 20    | MOB-04 | App sem internet, com envio automático                          | MOB-02, FIN-11         | Concluído                                      |
+| 21    | FIN-12 | Contas que se repetem todo mês                                  | FIN-11, MOB-04         | Concluído                                      |
+| 22    | FIN-13 | Cadastrar no formulário e editar um registro                    | FIN-12                 | Concluído                                      |
+| 23    | COM-02 | Orçamentos que viram venda                                      | COM-01                 | Concluído                                      |
+| 24    | COM-03 | Produtos e serviços para escolher no orçamento                  | COM-02                 | Concluído                                      |
+| 25    | COM-04 | Estoque, ficha técnica e ordens de compra                       | COM-03                 | Concluído                                      |
+| 26    | WEB-05 | Listas do site em tabela, com busca e páginas                   | WEB-01, COM-04         | Concluído                                      |
+| 27    | EST-01 | Busca geral, avisos e previsão de estoque                       | WEB-05                 | Concluído                                      |
+| 28    | CUS-01 | Veículos, custo e lucro por km                                  | EST-01                 | Concluído                                      |
+| 29    | CUS-02 | Seguro, IPVA e desvalorização no custo por km                   | CUS-01                 | Concluído                                      |
+| 30    | COM-05 | Completar o cadastro logo depois de salvar                      | COM-04                 | Concluído                                      |
+| 31    | WEB-06 | Telas do site no padrão das imagens de referência               | WEB-05                 | Concluído                                      |
+| 32    | FIN-14 | Subcategorias, com total da categoria pai e detalhe             | FIN-13                 | Concluído                                      |
+| 33    | CUS-03 | Vários combustíveis, contas extras e custo pelo cadastro        | CUS-02                 | Concluído                                      |
+| 34    | AGE-01 | Agenda de visitas e atendimentos                                | COM-01, WEB-06         | Concluído                                      |
+| 35    | CTR-01 | Contratos e garantias, com aviso antes de vencer                | COM-01, WEB-06         | Concluído                                      |
+| 36    | FIN-15 | Importar notas de compra por XML, PDF ou foto                   | COM-04, FIN-13         | Concluído                                      |
+| 37    | WEB-07 | Painéis com indicadores, gráficos e análise                     | WEB-06, FIN-15         | Concluído                                      |
+| 38    | COM-06 | Comparar fornecedores por preço e qualidade                     | COM-04, FIN-15         | Concluído                                      |
+| 39    | MOT-01 | App do motorista: turnos, corridas e meta do dia                | CUS-03, MOB-04         | Concluído; falta publicar na loja              |
+| 40    | EMP-01 | Recursos conforme o ramo da empresa (CNAE)                      | F0-05, WEB-06          | Concluído                                      |
+| 41    | AGE-02 | Profissionais, com a agenda de cada um                          | AGE-01, EMP-01         | Concluído                                      |
+| 42    | COM-07 | Cadastro único de pessoas, com colaboradores                    | COM-01, AGE-02         | Concluído                                      |
+| 43    | COL-01 | Vínculo dos colaboradores: CLT, comissão e aluguel do espaço    | COM-07, AGE-02, FIN-12 | Concluído                                      |
+| 44    | COL-02 | Encargos e custo por mês de cada colaborador                    | COL-01, F0-06          | Concluído                                      |
+| 45    | COL-03 | Valor da hora e encargos do colaborador terceiro                | COL-02                 | Concluído                                      |
+| 46    | EMP-02 | Cadastro inicial passo a passo                                  | EMP-01, CUS-03, FIN-12 | Concluído                                      |
+| 47    | COL-04 | Dono do MEI como colaborador, com salário e encargos reservados | COL-01, EMP-02         | Concluído                                      |
+| 48    | CUS-04 | Contas do veículo como contas fixas, com parcelas               | CUS-03, FIN-12         | Concluído                                      |
+| 49    | CUS-05 | Lucro desejado e objetivo por km, hora e minuto                 | CUS-04, COL-04         | Concluído                                      |
+| 50    | CUS-06 | Meta em faturamento, que paga todas as contas do mês            | CUS-05                 | Em revisão                                     |
+| 51    | FIS-05 | Várias DAS marcadas como pagas de uma vez                       | FIS-03, WEB-05         | Em revisão                                     |
 
-A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
+A ordem põe primeiro o que não depende de fornecedor.
 
 ### Critérios de aceitação
 
@@ -110,13 +110,12 @@ A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para
 - **SEG-02:** pedido de Claudio em 25/12/2026; no site, a pessoa escolhe se quer ser lembrada e pode entrar com a digital, o rosto ou o PIN do aparelho, sem a senha; no app, a senha só é lembrada se ela marcar, e a mesma confirmação abre o app; nenhuma biometria chega ao servidor; trocar a senha remove os aparelhos do site; sem bloqueio de tela, nada é lembrado no app. Detalhes na [ADR-0005](adr/0005-autenticacao.md#senha-lembrada-e-biometria-seg-02-25122026).
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
+- **COB-01:** pedido de Claudio em 31/12/2026: gerenciar os cadastros e controlar as licenças, com o Stripe na cobrança. Quem administra vê os clientes, a licença e a assinatura de cada um, nunca o que eles registram; muda ou encerra uma licença; cria planos e define os dias de teste. O cliente assina, troca o cartão e cancela sozinho, mesmo com as telas fechadas. A licença segue o pagamento, e avisos repetidos, atrasados ou falsos não a estragam. Definido por ele: 90 dias grátis, R$ 49,90 por mês e R$ 479,00 por ano à vista. Escolhas nossas: o teste não pede cartão, e quem já usava continua sem prazo. Decisão na [ADR-0009](adr/0009-cobranca-e-administracao.md). Ficam de fora: preços na página inicial, e-mail avisando do fim do teste e nota fiscal da assinatura.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).
 
 ### Decisões pendentes
 
 - Hospedagem da produção: [ADR-0007](adr/0007-hospedagem.md).
-- Planos: nomes, recursos e preços.
-- Fornecedor de cobrança.
 - Prazos de guarda e exclusão definitiva: [perguntas para o advogado](dados-pessoais.md#perguntas-para-o-advogado).
 
 ### Gate

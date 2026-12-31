@@ -9,6 +9,8 @@ export interface Me {
   email: string;
   memberships: { tenantId: string; role: 'OWNER' | 'MEMBER' }[];
   activeTenantId: string | null;
+  /** Administra o EloideERP: vê os clientes e as licenças. */
+  isPlatformAdmin: boolean;
 }
 
 /** Aparelho que entra na conta com digital, rosto ou PIN. */
@@ -25,6 +27,73 @@ export interface Contract {
   capabilities: Capability[];
   /** `null` se nenhum contrato vale agora. `validTo` é o instante em que o prazo acaba. */
   contract: { validFrom: string; validTo: string | null } | null;
+  /** Quando o teste grátis acaba. Nulo sem teste ou se ele não tem prazo. */
+  trialEndsAt: string | null;
+}
+
+export type BillingInterval = 'MONTH' | 'YEAR';
+
+/** Plano à venda. */
+export interface Plan {
+  id: string;
+  name: string;
+  capabilities: Capability[];
+  price: string;
+  interval: BillingInterval;
+}
+
+export type SubscriptionStatus =
+  | 'INCOMPLETE'
+  | 'INCOMPLETE_EXPIRED'
+  | 'TRIALING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'UNPAID'
+  | 'PAUSED'
+  | 'CANCELED';
+
+export interface Subscription {
+  /** Nome do plano. */
+  plan: string;
+  status: SubscriptionStatus;
+  /** O que este cliente paga, que pode não ser mais o preço do plano. */
+  price: string;
+  interval: BillingInterval;
+  /** Próxima cobrança. */
+  currentPeriodEnd: string;
+  /** Quando acaba, se o cancelamento já foi pedido. */
+  cancelAt: string | null;
+  startedAt: string;
+}
+
+/** Cliente do EloideERP, para quem o administra. */
+export interface Customer {
+  id: string;
+  createdAt: string;
+  owner: { name: string; email: string } | null;
+  company: { legalName: string; tradeName: string | null; cnpj: string | null } | null;
+  /** Nula se nada abre. */
+  license: {
+    /** Do cadastro, de quem administra ou de uma assinatura. */
+    origin: 'INITIAL' | 'MANUAL' | 'SUBSCRIPTION';
+    capabilities: Capability[];
+    validFrom: string;
+    validTo: string | null;
+  } | null;
+  subscription: Subscription | null;
+  deletionRequestedAt: string | null;
+}
+
+export interface CustomerDetails extends Customer {
+  /** Do mais novo ao mais antigo. */
+  contracts: {
+    id: string;
+    capabilities: Capability[];
+    validFrom: string;
+    validTo: string | null;
+    /** Nulo se a licença foi definida à mão. */
+    plan: string | null;
+  }[];
 }
 
 export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
@@ -987,6 +1056,19 @@ export const getTrustedDevices = async () =>
 
 /** Contrato e recursos do tenant ativo. Só para componentes de servidor. */
 export const getContract = () => read<Contract>('contract');
+
+/** Assinatura do tenant ativo e planos à venda. Só para o dono. */
+export const getSubscription = () =>
+  read<{ subscription: Subscription | null; plans: Plan[] }>('subscription');
+
+/** Clientes do EloideERP. Só para quem o administra, como as três seguintes. */
+export const getCustomers = async () => (await read<Customer[]>('admin/customers')) ?? [];
+export const getCustomer = (id: string) => read<CustomerDetails>(`admin/customers/${id}`, 404);
+export const getPlans = async () =>
+  (await read<(Plan & { archived: boolean })[]>('admin/plans')) ?? [];
+/** Dias de teste grátis de quem se cadastra. Nulo não tem prazo. */
+export const getTrialDays = async () =>
+  (await read<{ days: number | null }>('admin/plans/trial'))?.days ?? null;
 
 /** Quando a exclusão dos dados foi pedida, ou `null` sem pedido aberto. Só para o dono. */
 export const getDeletionRequest = async () =>

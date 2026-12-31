@@ -24,6 +24,8 @@ model Tenant {
   contracts        Contract[]
   auditEvents      AuditEvent[]
   deletionRequests DeletionRequest[]
+  billingAccount   BillingAccount?
+  subscriptions    Subscription[]
 
   @@map("tenant")
   @@schema("public")
@@ -80,19 +82,122 @@ model TenantCapability {
 /// O que o cliente contratou e por quanto tempo. Os recursos ficam em `TenantEntitlement`.
 /// No banco, dois contratos do mesmo cliente não valem ao mesmo tempo.
 model Contract {
-  tenantId     String              @map("tenant_id") @db.Uuid
-  id           String              @db.Uuid
-  validFrom    DateTime            @default(now()) @map("valid_from") @db.Timestamptz(3)
+  tenantId       String              @map("tenant_id") @db.Uuid
+  id             String              @db.Uuid
+  validFrom      DateTime            @default(now()) @map("valid_from") @db.Timestamptz(3)
   /// Instante em que o prazo combinado acaba. Nulo quando não há prazo.
-  validTo      DateTime?           @map("valid_to") @db.Timestamptz(3)
+  validTo        DateTime?           @map("valid_to") @db.Timestamptz(3)
   /// Quando foi encerrado antes do prazo, inclusive por um contrato novo.
-  endedAt      DateTime?           @map("ended_at") @db.Timestamptz(3)
-  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  entitlements TenantEntitlement[]
+  endedAt        DateTime?           @map("ended_at") @db.Timestamptz(3)
+  /// Assinatura que o concedeu. Nulo se foi definido por quem administra.
+  subscriptionId String?             @map("subscription_id") @db.Uuid
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscription   Subscription?       @relation(fields: [tenantId, subscriptionId], references: [tenantId, id], onDelete: Restrict)
+  entitlements   TenantEntitlement[]
 
   @@id([tenantId, id])
   @@map("contract")
   @@schema("public")
+}
+
+/// O que o EloideERP vende, igual para todos. O valor cobrado é o do Stripe; aqui fica a cópia.
+model Plan {
+  id              String          @id @db.Uuid
+  name            String
+  /// Não mudam depois de criado, como a frequência.
+  capabilities    Capability[]
+  price           Decimal         @db.Decimal(10, 2)
+  interval        BillingInterval
+  stripeProductId String          @unique @map("stripe_product_id")
+  /// Preço das assinaturas novas. As antigas continuam no preço em que foram feitas.
+  stripePriceId   String          @map("stripe_price_id")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Deixa de ser oferecido. Quem já assina continua.
+  archivedAt      DateTime?       @map("archived_at") @db.Timestamptz(3)
+  subscriptions   Subscription[]
+
+  @@map("plan")
+  @@schema("catalog")
+}
+
+enum BillingInterval {
+  MONTH
+  YEAR
+
+  @@map("billing_interval")
+  @@schema("public")
+}
+
+/// Teste grátis de quem cadastra uma empresa. Uma linha só, com `id` 1.
+model TrialOffer {
+  id   Int  @id @db.SmallInt
+  /// Nulo não tem prazo.
+  days Int?
+
+  @@map("trial_offer")
+  @@schema("catalog")
+}
+
+/// O cliente no Stripe.
+model BillingAccount {
+  tenantId         String   @id @map("tenant_id") @db.Uuid
+  stripeCustomerId String   @map("stripe_customer_id")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("billing_account")
+  @@schema("public")
+}
+
+/// As situações do Stripe.
+enum SubscriptionStatus {
+  INCOMPLETE
+  INCOMPLETE_EXPIRED
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  UNPAID
+  PAUSED
+  CANCELED
+
+  @@map("subscription_status")
+  @@schema("public")
+}
+
+/// Cópia da assinatura que está no Stripe, atualizada pelos avisos dele.
+model Subscription {
+  tenantId             String             @map("tenant_id") @db.Uuid
+  id                   String             @db.Uuid
+  stripeSubscriptionId String             @map("stripe_subscription_id")
+  planId               String             @map("plan_id") @db.Uuid
+  status               SubscriptionStatus
+  /// O que este cliente paga, que pode não ser o preço atual do plano.
+  price                Decimal            @db.Decimal(10, 2)
+  interval             BillingInterval
+  currentPeriodEnd     DateTime           @map("current_period_end") @db.Timestamptz(3)
+  /// Quando ela acaba, se o cliente já pediu o cancelamento.
+  cancelAt             DateTime?          @map("cancel_at") @db.Timestamptz(3)
+  startedAt            DateTime           @map("started_at") @db.Timestamptz(3)
+  /// Quando a leitura do Stripe começou. Uma leitura mais antiga não substitui esta.
+  syncedAt             DateTime           @map("synced_at") @db.Timestamptz(3)
+  tenant               Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plan                 Plan               @relation(fields: [planId], references: [id], onDelete: Restrict)
+  contracts            Contract[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, stripeSubscriptionId])
+  @@map("subscription")
+  @@schema("public")
+}
+
+/// Quem administra o EloideERP: vê os clientes e cuida das licenças.
+model PlatformAdmin {
+  userId    String   @id @map("user_id") @db.Uuid
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_admin")
+  @@schema("operation")
 }
 
 /// Direito contratual de usar um recurso. Não diz se ele está ligado.
@@ -212,6 +317,8 @@ enum AuditAction {
   RESERVE_USED
   RESERVE_RELEASED
   PROFIT_GOAL_CHANGED
+  LICENSE_CHANGED
+  LICENSE_ENDED
 
   @@map("audit_action")
   @@schema("public")
@@ -1242,6 +1349,7 @@ model User {
   accounts               Account[]
   passkeys               Passkey[]
   memberships            Membership[]
+  platformAdmin          PlatformAdmin?
   auditEvents            AuditEvent[]
   profiles               CompanyProfile[]
   financialEntries       FinancialEntry[]

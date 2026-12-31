@@ -9,13 +9,14 @@ import { MenuFrame, MenuToggle } from '../../../components/menu-frame';
 import { AreaNav, MainNav } from '../../../components/main-nav';
 import { NoticeBell } from '../../../components/notice-bell';
 import { SearchForm } from '../../../components/search-form';
+import { TrialNotice } from '../../../components/trial-notice';
 import { UserMenu } from '../../../components/user-menu';
 import { formatCnpj } from '../../../lib/document';
 import { MENU_COOKIE } from '../../../lib/menu';
 import { requireWorkspace } from '../../../lib/workspace';
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const { me, companies, isOwner, capabilities, features } = await requireWorkspace();
+  const { me, companies, isOwner, capabilities, features, trialEndsAt } = await requireWorkspace();
   const hasNotices = isOwner && capabilities.includes('FINANCIAL');
   const isCollapsed = (await cookies()).get(MENU_COOKIE)?.value === 'recolhido';
   return (
@@ -81,7 +82,11 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           <SearchForm shortcut className="max-w-md min-w-56 flex-1" />
           <div className="flex min-w-0 items-center gap-4">
             {hasNotices && <NoticeBell companies={companies} className="hover:bg-primaria-claro" />}
-            <UserMenu name={me.name} avatar={<Avatar name={me.name} />} />
+            <UserMenu
+              name={me.name}
+              avatar={<Avatar name={me.name} />}
+              isPlatformAdmin={me.isPlatformAdmin}
+            />
           </div>
         </div>
         <AreaNav isOwner={isOwner} capabilities={capabilities} features={features} />
@@ -90,6 +95,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           tabIndex={-1}
           className="flex w-full max-w-6xl flex-col has-data-columns:max-w-[100rem] has-data-list:max-w-[100rem] gap-6 px-4 pt-6 pb-24 outline-none sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0"
         >
+          {isOwner && <TrialNotice endsAt={trialEndsAt} />}
           {children}
         </main>
       </div>

@@ -7,6 +7,8 @@ export const EXPORTED_TABLES = {
   membership: 'Pessoas com acesso à sua empresa e o papel de cada uma.',
   tenant_capability: 'Recursos ligados.',
   contract: 'Contratos, atual e anteriores.',
+  billing_account: 'Seu código de cliente no Stripe, que faz a cobrança.',
+  subscription: 'Assinaturas do EloideERP, com a situação e o valor.',
   tenant_entitlement: 'Recursos a que o contrato dá direito.',
   organization: 'Grupo a que a empresa pertence.',
   company: 'Empresa.',

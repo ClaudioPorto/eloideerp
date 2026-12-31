@@ -1,6 +1,6 @@
 'use client';
 
-import { Building2, ChevronDown, CircleUserRound, LogOut } from 'lucide-react';
+import { Building2, ChevronDown, CircleUserRound, LogOut, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Dropdown } from './dropdown';
@@ -13,10 +13,11 @@ const itemClass =
 interface UserMenuProps {
   name: string;
   avatar: ReactNode;
+  isPlatformAdmin: boolean;
 }
 
 /** Atalhos da pessoa no alto da tela, no computador. */
-export function UserMenu({ name, avatar }: UserMenuProps) {
+export function UserMenu({ name, avatar, isPlatformAdmin }: UserMenuProps) {
   const { run, pending, error } = useSignOut();
   return (
     <Dropdown
@@ -39,6 +40,12 @@ export function UserMenu({ name, avatar }: UserMenuProps) {
         <CircleUserRound aria-hidden="true" className="size-5 text-primaria" strokeWidth={1.75} />
         Conta
       </Link>
+      {isPlatformAdmin && (
+        <Link href="/admin" className={itemClass}>
+          <ShieldCheck aria-hidden="true" className="size-5 text-primaria" strokeWidth={1.75} />
+          Administração
+        </Link>
+      )}
       <button
         type="button"
         disabled={pending}

@@ -20,6 +20,7 @@ import {
 import { Access } from '../../../shared/http/access.ts';
 import { type Identity, IdentityProvider } from '../../identity/index.ts';
 import { type MembershipSummary, MembershipsService } from './memberships.service.ts';
+import { PlatformAdminsService } from './platform-admins.service.ts';
 import { CurrentIdentity, CurrentScope } from './request-context.ts';
 import { selectScope } from './select-scope.ts';
 
@@ -50,6 +51,9 @@ export class MeResponse {
     description: 'Nulo quando não há vínculo ou quando é preciso escolher',
   })
   activeTenantId!: string | null;
+
+  @ApiProperty({ description: 'Se administra o EloideERP' })
+  isPlatformAdmin!: boolean;
 }
 
 export class ActiveTenantRequest {
@@ -64,6 +68,7 @@ export class MeController {
   constructor(
     @Inject(IdentityProvider) private readonly identity: IdentityProvider,
     @Inject(MembershipsService) private readonly memberships: MembershipsService,
+    @Inject(PlatformAdminsService) private readonly admins: PlatformAdminsService,
   ) {}
 
   /** Usuário conectado e seus vínculos. */
@@ -71,12 +76,16 @@ export class MeController {
   @Access('user')
   @ApiOkResponse({ type: MeResponse })
   async me(@CurrentIdentity() identity: Identity): Promise<MeResponse> {
-    const memberships = await this.memberships.listForUser(identity.userId);
+    const [memberships, isPlatformAdmin] = await Promise.all([
+      this.memberships.listForUser(identity.userId),
+      this.admins.includes(identity.userId),
+    ]);
     return {
       name: identity.name,
       email: identity.email,
       memberships,
       activeTenantId: selectScope(memberships, identity.activeTenantId)?.tenantId ?? null,
+      isPlatformAdmin,
     };
   }
 

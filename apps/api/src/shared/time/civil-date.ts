@@ -26,6 +26,12 @@ const DAY = 24 * 60 * 60 * 1000;
 export const addDays = (date: string, days: number): string =>
   fromDbDate(new Date(toDbDate(date).getTime() + days * DAY));
 
+/**
+ * Instante em que um dia acaba no horário de Brasília. O Brasil não tem horário de verão desde 2019,
+ * antes do primeiro registro do sistema.
+ */
+export const endOfDay = (date: string): Date => new Date(`${addDays(date, 1)}T03:00:00Z`);
+
 /** Quantos dias há de uma data até a outra. */
 export const daysBetween = (from: string, to: string): number =>
   (toDbDate(to).getTime() - toDbDate(from).getTime()) / DAY;

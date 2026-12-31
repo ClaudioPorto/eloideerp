@@ -38,6 +38,14 @@ class ContractResponse {
     description: 'Nulo quando não há contrato valendo; pode haver o direito inicial, do cadastro',
   })
   contract!: ContractPeriodResponse | null;
+
+  @ApiProperty({
+    type: String,
+    format: 'date-time',
+    nullable: true,
+    description: 'Quando o teste grátis acaba. Nulo sem teste ou se ele não tem prazo',
+  })
+  trialEndsAt!: Date | null;
 }
 
 @ApiTags('contrato')

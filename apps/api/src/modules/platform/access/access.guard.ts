@@ -12,6 +12,7 @@ import { ACCESS_RULE, type AccessRule } from '../../../shared/http/access.ts';
 import { IdentityProvider } from '../../identity/index.ts';
 import { CapabilitiesService } from './capabilities.service.ts';
 import { MembershipsService } from './memberships.service.ts';
+import { PlatformAdminsService } from './platform-admins.service.ts';
 import { hasPermission } from './permissions.ts';
 import type { RequestWithAccess } from './request-context.ts';
 import { selectScope } from './select-scope.ts';
@@ -35,6 +36,7 @@ export class AccessGuard implements CanActivate {
     @Inject(IdentityProvider) private readonly identity: IdentityProvider,
     @Inject(MembershipsService) private readonly memberships: MembershipsService,
     @Inject(CapabilitiesService) private readonly capabilities: CapabilitiesService,
+    @Inject(PlatformAdminsService) private readonly admins: PlatformAdminsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -56,6 +58,10 @@ export class AccessGuard implements CanActivate {
     if (!identity) throw new UnauthorizedException('Entre na sua conta para continuar.');
     request.identity = identity;
     if (rule === 'user') return true;
+    if (rule === 'platform-admin') {
+      if (await this.admins.includes(identity.userId)) return true;
+      throw denied('PERMISSION_DENIED', 'Só quem administra o EloideERP tem acesso.');
+    }
 
     const memberships = await this.memberships.listForUser(identity.userId);
     const scope = selectScope(memberships, identity.activeTenantId);

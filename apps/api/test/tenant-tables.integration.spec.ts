@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setContract } from '../scripts/lib/contract.ts';
+import { subscribe } from './billing.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 import { testConfig } from './test-config.ts';
@@ -43,10 +44,13 @@ const { rows: references } = await raw.query<{
   to: string;
   columns: string[];
   targets: string[];
+  /** Falso se a API só chega à tabela por uma função do banco. */
+  writable: boolean;
 }>(`
   SELECT k.conname AS name, k.conrelid::regclass::text AS from, k.confrelid::regclass::text AS to,
     array_agg(a.attname::text ORDER BY u.pos) AS columns,
-    array_agg(f.attname::text ORDER BY u.pos) AS targets
+    array_agg(f.attname::text ORDER BY u.pos) AS targets,
+    bool_and(has_column_privilege(k.conrelid, a.attnum, 'INSERT')) AS writable
   FROM pg_constraint k, unnest(k.conkey, k.confkey) WITH ORDINALITY u(num, fnum, pos),
     pg_attribute a, pg_attribute f
   WHERE k.contype = 'f' AND k.connamespace = 'public'::regnamespace
@@ -78,6 +82,7 @@ const UNIQUE_VALUES: Record<string, Row> = {
   purchase_order: { number: 999 },
   quote: { number: 999 },
   quote_item: { position: 999 },
+  subscription: { stripe_subscription_id: 'sub_outra' },
   vehicle: { is_main: false },
   vehicle_extra_cost: { position: 999 },
   vehicle_other_fuel: { fuel: 'DIESEL' },
@@ -152,6 +157,7 @@ async function populate(): Promise<string> {
     .send({ enabled: false })
     .expect(200);
   await person.http.put('/v1/deletion-request').expect(204);
+  await subscribe(test, person);
   await setContract(owner, { email: person.email, resources: ['financeiro', 'fiscal'] });
   return tenantId;
 }
@@ -243,9 +249,18 @@ describe('referência cruzada', () => {
       isSingle
         ? raw.query(`UPDATE "${from}" SET "${column}" = $1`, [target[key]])
         : insert(from, { ...own, ...crossed });
-    await expect(as(attacker, cross)).rejects.toMatchObject({
+    await expect(as(attacker, cross)).rejects.toMatchObject(
+      reference.writable ? { code: '23503', constraint: reference.name } : { code: '42501' },
+    );
+  });
+
+  it('a licença não aceita a assinatura de outro tenant', async () => {
+    const { id } = await firstRow('subscription', victim);
+    const grant = () =>
+      raw.query(`SELECT set_license(ARRAY['FISCAL']::capability[], NULL, $1)`, [id]);
+    await expect(as(attacker, grant)).rejects.toMatchObject({
       code: '23503',
-      constraint: reference.name,
+      constraint: 'contract_tenant_id_subscription_id_fkey',
     });
   });
 });

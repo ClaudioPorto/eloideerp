@@ -51,6 +51,7 @@ describe('consulta', () => {
     expect(await summary(person)).toEqual({
       capabilities: ['COMPANY', 'FINANCIAL', 'FISCAL'],
       contract: null,
+      trialEndsAt: expect.any(String),
     });
   });
 
@@ -79,6 +80,7 @@ describe('contrato', () => {
     expect(await summary(person)).toEqual({
       capabilities: ['COMPANY', 'FINANCIAL'],
       contract: { validFrom: expect.any(String), validTo: null },
+      trialEndsAt: null,
     });
     await person.http.get('/v1/companies').expect(200);
     await person.http.get(accounts).expect(200);
@@ -100,7 +102,7 @@ describe('contrato', () => {
     await expire(tenantId);
     const { body } = await person.http.get('/v1/companies').expect(403);
     expect(body.code).toBe('NOT_ENTITLED');
-    expect(await summary(person)).toEqual({ capabilities: [], contract: null });
+    expect(await summary(person)).toEqual({ capabilities: [], contract: null, trialEndsAt: null });
   });
 
   it('um contrato novo encerra o anterior, devolve o acesso e guarda o histórico', async () => {
