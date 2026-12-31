@@ -518,8 +518,49 @@ export class Person {
       .patch(`${path}/credit-cards/${cardId}/invoice-payments/${paymentId}`)
       .send({ accountId: reserve.body.id })
       .expect(200);
+    // Um extrato do banco com quatro linhas: um lançamento, uma transferência, uma fatura e outra
+    // sem resposta. O lançamento e a transferência são do caixa; a fatura, da reserva.
+    const statement = async (accountId: string, lines: object[]) => {
+      const id = randomUUID();
+      await post('bank-statements', { id, accountId, lines });
+      const review = await this.http
+        .get(`${path}/bank-statements?accountId=${accountId}`)
+        .expect(200);
+      return { id, lines: review.body.lines as { id: string; amount: string }[] };
+    };
+    const bank = await statement(ids.accountId, [
+      { date: '2025-01-10', amount: '100', description: 'Pix fictício' },
+      { date: '2025-01-10', amount: '-10', description: 'Depósito fictício' },
+      { date: '2025-01-11', amount: '-7.77', description: 'Tarifa fictícia' },
+    ]);
+    const reserveBank = await statement(reserve.body.id as string, [
+      { date: '2025-02-05', amount: '-100', description: 'Fatura fictícia' },
+    ]);
+    const lineOf = (amount: string) => bank.lines.find((line) => line.amount === amount)!.id;
+    for (const [lineId, kind, recordId] of [
+      [lineOf('100.00'), 'ENTRY', entry.body.id],
+      [lineOf('-10.00'), 'TRANSFER', transfer.body.id],
+      [reserveBank.lines[0]!.id, 'INVOICE_PAYMENT', paymentId],
+    ]) {
+      await post('bank-statements/matches', { matches: [{ lineId, kind, recordId }] }, 204);
+    }
+    // Dois jeitos de responder à linha que ficou: uma saída já registrada e uma conta em aberto.
+    const fee = {
+      ...{ categoryId: expense.body.id as string, amount: '7.77', competenceDate: '2025-01-11' },
+      description: 'Tarifa fictícia',
+    };
+    const bankEntryId = randomUUID();
+    await post('financial-entries', {
+      ...{ ...fee, id: bankEntryId, accountId: ids.accountId, paymentDate: '2025-01-11' },
+    });
+    const payableId = randomUUID();
+    await post('financial-titles', { ...fee, id: payableId, dueDate: '2025-01-11' });
     return {
       ...ids,
+      bankEntryId,
+      payableId,
+      statementId: bank.id,
+      lineId: lineOf('-7.77'),
       reserveId: reserve.body.id as string,
       contactId: contact.body.id as string,
       cardId,

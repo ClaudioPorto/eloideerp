@@ -619,6 +619,64 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     path: `/v1/companies/${companyId}/financial-titles/installments/${planId}/cancellation`,
     body: { reason: 'Lançado por engano' },
   }),
+  'GET /v1/companies/:companyId/bank-statements': ({ companyId, accountId }) => ({
+    path: `/v1/companies/${companyId}/bank-statements?accountId=${accountId}`,
+  }),
+  'POST /v1/companies/:companyId/bank-statements': ({ companyId, accountId }) => ({
+    path: `/v1/companies/${companyId}/bank-statements`,
+    body: {
+      id: randomUUID(),
+      accountId,
+      lines: [{ date: '2025-01-15', amount: '-5', description: 'Tarifa fictícia' }],
+    },
+  }),
+  'DELETE /v1/companies/:companyId/bank-statements/:statementId': ({ companyId, statementId }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/${statementId}`,
+  }),
+  'POST /v1/companies/:companyId/bank-statements/matches': ({
+    companyId,
+    lineId,
+    bankEntryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/matches`,
+    body: { matches: [{ lineId, kind: 'ENTRY', recordId: bankEntryId }] },
+  }),
+  'POST /v1/companies/:companyId/bank-statements/lines/:lineId/entry': ({
+    companyId,
+    lineId,
+    expenseCategoryId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/lines/${lineId}/entry`,
+    body: { id: randomUUID(), categoryId: expenseCategoryId, description: 'Tarifa fictícia' },
+  }),
+  'POST /v1/companies/:companyId/bank-statements/lines/:lineId/transfer': ({
+    companyId,
+    lineId,
+    reserveId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/lines/${lineId}/transfer`,
+    body: { id: randomUUID(), otherAccountId: reserveId },
+  }),
+  'POST /v1/companies/:companyId/bank-statements/lines/:lineId/settlement': ({
+    companyId,
+    lineId,
+    payableId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/lines/${lineId}/settlement`,
+    body: { id: randomUUID(), titleId: payableId },
+  }),
+  'PUT /v1/companies/:companyId/bank-statements/lines/:lineId/ignored': ({
+    companyId,
+    lineId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/lines/${lineId}/ignored`,
+  }),
+  'POST /v1/companies/:companyId/bank-statements/lines/:lineId/reopening': ({
+    companyId,
+    lineId,
+  }) => ({
+    path: `/v1/companies/${companyId}/bank-statements/lines/${lineId}/reopening`,
+  }),
   'GET /v1/companies/:companyId/financial-transfers': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/financial-transfers?month=2025-01`,
   }),
@@ -700,6 +758,10 @@ interface Target {
   cardId: string;
   paymentId: string;
   transferId: string;
+  statementId: string;
+  lineId: string;
+  payableId: string;
+  bankEntryId: string;
 }
 
 let test: TestApp;
@@ -807,6 +869,10 @@ it.each(Object.entries(REQUESTS))(
       cardId: randomUUID(),
       paymentId: randomUUID(),
       transferId: randomUUID(),
+      statementId: randomUUID(),
+      lineId: randomUUID(),
+      payableId: randomUUID(),
+      bankEntryId: randomUUID(),
     });
 
     const refused = await send(attacker, method, path, body);

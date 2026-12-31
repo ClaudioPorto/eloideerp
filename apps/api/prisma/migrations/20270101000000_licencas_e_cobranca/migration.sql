@@ -20,7 +20,7 @@ ALTER TABLE "operation"."platform_admin" ADD CONSTRAINT "platform_admin_user_id_
 GRANT SELECT ON "operation"."platform_admin" TO eloide_app;
 
 -- O que o EloideERP vende. Fora de `public` porque é igual para todos os clientes.
-CREATE TABLE "catalog"."plan" (
+CREATE TABLE "operation"."plan" (
   "id" UUID NOT NULL,
   "name" TEXT NOT NULL,
   "capabilities" "capability"[] NOT NULL,
@@ -35,14 +35,14 @@ CREATE TABLE "catalog"."plan" (
   CONSTRAINT "plan_price_positive" CHECK ("price" > 0)
 );
 
-CREATE UNIQUE INDEX "plan_stripe_product_id_key" ON "catalog"."plan"("stripe_product_id");
+CREATE UNIQUE INDEX "plan_stripe_product_id_key" ON "operation"."plan"("stripe_product_id");
 
 -- Os recursos e a frequência de um plano não mudam depois de vendidos.
-GRANT SELECT, INSERT, UPDATE ("name", "price", "stripe_price_id", "archived_at") ON "catalog"."plan" TO eloide_app;
+GRANT SELECT, INSERT, UPDATE ("name", "price", "stripe_price_id", "archived_at") ON "operation"."plan" TO eloide_app;
 
 -- Quanto tempo quem cadastra uma empresa usa sem pagar. Uma linha só. Nulo não tem prazo. Vale para os
 -- cadastros novos: quem já usa não muda.
-CREATE TABLE "catalog"."trial_offer" (
+CREATE TABLE "operation"."trial_offer" (
   "id" SMALLINT NOT NULL,
   "days" INTEGER,
 
@@ -52,9 +52,9 @@ CREATE TABLE "catalog"."trial_offer" (
 );
 
 -- Campanha de lançamento, definida por Claudio em 31/12/2026.
-INSERT INTO "catalog"."trial_offer" ("id", "days") VALUES (1, 90);
+INSERT INTO "operation"."trial_offer" ("id", "days") VALUES (1, 90);
 
-GRANT SELECT, UPDATE ("days") ON "catalog"."trial_offer" TO eloide_app;
+GRANT SELECT, UPDATE ("days") ON "operation"."trial_offer" TO eloide_app;
 
 -- O cliente no Stripe. Existe desde a primeira vez que ele abre a tela de pagamento.
 CREATE TABLE "billing_account" (
@@ -88,7 +88,7 @@ ALTER TABLE "billing_account" ADD CONSTRAINT "billing_account_tenant_id_fkey" FO
 
 ALTER TABLE "subscription" ADD CONSTRAINT "subscription_tenant_id_fkey" FOREIGN KEY ("tenant_id") REFERENCES "tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
-ALTER TABLE "subscription" ADD CONSTRAINT "subscription_plan_id_fkey" FOREIGN KEY ("plan_id") REFERENCES "catalog"."plan"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "subscription" ADD CONSTRAINT "subscription_plan_id_fkey" FOREIGN KEY ("plan_id") REFERENCES "operation"."plan"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- Nulo no contrato definido por quem administra.
 ALTER TABLE "contract" ADD COLUMN "subscription_id" UUID;

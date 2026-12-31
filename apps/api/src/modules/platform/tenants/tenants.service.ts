@@ -6,8 +6,8 @@ import {
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { isUniqueViolation } from '../../../shared/database/errors.ts';
-import { addDays, endOfDay, todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { MembershipsService } from '../access/memberships.service.ts';
+import { trialEnd } from './trial.ts';
 
 const BASE_CAPABILITIES: Capability[] = ['COMPANY', 'FINANCIAL', 'FISCAL'];
 
@@ -83,7 +83,7 @@ export class TenantsService {
           data: BASE_CAPABILITIES.map((capability) => ({ tenantId, capability })),
         });
         const { days } = await tx.trialOffer.findUniqueOrThrow({ where: { id: 1 } });
-        const validTo = days === null ? null : endOfDay(addDays(todayInBrazil(), days));
+        const validTo = trialEnd(days);
         await tx.tenantEntitlement.createMany({
           data: BASE_CAPABILITIES.map((capability) => ({
             tenantId,

@@ -36,16 +36,23 @@ A decisão está na [ADR-0009](adr/0009-cobranca-e-administracao.md). As chaves 
 
 ### Ligar
 
-Comece com o **modo de teste** do Stripe, que não cobra ninguém.
+Comece em um [ambiente de testes (sandbox)](https://docs.stripe.com/sandboxes) do Stripe, que não cobra ninguém e fica separado da conta de verdade.
 
 1. No Stripe, em Developers > Webhooks, crie um destino para `https://eloideerp-api.vercel.app/v1/stripe-notices` com os eventos `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused` e `customer.subscription.resumed`.
-2. No projeto [eloideerp-api](https://vercel.com/claudioportos-projects/eloideerp-api/settings/environment-variables) da Vercel, só em Production, crie `STRIPE_SECRET_KEY` (a chave secreta, `sk_test_...`) e `STRIPE_WEBHOOK_SECRET` (o segredo do destino, `whsec_...`). Publique de novo.
+2. No projeto [eloideerp-api](https://vercel.com/claudioportos-projects/eloideerp-api/settings/environment-variables) da Vercel, só em Production, crie as duas variáveis abaixo, marcadas como **Sensitive**, e publique de novo:
+   - `STRIPE_SECRET_KEY`: uma [chave restrita](https://docs.stripe.com/keys#create-a-secret-key) (`rk_test_...`), só com permissão de escrita em Products, Prices, Customers, Checkout Sessions e Customer portal, e de leitura em Subscriptions. Se ela vazar, o estrago é menor do que com a chave completa.
+   - `STRIPE_WEBHOOK_SECRET`: o segredo do destino (`whsec_...`).
 3. No Stripe, em Settings > Billing > Customer portal, permita trocar o cartão e cancelar no fim do período, e salve. Sem isso, “Pagamento e recibos” não abre. Deixe desligada a troca de plano: os recursos seguem o plano, e trocar no meio do período gera cobrança proporcional.
-4. Em Settings > Billing > Subscriptions and emails, defina o que acontece quando todas as tentativas de cobrança falham: **cancelar** ou **marcar como não paga**. As duas fecham as telas do cliente. “Deixar como atrasada” não fecha nunca.
+4. Em Settings > Billing > Subscriptions and emails, defina o que acontece quando todas as tentativas de cobrança falham: **cancelar** ou **marcar como não paga**. As duas fecham as telas do cliente. “Deixar como atrasada” não fecha nunca. Ligue também os e-mails de recibo e de pagamento que falhou, que o Stripe manda aos clientes.
 5. Rode `pnpm admin:grant --email seu-email --hospedado`, entre no site e abra Conta > Abrir a administração. Em Planos e teste grátis, crie os planos.
 6. Assine com uma conta de teste e o [cartão 4242 4242 4242 4242](https://docs.stripe.com/testing).
 
-Para passar a cobrar de verdade, tire de venda os planos de teste, encerre as assinaturas de teste, repita os passos com as chaves de produção e crie os planos de novo: o que existe no modo de teste não existe no de produção. Clientes que assinaram no modo de teste precisam ter a linha de `billing_account` apagada; o melhor é começar a produção em um banco próprio.
+Para passar a cobrar de verdade, tire de venda os planos de teste, encerre as assinaturas de teste, repita os passos com as chaves da conta de verdade e crie os planos de novo: o que existe em um ambiente não existe no outro. Quem assinou no ambiente de testes precisa ter a linha de `billing_account` apagada; o melhor é começar a produção em um banco próprio.
+
+### O que ainda é manual
+
+- **Contestação, reembolso e suspeita de fraude:** o sistema não reage a esses avisos. Ligue os e-mails do Stripe em Settings > Communication preferences e, se for o caso, cancele a assinatura lá: a licença acaba sozinha.
+- **Nota fiscal:** o Stripe manda recibo e fatura, que não substituem a NFS-e. Confirme com o contador como emitir a da assinatura.
 
 ### Quando algo não confere
 

@@ -117,7 +117,7 @@ model Plan {
   subscriptions   Subscription[]
 
   @@map("plan")
-  @@schema("catalog")
+  @@schema("operation")
 }
 
 enum BillingInterval {
@@ -135,7 +135,7 @@ model TrialOffer {
   days Int?
 
   @@map("trial_offer")
-  @@schema("catalog")
+  @@schema("operation")
 }
 
 /// O cliente no Stripe.
@@ -317,6 +317,11 @@ enum AuditAction {
   RESERVE_USED
   RESERVE_RELEASED
   PROFIT_GOAL_CHANGED
+  BANK_STATEMENT_IMPORTED
+  BANK_STATEMENT_DELETED
+  BANK_LINES_RECONCILED
+  BANK_LINE_IGNORED
+  BANK_LINE_REOPENED
   LICENSE_CHANGED
   LICENSE_ENDED
 
@@ -578,6 +583,7 @@ model FinancialAccount {
   transfersIn     FinancialTransfer[]  @relation("TransferTo")
   invoicePayments CardInvoicePayment[]
   financialEdits  FinancialEdit[]
+  bankStatements  BankStatement[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -622,22 +628,23 @@ model CreditCard {
 
 /// Pagamento de uma fatura inteira: reúne as baixas das compras que vencem no mesmo dia.
 model CardInvoicePayment {
-  tenantId    String           @map("tenant_id") @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não pague de novo.
-  id          String           @db.Uuid
-  companyId   String           @map("company_id") @db.Uuid
-  cardId      String           @map("card_id") @db.Uuid
-  dueDate     DateTime         @map("due_date") @db.Date
-  accountId   String           @map("account_id") @db.Uuid
-  amount      Decimal          @db.Decimal(15, 2)
-  paymentDate DateTime         @map("payment_date") @db.Date
-  createdBy   String           @map("created_by") @db.Uuid
-  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  card        CreditCard       @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_card_fkey")
-  account     FinancialAccount @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_account_fkey")
-  author      User             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  id          String              @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  cardId      String              @map("card_id") @db.Uuid
+  dueDate     DateTime            @map("due_date") @db.Date
+  accountId   String              @map("account_id") @db.Uuid
+  amount      Decimal             @db.Decimal(15, 2)
+  paymentDate DateTime            @map("payment_date") @db.Date
+  createdBy   String              @map("created_by") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  card        CreditCard          @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_card_fkey")
+  account     FinancialAccount    @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "card_invoice_payment_account_fkey")
+  author      User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   entries     FinancialEntry[]
   edits       FinancialEdit[]
+  bankLines   BankStatementLine[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id, accountId, paymentDate], map: "card_invoice_payment_entry_key")
@@ -821,6 +828,7 @@ model FinancialEntry {
   vehicleLog        VehicleLog?
   driverShift       DriverShift?
   reserveMovement   ReserveMovement?
+  bankLines         BankStatementLine[]
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, paymentDate])
@@ -1310,6 +1318,7 @@ model FinancialTransfer {
   to            FinancialAccount           @relation("TransferTo", fields: [tenantId, companyId, toAccountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "financial_transfer_to_fkey")
   author        User                       @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   reversal      FinancialTransferReversal?
+  bankLines     BankStatementLine[]
 
   @@id([tenantId, id])
   @@index([tenantId, companyId, transferDate])
@@ -1331,6 +1340,67 @@ model FinancialTransferReversal {
 
   @@id([tenantId, transferId])
   @@map("financial_transfer_reversal")
+  @@schema("public")
+}
+
+/// Extrato do banco importado para uma conta. O arquivo não é guardado, só as linhas. Pode ser
+/// apagado: ele não é um registro financeiro.
+model BankStatement {
+  tenantId    String              @map("tenant_id") @db.Uuid
+  /// Gerado por quem envia, para que repetir o pedido não importe duas vezes.
+  id          String              @db.Uuid
+  companyId   String              @map("company_id") @db.Uuid
+  accountId   String              @map("account_id") @db.Uuid
+  /// Primeiro e último dia com movimento no arquivo.
+  startDate   DateTime            @map("start_date") @db.Date
+  endDate     DateTime            @map("end_date") @db.Date
+  /// Saldo que o banco informou, no fim de `balanceDate`. Nem todo arquivo traz.
+  balance     Decimal?            @db.Decimal(15, 2)
+  balanceDate DateTime?           @map("balance_date") @db.Date
+  createdBy   String              @map("created_by") @db.Uuid
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  account     FinancialAccount    @relation(fields: [tenantId, companyId, accountId], references: [tenantId, companyId, id], onDelete: Restrict, map: "bank_statement_account_fkey")
+  author      User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  lines       BankStatementLine[]
+
+  @@id([tenantId, id])
+  @@unique([tenantId, companyId, accountId, id])
+  @@map("bank_statement")
+  @@schema("public")
+}
+
+/// Movimento do extrato e o que ele é no financeiro. A ligação só vale enquanto o registro não for
+/// estornado nem mudar de conta; quem lê confere.
+model BankStatementLine {
+  tenantId         String              @map("tenant_id") @db.Uuid
+  id               String              @db.Uuid
+  companyId        String              @map("company_id") @db.Uuid
+  accountId        String              @map("account_id") @db.Uuid
+  statementId      String              @map("statement_id") @db.Uuid
+  date             DateTime            @db.Date
+  /// Positivo entra na conta; negativo sai.
+  amount           Decimal             @db.Decimal(15, 2)
+  description      String
+  /// Separa linhas iguais no mesmo dia: 1, 2, 3. Com ela, o mesmo extrato não entra de novo.
+  occurrence       Int
+  entryId          String?             @map("entry_id") @db.Uuid
+  transferId       String?             @map("transfer_id") @db.Uuid
+  /// Um pagamento de fatura aparece no banco em uma linha só.
+  invoicePaymentId String?             @map("invoice_payment_id") @db.Uuid
+  /// A pessoa escolheu não registrar.
+  ignoredAt        DateTime?           @map("ignored_at") @db.Timestamptz(3)
+  statement        BankStatement       @relation(fields: [tenantId, companyId, accountId, statementId], references: [tenantId, companyId, accountId, id], onDelete: Restrict, map: "bank_statement_line_statement_fkey")
+  entry            FinancialEntry?     @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict)
+  transfer         FinancialTransfer?  @relation(fields: [tenantId, transferId], references: [tenantId, id], onDelete: Restrict)
+  invoicePayment   CardInvoicePayment? @relation(fields: [tenantId, invoicePaymentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([tenantId, id])
+  @@unique([tenantId, accountId, date, amount, description, occurrence], map: "bank_statement_line_once_key")
+  @@unique([tenantId, accountId, entryId])
+  @@unique([tenantId, accountId, transferId])
+  @@unique([tenantId, accountId, invoicePaymentId])
+  @@index([tenantId, statementId])
+  @@map("bank_statement_line")
   @@schema("public")
 }
 
@@ -1375,6 +1445,7 @@ model User {
   agreements             Agreement[]
   commissionPayments     CommissionPayment[]
   reserveMovements       ReserveMovement[]
+  bankStatements         BankStatement[]
 
   @@map("user")
   @@schema("identity")

@@ -29,6 +29,7 @@ describe('cadastro e entrada', () => {
       email: person.email,
       memberships: [],
       activeTenantId: null,
+      isPlatformAdmin: false,
     });
   });
 

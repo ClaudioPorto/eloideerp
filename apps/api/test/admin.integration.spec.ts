@@ -199,22 +199,13 @@ describe('planos', () => {
     expect(list.body).toContainEqual({ ...body, archived: true });
   });
 
-  it('muda o teste grátis só para os próximos cadastros', async () => {
+  // Os outros testes cadastram empresas ao mesmo tempo: aqui, o valor em uso continua o mesmo.
+  it('mostra e grava os dias do teste grátis', async () => {
     const path = '/v1/admin/plans/trial';
-    const before = await customer();
-    const validTo = async (tenantId: string) =>
-      ((await details(tenantId)).license as { validTo: string | null }).validTo;
-    const original = await validTo(before.tenantId);
+    await operator.http.put(path).send({ days: 90 }).expect(204);
     expect((await operator.http.get(path).expect(200)).body).toEqual({ days: 90 });
-    try {
-      await operator.http.put(path).send({ days: null }).expect(204);
-      expect(await validTo((await customer()).tenantId)).toBeNull();
-      expect(await validTo(before.tenantId)).toBe(original);
-      for (const days of [0, 366, 1.5, '30']) {
-        await operator.http.put(path).send({ days }).expect(400);
-      }
-    } finally {
-      await operator.http.put(path).send({ days: 90 }).expect(204);
+    for (const days of [0, 366, 1.5, '30', undefined]) {
+      await operator.http.put(path).send({ days }).expect(400);
     }
   });
 

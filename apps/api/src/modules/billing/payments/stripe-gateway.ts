@@ -13,6 +13,8 @@ import { PaymentGateway, type SubscriptionSnapshot } from './payment-gateway.ts'
 
 const CURRENCY = 'brl';
 const TIMEOUT_MS = 10_000;
+/** Separa, no painel do Stripe, os pagamentos abertos por aqui. O fim é aleatório, como o Stripe pede. */
+const INTEGRATION = 'eloideerp-assinatura-qkzvhtmb';
 
 /** Centavos, como o Stripe usa. */
 const toCents = (amount: Prisma.Decimal): number => amount.mul(100).toNumber();
@@ -151,6 +153,7 @@ export class StripeGateway extends PaymentGateway {
 
       const session: Stripe.Checkout.SessionCreateParams = {
         mode: 'subscription',
+        integration_identifier: INTEGRATION,
         customer,
         line_items: [{ price: checkout.priceId, quantity: 1 }],
         subscription_data: {

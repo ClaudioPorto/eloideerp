@@ -46,7 +46,7 @@ Ele definiu: 90 dias grátis, um plano mensal de R$ 49,90 e um anual de R$ 479,0
 
 - O Stripe recebe o nome da empresa, o e-mail de quem assina e o identificador do cliente ([dados pessoais](../dados-pessoais.md)).
 - Se um aviso se perder, o Stripe tenta de novo por alguns dias; a tela do cliente tem “Atualizar do Stripe”.
-- Os planos de teste e os de produção são diferentes no Stripe: ao trocar as chaves, os planos precisam ser criados de novo ([operação](../operacao.md#cobrança-pelo-stripe)).
+- Os planos do ambiente de testes e os da conta de verdade são diferentes no Stripe: ao trocar as chaves, os planos precisam ser criados de novo ([operação](../operacao.md#cobrança-pelo-stripe)).
 - Excluir os dados de um cliente exige cancelar antes a assinatura no Stripe.
 
 ## Fontes

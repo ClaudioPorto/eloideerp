@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
+import { setContract } from '../scripts/lib/contract.ts';
+import { asOperator } from './billing.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
 
@@ -152,6 +154,10 @@ it('meses sem abrir o sistema são guardados de uma vez, até completar o 13º e
   setToday('2027-01-01');
   const me = await mei();
   await me.set();
+  // Um ano depois, o teste grátis já teria acabado.
+  await asOperator((client) =>
+    setContract(client, { email: me.person.email, resources: ['financeiro', 'fiscal'] }),
+  );
   setToday('2028-02-10');
   await me.person.signIn().expect(200);
   const { reserves, nextReserve } = await me.read();

@@ -32,6 +32,8 @@ export const EXPORTED_TABLES = {
   financial_title_cancellation: 'Valores a pagar e a receber cancelados, com o motivo.',
   financial_transfer: 'Transferências entre as suas contas.',
   financial_transfer_reversal: 'Transferências estornadas, com o motivo.',
+  bank_statement: 'Extratos do banco que você importou, com o período e o saldo.',
+  bank_statement_line: 'O que cada extrato trouxe e a que registro você ligou cada linha.',
   product: 'Produtos e serviços, vendidos ou não, com preço e fornecedor principal.',
   product_supplier:
     'Como cada fornecedor vende: embalagem, preço, mínimo, prazo e nota de qualidade.',
