@@ -894,6 +894,48 @@ export interface Transfer {
   reversal: Entry['reversal'];
 }
 
+/** Movimento de uma conta. Positivo entra; negativo sai. */
+export interface BankMovement {
+  id: string;
+  date: string;
+  amount: string;
+  description: string;
+}
+
+/** O que já está registrado e pode ser uma linha do extrato. */
+export interface BankRecord extends BankMovement {
+  kind: 'ENTRY' | 'TRANSFER' | 'INVOICE_PAYMENT';
+}
+
+export interface BankLine extends BankMovement {
+  status: 'PENDING' | 'MATCHED' | 'IGNORED';
+  record: BankRecord | null;
+  /** Qual de `records` parece ser o mesmo movimento. */
+  suggestedId: string | null;
+  records: BankRecord[];
+  /** Contas em aberto de mesmo valor. `date` é o vencimento. */
+  titles: (BankMovement & { contact: { id: string; name: string } | null })[];
+}
+
+export interface BankStatement {
+  id: string;
+  startDate: string;
+  endDate: string;
+  importedAt: string;
+  lineCount: number;
+}
+
+/** O extrato do banco ao lado do que está registrado em uma conta. */
+export interface BankReview {
+  statements: BankStatement[];
+  /** De todos os meses. */
+  pendingCount: number;
+  balance: { date: string; bank: string; recorded: string; difference: string } | null;
+  lines: BankLine[];
+  /** Registrado nos dias dos extratos, mas fora deles. */
+  missing: BankRecord[];
+}
+
 /** Receitas menos despesas do mês, pela data da venda ou da compra. */
 export interface Result {
   income: string;
@@ -1182,6 +1224,12 @@ export const getTitles = (companyId: string, filter: { month?: string; contactId
 /** Transferências do mês (AAAA-MM), ou `null` sem sessão. Só para componentes de servidor. */
 export const getTransfers = (companyId: string, month: string) =>
   read<Transfer[]>(`companies/${companyId}/financial-transfers?month=${month}`);
+
+/** Linhas do mês ou, sem mês, as que faltam conferir. Só para componentes de servidor. */
+export const getBankReview = (companyId: string, accountId: string, month?: string) =>
+  read<BankReview>(
+    `companies/${companyId}/bank-statements?${new URLSearchParams({ accountId, ...(month && { month }) })}`,
+  );
 
 /** Totais de um mês: o que entrou, o que saiu e a diferença. */
 export interface MonthResult {

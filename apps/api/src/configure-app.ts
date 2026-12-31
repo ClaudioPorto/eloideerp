@@ -16,6 +16,9 @@ export function appLogger(config: AppConfig): LoggerService | LogLevel[] | false
  */
 const KEEP_ALIVE_MS = 10 * 60_000;
 
+/** O extrato do banco de um mês cheio passa dos 100 kB do padrão. */
+const MAX_BODY = '1mb';
+
 /** O servidor e os testes usam a mesma configuração. */
 export function configureApp(
   app: NestExpressApplication,
@@ -25,6 +28,7 @@ export function configureApp(
   app.set('trust proxy', config.TRUST_PROXY);
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   app.enableCors({ origin: config.WEB_ORIGIN, credentials: true });
+  app.useBodyParser('json', { limit: MAX_BODY });
   app.enableShutdownHooks();
   app.getHttpServer().keepAliveTimeout = KEEP_ALIVE_MS;
 

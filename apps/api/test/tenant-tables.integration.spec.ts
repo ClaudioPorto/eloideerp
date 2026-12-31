@@ -65,6 +65,9 @@ type Row = Record<string, unknown>;
 /** Valores que não podem se repetir no tenant, para a cópia de uma linha chegar à referência. */
 const UNIQUE_VALUES: Record<string, Row> = {
   agreement: { number: 999 },
+  bank_statement_line: {
+    ...{ occurrence: 999, entry_id: null, transfer_id: null, invoice_payment_id: null },
+  },
   commission_payment: { expense_entry_id: null, expense_title_id: null },
   company_activity: { position: 1, cnae_code: '9602501' },
   company_feature: { feature: 'VEHICLES' },

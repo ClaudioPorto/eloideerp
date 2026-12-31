@@ -140,6 +140,22 @@ export class TitlesService {
     });
   }
 
+  /** Os em aberto que são pagos um a um. A compra no cartão fica de fora: ela é paga na fatura. */
+  async openIn(tx: TenantTransaction, tenantId: string, companyId: string) {
+    await this.recurring.createDue(tx, tenantId, companyId);
+    const titles = await tx.financialTitle.findMany({
+      where: {
+        tenantId,
+        companyId,
+        cardId: null,
+        id: { in: await openIds(tx, tenantId, companyId) },
+      },
+      include: RELATED,
+      orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return titles.map(toView);
+  }
+
   /** Repetir o pedido com o mesmo `id` e os mesmos dados devolve o título já gravado. */
   create(target: CompanyTarget, data: NewTitle) {
     return retryOnDuplicate('FinancialTitle', () =>
@@ -325,35 +341,43 @@ export class TitlesService {
   /** Repetir o pedido com o mesmo `id` e os mesmos dados não baixa de novo. */
   settle(target: CompanyTarget, titleId: string, data: NewSettlement) {
     return retryOnDuplicate('FinancialEntry', () =>
-      this.database.withTenant(target.tenantId, async (tx) => {
-        const title = await lockTitle(tx, target, titleId);
-        const entry = {
-          ...data,
-          titleId,
-          // Vale o do título.
-          contactId: null,
-          kind: title.kind,
-          categoryId: title.categoryId,
-          description: title.description,
-          competenceDate: fromDbDate(title.competenceDate),
-        };
-        if (await this.entries.findRepeated(tx, target, entry)) return toView(title);
-        if (title.cancellation) throw new ConflictException('Este registro foi cancelado.');
-        if (title.cardId) {
-          throw new ConflictException('Esta compra é paga junto com a fatura do cartão.');
-        }
-        const open = openAmount(title);
-        if (settledAmount(data).gt(open)) {
-          throw new ConflictException(
-            open.isZero()
-              ? 'Não há mais valor em aberto.'
-              : `O valor é maior que o que está em aberto, de R$ ${open.toFixed(2).replace('.', ',')}. Se houve juros ou multa, informe quanto.`,
-          );
-        }
-        await this.entries.record(tx, target, entry);
-        return toView(await requireTitle(tx, target, titleId));
-      }),
+      this.database.withTenant(target.tenantId, (tx) => this.settleIn(tx, target, titleId, data)),
     );
+  }
+
+  /** Como `settle`, dentro de uma transação já aberta. */
+  async settleIn(
+    tx: TenantTransaction,
+    target: CompanyTarget,
+    titleId: string,
+    data: NewSettlement,
+  ) {
+    const title = await lockTitle(tx, target, titleId);
+    const entry = {
+      ...data,
+      titleId,
+      // Vale o do título.
+      contactId: null,
+      kind: title.kind,
+      categoryId: title.categoryId,
+      description: title.description,
+      competenceDate: fromDbDate(title.competenceDate),
+    };
+    if (await this.entries.findRepeated(tx, target, entry)) return toView(title);
+    if (title.cancellation) throw new ConflictException('Este registro foi cancelado.');
+    if (title.cardId) {
+      throw new ConflictException('Esta compra é paga junto com a fatura do cartão.');
+    }
+    const open = openAmount(title);
+    if (settledAmount(data).gt(open)) {
+      throw new ConflictException(
+        open.isZero()
+          ? 'Não há mais valor em aberto.'
+          : `O valor é maior que o que está em aberto, de R$ ${open.toFixed(2).replace('.', ',')}. Se houve juros ou multa, informe quanto.`,
+      );
+    }
+    await this.entries.record(tx, target, entry);
+    return toView(await requireTitle(tx, target, titleId));
   }
 
   /**
