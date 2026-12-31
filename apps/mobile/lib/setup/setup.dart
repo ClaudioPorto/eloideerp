@@ -1,5 +1,6 @@
 import '../api/models.dart';
 import '../format.dart';
+import '../stock.dart' show divideToEven;
 import '../vehicles.dart';
 
 /// As etapas do cadastro, na ordem. As regras são as de `apps/web/src/lib/setup.ts`.
@@ -154,6 +155,34 @@ List<(String, String)> chargeLines(Json charges) => [
 const usualDays = 22;
 
 int yearlyKmOf(int dailyKm, int? daysPerMonth) => dailyKm * (daysPerMonth ?? usualDays) * 12;
+
+/// O que uma conta extra do veículo pesa no custo do ano, em centavos, como na API. Com a perda de
+/// valor informada, o preço do veículo já está nela: do financiamento, entram só os juros.
+BigInt yearlyCostOf(Json extra, {required bool hasDepreciation}) {
+  final twelve = BigInt.from(12);
+  final perYear = toCents(extra['amount']) * (extra['period'] == 'MONTH' ? twelve : BigInt.one);
+  final financed = extra['financedAmount'] as String?;
+  final total = extra['bill']?['installments']?['total'] as int?;
+  if (!hasDepreciation || financed == null || total == null) return perYear;
+  final count = BigInt.from(total);
+  final interest = perYear * count - toCents(financed) * twelve;
+  return interest > BigInt.zero ? divideToEven(interest, count) : BigInt.zero;
+}
+
+/// A conta de todo mês em uma frase, para a pessoa conferir. `total` nulo repete sem limite.
+String? planText(DateTime? nextDueDate, String? amount, {int? total, int? paid}) {
+  if (nextDueDate == null) return null;
+  if (total == null) {
+    return 'Repete todo mês a partir de ${formatDay(nextDueDate)}, sem data para acabar.';
+  }
+  if (paid == null || paid >= total) return null;
+  final left = total - paid;
+  final last = dayInMonth(nextDueDate, nextDueDate.day, left - 1);
+  final value = amount == null
+      ? ''
+      : ' Falta pagar ${formatReais(fromCents(toCents(amount) * BigInt.from(left)))}.';
+  return 'A próxima é a parcela ${paid + 1} de $total, e a última vence em ${formatDay(last)}.$value';
+}
 
 /// O que já foi cadastrado ou, em uma empresa nova, preenchido. Lê o mesmo formato da API.
 class SetupData {
@@ -425,7 +454,7 @@ List<BillSuggestion> suggestedBills(SetupData data) {
     (name: 'Aluguel', category: _billsCategory),
     if (data.usesVehicle) ...[
       if ((costs?['extras'] as List? ?? const []).isEmpty)
-        (name: 'Parcela ou aluguel do veículo', category: _billsCategory),
+        (name: 'Aluguel do veículo', category: _billsCategory),
       if (costs?['insurance'] == null)
         (name: 'Seguro do veículo', category: 'Seguro e impostos do veículo'),
     ] else

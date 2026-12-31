@@ -6,6 +6,7 @@ import '../format.dart';
 import '../stock.dart';
 import '../vehicles.dart';
 import '../widgets/cards.dart';
+import '../widgets/form.dart';
 import 'setup.dart';
 import 'step_form.dart';
 
@@ -401,8 +402,7 @@ class _PartsStepState extends State<PartsStep> with StepRows {
 enum _ExtraKind {
   financing(
     'Financiamento',
-    'Se preencher também a perda de valor, aqui embaixo, informe só os juros: a parcela inteira '
-        'contaria o preço do veículo duas vezes.',
+    'As parcelas que faltam viram contas a pagar, uma por mês, até a última.',
   ),
   salary('Salário', 'É o seu, do cadastro da empresa. O sistema calcula cada encargo.'),
   other('Outra conta', 'Garagem, rastreador, lavagem, taxas.');
@@ -414,11 +414,19 @@ enum _ExtraKind {
 }
 
 class _Extra {
-  _Extra(this.key, this.kind, [this.period = 'MONTH']);
+  _Extra(this.key, this.kind, {this.period = 'MONTH', this.recurringTitleId, this.nextDueDate});
 
   final int key;
   _ExtraKind kind;
   String period;
+
+  /// A conta fixa que já existe, em uma empresa já cadastrada.
+  final String? recurringTitleId;
+
+  /// Da primeira que ainda não foi paga.
+  DateTime? nextDueDate;
+
+  bool get isMonthly => kind == _ExtraKind.financing || period == 'MONTH';
 }
 
 /// Seguro, IPVA e o que mais se paga por ano, com os km de um dia de trabalho.
@@ -453,16 +461,29 @@ class _CostsStepState extends State<CostsStep> {
   void initState() {
     super.initState();
     for (final extra in (_costs?['extras'] as List? ?? const []).cast<Json>()) {
-      final row = _Extra(_nextKey++, switch (extra['name']) {
-        'Financiamento' => _ExtraKind.financing,
-        // Como o salário era digitado, antes de vir do cadastro da empresa.
-        'Salário e encargos' => _ExtraKind.salary,
-        _ => _ExtraKind.other,
-      }, extra['period']);
+      final bill = extra['bill'] as Json?;
+      final plan = bill?['installments'] as Json?;
+      final row = _Extra(
+        _nextKey++,
+        switch (extra['name']) {
+          'Financiamento' => _ExtraKind.financing,
+          // Como o salário era digitado, antes de vir do cadastro da empresa.
+          'Salário e encargos' => _ExtraKind.salary,
+          _ => _ExtraKind.other,
+        },
+        period: extra['period'],
+        recurringTitleId: bill?['recurringTitleId'],
+        nextDueDate: DateTime.tryParse(bill?['nextDueDate'] ?? ''),
+      );
       _extras.add(row);
       _fields
         ..of('name-${row.key}', extra['name'])
-        ..of('amount-${row.key}', typedAmount(extra['amount']));
+        ..of('amount-${row.key}', typedAmount(extra['amount']))
+        ..of('total-${row.key}', '${plan?['total'] ?? ''}')
+        ..of('paid-${row.key}', '${plan?['paid'] ?? ''}');
+      if (extra['financedAmount'] case final String financed) {
+        _fields.of('financed-${row.key}', typedAmount(financed));
+      }
     }
     if (_costs?['includesSalary'] == true) _extras.add(_Extra(_nextKey++, _ExtraKind.salary));
   }
@@ -513,7 +534,48 @@ class _CostsStepState extends State<CostsStep> {
     if (amount == null || toCents(amount) == BigInt.zero) {
       problem('Confira o valor de “$name”: informe em reais, como 900,00.');
     }
-    return {'name': name, 'amount': amount, 'period': extra.period};
+    if (!extra.isMonthly) {
+      return {
+        'name': name,
+        'amount': amount,
+        'period': 'YEAR',
+        'financedAmount': null,
+        'bill': null,
+      };
+    }
+    final nextDueDate = extra.nextDueDate ?? problem('Informe o próximo vencimento de “$name”.');
+    final isFinancing = extra.kind == _ExtraKind.financing;
+    final typedFinanced = isFinancing ? _fields.text('financed-${extra.key}') : '';
+    final financed = typedFinanced.isEmpty ? null : parsePrice(typedFinanced);
+    if (typedFinanced.isNotEmpty && (financed == null || toCents(financed) == BigInt.zero)) {
+      problem('Confira quanto financiou: informe em reais, como 30.000,00, ou deixe em branco.');
+    }
+    return {
+      ...{'name': name, 'amount': amount, 'period': 'MONTH', 'financedAmount': financed},
+      'bill': {
+        'recurringTitleId': ?extra.recurringTitleId,
+        'nextDueDate': toApiDate(nextDueDate),
+        'installments': isFinancing ? _readPlan(extra, amount, financed) : null,
+      },
+    };
+  }
+
+  int? _count(String name, _Extra extra) => int.tryParse(_fields.text('$name-${extra.key}'));
+
+  Json _readPlan(_Extra extra, String amount, String? financed) {
+    final total = _count('total', extra);
+    final paid = _count('paid', extra);
+    if (total == null || total < 1 || total > 480) {
+      problem('Informe quantas parcelas são no total, como 48. O máximo é 480.');
+    }
+    if (paid == null) problem('Informe quantas parcelas já pagou. Se nenhuma, informe 0.');
+    if (paid >= total) {
+      problem('As parcelas já pagas precisam ser menos que o total. Se já quitou, tire a conta.');
+    }
+    if (financed != null && toCents(financed) > toCents(amount) * BigInt.from(total)) {
+      problem('O valor financiado não pode passar da soma das parcelas.');
+    }
+    return {'total': total, 'paid': paid};
   }
 
   @override
@@ -541,7 +603,10 @@ class _CostsStepState extends State<CostsStep> {
             for (final name in ['insurance', 'vehicleTax', 'licensing']) _amount(name),
             if (costs?['otherYearly'] != null) _amount('otherYearly'),
             const Text('Outras contas', style: TextStyle(fontWeight: FontWeight.w600)),
-            const Text('Financiamento, o seu salário, garagem e outras.'),
+            const Text(
+              'Financiamento, o seu salário, garagem e outras. As de todo mês entram nas suas contas '
+              'fixas: não repita na etapa das contas do mês.',
+            ),
             for (final (index, extra) in _extras.indexed) _extraCard(index + 1, extra),
             if (_extras.length < _maxExtras)
               AddRowButton(
@@ -617,17 +682,8 @@ class _CostsStepState extends State<CostsStep> {
             'Informe antes o seu salário e os dias de trabalho, na etapa “Você e o seu salário”.',
           ),
         }
-      else ...[
-        if (extra.kind == _ExtraKind.other)
-          StepField('Nome da conta', _fields.of('name-${extra.key}')),
-        StepField('Valor (R\$)', _fields.of('amount-${extra.key}'), kind: FieldKind.amount),
-        StepSelect(
-          'Período',
-          options: const {'MONTH': 'Por mês', 'YEAR': 'Por ano'},
-          value: extra.period,
-          onChanged: (period) => extra.period = period,
-        ),
-      ],
+      else
+        ..._billFields(extra),
       TextButton.icon(
         onPressed: () => setState(() => _extras.remove(extra)),
         icon: const Icon(Icons.delete_outline),
@@ -635,4 +691,73 @@ class _CostsStepState extends State<CostsStep> {
       ),
     ],
   );
+
+  List<Widget> _billFields(_Extra extra) {
+    final _Extra(:key, :kind, :nextDueDate) = extra;
+    final isFinancing = kind == _ExtraKind.financing;
+    final today = widget.scope.today;
+    void update() => setState(() {});
+    final summary = !extra.isMonthly || (isFinancing && _count('total', extra) == null)
+        ? null
+        : planText(
+            nextDueDate,
+            parsePrice(_fields.text('amount-$key')),
+            total: isFinancing ? _count('total', extra) : null,
+            paid: _count('paid', extra),
+          );
+    return [
+      if (!isFinancing) StepField('Nome da conta', _fields.of('name-$key')),
+      StepField(
+        isFinancing ? 'Valor da parcela (R\$)' : 'Valor (R\$)',
+        _fields.of('amount-$key'),
+        kind: FieldKind.amount,
+        onChanged: update,
+      ),
+      if (!isFinancing)
+        StepSelect(
+          'Período',
+          options: const {'MONTH': 'Por mês', 'YEAR': 'Por ano'},
+          value: extra.period,
+          onChanged: (period) => setState(() => extra.period = period),
+        ),
+      if (extra.isMonthly)
+        DateField(
+          label: isFinancing ? 'Vencimento da próxima parcela' : 'Próximo vencimento',
+          value: nextDueDate,
+          first: DateTime(today.year - 1, today.month, today.day),
+          last: DateTime(today.year + 1, today.month, today.day),
+          onChanged: (date) => setState(() => extra.nextDueDate = date),
+        ),
+      if (isFinancing) ...[
+        StepField(
+          'Total de parcelas',
+          _fields.of('total-$key'),
+          kind: FieldKind.number,
+          maxLength: 3,
+          onChanged: update,
+        ),
+        StepField(
+          'Parcelas já pagas',
+          _fields.of('paid-$key'),
+          kind: FieldKind.number,
+          maxLength: 3,
+          hint: 'Se nenhuma, informe 0.',
+          onChanged: update,
+        ),
+        StepField(
+          'Quanto financiou, se souber (R\$)',
+          _fields.of('financed-$key'),
+          kind: FieldKind.amount,
+          hint:
+              'Está no contrato. Se preencher também a perda de valor, aqui embaixo, o custo por km '
+              'conta só os juros, e não o preço do veículo duas vezes.',
+        ),
+      ],
+      if (summary != null)
+        Semantics(
+          liveRegion: true,
+          child: Text(summary, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+    ];
+  }
 }
