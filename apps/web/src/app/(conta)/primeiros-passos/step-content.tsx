@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { primaryButtonClass } from '../../../components/ui';
 import { formatDate } from '../../../lib/dates';
@@ -27,6 +26,7 @@ import { PartsStep } from './parts-step';
 import { DoneList } from './row-list';
 import { SalaryStep } from './salary-step';
 import { VehicleStep } from './vehicle-step';
+import { StepLink } from './step-link';
 
 /** O título e o porquê de cada pergunta. */
 export const STEP_TEXTS: Record<StepId, { title: string; intro: string }> = {
@@ -117,9 +117,9 @@ export function StepContent(props: StepContentProps) {
           canChange
         />
         {step.done && (
-          <Link href={common.next} className={primaryButtonClass}>
+          <StepLink href={common.next} className={primaryButtonClass}>
             Continuar
-          </Link>
+          </StepLink>
         )}
       </>
     ),

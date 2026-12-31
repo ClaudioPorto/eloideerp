@@ -37,6 +37,11 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
       },
     }),
   );
+  // Trocar de etapa não busca a página de novo: ela ficaria sem título por um instante.
+  const refetched: string[] = [];
+  page.on('request', (request) => {
+    if (/\/cadastrar-empresa\?.*_rsc=/.test(request.url())) refetched.push(request.url());
+  });
   await page.goto('/cadastrar-empresa');
   await page.getByLabel('CNPJ').fill('12ABC34501DE35');
   await page.getByRole('button', { name: 'Continuar' }).click();
@@ -53,6 +58,10 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
 
   await expect(title(page)).toHaveText('Quanto você quer ganhar?');
   await expect(page.getByText('Etapa 3 de 10')).toBeVisible();
+  await page.goBack();
+  await expect(title(page)).toHaveText('O que a sua empresa faz?');
+  await page.goForward();
+  await expect(title(page)).toHaveText('Quanto você quer ganhar?');
   // O dono do MEI também é o colaborador: o nome vem da empresa, e a função, do ramo.
   await expect(page.getByLabel('Seu nome')).toHaveValue('Motorista Fictício');
   await expect(page.getByLabel('O que você faz na empresa')).toHaveValue('Motorista');
@@ -174,6 +183,7 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
 
   // Até aqui, nada foi salvo, e recarregar não perde o que foi preenchido.
   expect(await memberships()).toHaveLength(0);
+  expect(refetched).toEqual([]);
   await page.reload();
   await expect(title(page)).toHaveText('Confira e salve');
   // Dá para voltar, conferir e tirar o que entrou errado.
