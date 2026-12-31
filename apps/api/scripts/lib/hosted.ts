@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import { loadLocalEnv } from '../../src/shared/config/load-env.ts';
+import { isLocalDatabase } from '../../src/shared/database/connection.ts';
 
 export const API_DIR = resolve(import.meta.dirname, '../..');
 export const ROOT = resolve(API_DIR, '../..');
@@ -55,4 +57,15 @@ export function readAdminUrl({ readUrl }: ReturnType<typeof readInput>): URL {
   }
   if (admin.port === '6543') stop('Use o endereço "Session pooler", com a porta 5432.');
   return admin;
+}
+
+/** Dono das tabelas no banco da própria máquina. */
+export function localOwnerUrl(): URL {
+  loadLocalEnv();
+  const value = process.env.MIGRATION_DATABASE_URL;
+  if (!value) stop('Defina MIGRATION_DATABASE_URL. Copie .env.example para .env na raiz.');
+  if (!isLocalDatabase(value)) {
+    stop('MIGRATION_DATABASE_URL não é o banco local. Para o ambiente hospedado, use --hospedado.');
+  }
+  return new URL(value);
 }

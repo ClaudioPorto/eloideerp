@@ -1,9 +1,7 @@
 import { parseArgs } from 'node:util';
-import { isLocalDatabase } from '../src/shared/database/connection.ts';
-import { loadLocalEnv } from '../src/shared/config/load-env.ts';
 import { asOwner, connect } from './lib/backup.ts';
 import { RESOURCES, setContract } from './lib/contract.ts';
-import { readAdminUrl, readInput, stop } from './lib/hosted.ts';
+import { localOwnerUrl, readAdminUrl, readInput, stop } from './lib/hosted.ts';
 
 /**
  * Define o contrato de um cliente: os recursos e, se houver, o último dia. Vale na hora.
@@ -30,17 +28,7 @@ function readArguments() {
 const { email, recursos, ate, hospedado } = readArguments();
 if (!email || !recursos) stop(USAGE);
 
-function localUrl(): URL {
-  loadLocalEnv();
-  const value = process.env.MIGRATION_DATABASE_URL;
-  if (!value) stop('Defina MIGRATION_DATABASE_URL. Copie .env.example para .env na raiz.');
-  if (!isLocalDatabase(value)) {
-    stop('MIGRATION_DATABASE_URL não é o banco local. Para o ambiente hospedado, use --hospedado.');
-  }
-  return new URL(value);
-}
-
-const client = await connect(hospedado ? readAdminUrl(readInput()) : localUrl()).catch(
+const client = await connect(hospedado ? readAdminUrl(readInput()) : localOwnerUrl()).catch(
   (error: Error) => stop(`Não consegui entrar no banco: ${error.message}`),
 );
 const resources = recursos === 'nenhum' ? [] : recursos.split(',').map((name) => name.trim());

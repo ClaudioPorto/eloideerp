@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 
 /** Nomes usados no comando. O cadastro da empresa entra em todo contrato: sem ele, nada abre. */
@@ -33,43 +32,17 @@ export async function setContract(client: Client, request: ContractRequest) {
   try {
     const tenantId = await findTenant(client, request.email);
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-    // Um comando por vez para o mesmo cliente.
-    await client.query('SELECT 1 FROM tenant WHERE id = $1 FOR UPDATE', [tenantId]);
-
-    // `now()` é o mesmo em toda a transação: um contrato acaba no instante em que o outro começa.
-    const { rows } = await client.query<{ valid_to: Date | null; past: boolean }>(
-      `SELECT valid_to, coalesce(valid_to <= now(), false) AS past
-         FROM (SELECT ($1::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo' AS valid_to) t`,
-      [request.until ?? null],
+    // `text[]` primeiro: o cliente do PostgreSQL não conhece o tipo `capability`.
+    const { rows } = await client.query<{ id: string }>(
+      'SELECT set_license($1::text[]::capability[], $2::date, NULL) AS id',
+      [capabilities, request.until ?? null],
     );
-    const { valid_to: validTo, past } = rows[0]!;
-    if (past) throw new Error('O último dia do contrato já passou.');
-
-    await client.query(
-      `UPDATE contract SET ended_at = now()
-        WHERE tenant_id = $1 AND ended_at IS NULL AND (valid_to IS NULL OR valid_to > now())`,
-      [tenantId],
+    const contractId = rows[0]!.id;
+    const { rows: contracts } = await client.query<{ valid_to: Date | null }>(
+      'SELECT valid_to FROM contract WHERE tenant_id = $1 AND id = $2',
+      [tenantId, contractId],
     );
-    await client.query(
-      `UPDATE tenant_entitlement SET valid_to = now()
-        WHERE tenant_id = $1 AND (valid_to IS NULL OR valid_to > now())`,
-      [tenantId],
-    );
-    const contractId = randomUUID();
-    await client.query(
-      'INSERT INTO contract (tenant_id, id, valid_from, valid_to) VALUES ($1, $2, now(), $3)',
-      [tenantId, contractId, validTo],
-    );
-    await client.query(
-      `INSERT INTO tenant_entitlement (tenant_id, id, capability, valid_from, valid_to, contract_id)
-       SELECT $1, gen_random_uuid(), c::capability, now(), $2, $3 FROM unnest($4::text[]) AS c`,
-      [tenantId, validTo, contractId, capabilities],
-    );
-    await client.query(
-      `INSERT INTO tenant_capability (tenant_id, capability)
-       SELECT $1, c::capability FROM unnest($2::text[]) AS c ON CONFLICT DO NOTHING`,
-      [tenantId, capabilities],
-    );
+    const validTo = contracts[0]!.valid_to;
     await client.query('COMMIT');
     return { tenantId, contractId, capabilities, validTo };
   } catch (error) {
@@ -78,17 +51,21 @@ export async function setContract(client: Client, request: ContractRequest) {
   }
 }
 
-async function findTenant(client: Client, email: string): Promise<string> {
-  const { rows: users } = await client.query<{ id: string }>(
+export async function findUser(client: Client, email: string): Promise<string> {
+  const { rows } = await client.query<{ id: string }>(
     'SELECT id FROM identity."user" WHERE email = lower($1)',
     [email.trim()],
   );
-  const user = users[0];
-  if (!user) throw new Error('Não há conta com este e-mail.');
-  await client.query("SELECT set_config('app.user_id', $1, true)", [user.id]);
+  if (!rows[0]) throw new Error('Não há conta com este e-mail.');
+  return rows[0].id;
+}
+
+async function findTenant(client: Client, email: string): Promise<string> {
+  const userId = await findUser(client, email);
+  await client.query("SELECT set_config('app.user_id', $1, true)", [userId]);
   const { rows } = await client.query<{ id: string }>(
     `SELECT tenant_id AS id FROM membership WHERE user_id = $1 AND role = 'OWNER'`,
-    [user.id],
+    [userId],
   );
   if (rows.length !== 1) {
     throw new Error(

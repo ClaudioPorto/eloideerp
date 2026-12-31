@@ -13,8 +13,8 @@ export type IdentityClient = Pick<
   'user' | 'session' | 'account' | 'passkey' | 'verification' | 'rateLimit' | '$transaction'
 >;
 
-/** Erros do servidor, sem acesso às tabelas de negócio. */
-export type OperationClient = Pick<PrismaClient, 'serverError'>;
+/** Erros do servidor e quem administra o sistema, sem acesso às tabelas de negócio. */
+export type OperationClient = Pick<PrismaClient, 'serverError' | 'platformAdmin'>;
 
 /**
  * Único acesso ao banco. O cliente Prisma é privado para que nenhuma consulta de negócio
@@ -27,7 +27,7 @@ export class DatabaseService implements OnApplicationShutdown {
   /** Uso exclusivo do módulo de identidade: estas tabelas não pertencem a um tenant. */
   readonly identity: IdentityClient;
 
-  /** Uso exclusivo de quem acompanha as falhas: esta tabela não pertence a um tenant. */
+  /** Uso exclusivo de quem opera o sistema: estas tabelas não pertencem a um tenant. */
   readonly operation: OperationClient;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
@@ -39,8 +39,9 @@ export class DatabaseService implements OnApplicationShutdown {
       }),
     });
     const $transaction: PrismaClient['$transaction'] = this.#prisma.$transaction.bind(this.#prisma);
-    const { user, session, account, passkey, verification, rateLimit, serverError } = this.#prisma;
-    this.operation = { serverError };
+    const { user, session, account, passkey, verification, rateLimit, serverError, platformAdmin } =
+      this.#prisma;
+    this.operation = { serverError, platformAdmin };
     this.identity = {
       user,
       session,
@@ -71,6 +72,17 @@ export class DatabaseService implements OnApplicationShutdown {
   withUser<T>(userId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
     return this.#prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}::uuid::text, true)`;
+      return work(tx);
+    });
+  }
+
+  /**
+   * Executa `work` em uma transação que lê o cadastro e a licença de todos os clientes. O banco
+   * confere se a pessoa administra o sistema; se não, nada aparece. Não serve para gravar.
+   */
+  withPlatformAdmin<T>(userId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+    return this.#prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.admin_id', ${userId}::uuid::text, true)`;
       return work(tx);
     });
   }

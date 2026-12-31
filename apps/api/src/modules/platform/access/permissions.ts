@@ -11,6 +11,7 @@ const PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     'fiscal.read',
     'fiscal.manage',
     'deletion.request',
+    'subscription.manage',
   ]),
   MEMBER: new Set<Permission>(['company.read']),
 };

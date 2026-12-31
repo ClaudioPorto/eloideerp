@@ -4,11 +4,13 @@ import {
   CnpjRegistry,
   type RegistryAnswer,
 } from '../src/modules/enterprise/activities/cnpj-registry.ts';
+import { PaymentGateway } from '../src/modules/billing/payments/payment-gateway.ts';
 import { AppModule } from '../src/app.module.ts';
 import { configureApp } from '../src/configure-app.ts';
 import type { AppConfig } from '../src/shared/config/config.ts';
 import { DatabaseService } from '../src/shared/database/database.service.ts';
 import { type MailMessage, Mailer } from '../src/shared/mail/mailer.ts';
+import { FakePayments } from './fake-payments.ts';
 import { testConfig } from './test-config.ts';
 
 /** Guarda as mensagens em memória, no lugar do SMTP. */
@@ -52,6 +54,7 @@ export interface TestApp {
   database: DatabaseService;
   mailer: TestMailer;
   registry: TestCnpjRegistry;
+  payments: FakePayments;
 }
 
 /** `controllers` acrescenta rotas que só existem no teste. */
@@ -61,6 +64,7 @@ export async function startTestApp(
   const config = { ...testConfig(), ...options.config };
   const mailer = new TestMailer();
   const registry = new TestCnpjRegistry();
+  const payments = new FakePayments();
   const testing = await Test.createTestingModule({
     imports: [AppModule.forRoot(config)],
     controllers: options.controllers ?? [],
@@ -69,8 +73,13 @@ export async function startTestApp(
     .useValue(mailer)
     .overrideProvider(CnpjRegistry)
     .useValue(registry)
+    .overrideProvider(PaymentGateway)
+    .useValue(payments)
     .compile();
-  const app = testing.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = testing.createNestApplication<NestExpressApplication>({
+    logger: false,
+    rawBody: true,
+  });
   await configureApp(app, config).init();
-  return { app, config, mailer, registry, database: app.get(DatabaseService) };
+  return { app, config, mailer, registry, payments, database: app.get(DatabaseService) };
 }

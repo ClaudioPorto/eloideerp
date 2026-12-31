@@ -16,6 +16,7 @@ export default defineConfig({
           // Um teste cadastra várias pessoas, com senha cifrada de propósito devagar. O padrão de
           // 5 s estourou no CI quando a máquina ficou lenta.
           testTimeout: 20_000,
+          hookTimeout: 30_000,
         },
       },
     ],

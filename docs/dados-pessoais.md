@@ -20,6 +20,8 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 | Notas de compra: número, chave de acesso (tem o CPF ou CNPJ de quem emitiu), itens e valores                                                                                                                        | `purchase_invoice` e `purchase_invoice_item`                 | Sem prazo; pode ser desfeita, não apagada                        |
 | Extratos do banco importados: data, valor e descrição de cada movimento, que costuma ter o nome de quem pagou ou recebeu, e o saldo                                                                                 | `bank_statement` e `bank_statement_line`                     | Até a pessoa apagar o extrato                                    |
 | Turnos e corridas de quem dirige: horários, km, valor, meta e lucro desejado, sem o trajeto                                                                                                                         | `driver_shift`, `driver_trip`, `driver_goal` e `profit_goal` | Sem prazo; pode ser cancelado ou desfeito, não apagado           |
+| Cliente e assinatura no Stripe: identificadores, plano, valor, situação e datas, sem dados do cartão                                                                                                                | `billing_account` e `subscription`                           | Sem prazo                                                        |
+| Quem administra o EloideERP                                                                                                                                                                                         | `operation.platform_admin`                                   | Até a permissão ser tirada                                       |
 | Ações importantes: quem, o quê e quando, sem nome, valor ou texto                                                                                                                                                   | `audit_event`                                                | Sem prazo; a aplicação não apaga                                 |
 | Erros do servidor: rota, resultado e quando, sem pessoa ou empresa                                                                                                                                                  | `operation.server_error`                                     | 30 dias                                                          |
 | No celular de quem usa o app: nome, e-mail, números do mês, valores em aberto e nomes de clientes                                                                                                                   | Arquivo cifrado do app                                       | Até sair da conta ou desinstalar                                 |
@@ -39,7 +41,11 @@ O arquivo do extrato também é lido no navegador e não é enviado nem guardado
 
 No cadastro da empresa e quando o dono toca em “Buscar pelo CNPJ”, a API envia só o CNPJ à Minha Receita (minhareceita.org), uma consulta pública dos dados abertos da Receita Federal. A resposta traz também sócios, endereço e telefone: a API lê só os códigos das atividades (CNAE), a razão social, o nome fantasia e a opção pelo MEI, com a data, e descarta o resto. O nome e a data só preenchem o formulário do cadastro, para a pessoa conferir, e a API tira o CPF que as razões sociais antigas de MEI trazem no fim. `CNPJ_LOOKUP_URL=off` desliga a consulta.
 
-Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e API), Supabase (banco) e Resend (e-mail) operam dados em nome do EloideERP.
+Quando o dono abre o pagamento de um plano, a API envia ao Stripe a razão social, o e-mail dele e o identificador do cliente. Os dados do cartão são digitados na página do Stripe e nunca passam pelo EloideERP. O teste grátis não envia nada.
+
+Quem administra o EloideERP vê, de cada cliente, a empresa, o CNPJ, o nome e o e-mail do dono, a licença, a assinatura e o pedido de exclusão. O banco não deixa ver por ali o que o cliente registra.
+
+Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e API), Supabase (banco), Resend (e-mail) e Stripe (cobrança) operam dados em nome do EloideERP.
 
 ## O que o cliente pode fazer
 
@@ -47,6 +53,8 @@ Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e A
 - **Pedir a exclusão:** na mesma tela, só o dono. O pedido fica em `deletion_request`, e nada é apagado por ele. O cliente continua usando o sistema e pode desistir.
 
 `pnpm deletion:list` mostra a quem opera o sistema os pedidos em aberto; com `--hospedado`, os do ambiente hospedado. Ninguém é avisado quando chega um pedido: a lista precisa ser consultada.
+
+Quem tem assinatura aberta precisa que ela seja cancelada no Stripe antes da exclusão, ou continua sendo cobrado.
 
 **Ainda não existe a exclusão em si.** Ela depende das respostas abaixo, porque não pode ser desfeita.
 

@@ -23,6 +23,14 @@ const schema = z
       .union([z.literal('off'), z.url({ protocol: /^https?$/ })])
       .default('https://minhareceita.org'),
     /**
+     * Chave secreta e segredo dos avisos do Stripe. Só com as duas a cobrança fica ligada; sem elas,
+     * o resto do sistema funciona.
+     */
+    STRIPE_SECRET_KEY: z.string().startsWith('sk_').or(z.string().startsWith('rk_')).optional(),
+    STRIPE_WEBHOOK_SECRET: z.string().startsWith('whsec_').optional(),
+    /** Um Stripe de mentira, só para testes. */
+    STRIPE_API_URL: z.url({ protocol: /^http$/, hostname: /^localhost$/ }).optional(),
+    /**
      * Proxies que podem informar o IP do cliente, no formato do Express. Um número é a quantidade
      * de proxies na frente da API; na Vercel, 1.
      */
@@ -39,6 +47,7 @@ const schema = z
     if (!config.WEB_ORIGIN.startsWith('https:')) reject('WEB_ORIGIN');
     if (config.AUTH_SECRET === EXAMPLE_AUTH_SECRET) reject('AUTH_SECRET');
     if (!config.SMTP_URL) reject('SMTP_URL');
+    if (config.STRIPE_API_URL) reject('STRIPE_API_URL');
   });
 
 export type AppConfig = z.infer<typeof schema>;

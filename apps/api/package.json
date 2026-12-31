@@ -9,6 +9,7 @@
     "db:setup:hosted": "node scripts/setup-hosted-database.ts",
     "db:backup:hosted": "node scripts/backup-hosted-database.ts",
     "contract:set": "node scripts/set-contract.ts",
+    "admin:grant": "node scripts/grant-admin.ts",
     "deletion:list": "node scripts/list-deletion-requests.ts",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
@@ -40,6 +41,7 @@
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
+    "stripe": "23.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

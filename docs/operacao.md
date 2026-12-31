@@ -30,6 +30,39 @@ Os erros do servidor (5xx) ficam na tabela `operation.server_error` por 30 dias,
 | Página ou API não responde, ou responde 5xx | Publicação com defeito ou Vercel fora do ar | Se começou depois de um merge, [volte à versão anterior](#voltar-à-versão-anterior); veja também https://www.vercel-status.com |
 | Erros na última hora                        | Defeito em uma rota                         | Procure o identificador nos logs da API na Vercel, que duram uma hora; se for depois de um merge, volte à versão anterior      |
 
+## Cobrança pelo Stripe
+
+A decisão está na [ADR-0009](adr/0009-cobranca-e-administracao.md). As chaves ficam só na Vercel: nunca no repositório, em uma conversa ou em uma issue.
+
+### Ligar
+
+Comece em um [ambiente de testes (sandbox)](https://docs.stripe.com/sandboxes) do Stripe, que não cobra ninguém e fica separado da conta de verdade.
+
+1. No Stripe, em Developers > Webhooks, crie um destino para `https://eloideerp-api.vercel.app/v1/stripe-notices` com os eventos `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused` e `customer.subscription.resumed`.
+2. No projeto [eloideerp-api](https://vercel.com/claudioportos-projects/eloideerp-api/settings/environment-variables) da Vercel, só em Production, crie as duas variáveis abaixo, marcadas como **Sensitive**, e publique de novo:
+   - `STRIPE_SECRET_KEY`: uma [chave restrita](https://docs.stripe.com/keys#create-a-secret-key) (`rk_test_...`), só com permissão de escrita em Products, Prices, Customers, Checkout Sessions e Customer portal, e de leitura em Subscriptions. Se ela vazar, o estrago é menor do que com a chave completa.
+   - `STRIPE_WEBHOOK_SECRET`: o segredo do destino (`whsec_...`).
+3. No Stripe, em Settings > Billing > Customer portal, permita trocar o cartão e cancelar no fim do período, e salve. Sem isso, “Pagamento e recibos” não abre. Deixe desligada a troca de plano: os recursos seguem o plano, e trocar no meio do período gera cobrança proporcional.
+4. Em Settings > Billing > Subscriptions and emails, defina o que acontece quando todas as tentativas de cobrança falham: **cancelar** ou **marcar como não paga**. As duas fecham as telas do cliente. “Deixar como atrasada” não fecha nunca. Ligue também os e-mails de recibo e de pagamento que falhou, que o Stripe manda aos clientes.
+5. Rode `pnpm admin:grant --email seu-email --hospedado`, entre no site e abra Conta > Abrir a administração. Em Planos e teste grátis, crie os planos.
+6. Assine com uma conta de teste e o [cartão 4242 4242 4242 4242](https://docs.stripe.com/testing).
+
+Para passar a cobrar de verdade, tire de venda os planos de teste, encerre as assinaturas de teste, repita os passos com as chaves da conta de verdade e crie os planos de novo: o que existe em um ambiente não existe no outro. Quem assinou no ambiente de testes precisa ter a linha de `billing_account` apagada; o melhor é começar a produção em um banco próprio.
+
+### O que ainda é manual
+
+- **Contestação, reembolso e suspeita de fraude:** o sistema não reage a esses avisos. Ligue os e-mails do Stripe em Settings > Communication preferences e, se for o caso, cancele a assinatura lá: a licença acaba sozinha.
+- **Nota fiscal:** o Stripe manda recibo e fatura, que não substituem a NFS-e. Confirme com o contador como emitir a da assinatura.
+
+### Quando algo não confere
+
+| O que aparece                            | O que fazer                                                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| O cliente pagou e continua sem acesso    | Administração > cliente > “Atualizar do Stripe”; depois, veja em Developers > Webhooks se os avisos falharam |
+| “A cobrança ainda não foi configurada”   | Falta uma das duas variáveis na Vercel, ou a API não foi publicada depois delas                              |
+| “A cobrança não respondeu como esperado” | Procure `Stripe recusou` nos logs da API: o código ao lado está em https://docs.stripe.com/error-codes       |
+| O cliente pediu a exclusão dos dados     | Cancele antes a assinatura no Stripe, ou ele continua sendo cobrado                                          |
+
 ## Voltar à versão anterior
 
 Site e API são dois projetos na Vercel: volte **os dois**, para não misturar versões. O banco não volta.
@@ -64,7 +97,8 @@ Decisões de Claudio:
 - [ ] Hospedagem paga. O plano gratuito da Vercel proíbe uso comercial, e o do Supabase pausa e não faz backup ([ADR-0007](adr/0007-hospedagem.md))
 - [ ] Região do banco, da API e da web; a preferência é o Brasil
 - [ ] Domínio próprio, exigido também para mandar e-mail a clientes
-- [ ] Planos, preços e fornecedor de cobrança, ou abertura sem cobrança (COB-01)
+- [x] Planos, preços e fornecedor de cobrança (COB-01)
+- [ ] Conta do Stripe ativada, com as chaves de produção ([passos](#cobrança-pelo-stripe))
 
 Revisões de profissionais:
 

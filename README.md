@@ -126,9 +126,21 @@ As sessões não entram no backup: todos precisam entrar de novo. O que mudou de
 
 O GitHub confere o ambiente a cada 30 minutos e abre uma issue quando algo falha. O que cada aviso quer dizer, como voltar à versão anterior e o que falta para a produção estão em [docs/operacao.md](docs/operacao.md).
 
-## Contratos
+## Licenças e cobrança
 
-O contrato define os recursos de um cliente e, se houver, o prazo. Ainda não existem planos, preços nem cobrança. Quem cadastra a empresa começa com todos os recursos, sem contrato e sem prazo. Para definir ou trocar o contrato:
+Quem cadastra a empresa usa todos os recursos durante o teste grátis, sem cartão. Depois, assina um plano, cobrado pelo Stripe, e a licença segue o pagamento. A decisão está na [ADR-0009](docs/adr/0009-cobranca-e-administracao.md), e como ligar a cobrança, em [docs/operacao.md](docs/operacao.md#cobrança-pelo-stripe).
+
+Quem administra o EloideERP cuida dos clientes, das licenças, dos planos e dos dias de teste em `/admin`. Para dar essa permissão a uma conta que já existe:
+
+```
+pnpm admin:grant --email pessoa@exemplo.com
+```
+
+Com `--remover`, tira a permissão. Com `--hospedado`, usa o banco do `.env.hospedagem`.
+
+No computador, a cobrança só liga com `STRIPE_SECRET_KEY` (de teste) e `STRIPE_WEBHOOK_SECRET` no `.env`. Para receber os avisos, use a [Stripe CLI](https://docs.stripe.com/stripe-cli): `stripe listen --forward-to localhost:3001/v1/stripe-notices` mostra o segredo.
+
+O contrato define os recursos de um cliente e, se houver, o prazo. Também dá para defini-lo por comando:
 
 ```
 pnpm contract:set --email pessoa@exemplo.com --recursos financeiro,fiscal --ate 2027-12-31
@@ -139,7 +151,7 @@ pnpm contract:set --email pessoa@exemplo.com --recursos financeiro,fiscal --ate 
 - O contrato vale na hora e substitui o anterior, que fica no histórico. Nenhum dado do cliente é apagado.
 - O comando atua no banco local. Com `--hospedado`, usa o banco do `.env.hospedagem`.
 
-A API só lê o contrato; ela não tem permissão no banco para mudá-lo. O comando não grava em `audit_event`, que registra ações de usuários; o histórico fica na tabela `contract`.
+A API não escreve no contrato: só o muda pela função `set_license` do banco, por uma assinatura ou por quem administra. Não use o comando em quem tem assinatura aberta. Ele não grava em `audit_event`, que registra ações de usuários; o histórico fica na tabela `contract`.
 
 ## Dados do cliente
 
