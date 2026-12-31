@@ -50,6 +50,7 @@ O app só acrescenta registros; não edita nem estorna. Por isso, quase não há
 
 - O arquivo é cifrado com AES-GCM de 256 bits, na pasta do app, fora do backup do aparelho. A chave fica no Keychain do iOS ou no Keystore do Android.
 - Dos orçamentos, só os que esperam resposta entram na cópia; dos pedidos de compra, só os que ainda não chegaram.
+- O cadastro de uma empresa nova (EMP-02) fica no mesmo arquivo cifrado enquanto a pessoa preenche, fora da fila: só é enviado quando ela confere e salva, com internet. Inclui o CNPJ, o nome, o CPF e o telefone do dono. É apagado ao salvar, ao sair da conta ou em “Começar de novo”.
 - Documento, e-mail e telefone de clientes e fornecedores não entram na cópia. Os de um cadastro novo ficam na fila só até o envio. O pedido mínimo e o frete do fornecedor entram, porque os pedidos precisam deles.
 - Sair apaga a cópia e a fila. Se há algo não enviado, o app avisa antes.
 - Se a chave ou o arquivo se perder, o que não tinha sido enviado se perde junto, e o app avisa.

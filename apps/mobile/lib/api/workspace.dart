@@ -6,17 +6,15 @@ import '../offline/operation.dart';
 import '../offline/projection.dart';
 import '../offline/sync_service.dart';
 import '../purchases.dart';
+import '../setup/setup.dart' show SetupData;
 import '../stock.dart';
 import '../vehicles.dart';
 import 'api_client.dart';
 import 'models.dart';
 
-/// O que falta para usar o app. Tudo isso se resolve no site.
+/// O que falta para usar o app. A empresa é cadastrada aqui mesmo; o resto se resolve no site.
 enum Blocker {
-  noCompany(
-    'Cadastre sua empresa no site',
-    'Depois do cadastro, volte aqui e toque em “Tentar de novo”.',
-  ),
+  noCompany('Cadastre sua empresa', 'São algumas perguntas, uma de cada vez.'),
   noContract(
     'Sua conta está sem contrato ativo',
     'Nada foi apagado: com um contrato novo, tudo volta como estava.',
@@ -102,6 +100,7 @@ class Workspace {
     this.hasVehicles = true,
     this.hasStock = true,
     this.blocker,
+    this.setup,
   });
 
   final SyncService sync;
@@ -136,6 +135,10 @@ class Workspace {
   final bool hasVehicles;
   final bool hasStock;
   final Blocker? blocker;
+
+  /// O que já está cadastrado, para saber se falta algo essencial. `null` se há um `blocker` ou se
+  /// a cópia é de um app mais antigo, que não guardava a atividade da empresa.
+  final SetupData? setup;
 
   /// O que se vende.
   List<Product> get products => [
@@ -187,6 +190,13 @@ class Workspace {
       vehicles: hasVehicles ? Vehicle.list(data['vehicles']) : const [],
       hasVehicles: hasVehicles,
       hasStock: shows('STOCK'),
+      setup: company['activities'] == null
+          ? null
+          : SetupData.fromJson({
+              ...data,
+              'hasFinancial': true,
+              'revenueCategories': data['revenue']?['categories'],
+            }),
       shifts: Shift.list(data['driverShifts']),
       goal: switch (data['driverGoal']) {
         final Json goal => Goal.fromJson(goal),

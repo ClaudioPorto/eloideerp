@@ -54,6 +54,9 @@ class SyncService extends ChangeNotifier {
   DateTime? _savedAt;
   List<Operation> _queue = [];
 
+  /// Cadastro de empresa que ainda não foi salvo, e de quem é.
+  ({String user, Json content})? _setup;
+
   Workspace? _workspace;
   Future<void>? _loading;
   bool _loaded = false;
@@ -90,6 +93,16 @@ class SyncService extends ChangeNotifier {
   /// Por que a última sincronização não terminou.
   Object? get error => _error;
   DateTime? get savedAt => _savedAt;
+
+  /// O que a pessoa já preencheu no cadastro de uma empresa nova.
+  Json? get setup => _confirmed && _setup?.user == _user ? _setup?.content : null;
+
+  /// Guarda o cadastro só neste aparelho. `null` apaga.
+  Future<void> keepSetup(Json? content) async {
+    _setup = content == null ? null : (user: _user!, content: content);
+    await _save();
+    notifyListeners();
+  }
 
   /// Se o que estava guardado no aparelho não pôde ser lido.
   bool get lostData => _lostData;
@@ -365,6 +378,7 @@ class SyncService extends ChangeNotifier {
     _queue.removeWhere((item) => item.user == user);
     _snapshot = null;
     _savedAt = null;
+    _setup = null;
     await _changed();
   }
 
@@ -427,6 +441,9 @@ class SyncService extends ChangeNotifier {
         _snapshot = json['snapshot'];
         _savedAt = DateTime.tryParse(json['savedAt'] ?? '');
         _queue = [for (final item in json['queue'] as List) Operation.fromJson(item)];
+        if (json['setup'] case {'user': final String user, 'content': final Json content}) {
+          _setup = (user: user, content: content);
+        }
         _rebuild();
       }
     } on Object {
@@ -435,6 +452,7 @@ class SyncService extends ChangeNotifier {
       _snapshot = null;
       _workspace = null;
       _queue = [];
+      _setup = null;
       _lostData = true;
     }
     _loaded = true;
@@ -449,6 +467,7 @@ class SyncService extends ChangeNotifier {
       'snapshot': _snapshot,
       'savedAt': _savedAt?.toIso8601String(),
       'queue': _queue,
+      if (_setup case (:final user, :final content)) 'setup': {'user': user, 'content': content},
     });
     final writing = _writing.then((_) => _store.write(content));
     _writing = writing.then((_) {}, onError: (_) {});

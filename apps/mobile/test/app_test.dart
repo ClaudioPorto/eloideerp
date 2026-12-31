@@ -485,7 +485,7 @@ void main() {
         'activeTenantId': 't1',
       },
     };
-    await expectTitle(me([]), 'Cadastre sua empresa no site');
+    await expectTitle(me([]), 'Cadastre sua empresa');
     await expectTitle(contract([]), 'Sua conta está sem contrato ativo');
     await expectTitle(contract(['COMPANY']), 'O financeiro não está liberado para você');
     await expectTitle(
