@@ -10,6 +10,9 @@ import 'package:eloide_mobile/driver/shift.dart';
 import 'package:eloide_mobile/format.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:eloide_mobile/purchases.dart';
+import 'package:eloide_mobile/setup/setup.dart';
+import 'package:eloide_mobile/setup/setup_draft.dart';
+import 'package:eloide_mobile/setup/setup_store.dart';
 import 'package:eloide_mobile/stock.dart';
 import 'package:eloide_mobile/vehicles.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +97,129 @@ void main() {
   setUpAll(() async {
     HttpOverrides.global = null;
     await initializeDateFormatting('pt_BR');
+  });
+
+  test('cria a conta e cadastra a empresa inteira pelo app', () async {
+    final email = 'app-${const Uuid().v4()}@example.com';
+    const password = 'senha-do-app-1';
+    final network = _Network();
+    final api = ApiClient(site: Uri.parse(_site), store: MemoryStore(), client: network);
+    await expectLater(
+      api.signUp(name: 'Motorista Fictício', email: email, password: 'curta'),
+      throwsA(isA<ApiException>().having((e) => e.message, 'message', contains('10 caracteres'))),
+    );
+    await api.signUp(name: 'Motorista Fictício', email: email, password: password);
+    await api.get('auth/verify-email?token=${await _confirmationToken(email)}');
+    await api.signIn(email, password);
+
+    final setup = SetupApi(api);
+    final today = todayInBrazil();
+    String id() => const Uuid().v4();
+    var kept = <String, Object?>{};
+    Future<void> keep(SetupDraft draft) async => kept = jsonDecode(jsonEncode(draft.toJson()));
+    var draft = SetupDraft({
+      'company': {
+        'cnpj': '12ABC34501DE35',
+        'legalName': 'Motorista Fictício',
+        'tradeName': '',
+        'meiSince': '2024-03-15',
+      },
+    });
+    final store = DraftStore(draft, setup, () => keep(draft));
+    await store.setActivities([(await setup.findActivities('4923-0/02')).first]);
+    await store.setPay({
+      ...{'monthlyIncome': '3000', 'daysPerMonth': 22, 'payDay': 5},
+      'owner': {
+        ...{'name': 'Motorista Fictício', 'document': '52998224725'},
+        ...{'phone': '', 'specialty': 'Motorista'},
+      },
+    });
+    final vehicle = id();
+    await store.createVehicle({
+      ...{'id': vehicle, 'name': 'Gol', 'plate': null, 'odometer': 50000},
+      'fuels': [
+        {'fuel': 'GASOLINE', 'consumption': '10', 'fuelPrice': '6', 'productId': null},
+        {'fuel': 'ETHANOL', 'consumption': null, 'fuelPrice': null, 'productId': null},
+      ],
+    });
+    await store.addPart(vehicle, {
+      ...{'id': id(), 'name': 'Óleo', 'unitCost': '200', 'quantity': '1', 'lifespanKm': 10000},
+      'productId': null,
+    });
+    await store.changeVehicle(vehicle, {
+      'fixedCosts': {
+        ...{'insurance': '2400', 'vehicleTax': '1200', 'licensing': null, 'otherYearly': null},
+        ...{'purchasePrice': '60000', 'resalePrice': '40000', 'yearsOfUse': 5, 'dailyKm': 150},
+        'includesSalary': true,
+        'extras': [
+          {'name': 'Garagem', 'amount': '100', 'period': 'MONTH'},
+        ],
+      },
+    });
+    await store.createAccount({
+      ...{'id': id(), 'name': 'Dinheiro', 'kind': 'CASH', 'openingBalance': '100'},
+      'openingDate': toApiDate(today),
+    });
+    await store.createCard({'id': id(), 'name': 'Azul', 'closingDay': 28, 'dueDay': 5});
+    final (rides, bills) = (id(), id());
+    await store.createCategory({
+      'id': rides,
+      'name': 'Corridas',
+      'kind': 'INCOME',
+      'parentId': null,
+    });
+    await store.classifyCategory(rides, {'fromYear': today.year, 'activity': 'SERVICE'});
+    await store.createCategory({
+      ...{'id': bills, 'name': 'Contas do mês', 'kind': 'EXPENSE', 'parentId': null},
+    });
+    await store.createBill({
+      ...{'id': id(), 'description': 'Internet', 'amount': '185.95', 'categoryId': bills},
+      ...{'startDate': toApiDate(nextDueDate(today, 10)), 'contactId': null, 'cardId': null},
+    });
+
+    // A resposta de cada pedido se perde uma vez: tentar de novo continua sem repetir.
+    network.losesAnswers = true;
+    var attempts = 0;
+    while (true) {
+      try {
+        await draft.save(setup, keep: () => keep(draft), onProgress: (_, _) {});
+        break;
+      } on SetupFailure catch (failure) {
+        expect(failure.error, isA<Unreachable>());
+        expect(++attempts, lessThan(3));
+        network.losesAnswers = false;
+        draft = SetupDraft(kept);
+      }
+    }
+    expect(attempts, 1);
+
+    // Os números que a pessoa conferiu são os que a API calcula.
+    final expected = draft.data;
+    final saved = await setup.load(draft.companyId!, today);
+    expect(saved.missing, isEmpty);
+    expect(saved.steps.every((step) => step.done), isTrue);
+    expect(saved.goal!.lines, expected.goal!.lines);
+    expect(saved.goal!.dailyTarget, expected.goal!.dailyTarget);
+    expect(saved.goal!.dailyMinimum, expected.goal!.dailyMinimum);
+    expect(saved.goal!.driving, expected.goal!.driving);
+    expect(saved.vehicle!.variablePerKm, expected.vehicle!.variablePerKm);
+    expect(saved.vehicle!.costPerKm, expected.vehicle!.costPerKm);
+    for (final items in [
+      (SetupData data) => data.accounts,
+      (SetupData data) => data.cards,
+      (SetupData data) => data.categories,
+      (SetupData data) => data.bills,
+      (SetupData data) => data.vehicle!.parts,
+    ]) {
+      // A API cria sozinha as categorias do salário.
+      expect(items(saved).map((item) => item.id), containsAll(items(expected).map((e) => e.id)));
+    }
+    for (final driving in [false, true]) {
+      final sync = SyncService(api: api, store: MemoryOfflineStore(), driving: driving);
+      await sync.sync();
+      expect(sync.workspace!.blocker, isNull);
+      expect(sync.workspace!.setup!.blocking, isEmpty);
+    }
   });
 
   test('entra, registra sem internet, sincroniza sem duplicar e sai', () async {

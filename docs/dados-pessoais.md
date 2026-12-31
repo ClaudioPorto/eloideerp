@@ -24,13 +24,13 @@ O que o EloideERP guarda, como o cliente obtém ou pede para apagar os dados e o
 | No celular de quem usa o app: nome, e-mail, números do mês, valores em aberto e nomes de clientes                                                                                                                   | Arquivo cifrado do app                                       | Até sair da conta ou desinstalar                                 |
 | Cópia de tudo, menos sessões e códigos                                                                                                                                                                              | Pasta `backups/` de quem roda o banco                        | Até alguém apagar                                                |
 
-No cadastro de uma empresa nova, o nome, o CPF e o telefone do dono ficam só no navegador da pessoa até ela salvar tudo ou escolher “Começar de novo”.
+No cadastro de uma empresa nova, o nome, o CPF e o telefone do dono ficam só no navegador ou no app da pessoa até ela salvar tudo ou escolher “Começar de novo”.
 
 A digital e o rosto nunca chegam ao EloideERP: quem confere é o aparelho. No app, se a pessoa pedir, o e-mail e a senha ficam cifrados no próprio celular.
 
 O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de clientes, fornecedores e colaboradores guarda dados de pessoas que não usam o EloideERP; só o nome é obrigatório. As descrições de lançamentos e títulos e os itens e as observações de orçamentos, os agendamentos e os contratos são livres e também podem citar essas pessoas.
 
-No cadastro de uma empresa nova, o que a pessoa preenche (CNPJ, nome, veículo, valores) fica só no navegador dela, junto do e-mail de quem preenche, até ela salvar na última etapa. É apagado ao salvar, ao sair da conta ou em “Começar de novo”.
+No cadastro de uma empresa nova, o que a pessoa preenche (CNPJ, nome, veículo, valores) fica só no navegador dela, junto do e-mail de quem preenche, ou no app, no arquivo cifrado do aparelho, até ela salvar na última etapa. É apagado ao salvar, ao sair da conta ou em “Começar de novo”.
 
 O arquivo ou a foto de uma nota de compra é lido no navegador e não é enviado nem guardado: só vai para o banco o que a pessoa confirma.
 

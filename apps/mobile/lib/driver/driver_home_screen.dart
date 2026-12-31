@@ -8,6 +8,8 @@ import '../screens/account_screen.dart';
 import '../screens/unsent_screen.dart';
 import '../screens/vehicle_details_screen.dart';
 import '../screens/vehicle_log_screen.dart';
+import '../setup/setup.dart';
+import '../setup/setup_entry.dart';
 import '../theme.dart';
 import '../vehicles.dart';
 import '../widgets/cards.dart';
@@ -90,6 +92,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               sync: _sync,
               onOpen: () => openScreen(context, UnsentScreen(sync: _sync)),
             ),
+            SetupBanner(_sync),
             Expanded(child: _body(workspace, open)),
           ],
         ),
@@ -104,6 +107,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando'))
           : FullMessage(title: errorText(_sync.error), onAction: _sync.sync);
     }
+    if (needsCompany(_sync)) return SetupInvite(_sync);
     if (workspace.blocker case final blocker?) {
       return FullMessage(
         title: blocker.title,
@@ -112,6 +116,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       );
     }
     if (workspace.vehicles.isEmpty) {
+      final steps = workspace.setup?.steps ?? const [];
+      if (steps.any((step) => step.id == StepId.vehicle)) {
+        return FullMessage(
+          title: 'Cadastre seu veículo',
+          text: 'Informe também o consumo e o preço do combustível, para ver o lucro.',
+          actionLabel: 'Cadastrar',
+          onAction: () => completeSetup(context, _sync),
+        );
+      }
       return FullMessage(
         title: 'Cadastre seu veículo no site',
         text: 'Informe também o consumo e o preço do combustível, para ver o lucro.\n\n$site',
