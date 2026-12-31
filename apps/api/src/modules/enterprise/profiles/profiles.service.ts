@@ -109,6 +109,11 @@ export class ProfilesService {
     return fromDbDate(first.validFrom);
   }
 
+  /** O perfil que vale hoje, ou `null`. */
+  current(tx: TenantTransaction, tenantId: string, companyId: string) {
+    return tx.companyProfile.findFirst({ where: { tenantId, companyId, ...validToday() } });
+  }
+
   /** Tempos em que a empresa é ou foi MEI. `to` é o primeiro dia fora de cada um. */
   async meiPeriods(tx: TenantTransaction, tenantId: string, companyId: string) {
     const profiles = await tx.companyProfile.findMany({

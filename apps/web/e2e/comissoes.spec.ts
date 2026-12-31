@@ -54,6 +54,8 @@ test('vínculo: comissão pela agenda, salário e aluguel do espaço', async ({ 
   await expect(page.getByRole('heading', { name: 'Bia Fictícia', level: 1 })).toBeVisible();
   const owed = page.getByRole('region', { name: 'Comissão a pagar' });
   await expect(owed).toContainText('R$ 10,00');
+  const cost = page.getByRole('region', { name: 'Quanto custa por mês' });
+  await expect(cost).toContainText('Custo estimado: R$ 10,00');
   await expect(main.getByRole('row').filter({ hasText: 'Corte' })).toContainText('R$ 80,00');
   await expectAccessible(page);
   await owed.getByRole('button', { name: 'Pagar comissão' }).click();
@@ -91,8 +93,12 @@ test('vínculo: comissão pela agenda, salário e aluguel do espaço', async ({ 
   };
   await edit('CLT, com salário');
   await save();
+  await expect(cost).toContainText('Registre o salário');
   await register('Registrar salário', '1.800,00');
   await expect(monthly).toContainText('Você paga R$ 1.800,00');
+  // 1.800 + 10 de comissão, com 13º, férias, FGTS e INSS da empresa (MEI).
+  await expect(cost).toContainText('Custo estimado: R$ 2.232,33');
+  await expect(cost).toContainText('piso da categoria');
   await expectAccessible(page);
   await edit('Terceiro, aluga um espaço');
   await page.getByLabel('O que aluga').fill('Cadeira de corte');
@@ -104,6 +110,9 @@ test('vínculo: comissão pela agenda, salário e aluguel do espaço', async ({ 
   await page.getByRole('link', { name: 'Ver o que está em aberto' }).click();
   await expect(main.getByRole('row').filter({ hasText: 'Salário de Bia' })).toBeVisible();
   await expect(main.getByRole('row').filter({ hasText: 'Aluguel de Cadeira' })).toBeVisible();
+  await page.goto('/colaboradores');
+  // O aluguel é receita: a pessoa saiu do custo da equipe.
+  await expect(page.getByRole('region', { name: 'Custo da equipe por mês' })).toBeHidden();
   // Continua só em Colaboradores.
   await page.goto('/financeiro/clientes');
   await expect(page.getByText('Nenhum cliente cadastrado ainda.')).toBeVisible();

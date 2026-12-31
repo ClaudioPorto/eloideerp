@@ -115,6 +115,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/recurring-titles/{recurringTitleId}',
       '/v1/companies/{companyId}/recurring-titles/{recurringTitleId}/end',
       '/v1/companies/{companyId}/stock-movements',
+      '/v1/companies/{companyId}/team-costs',
       '/v1/companies/{companyId}/vehicles',
       '/v1/companies/{companyId}/vehicles/{vehicleId}',
       '/v1/companies/{companyId}/vehicles/{vehicleId}/logs',

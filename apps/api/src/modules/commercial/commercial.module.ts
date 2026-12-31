@@ -24,6 +24,8 @@ import { PurchaseOrdersController } from './purchases/purchase-orders.controller
 import { PurchaseOrdersService } from './purchases/purchase-orders.service.ts';
 import { QuotesController } from './quotes/quotes.controller.ts';
 import { QuotesService } from './quotes/quotes.service.ts';
+import { TeamCostsController } from './team-costs/team-costs.controller.ts';
+import { TeamCostsService } from './team-costs/team-costs.service.ts';
 import { VehiclesController } from './vehicles/vehicles.controller.ts';
 import { VehiclesService } from './vehicles/vehicles.service.ts';
 
@@ -40,6 +42,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     PurchaseOrdersController,
     QuotesController,
     StockMovementsController,
+    TeamCostsController,
     VehiclesController,
   ],
   providers: [
@@ -55,6 +58,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     QuotesService,
     RecipesService,
     StockService,
+    TeamCostsService,
     VehiclesService,
   ],
 })
