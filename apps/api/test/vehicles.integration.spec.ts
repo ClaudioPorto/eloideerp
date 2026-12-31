@@ -482,18 +482,20 @@ describe('contas do veículo no Financeiro', () => {
     const { save, get } = await withBills();
     const depreciation = { purchasePrice: '50000', resalePrice: '30000', yearsOfUse: 5 };
     const extras = [{ ...FINANCING, financedAmount: '30000' }];
-    // 48 × 900 − 30.000 são R$ 275,00 de juros por mês; o preço já está na desvalorização.
-    expect(await save(extras, depreciation)).toMatchObject({
-      perYear: '7300.00',
-      extras: [{ perYear: '3300.00', isInterestOnly: true, financedAmount: '30000.00' }],
-    });
+    // Enquanto há parcelas, a perda de R$ 4.000,00 por ano aparece, mas não soma.
+    const saved = {
+      ...{ perYear: '10800.00', yearlyDepreciation: '4000.00', countsDepreciation: false },
+      extras: [{ perYear: '10800.00', financedAmount: '30000.00' }],
+    };
+    expect(await save(extras, depreciation)).toMatchObject(saved);
+    // O valor financiado não é mais perguntado, e o que já estava guardado fica.
+    expect(await save([FINANCING], depreciation)).toMatchObject(saved);
     expect(await get('driver-goal')).toMatchObject({
       ...{ recurringBills: '900.00', monthlyBills: '900.00', vehicleBills: [] },
     });
-    // Sem a desvalorização, a parcela inteira é o custo do veículo.
-    expect(await save(extras)).toMatchObject({
-      perYear: '10800.00',
-      extras: [{ isInterestOnly: false }],
+    // Sem parcelas, a perda de valor volta para o custo.
+    expect(await save([], depreciation)).toMatchObject({
+      ...{ perYear: '4000.00', countsDepreciation: true },
     });
   });
 });

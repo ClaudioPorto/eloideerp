@@ -46,7 +46,6 @@ import {
   variableCostOf,
   wearOf,
   yearlyAmountOf,
-  yearlyCostOf,
 } from './vehicle-costs.ts';
 
 export interface FuelData {
@@ -890,10 +889,10 @@ function toView(
         period: extra.period,
         financedAmount: optionalMoney(extra.financedAmount),
         bill: extra.bill,
-        perYear: moneyToJson(roundMoney(yearlyCostOf(extra, fixed.depreciation !== null))),
-        isInterestOnly: extra.financed !== null && fixed.depreciation !== null,
+        perYear: moneyToJson(roundMoney(yearlyAmountOf(extra))),
       })),
       yearlyDepreciation: optionalMoney(fixed.depreciation),
+      countsDepreciation: fixed.countsDepreciation,
       perYear: moneyToJson(roundMoney(fixed.perYear)),
       kilometers: fixed.kilometers,
       isMeasured: fixed.isMeasured,
@@ -939,7 +938,8 @@ export async function kilometerCostsOf(tx: TenantTransaction, { tenantId, compan
     const { perKm, fixed } = costsOf(vehicle, products, pay);
     const kilometers = fixed?.kilometers ?? measuredYearlyKm(readingsOf(vehicle));
     return {
-      ...{ id: vehicle.id, name: vehicle.name, isMain: vehicle.isMain, costPerKm: perKm },
+      ...{ id: vehicle.id, name: vehicle.name, isMain: vehicle.isMain },
+      ...{ costPerKm: perKm, depreciationPerKm: fixed?.depreciationPerKm ?? null },
       yearlyKm: kilometers === null ? null : new Prisma.Decimal(kilometers),
       hasSalary:
         vehicle.includesSalary || vehicle.extraCosts.some(({ name }) => name === TYPED_SALARY),

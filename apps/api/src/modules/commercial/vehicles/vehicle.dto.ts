@@ -152,7 +152,7 @@ const extraSchema: z.ZodType<ExtraCostData> = z
     if (bill && period !== 'MONTH') {
       refuse('Só a conta de todo mês vira conta fixa.');
     } else if (financedAmount && !bill?.installments) {
-      refuse('Para separar os juros, informe as parcelas do financiamento.');
+      refuse('Informe também as parcelas do financiamento.');
     } else if (financedAmount && financedAmount.gt(amount.times(bill!.installments!.total))) {
       refuse('O valor financiado não pode passar da soma das parcelas.');
     }
@@ -393,7 +393,7 @@ class ExtraCostRequest {
 
   @ApiProperty({
     ...{ type: String, nullable: true, required: false, example: '30000.00' },
-    description: 'Quanto financiou. Com a desvalorização, só os juros entram no custo por km',
+    description: 'Quanto financiou. Só fica guardado. Sem o campo, não muda',
   })
   financedAmount?: string | null;
 
@@ -729,9 +729,6 @@ class ExtraCostResponse {
 
   @ApiProperty({ example: '10800.00', description: 'O que pesa no custo do ano' })
   perYear!: string;
-
-  @ApiProperty({ description: 'Se só os juros entram: o preço já está na desvalorização' })
-  isInterestOnly!: boolean;
 }
 
 class FixedCostsResponse {
@@ -773,6 +770,9 @@ class FixedCostsResponse {
 
   @ApiProperty({ ...YEARLY, description: 'Compra menos venda, dividido pelos anos de uso' })
   yearlyDepreciation!: string | null;
+
+  @ApiProperty({ description: 'Se está em perYear. Fica de fora enquanto há parcelas a pagar' })
+  countsDepreciation!: boolean;
 
   @ApiProperty({ example: '6000.00', description: 'Tudo somado' })
   perYear!: string;

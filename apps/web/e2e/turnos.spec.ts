@@ -77,7 +77,7 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   await page.getByRole('button', { name: 'Salvar' }).click();
   const goal = page.getByRole('region', { name: 'Meta' });
   await expect(goal).toContainText('R$ 231,82');
-  await expect(goal).toContainText('10,8% da meta do mês, em 1 de 20 dias');
+  await expect(goal).toContainText('Já sobrou 10,8% do total para pagar no mês, em 1 de 20 dias');
 
   // Sobraram R$ 400 e R$ 100, e o turno aberto ainda não tem corridas: três quartos para o aluguel.
   const split = page.getByRole('region', { name: 'Divisão entre as contas' });

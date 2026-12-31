@@ -18,6 +18,8 @@ export interface KilometerVehicle {
   isMain: boolean;
   /** Combustível, desgaste e custos do ano. Nulo se falta o combustível. */
   costPerKm: Decimal | null;
+  /** Perda de valor que está em `costPerKm`: é custo, mas não é um pagamento. */
+  depreciationPerKm: Decimal | null;
   /** Em um ano. Nulo se a pessoa não informou e ainda não dá para medir. */
   yearlyKm: Decimal | null;
 }
@@ -47,9 +49,10 @@ export function kilometerGoals(
   );
   const companyCostPerKm = yearlyKm.gt(0) ? monthlyCosts.times(MONTHS).div(yearlyKm) : null;
   return vehicles.map((vehicle) => {
-    const { id, name, isMain, costPerKm: vehicleCostPerKm } = vehicle;
+    const { id, name, isMain, costPerKm: vehicleCostPerKm, depreciationPerKm } = vehicle;
     const share = vehicle.yearlyKm && companyCostPerKm;
     const costPerKm = vehicleCostPerKm && share && vehicleCostPerKm.plus(share);
+    const billsPerKm = costPerKm && costPerKm.minus(depreciationPerKm ?? 0);
     const pricePerKm = costPerKm && percent && priceFor(costPerKm, percent);
     const kilometersPerDay =
       vehicle.yearlyKm && daysPerMonth ? vehicle.yearlyKm.div(MONTHS).div(daysPerMonth) : null;
@@ -58,6 +61,8 @@ export function kilometerGoals(
     return {
       ...{ id, name, isMain, vehicleCostPerKm, companyCostPerKm: share, costPerKm },
       ...{ profitPerKm: pricePerKm && costPerKm && pricePerKm.minus(costPerKm), pricePerKm },
+      /** Quanto faturar para pagar tudo, sem lucro nem perda de valor. */
+      billsPerKm,
       ...{ kilometersPerDay, costPerDay: costPerKm && kilometersPerDay?.times(costPerKm) },
       ...{ perDay, perHour, perMinute: perHour && perHour.div(MINUTES) },
     };

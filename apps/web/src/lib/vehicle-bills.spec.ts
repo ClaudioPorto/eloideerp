@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { installmentText, planText, upcomingInstallments, yearlyCostOf } from './vehicle-bills';
+import { installmentText, planText, upcomingInstallments } from './vehicle-bills';
 
 const plan = { total: 48, paid: 12 };
-const financing = {
-  ...{ name: 'Financiamento', amount: '900.00', period: 'MONTH' as const },
-  financedAmount: '30000.00',
-  bill: { nextDueDate: '2027-01-31', installments: plan },
-};
-
 describe('parcelas do veículo', () => {
   it('lista as que faltam, com o último dia nos meses curtos', () => {
     const left = upcomingInstallments('2027-01-31', plan);
@@ -35,13 +29,5 @@ describe('parcelas do veículo', () => {
     expect(planText('2027-01-31', '900', null)).toContain('sem data para acabar');
     expect(planText('', '900', plan)).toBeNull();
     expect(planText('2027-01-31', '900', { total: 12, paid: 12 })).toBeNull();
-  });
-
-  it('com a perda de valor, só os juros pesam no custo do ano', () => {
-    expect(yearlyCostOf(financing, false)).toBe('10800.00');
-    // 900 − 30.000 ÷ 48 = 275 por mês.
-    expect(yearlyCostOf(financing, true)).toBe('3300.00');
-    expect(yearlyCostOf({ ...financing, financedAmount: null }, true)).toBe('10800.00');
-    expect(yearlyCostOf({ ...financing, financedAmount: '43200.00' }, true)).toBe('0.00');
   });
 });

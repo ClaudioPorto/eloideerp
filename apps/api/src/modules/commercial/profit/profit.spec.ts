@@ -14,6 +14,7 @@ describe('lucro desejado', () => {
 const car: KilometerVehicle = {
   ...{ id: 'gol', name: 'Gol', isMain: true },
   ...{ costPerKm: decimal('0.8'), yearlyKm: decimal(24_000) },
+  depreciationPerKm: decimal('0.1'),
 };
 const pace: CompanyPace = {
   ...{ monthlyCosts: decimal(400), percent: decimal(50) },
@@ -38,6 +39,7 @@ describe('objetivo por km', () => {
       {
         ...{ id: 'gol', name: 'Gol', isMain: true },
         ...{ vehicleCostPerKm: '0.8', companyCostPerKm: '0.2', costPerKm: '1' },
+        billsPerKm: '0.9',
         ...{ profitPerKm: '0.5', pricePerKm: '1.5' },
         ...{ kilometersPerDay: '100', costPerDay: '100' },
         ...{ perDay: '150', perHour: '18.75', perMinute: '0.3125' },

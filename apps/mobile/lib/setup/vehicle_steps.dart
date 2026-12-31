@@ -481,9 +481,6 @@ class _CostsStepState extends State<CostsStep> {
         ..of('amount-${row.key}', typedAmount(extra['amount']))
         ..of('total-${row.key}', '${plan?['total'] ?? ''}')
         ..of('paid-${row.key}', '${plan?['paid'] ?? ''}');
-      if (extra['financedAmount'] case final String financed) {
-        _fields.of('financed-${row.key}', typedAmount(financed));
-      }
     }
     if (_costs?['includesSalary'] == true) _extras.add(_Extra(_nextKey++, _ExtraKind.salary));
   }
@@ -535,34 +532,23 @@ class _CostsStepState extends State<CostsStep> {
       problem('Confira o valor de “$name”: informe em reais, como 900,00.');
     }
     if (!extra.isMonthly) {
-      return {
-        'name': name,
-        'amount': amount,
-        'period': 'YEAR',
-        'financedAmount': null,
-        'bill': null,
-      };
+      return {'name': name, 'amount': amount, 'period': 'YEAR', 'bill': null};
     }
     final nextDueDate = extra.nextDueDate ?? problem('Informe o próximo vencimento de “$name”.');
     final isFinancing = extra.kind == _ExtraKind.financing;
-    final typedFinanced = isFinancing ? _fields.text('financed-${extra.key}') : '';
-    final financed = typedFinanced.isEmpty ? null : parsePrice(typedFinanced);
-    if (typedFinanced.isNotEmpty && (financed == null || toCents(financed) == BigInt.zero)) {
-      problem('Confira quanto financiou: informe em reais, como 30.000,00, ou deixe em branco.');
-    }
     return {
-      ...{'name': name, 'amount': amount, 'period': 'MONTH', 'financedAmount': financed},
+      ...{'name': name, 'amount': amount, 'period': 'MONTH'},
       'bill': {
         'recurringTitleId': ?extra.recurringTitleId,
         'nextDueDate': toApiDate(nextDueDate),
-        'installments': isFinancing ? _readPlan(extra, amount, financed) : null,
+        'installments': isFinancing ? _readPlan(extra) : null,
       },
     };
   }
 
   int? _count(String name, _Extra extra) => int.tryParse(_fields.text('$name-${extra.key}'));
 
-  Json _readPlan(_Extra extra, String amount, String? financed) {
+  Json _readPlan(_Extra extra) {
     final total = _count('total', extra);
     final paid = _count('paid', extra);
     if (total == null || total < 1 || total > 480) {
@@ -571,9 +557,6 @@ class _CostsStepState extends State<CostsStep> {
     if (paid == null) problem('Informe quantas parcelas já pagou. Se nenhuma, informe 0.');
     if (paid >= total) {
       problem('As parcelas já pagas precisam ser menos que o total. Se já quitou, tire a conta.');
-    }
-    if (financed != null && toCents(financed) > toCents(amount) * BigInt.from(total)) {
-      problem('O valor financiado não pode passar da soma das parcelas.');
     }
     return {'total': total, 'paid': paid};
   }
@@ -616,7 +599,7 @@ class _CostsStepState extends State<CostsStep> {
               ),
             const Text(
               'O veículo perde valor com o tempo. Para contar essa perda, preencha os três campos a '
-              'seguir.',
+              'seguir. Enquanto houver parcelas a pagar, ela não entra no custo.',
             ),
             _amount('purchasePrice'),
             _amount('resalePrice'),
@@ -743,14 +726,6 @@ class _CostsStepState extends State<CostsStep> {
           maxLength: 3,
           hint: 'Se nenhuma, informe 0.',
           onChanged: update,
-        ),
-        StepField(
-          'Quanto financiou, se souber (R\$)',
-          _fields.of('financed-$key'),
-          kind: FieldKind.amount,
-          hint:
-              'Está no contrato. Se preencher também a perda de valor, aqui embaixo, o custo por km '
-              'conta só os juros, e não o preço do veículo duas vezes.',
         ),
       ],
       if (summary != null)

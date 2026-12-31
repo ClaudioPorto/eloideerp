@@ -272,8 +272,6 @@ export interface ExtraCost {
   amount: string;
   /** De quanto em quanto tempo se paga o valor. */
   period: 'MONTH' | 'YEAR';
-  /** Quanto financiou, para separar os juros do preço do veículo. */
-  financedAmount?: string | null;
   /** Conta fixa que a paga. Falta nas anuais e nas informadas antes de existir. */
   bill?: VehicleBill | null;
 }
@@ -372,9 +370,10 @@ export interface FixedCosts extends YearlyCosts {
   yearlyKm: number;
   /** O que entra por mês, se `includesSalary`. */
   salary: OwnerPay | null;
-  /** `isInterestOnly`: do financiamento, só os juros entram em `perYear`. */
-  extras: (ExtraCost & { perYear: string; isInterestOnly: boolean })[];
+  extras: (ExtraCost & { perYear: string })[];
   yearlyDepreciation: string | null;
+  /** Se está em `perYear`. Fica de fora enquanto há parcelas a pagar. */
+  countsDepreciation: boolean;
   /** Tudo somado. */
   perYear: string;
   /** Km por ano em uso na conta: os dos registros ou os informados. */
@@ -490,6 +489,8 @@ export interface KilometerGoal {
   companyCostPerKm: string | null;
   costPerKm: string | null;
   profitPerKm: string | null;
+  /** Quanto faturar por km para pagar tudo: o custo sem a perda de valor. */
+  billsPerKm: string | null;
   /** O objetivo: custo mais lucro. */
   pricePerKm: string | null;
   kilometersPerDay: number | null;

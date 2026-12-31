@@ -22,7 +22,8 @@ export interface BillData {
   installments: InstallmentPlan | null;
 }
 
-export type ExtraCostData = Omit<ExtraCost, 'financed'> & {
+export type ExtraCostData = Omit<ExtraCost, 'isFinancing'> & {
+  /** Só guardado, sem entrar em conta nenhuma. Sem o campo, fica como está. */
   financedAmount?: Prisma.Decimal | null | undefined;
   /** Sem o campo, a conta de mesmo nome continua como está: é o que manda um app antigo. */
   bill?: BillData | null | undefined;
@@ -50,10 +51,7 @@ export const extraCostsOf = (stored: StoredExtra[]) =>
       ...{ name, period, financedAmount },
       // Quem muda o valor no Financeiro muda aqui também.
       amount: recurringTitle?.amount ?? amount,
-      financed:
-        financedAmount && recurringTitle?.installments
-          ? { amount: financedAmount, installments: recurringTitle.installments }
-          : null,
+      isFinancing: Boolean(recurringTitle?.installments),
       bill: recurringTitle && {
         recurringTitleId: recurringTitle.id,
         ...progressOf(recurringTitle),
@@ -157,8 +155,9 @@ function matchExtras(extras: ExtraCostData[], current: CurrentExtra[]) {
   );
   return extras.map((extra, index) => {
     const before = byBill[index] ?? take(({ name }) => name === extra.name);
-    if (extra.bill !== undefined || extra.period !== 'MONTH') return { next: extra, before };
-    const { bill = null, financedAmount = null } = before ?? {};
+    const { financedAmount = before?.financedAmount ?? null } = extra;
+    const keepsBill = extra.bill === undefined && extra.period === 'MONTH';
+    const bill = keepsBill ? (before?.bill ?? null) : extra.bill;
     return { next: { ...extra, bill, financedAmount }, before };
   });
 }

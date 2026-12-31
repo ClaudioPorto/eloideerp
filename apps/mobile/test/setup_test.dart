@@ -185,6 +185,7 @@ void main() {
       expect(goal.dailyTarget, '191.29');
       expect(goal.dailyMinimum, '54.93');
       expect(goal.driving, {'kilometers': 150, 'cost': '93.00', 'revenue': '284.29'});
+      expect(goal.revenuePerKm, '1.90');
       expect(goal.lines, [
         ('Contas fixas', '185.95'),
         ('Seguro do veículo, por mês', '200.00'),
@@ -204,13 +205,12 @@ void main() {
       expect(withDas.lines.map((line) => line.$1), isNot(contains('DAS do MEI')));
     });
 
-    test('a parcela do veículo é conta fixa, e no custo do km só pesam os juros', () {
+    test('a parcela do veículo é conta fixa, e entra inteira no custo do km', () {
       Json costs(Json change) => {
         ..._filled()['costs'] as Json,
         'extras': [
           {
             ...{'name': 'Financiamento', 'amount': '900.00', 'period': 'MONTH'},
-            'financedAmount': '30000.00',
             'bill': {
               'nextDueDate': '2027-01-10',
               'installments': {'total': 48, 'paid': 12},
@@ -224,11 +224,13 @@ void main() {
       expect(data.goal!.lines.first, ('Contas fixas', '900.00'));
       // 3.600,00 + 10.800,00 por ano, em 39.600 km, mais 0,62.
       expect(data.vehicle!.costPerKm, '0.983636');
-      // Com a perda de 4.000,00 por ano, só 275,00 de juros por mês: 10.900,00 por ano.
+      // Enquanto há parcelas, a perda de 4.000,00 por ano não soma. Sem elas, são 7.600,00 por ano.
       final losing = costs({
         ...{'purchasePrice': '60000.00', 'resalePrice': '40000.00', 'yearsOfUse': 5},
       });
-      expect(SetupDraft(_filled({'costs': losing})).data.vehicle!.costPerKm, '0.895253');
+      String? perKm(Json costs) => SetupDraft(_filled({'costs': costs})).data.vehicle!.costPerKm;
+      expect(perKm(losing), '0.983636');
+      expect(perKm({...losing, 'extras': <Object>[]}), '0.811919');
     });
 
     test('diz quando a conta acaba e quanto falta', () {
@@ -476,7 +478,7 @@ void main() {
       expect(find.text('Confira e salve'), findsOneWidget);
       expect(find.text('R\$\u00A04.208,37'), findsOneWidget);
       expect(find.text('R\$\u00A0191,29'), findsOneWidget);
-      expect(find.textContaining('faça R\$\u00A0284,29 em corridas'), findsOneWidget);
+      expect(find.text('R\$\u00A0284,29'), findsOneWidget);
       await expectAccessible(tester);
 
       acceptChanges(api);
@@ -564,7 +566,7 @@ void main() {
     final extra = ((api.sync.setup!['costs'] as Json)['extras'] as List).single as Json;
     final today = todayInBrazil();
     expect(extra, {
-      ...{'name': 'Financiamento', 'amount': '900', 'period': 'MONTH', 'financedAmount': null},
+      ...{'name': 'Financiamento', 'amount': '900', 'period': 'MONTH'},
       'bill': {
         'nextDueDate': toApiDate(DateTime(today.year, today.month, 15)),
         'installments': {'total': 48, 'paid': 12},

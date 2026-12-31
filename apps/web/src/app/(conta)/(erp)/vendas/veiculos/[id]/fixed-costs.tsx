@@ -109,14 +109,9 @@ function readExtras(data: FormData): ExtraCost[] | string {
     const isFinancing = data.has(`extraTotal-${key}`);
     const plan = isFinancing ? readPlan(field('extraTotal'), field('extraPaid')) : null;
     if (typeof plan === 'string') return plan;
-    const typed = field('extraFinanced');
-    const financedAmount = typed ? parseReais(typed) : null;
-    if (typed && (financedAmount === null || Number(financedAmount) === 0)) {
-      return 'Confira quanto financiou: informe em reais, como 30.000,00, ou deixe em branco.';
-    }
     const recurringTitleId = field('extraRecurringTitleId');
     extras.push({
-      ...{ name, amount, period, financedAmount },
+      ...{ name, amount, period },
       bill: { ...(recurringTitleId && { recurringTitleId }), nextDueDate, installments: plan },
     });
   }
@@ -452,18 +447,6 @@ function AmountFields({ rowKey, kind, extra }: AmountFieldsProps) {
           type="date"
           value={nextDueDate}
           onChange={(event) => setNextDueDate(event.target.value)}
-        />
-      )}
-      {isFinancing && (
-        <Field
-          label="Quanto financiou, se souber (R$)"
-          name={name('extraFinanced')}
-          inputMode="decimal"
-          autoComplete="off"
-          required={false}
-          maxLength={24}
-          defaultValue={extra?.financedAmount ? typedAmount(extra.financedAmount) : ''}
-          hint="Está no contrato. Se preencher também a perda de valor, aqui embaixo, o custo por km conta só os juros, e não o preço do veículo duas vezes."
         />
       )}
       {period === 'MONTH' && (

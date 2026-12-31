@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { expectAccessible } from './accessible';
 import { createAccount, post } from './account';
+import { todayInBrazil } from '../src/lib/dates';
 
 test('lucro desejado: objetivo por km, hora e minuto, e preço de um serviço', async ({ page }) => {
   const { companyId } = await createAccount(page);
@@ -44,9 +45,42 @@ test('lucro desejado: objetivo por km, hora e minuto, e preço de um serviço', 
   await expectAccessible(page);
   await page.goto('/vendas/turnos');
   await expect(panel).toContainText('Objetivo por km');
+  // R$ 3.722,42 e R$ 200 de seguro em 20 dias, mais R$ 90 de gasolina.
+  const daily = page.getByRole('region', { name: 'Meta' });
+  await expect(daily).toContainText(/Meta: fature por dia: R\$\s286,12/);
+  await expect(daily).toContainText('Por km rodado');
+  await expect(daily).toContainText('Por hora, em 8 horas por dia');
   await expectAccessible(page);
   await page.goto(`/vendas/veiculos/${vehicleId}`);
   await expect(page.getByRole('region', { name: 'Custo de cada km' })).toContainText('Objetivo:');
+  await expectAccessible(page);
+
+  // A parcela entra inteira, e a perda de valor fica à parte enquanto houver parcelas.
+  await change('patch', `vehicles/${vehicleId}`, {
+    fixedCosts: {
+      ...{ insurance: '2400', dailyKm: 150, includesSalary: true },
+      ...{ purchasePrice: '60000', resalePrice: '36000', yearsOfUse: 10 },
+      extras: [
+        {
+          ...{ name: 'Financiamento', amount: '3000', period: 'MONTH' },
+          bill: { nextDueDate: todayInBrazil(), installments: { total: 24, paid: 0 } },
+        },
+      ],
+    },
+  });
+  await page.reload();
+  const perKm = page.getByRole('region', { name: 'Custo de cada km' });
+  await expect(perKm).toContainText(/^Custo de cada kmR\$\s2,9075/);
+  await expect(page.getByRole('region', { name: 'Custos do ano' })).toContainText(
+    'não entra no total enquanto houver parcelas a pagar',
+  );
+  await expect(perKm).toContainText(/Para pagar todas as contas do mês.*R\$\s2,91 por km/);
+  await expectAccessible(page);
+  await page.goto('/vendas/turnos');
+  await expect(daily).toContainText(/Meta: fature por dia: R\$\s436,12/);
+  await expect(panel).toContainText(
+    /Só para pagar todas as contas, sem lucro, são R\$\s2,91 por km/,
+  );
   await expectAccessible(page);
 
   const { id } = (await post(page, `${base}/products`, {

@@ -1,8 +1,7 @@
 import { formatDate, isDay } from './dates';
 import { dayInMonth } from './invoices';
 import { formatReais, toAmount, toCents, withCents } from './money';
-import { divideCents } from './salary';
-import type { ExtraCost, RecurringTitle, VehicleBill } from './session';
+import type { RecurringTitle, VehicleBill } from './session';
 
 type Installments = Pick<NonNullable<VehicleBill['installments']>, 'total' | 'paid'>;
 
@@ -27,19 +26,6 @@ export function installmentText({ installments }: Pick<RecurringTitle, 'installm
   return paid >= total
     ? `As ${total} parcelas estão pagas`
     : `Parcela ${paid + 1} de ${total}, a última em ${formatDate(lastDueDate)}`;
-}
-
-/**
- * O que a conta pesa no custo do ano, como na API. Com a perda de valor informada, o preço do
- * veículo já está nela: do financiamento, entram só os juros.
- */
-export function yearlyCostOf(extra: ExtraCost, hasDepreciation: boolean): string {
-  const perYear = toCents(extra.amount) * (extra.period === 'MONTH' ? 12n : 1n);
-  const total = extra.bill?.installments?.total;
-  if (!hasDepreciation || !extra.financedAmount || !total) return toAmount(perYear);
-  const principal = toCents(extra.financedAmount) * 12n;
-  const interest = perYear * BigInt(total) - principal;
-  return toAmount(interest > 0n ? divideCents(interest, BigInt(total)) : 0n);
 }
 
 /** O que a pessoa digitou, em uma frase, para ela conferir antes de salvar. */

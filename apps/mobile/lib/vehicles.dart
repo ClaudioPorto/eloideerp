@@ -140,7 +140,10 @@ class FixedCosts {
           ('Outros', 'otherYearly'),
           ('Desvalorização', 'yearlyDepreciation'),
         ])
-          if (json[field] case final String amount) (name: name, amount: amount),
+          if (json[field] case final String amount
+              // Enquanto há parcelas a pagar, ela não entra no total.
+              when field != 'yearlyDepreciation' || json['countsDepreciation'] != false)
+            (name: name, amount: amount),
         for (final extra in (json['extras'] as List? ?? const []).cast<Json>())
           (name: extra['name'] as String, amount: extra['perYear'] as String),
       ],

@@ -171,6 +171,7 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
           <Goal
             company={company}
             goal={goal}
+            hoursPerDay={profit?.hoursPerDay ?? null}
             owner={ownerDefaults(company, record)}
             days={days.length}
             leftover={shifts.length > 0 ? total.leftover : null}
@@ -210,20 +211,21 @@ const shareText = (part: string, total: string) => {
 interface GoalProps {
   company: Company;
   goal: DriverGoal;
+  hoursPerDay: string | null;
   owner: OwnerDefaults | null;
   days: number;
   /** Nulo se não houve turno ou falta o combustível. */
   leftover: string | null;
 }
 
-function Goal({ company, goal, owner, days, leftover }: GoalProps) {
+function Goal({ company, goal, hoursPerDay, owner, days, leftover }: GoalProps) {
   const { monthlyIncome, daysPerMonth, monthlyBills, dailyMinimum, dailyTarget } = goal;
   if (monthlyIncome === null || dailyMinimum === null || dailyTarget === null) {
     return (
       <>
         <p>
           Informe o seu salário e em quantos dias trabalha. O sistema calcula os encargos, soma as
-          contas fixas e os custos do veículo e mostra quanto precisa sobrar em cada dia.
+          contas fixas e os custos do veículo e mostra quanto faturar em cada dia para pagar tudo.
         </p>
         <GoalForm companyId={company.id} goal={goal} owner={owner} />
       </>
@@ -232,11 +234,11 @@ function Goal({ company, goal, owner, days, leftover }: GoalProps) {
   const target = sumAmounts([monthlyBills, monthlyIncome]);
   return (
     <>
-      <GoalSummary goal={goal} />
+      <GoalSummary goal={goal} hoursPerDay={hoursPerDay} />
       {leftover !== null && (
         <Progress done={leftover} total={target}>
-          {shareOf(Math.max(Number(leftover), 0), Number(target)) || '100%'} da meta do mês, em{' '}
-          {days} de {daysPerMonth} dias de trabalho.
+          Já sobrou {shareOf(Math.max(Number(leftover), 0), Number(target)) || '100%'} do total para
+          pagar no mês, em {days} de {daysPerMonth} dias de trabalho.
         </Progress>
       )}
       <GoalForm companyId={company.id} goal={goal} owner={owner} />
@@ -345,7 +347,9 @@ function Reports({ shifts, days, goal }: ReportsProps) {
             <DayChart
               days={known.map(({ key }) => key)}
               bars={{ label: 'Sobrou', values: known.map(({ leftover }) => leftover!) }}
-              line={dailyTarget === null ? undefined : { label: 'Meta do dia', value: dailyTarget }}
+              line={
+                dailyTarget === null ? undefined : { label: 'Precisa sobrar', value: dailyTarget }
+              }
             />
           ) : (
             <p>Aparece quando der para saber quanto sobrou.</p>
@@ -371,8 +375,8 @@ function Reports({ shifts, days, goal }: ReportsProps) {
         </h2>
         {dailyTarget !== null && (
           <p>
-            Todos os dias são comparados com a meta e as contas de hoje, mesmo que elas fossem
-            outras na época.
+            Cada dia é comparado com o que precisa sobrar depois do combustível e do desgaste:{' '}
+            {formatReais(dailyTarget)}. Vale a conta de hoje, mesmo que ela fosse outra na época.
           </p>
         )}
         <DataTable
