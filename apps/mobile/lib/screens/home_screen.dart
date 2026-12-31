@@ -6,6 +6,7 @@ import '../api/workspace.dart';
 import '../format.dart';
 import '../notices.dart';
 import '../offline/sync_service.dart';
+import '../setup/setup_entry.dart';
 import '../theme.dart';
 import '../widgets/message.dart';
 import '../widgets/movement_fields.dart';
@@ -158,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SyncBanner(sync: _sync, onOpen: _openUnsent),
+          SetupBanner(_sync),
           Expanded(child: _body(workspace, summary, tab)),
         ],
       ),
@@ -170,6 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? const Center(child: CircularProgressIndicator(semanticsLabel: 'Carregando'))
           : FullMessage(title: errorText(_sync.error), onAction: _sync.sync);
     }
+    if (needsCompany(_sync)) return SetupInvite(_sync);
     if (workspace.blocker case final blocker?) {
       return FullMessage(
         title: blocker.title,
