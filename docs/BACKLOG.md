@@ -51,7 +51,7 @@
 | 45    | COL-03 | Valor da hora e encargos do colaborador terceiro                | COL-02                     | Concluído                                      |
 | 46    | EMP-02 | Cadastro inicial passo a passo                                  | EMP-01, CUS-03, FIN-12     | Concluído                                      |
 | 47    | COL-04 | Dono do MEI como colaborador, com salário e encargos reservados | COL-01, EMP-02             | Concluído                                      |
-| 48    | CUS-04 | Contas do veículo como contas fixas, com parcelas               | CUS-03, FIN-12             | Em revisão                                     |
+| 48    | CUS-04 | Contas do veículo como contas fixas, com parcelas               | CUS-03, FIN-12             | Concluído                                      |
 | 49    | CUS-05 | Lucro desejado e objetivo por km, hora e minuto                 | CUS-04, COL-04             | Em revisão                                     |
 
 A ordem põe primeiro o que não depende de fornecedor. A COB-01 pode ficar para depois da abertura, se o início for sem cobrança; isso também é decisão de Claudio.
