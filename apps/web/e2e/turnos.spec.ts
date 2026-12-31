@@ -23,7 +23,7 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   const billCategoryId = await create('financial-categories', { name: 'Casa', kind: 'EXPENSE' });
   for (const [description, amount] of [
     ['Aluguel', '750'],
-    ['Internet', '250'],
+    ['DAS do MEI', '250'],
   ]) {
     await create('recurring-titles', {
       ...{ id: randomUUID(), categoryId: billCategoryId, amount, description },
@@ -61,20 +61,20 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
     ...{ id: randomUUID(), vehicleId, odometer: 50_200, startedAt: minutesAgo(5) },
   });
 
-  // A meta: R$ 1.000 de contas e R$ 3.000 para a pessoa, em 20 dias.
+  // A meta: R$ 1.000 de contas, com o DAS, R$ 636,37 de 13º e férias e R$ 3.000 de salário, em 20 dias.
   await page.goto(`/vendas/turnos?mes=${day.slice(0, 7)}`);
   await expect(page.getByText(`Turno aberto desde ${formatDate(day)}`)).toBeVisible();
-  await page.getByRole('button', { name: 'Definir a meta' }).click();
-  await page.getByLabel('Quanto quer ganhar por mês').fill('3000.5');
+  await page.getByRole('button', { name: 'Informar salário e dias' }).click();
+  await page.getByLabel('Seu salário').fill('3000.5');
   await page.getByLabel('Quantos dias trabalha por mês').fill('20');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'como 3.000,00' })).toBeVisible();
   await expectAccessible(page);
-  await page.getByLabel('Quanto quer ganhar por mês').fill('3.000,00');
+  await page.getByLabel('Seu salário').fill('3.000,00');
   await page.getByRole('button', { name: 'Salvar' }).click();
   const goal = page.getByRole('region', { name: 'Meta' });
-  await expect(goal).toContainText('R$ 200,00');
-  await expect(goal).toContainText('12,5% da meta do mês, em 1 de 20 dias');
+  await expect(goal).toContainText('R$ 231,82');
+  await expect(goal).toContainText('10,8% da meta do mês, em 1 de 20 dias');
 
   // Sobraram R$ 400 e R$ 100, e o turno aberto ainda não tem corridas: três quartos para o aluguel.
   const split = page.getByRole('region', { name: 'Divisão entre as contas' });

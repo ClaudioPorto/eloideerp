@@ -22,6 +22,7 @@ import {
   SalesService,
 } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
+import { type OwnerPay, ownerPayOf, ownerPayToView, USUAL_DAYS } from '../owner-pay/owner-pay.ts';
 import { costsOf as productCostsOf, unitCostToJson } from '../products/costs.ts';
 import { StockService } from '../products/stock.service.ts';
 import {
@@ -64,7 +65,14 @@ export interface NewVehicle extends VehicleData {
   odometer: number;
 }
 
-export type FixedCostsChange = Omit<FixedCosts, 'extras'> & { extras?: ExtraCost[] | undefined };
+export type FixedCostsChange = Omit<FixedCosts, 'extras' | 'yearlyKm'> & {
+  extras?: ExtraCost[] | undefined;
+  /** Soma o salário do dono e os encargos, que vêm do cadastro da empresa. */
+  includesSalary: boolean;
+  /** O do dia vale mais: com ele, os do ano seguem os dias de trabalho da empresa. */
+  yearlyKm?: number | undefined;
+  dailyKm: number | null;
+};
 
 export type VehicleChange = { [Field in keyof VehicleData]?: VehicleData[Field] | undefined } & {
   /** O principal só deixa de ser quando outro passa a ser. */
@@ -146,7 +154,9 @@ const NO_FIXED_COSTS = {
   resalePrice: null,
   yearsOfUse: null,
   yearlyKm: null,
-} satisfies Record<keyof Omit<FixedCosts, 'extras'>, null>;
+  dailyKm: null,
+  includesSalary: false,
+};
 
 /** Quantos a lista mostra, dos mais novos para os mais antigos. */
 const LIST_LIMIT = 200;
@@ -216,7 +226,9 @@ export class VehiclesService {
     return this.database.withTenant(tenantId, async (tx) => {
       await lockVehicles(tx, target);
       const current = await requireVehicle(tx, target, id);
-      const { extras, ...yearly } = fixedCosts ?? { ...NO_FIXED_COSTS, extras: [] };
+      const { extras, ...yearly } = fixedCosts
+        ? await withYearlyKm(tx, target, fixedCosts)
+        : { ...NO_FIXED_COSTS, extras: [] };
       const { data, events } = registryUpdate(current, {
         ...change,
         ...(fuels && mainFuelOf(fuels)),
@@ -637,7 +649,35 @@ async function vehiclesOf(tx: TenantTransaction, { tenantId, companyId }: Scope,
     vehicles.map(({ id }) => id),
   );
   const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
-  return vehicles.map((vehicle) => toView(vehicle, trips.get(vehicle.id) ?? [], products));
+  const pay = await payFor(tx, { tenantId, companyId }, vehicles);
+  return vehicles.map((vehicle) => toView(vehicle, trips.get(vehicle.id) ?? [], products, pay));
+}
+
+/** Só lê o salário e os dias da empresa se algum veículo precisa deles. */
+const payFor = (tx: TenantTransaction, scope: Scope, vehicles: VehicleWithRelated[]) =>
+  vehicles.some(({ dailyKm, includesSalary }) => dailyKm || includesSalary)
+    ? ownerPayOf(tx, scope)
+    : null;
+
+const yearlyKmOf = (dailyKm: number, pay: OwnerPay | null) =>
+  dailyKm * (pay?.daysPerMonth ?? USUAL_DAYS) * 12;
+
+const salaryCostOf = ({ salary, charges }: OwnerPay): ExtraCost => ({
+  ...{ name: 'Salário', period: 'MONTH' },
+  amount: salary.plus(charges.total),
+});
+
+async function withYearlyKm(
+  tx: TenantTransaction,
+  scope: Scope,
+  { yearlyKm, ...costs }: FixedCostsChange,
+) {
+  const { dailyKm, includesSalary } = costs;
+  const pay = await ownerPayOf(tx, scope);
+  if (includesSalary && !pay) {
+    throw new BadRequestException('Informe antes o seu salário e os dias de trabalho, em Empresa.');
+  }
+  return { ...costs, yearlyKm: dailyKm ? yearlyKmOf(dailyKm, pay) : yearlyKm! };
 }
 
 type ProductCosts = Awaited<ReturnType<typeof productCostsOf>>;
@@ -654,6 +694,46 @@ async function linkedCostsOf(
   return isLinked ? productCostsOf(tx, tenantId, companyId) : new Map();
 }
 
+/** Como o salário era digitado no veículo, antes de vir do cadastro da empresa. */
+const TYPED_SALARY = 'Salário e encargos';
+
+/**
+ * Um doze avos do que os veículos ativos custam por ano, conta por conta. A perda de valor fica de
+ * fora, porque ninguém a paga, e o salário também: ele é da empresa. `driving` é o combustível e o
+ * desgaste de um dia do veículo principal, se a pessoa informou os km do dia.
+ */
+export async function monthlyVehicleCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
+  const vehicles = await tx.vehicle.findMany({
+    where: { tenantId, companyId, archivedAt: null },
+    include: RELATED,
+    orderBy: [{ isMain: 'desc' }, { name: 'asc' }, { id: 'asc' }],
+  });
+  const bills = vehicles.flatMap((vehicle) =>
+    [
+      { name: 'Seguro', perYear: vehicle.insurance },
+      { name: 'IPVA', perYear: vehicle.vehicleTax },
+      { name: 'Licenciamento', perYear: vehicle.licensing },
+      { name: 'Outros', perYear: vehicle.otherYearly },
+      ...vehicle.extraCosts
+        .filter(({ name }) => name !== TYPED_SALARY)
+        .map((extra) => ({ name: extra.name, perYear: yearlyAmountOf(extra) })),
+    ].flatMap(({ name, perYear }) =>
+      perYear?.gt(0)
+        ? [{ vehicle: vehicle.name, name, amount: roundMoney(perYear.dividedBy(12)) }]
+        : [],
+    ),
+  );
+  const main = vehicles.find(({ isMain }) => isMain);
+  if (!main?.dailyKm) return { bills, driving: null };
+  const products = await linkedCostsOf(tx, { tenantId, companyId }, [main]);
+  const { variable } = costsOf(main, products, null);
+  const { dailyKm: kilometers } = main;
+  return {
+    bills,
+    driving: variable && { kilometers, cost: roundMoney(variable.times(kilometers)) },
+  };
+}
+
 /**
  * Quanto custa cada km de cada veículo, com o combustível mais usado e com cada um, nessa ordem.
  * Nulos se falta o consumo ou o preço do combustível.
@@ -661,9 +741,10 @@ async function linkedCostsOf(
 export async function vehicleCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
   const vehicles = await tx.vehicle.findMany({ where: { tenantId, companyId }, include: RELATED });
   const products = await linkedCostsOf(tx, { tenantId, companyId }, vehicles);
+  const pay = await payFor(tx, { tenantId, companyId }, vehicles);
   return new Map(
     vehicles.map((vehicle) => {
-      const { variable, perKm, withFuel } = costsOf(vehicle, products);
+      const { variable, perKm, withFuel } = costsOf(vehicle, products, pay);
       const fuels = new Map(fuelsOf(vehicle).map(({ fuel }, index) => [fuel, withFuel[index]!]));
       return [vehicle.id, { variable, perKm, fuels }];
     }),
@@ -675,7 +756,7 @@ const readingsOf = ({ logs }: VehicleWithRelated) =>
 
 const isRefuel = (log: VehicleWithRelated['logs'][number]) => log.liters && log.amount;
 
-function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
+function costsOf(vehicle: VehicleWithRelated, products: ProductCosts, pay: OwnerPay | null) {
   const productCost = (id: string | null) => (id && products.get(id)?.unit) || null;
   const refuels = vehicle.logs.filter(isRefuel).map((log): Refuel => ({
     date: fromDbDate(log.logDate),
@@ -696,7 +777,9 @@ function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
     }),
   );
   const wear = [...parts.values()].map(({ perKm }) => perKm);
-  const { yearlyKm, extraCosts: extras } = vehicle;
+  const yearlyKm = vehicle.dailyKm ? yearlyKmOf(vehicle.dailyKm, pay) : vehicle.yearlyKm;
+  const salary = vehicle.includesSalary && pay ? salaryCostOf(pay) : null;
+  const extras = [...vehicle.extraCosts, ...(salary ? [salary] : [])];
   const readings = readingsOf(vehicle);
   const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm, extras }, readings) : null;
   const savings = savingsOf(uses, measuredYearlyKm(readings) ?? yearlyKm);
@@ -704,7 +787,7 @@ function costsOf(vehicle: VehicleWithRelated, products: ProductCosts) {
     const variable = variableCostOf(use, wear);
     return { variable, perKm: variable && (fixed ? variable.plus(fixed.costPerKm) : variable) };
   });
-  return { uses, savings, parts, fixed, withFuel, ...withFuel[0]! };
+  return { uses, savings, parts, fixed, withFuel, yearlyKm, ...withFuel[0]! };
 }
 
 const productToView = (product: VehicleWithRelated['fuelProduct']) =>
@@ -723,8 +806,14 @@ const fuelUseToView = (use: FuelUse) => ({
   isMeasured: use.isMeasured,
 });
 
-function toView(vehicle: VehicleWithRelated, sold: SoldTrip[], products: ProductCosts) {
-  const { uses, savings, parts, variable, fixed, perKm, withFuel } = costsOf(vehicle, products);
+function toView(
+  vehicle: VehicleWithRelated,
+  sold: SoldTrip[],
+  products: ProductCosts,
+  pay: OwnerPay | null,
+) {
+  const costs = costsOf(vehicle, products, pay);
+  const { uses, savings, parts, variable, fixed, perKm, withFuel, yearlyKm } = costs;
   const last = vehicle.logs.reduce((a, b) =>
     b.odometer > a.odometer || (b.odometer === a.odometer && b.createdAt > a.createdAt) ? b : a,
   );
@@ -788,7 +877,10 @@ function toView(vehicle: VehicleWithRelated, sold: SoldTrip[], products: Product
       purchasePrice: optionalMoney(vehicle.purchasePrice),
       resalePrice: optionalMoney(vehicle.resalePrice),
       yearsOfUse: vehicle.yearsOfUse,
-      yearlyKm: vehicle.yearlyKm!,
+      yearlyKm: yearlyKm!,
+      dailyKm: vehicle.dailyKm,
+      includesSalary: vehicle.includesSalary,
+      salary: vehicle.includesSalary && pay ? ownerPayToView(pay) : null,
       extras: vehicle.extraCosts.map((extra) => ({
         name: extra.name,
         amount: moneyToJson(extra.amount),

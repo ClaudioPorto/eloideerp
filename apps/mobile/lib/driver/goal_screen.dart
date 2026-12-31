@@ -47,8 +47,8 @@ class _GoalScreenState extends State<GoalScreen> {
       onSubmit: _save,
       children: [
         Text(
-          'Suas contas fixas somam ${formatReais(widget.goal.monthlyBills)} por mês. Elas são as '
-          'despesas que se repetem todo mês, cadastradas no EloideERP.',
+          'Suas contas somam ${formatReais(widget.goal.monthlyBills)} por mês. São as contas fixas, '
+          'os custos do ano do veículo e os encargos do seu salário, cadastrados no EloideERP.',
         ),
         TextFormField(
           controller: _income,

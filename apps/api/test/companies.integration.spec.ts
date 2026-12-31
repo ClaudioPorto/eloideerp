@@ -50,6 +50,12 @@ describe('consulta antes do cadastro', () => {
     expect(body).toEqual({
       ...{ legalName: 'EMPRESA FICTICIA', tradeName: null },
       ...{ isMei: true, meiSince: '2024-03-15' },
+      activities: [
+        {
+          ...{ code: '4923001', name: 'Serviço de táxi' },
+          features: ['VEHICLES', 'DRIVER_SHIFTS', 'APPOINTMENTS', 'STOCK'],
+        },
+      ],
     });
     const me = await person.http.get('/v1/me').expect(200);
     expect(me.body.memberships).toEqual([]);

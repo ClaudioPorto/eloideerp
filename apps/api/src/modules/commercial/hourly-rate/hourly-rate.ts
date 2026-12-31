@@ -39,12 +39,17 @@ export const WORKED_MONTHS = 11;
 const ZERO = new Prisma.Decimal(0);
 const CENT = new Prisma.Decimal('0.01');
 
+/** Quanto separar em cada mês trabalhado para as férias e o 13º. */
+export const reservesFor = (pay: Decimal) => ({
+  // O mês parado e mais um terço, como nas férias de um empregado.
+  vacation: roundMoney(pay.times(4).dividedBy(3).dividedBy(WORKED_MONTHS)),
+  thirteenth: roundMoney(pay.dividedBy(WORKED_MONTHS)),
+});
+
 /** Quanto cobrar, por mês e por hora, para sobrar o ganho desejado depois de separar tudo. */
 export function hourlyRate(plan: RatePlan, charges: SelfEmployedCharges, rates: SelfEmployedRates) {
   const { desiredPay, workExpenses, daysPerMonth, hoursPerDay } = plan;
-  // O mês parado e mais um terço, como nas férias de um empregado.
-  const vacation = roundMoney(desiredPay.times(4).dividedBy(3).dividedBy(WORKED_MONTHS));
-  const thirteenth = roundMoney(desiredPay.dividedBy(WORKED_MONTHS));
+  const { vacation, thirteenth } = reservesFor(desiredPay);
   const needed = desiredPay.plus(vacation).plus(thirteenth).plus(workExpenses);
   const taxes =
     charges.workAs === 'MEI'
@@ -64,7 +69,11 @@ const percentOf = (amount: Decimal, percent: Decimal) =>
   roundMoney(amount.times(percent).dividedBy(100));
 
 /** 5% do salário mínimo e os valores fixos de quem presta serviço. */
-export const monthlyDas = ({ minimumWage, dasPercent, dasServiceAmount }: SelfEmployedRates) =>
+export const monthlyDas = ({
+  minimumWage,
+  dasPercent,
+  dasServiceAmount,
+}: Pick<SelfEmployedRates, 'minimumWage' | 'dasPercent' | 'dasServiceAmount'>) =>
   percentOf(minimumWage, dasPercent).plus(dasServiceAmount);
 
 type IndividualCharges = Extract<SelfEmployedCharges, { workAs: 'INDIVIDUAL' }>;

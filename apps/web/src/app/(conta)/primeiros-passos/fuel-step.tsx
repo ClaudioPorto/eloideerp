@@ -1,8 +1,8 @@
 'use client';
 
-import { changeVehicle } from '../../../lib/sales-client';
 import type { Product, Vehicle } from '../../../lib/session';
 import { OneFuel, readFuels } from '../(erp)/vendas/veiculos/fuel-fields';
+import { useSetupStore } from './setup-store';
 import { problem, StepForm, type StepProps } from './step-form';
 
 interface FuelStepProps extends StepProps {
@@ -11,7 +11,8 @@ interface FuelStepProps extends StepProps {
   products: Product[];
 }
 
-export function FuelStep({ companyId, next, vehicle, products }: FuelStepProps) {
+export function FuelStep({ next, vehicle, products }: FuelStepProps) {
+  const store = useSetupStore();
   const { id, name, plate, fuels } = vehicle;
   const [main] = fuels;
   return (
@@ -20,7 +21,7 @@ export function FuelStep({ companyId, next, vehicle, products }: FuelStepProps) 
       submit={async (data) => {
         const typed = readFuels(data);
         if (typeof typed === 'string') return problem(typed);
-        return changeVehicle(companyId, id, { name, plate, fuels: typed });
+        return store.changeVehicle(id, { name, plate, fuels: typed });
       }}
     >
       <input type="hidden" name="mainFuel" value={main.fuel} />

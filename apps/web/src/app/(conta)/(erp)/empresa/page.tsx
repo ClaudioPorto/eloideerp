@@ -1,36 +1,60 @@
-import { BriefcaseBusiness, Building2, ListChecks, Scale, SlidersHorizontal } from 'lucide-react';
+import {
+  BriefcaseBusiness,
+  Building2,
+  HandCoins,
+  ListChecks,
+  Scale,
+  SlidersHorizontal,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
+import { ChargeList } from '../../../../components/charge-list';
 import { Panel } from '../../../../components/panel';
 import { secondaryButtonClass } from '../../../../components/ui';
 import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
-import { type Company, getProfiles } from '../../../../lib/session';
+import { ownerPayOf } from '../../../../lib/salary';
+import { type Company, type DriverGoal, getDriverGoal, getProfiles } from '../../../../lib/session';
 import { SETUP_END, stepPath } from '../../../../lib/setup';
 import { requireWorkspace } from '../../../../lib/workspace';
 
+import { GoalForm } from '../vendas/turnos/goal-form';
 import { Activities } from './activities';
 import { FeatureList } from './feature-list';
 
 export const metadata: Metadata = { title: 'Empresa' };
 
 export default async function CompanyPage() {
-  const { companies, isOwner } = await requireWorkspace();
+  const { companies, isOwner, capabilities } = await requireWorkspace();
   return (
     <>
       <PageHeader icon={Building2} title="Empresa" parent={{ label: 'Configurações' }}>
         Os dados do cadastro, o que a empresa faz e o que aparece no sistema para ela.
       </PageHeader>
       {companies.map((company) => (
-        <CompanyDetails key={company.id} company={company} isOwner={isOwner} />
+        <CompanyDetails
+          key={company.id}
+          company={company}
+          isOwner={isOwner}
+          hasFinancial={capabilities.includes('FINANCIAL')}
+        />
       ))}
     </>
   );
 }
 
-async function CompanyDetails({ company, isOwner }: { company: Company; isOwner: boolean }) {
-  const profiles = await getProfiles(company.id);
+interface CompanyDetailsProps {
+  company: Company;
+  isOwner: boolean;
+  hasFinancial: boolean;
+}
+
+async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetailsProps) {
+  const [profiles, goal] = await Promise.all([
+    getProfiles(company.id),
+    hasFinancial ? getDriverGoal(company.id) : null,
+  ]);
   return (
     <>
       {isOwner && (
@@ -48,6 +72,7 @@ async function CompanyDetails({ company, isOwner }: { company: Company; isOwner:
           </dl>
         </Panel>
       ))}
+      {goal && <Pay companyId={company.id} goal={goal} />}
       <Panel icon={BriefcaseBusiness} title="Ramo de atuação">
         <p>
           O menu mostra o que cada atividade usa: a principal e as outras somadas. O financeiro, as
@@ -83,6 +108,28 @@ async function CompanyDetails({ company, isOwner }: { company: Company; isOwner:
         </ol>
       </Panel>
     </>
+  );
+}
+
+/** Referências da empresa: valem para os encargos, a meta do dia e os km do ano. */
+function Pay({ companyId, goal }: { companyId: string; goal: DriverGoal }) {
+  const pay = ownerPayOf(goal);
+  return (
+    <Panel icon={HandCoins} title="Salário e dias de trabalho">
+      <p>
+        O seu salário, como dono, e quantos dias trabalha por mês. O sistema usa os dois para
+        calcular os encargos, a meta do dia e os km do ano dos veículos.
+      </p>
+      {pay && (
+        <>
+          <p>
+            <strong>{goal.daysPerMonth} dias</strong> de trabalho por mês. Por mês:
+          </p>
+          <ChargeList charges={pay} salary={pay.salary} />
+        </>
+      )}
+      <GoalForm companyId={companyId} goal={goal} />
+    </Panel>
   );
 }
 

@@ -1,18 +1,37 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Field, Form, text } from '../../../components/form';
 import { linkClass } from '../../../components/ui';
-import { type CompanyLookup, lookUpCompany, registerCompany } from '../../../lib/company-client';
-import { SETUP_PATH } from '../../../lib/setup';
+import { type CompanyLookup, lookUpCompany, type NewCompany } from '../../../lib/company-client';
+import { todayInBrazil } from '../../../lib/dates';
+import type { Activity } from '../../../lib/session';
+
+interface CompanyFormProps {
+  /** O que a pessoa já preencheu. */
+  company: NewCompany | null;
+  /** `activities`: as da consulta pública. Falta se não houve uma consulta nova. */
+  onReady: (company: NewCompany, activities?: Activity[]) => void;
+}
+
+/** O MEI passou a existir nesta data. */
+const FIRST_MEI_DAY = '2009-07-01';
 
 /** Primeiro o CNPJ, que preenche o que a consulta pública souber; depois, a pessoa confere. */
-export function CompanyForm() {
-  const [cnpj, setCnpj] = useState('');
+export function CompanyForm({ company, onReady }: CompanyFormProps) {
+  const [cnpj, setCnpj] = useState(company?.cnpj ?? '');
   const [lookup, setLookup] = useState<CompanyLookup>();
-  if (lookup) {
-    return <Details cnpj={cnpj} lookup={lookup} onChangeCnpj={() => setLookup(undefined)} />;
+  const [isChanging, setChanging] = useState(!company);
+  if (!isChanging) {
+    return (
+      <Details
+        cnpj={cnpj}
+        {...(company && { company })}
+        {...(lookup && { lookup })}
+        onChangeCnpj={() => setChanging(true)}
+        onReady={onReady}
+      />
+    );
   }
   return (
     <Form
@@ -21,7 +40,10 @@ export function CompanyForm() {
       submit={(data) => {
         const typed = text(data, 'cnpj').trim();
         setCnpj(typed);
-        return lookUpCompany(typed, setLookup);
+        return lookUpCompany(typed, (answer) => {
+          setLookup(answer);
+          setChanging(false);
+        });
       }}
     >
       <Field
@@ -38,27 +60,33 @@ export function CompanyForm() {
   );
 }
 
-interface DetailsProps {
+interface DetailsProps extends Pick<CompanyFormProps, 'onReady'> {
   cnpj: string;
-  lookup: CompanyLookup;
+  company?: NewCompany;
+  lookup?: CompanyLookup;
   onChangeCnpj: () => void;
 }
 
-function Details({ cnpj, lookup, onChangeCnpj }: DetailsProps) {
-  const router = useRouter();
-  const company = 'company' in lookup ? lookup.company : undefined;
+function Details({ cnpj, company: typed, lookup, onChangeCnpj, onReady }: DetailsProps) {
+  const found = lookup && 'company' in lookup ? lookup.company : undefined;
+  // Uma consulta nova vale mais do que o que estava preenchido.
+  const company = lookup ? found : typed;
   return (
     <Form
-      submitLabel="Cadastrar empresa"
-      onSuccess={() => router.replace(SETUP_PATH)}
-      submit={(data) =>
-        registerCompany({
-          cnpj,
-          legalName: text(data, 'legalName'),
-          tradeName: text(data, 'tradeName'),
-          meiSince: text(data, 'meiSince'),
-        })
-      }
+      submitLabel="Continuar"
+      onSuccess={() => {}}
+      submit={async (data) => {
+        const [legalName, tradeName, meiSince] = ['legalName', 'tradeName', 'meiSince'].map(
+          (name) => text(data, name).trim(),
+        ) as [string, string, string];
+        if (!legalName) return { ok: false, message: 'Informe o nome empresarial.' };
+        if (meiSince < FIRST_MEI_DAY || meiSince > todayInBrazil()) {
+          const message = 'Informe desde quando é MEI: uma data entre 01/07/2009 e hoje.';
+          return { ok: false, message };
+        }
+        onReady({ cnpj, legalName, tradeName, meiSince }, found?.activities);
+        return { ok: true };
+      }}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 rounded-xl bg-primaria-claro px-4 py-1">
         <p className="py-2">
@@ -68,12 +96,14 @@ function Details({ cnpj, lookup, onChangeCnpj }: DetailsProps) {
           Trocar
         </button>
       </div>
-      <p role="status">
-        {'notice' in lookup
-          ? lookup.notice
-          : 'Achamos a empresa. Confira e corrija o que precisar.'}
-      </p>
-      {company?.isMei === false && (
+      {lookup && (
+        <p role="status">
+          {'notice' in lookup
+            ? lookup.notice
+            : 'Achamos a empresa. Confira e corrija o que precisar.'}
+        </p>
+      )}
+      {found?.isMei === false && (
         <p className="rounded-xl bg-alerta-claro px-4 py-3 text-alerta">
           Na consulta pública, esta empresa não aparece como MEI, e o EloideERP atende só MEI. A
           consulta pode estar atrasada: confira antes de continuar.

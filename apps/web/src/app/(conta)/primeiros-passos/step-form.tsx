@@ -6,10 +6,10 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Form } from '../../../components/form';
 import { secondaryButtonClass } from '../../../components/ui';
 import type { ActionResult } from '../../../lib/api-client';
+import { useSetupStore } from './setup-store';
 
 /** O que toda etapa recebe. */
 export interface StepProps {
-  companyId: string;
   /** Endereço da próxima etapa. */
   next: string;
 }
@@ -22,18 +22,19 @@ interface StepFormProps {
   children: ReactNode;
 }
 
-/** Salva e vai para a próxima etapa. */
+/** Guarda o que foi preenchido e vai para a próxima etapa. */
 export function StepForm({ next, skip, submit, children }: StepFormProps) {
   const router = useRouter();
+  const { refresh, submitLabel } = useSetupStore();
   return (
     <div className="flex flex-col gap-3">
       <Form
-        submitLabel="Salvar e continuar"
+        submitLabel={submitLabel}
         submit={submit}
         onSuccess={() => {
           router.push(next);
           // Quem voltar uma etapa precisa ver o que acabou de salvar.
-          router.refresh();
+          refresh();
         }}
       >
         {children}
@@ -62,7 +63,7 @@ export interface FilledRow {
  * formulário: tentar de novo não duplica nem perde o que a pessoa corrigir nas outras.
  */
 export function useRows() {
-  const router = useRouter();
+  const { refresh } = useSetupStore();
   const ids = useRef(new Map<string, string>());
   const [saved, setSaved] = useState<string[]>([]);
 
@@ -82,7 +83,7 @@ export function useRows() {
     }
     if (!result.ok && done.length > 0) {
       setSaved([...saved, ...done]);
-      router.refresh();
+      refresh();
     }
     return result;
   }

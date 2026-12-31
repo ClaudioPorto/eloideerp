@@ -32,7 +32,7 @@ import {
   activitiesSchema,
   ActivitiesRequest,
   ActivitiesResponse,
-  CnaeResponse,
+  CnaeOptionResponse,
   FeatureRequest,
   featureSchema,
 } from './activity.dto.ts';
@@ -48,16 +48,19 @@ const MAX_TEXT = 100;
 export class ActivitiesController {
   constructor(@Inject(ActivitiesService) private readonly activities: ActivitiesService) {}
 
-  /** Atividades do catálogo por código, nome oficial ou popular. */
+  /**
+   * Atividades do catálogo por código, nome oficial ou popular. Exige só a sessão porque o cadastro
+   * inicial procura antes de a empresa existir.
+   */
   @Get('cnaes')
-  @Access({ permission: 'company.read', capability: 'COMPANY' })
-  @ApiOkResponse({ type: [CnaeResponse] })
+  @Access('user')
+  @ApiOkResponse({ type: [CnaeOptionResponse] })
   search(
-    @CurrentScope() { tenantId }: MembershipSummary,
+    @CurrentIdentity() { userId }: Identity,
     @Query('text') text: unknown,
-  ): Promise<CnaeResponse[]> {
+  ): Promise<CnaeOptionResponse[]> {
     const query = typeof text === 'string' ? text.trim().slice(0, MAX_TEXT) : '';
-    return query.length < 2 ? Promise.resolve([]) : this.activities.search(tenantId, query);
+    return query.length < 2 ? Promise.resolve([]) : this.activities.search(userId, query);
   }
 
   /** Troca as atividades da empresa. Muda o que aparece para ela; nada é apagado. Só para o dono. */

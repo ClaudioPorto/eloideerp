@@ -11,6 +11,7 @@ import { positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { newPurchaseSchema, PurchaseRequest } from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
+import { SalaryResponse } from '../owner-pay/owner-pay.dto.ts';
 import type { ExtraCost, PartStatus, PriceSource } from './vehicle-costs.ts';
 import type {
   FixedCostsChange,
@@ -92,6 +93,9 @@ const yearly = (what: string) =>
     .default(null);
 const YEARS_MESSAGE = 'Informe por quantos anos pretende usar o veículo, de 1 a 50.';
 
+const MAX_DAILY_KM = 2_000;
+const DAILY_KM_MESSAGE = 'Informe quantos km roda por dia, de 1 a 2.000, sem casas decimais.';
+
 const MAX_EXTRAS = 20;
 const extraSchema: z.ZodType<ExtraCost> = z.object(
   {
@@ -120,7 +124,14 @@ const fixedCostsSchema: z.ZodType<FixedCostsChange> = z
         .max(50, YEARS_MESSAGE)
         .nullable()
         .default(null),
-      yearlyKm: kilometers('Informe quantos km roda por ano, sem casas decimais.', 1),
+      yearlyKm: kilometers('Informe quantos km roda por ano, sem casas decimais.', 1).optional(),
+      dailyKm: z
+        .int(DAILY_KM_MESSAGE)
+        .min(1, DAILY_KM_MESSAGE)
+        .max(MAX_DAILY_KM, DAILY_KM_MESSAGE)
+        .nullable()
+        .default(null),
+      includesSalary: z.boolean('Informe se conta o seu salário.').default(false),
       extras: z
         .array(extraSchema, 'Dados inválidos.')
         .max(MAX_EXTRAS, `Informe até ${MAX_EXTRAS} contas.`)
@@ -128,13 +139,15 @@ const fixedCostsSchema: z.ZodType<FixedCostsChange> = z
     },
     'Dados inválidos.',
   )
-  .superRefine(({ extras = [], ...data }, context) => {
-    const costs = { ...data, yearlyKm: null };
+  .superRefine(({ extras = [], yearlyKm, dailyKm, includesSalary, ...costs }, context) => {
     const { purchasePrice, resalePrice, yearsOfUse } = costs;
     const missing = [purchasePrice, resalePrice, yearsOfUse].filter((value) => value === null);
     const refuse = (message: string) => context.addIssue({ code: 'custom', message });
-    if (
+    if (yearlyKm === undefined && dailyKm === null) {
+      refuse(DAILY_KM_MESSAGE);
+    } else if (
       extras.length === 0 &&
+      !includesSalary &&
       missing.length === 3 &&
       Object.values(costs).every((value) => value === null)
     ) {
@@ -330,8 +343,20 @@ class FixedCostsRequest {
   @ApiProperty({ type: Number, nullable: true, required: false, example: 5 })
   yearsOfUse?: number | null;
 
-  @ApiProperty({ example: 20_000, description: 'Estimativa, até haver três meses anotados' })
-  yearlyKm!: number;
+  @ApiProperty({
+    ...{ required: false, example: 20_000 },
+    description: 'Estimativa, até haver três meses anotados. Falta só se veio `dailyKm`',
+  })
+  yearlyKm?: number;
+
+  @ApiProperty({
+    ...{ type: Number, nullable: true, required: false, example: 150, maximum: MAX_DAILY_KM },
+    description: 'Por dia de trabalho. No lugar de `yearlyKm`, segue os dias da empresa',
+  })
+  dailyKm?: number | null;
+
+  @ApiProperty({ required: false, description: 'Soma o salário do dono e os encargos' })
+  includesSalary?: boolean;
 
   @ApiProperty({
     type: [ExtraCostRequest],
@@ -620,6 +645,15 @@ class FixedCostsResponse {
 
   @ApiProperty({ example: 20_000, description: 'O que a pessoa informou' })
   yearlyKm!: number;
+
+  @ApiProperty({ type: Number, nullable: true, example: 150, description: 'Se informou por dia' })
+  dailyKm!: number | null;
+
+  @ApiProperty({ description: 'Se soma o salário do dono e os encargos' })
+  includesSalary!: boolean;
+
+  @ApiProperty({ type: SalaryResponse, nullable: true, description: 'O que entra por mês' })
+  salary!: SalaryResponse | null;
 
   @ApiProperty({ type: [ExtraCostResponse] })
   extras!: ExtraCostResponse[];

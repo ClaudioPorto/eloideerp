@@ -4,7 +4,9 @@ import { expectAccessible } from './accessible';
 import { createAccount, createUser } from './account';
 
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
-const save = (page: Page) => page.getByRole('button', { name: 'Salvar e continuar' }).click();
+/** Segue para a próxima etapa. Na empresa nova, nada é salvo ainda, e o botão diz só isso. */
+const save = (page: Page) =>
+  page.getByRole('button', { name: /^(Salvar e continuar|Continuar)$/ }).click();
 const problem = (page: Page, message: string) =>
   page.getByRole('main').getByRole('alert').filter({ hasText: message });
 
@@ -18,14 +20,17 @@ async function chooseActivity(page: Page, query: string, name: string) {
   await page.getByRole('link', { name: 'Continuar', exact: true }).click();
 }
 
-test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
+test('motorista de aplicativo: preenche tudo, confere e só então salva', async ({ page }) => {
   await createUser(page);
+  const memberships = async () =>
+    ((await (await page.request.get('/api/v1/me')).json()) as { memberships: unknown[] })
+      .memberships;
   // Nos testes, a API não consulta serviços externos: a resposta é fictícia.
   await page.route('**/companies/lookup', (route) =>
     route.fulfill({
       json: {
         ...{ legalName: 'Motorista Fictício', tradeName: null },
-        ...{ isMei: true, meiSince: '2024-03-15' },
+        ...{ isMei: true, meiSince: '2024-03-15', activities: [] },
       },
     }),
   );
@@ -36,18 +41,28 @@ test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
   await expect(page.getByLabel('Nome empresarial')).toHaveValue('Motorista Fictício');
   await expect(page.getByLabel('MEI desde')).toHaveValue('2024-03-15');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
+  await save(page);
 
-  await expect(page).toHaveURL('/primeiros-passos/ramo');
+  await expect(page).toHaveURL('/cadastrar-empresa?etapa=ramo');
   await expectAccessible(page);
   // CNAE 4923-0/02, pelo código. Só depois dele o guia sabe quantas etapas são.
   await chooseActivity(page, '4923-0/02', 'locação de automóveis com motorista');
 
+  await expect(title(page)).toHaveText('Quanto você quer ganhar?');
+  await expect(page.getByText('Etapa 3 de 10')).toBeVisible();
+  await page.getByLabel('Seu salário').fill('3.000');
+  await page.getByLabel('Quantos dias trabalha por mês').fill('20');
+  // Cada encargo aparece com o seu valor.
+  await expect(page.getByText('13º salário, por mês').locator('..')).toContainText('R$ 272,73');
+  await expect(page.getByText('Férias e um terço').locator('..')).toContainText('R$ 363,64');
+  await expect(page.getByText('DAS do MEI', { exact: true })).toBeVisible();
+  await expectAccessible(page);
+  await save(page);
+
   await expect(title(page)).toHaveText('Qual é o seu veículo?');
-  await expect(page.getByText('Etapa 2 de 8')).toBeVisible();
   // Os custos dependem do veículo: o guia pede ele antes.
-  await page.goto('/primeiros-passos/custos-do-ano');
-  await expect(page).toHaveURL('/primeiros-passos/veiculo');
+  await page.goto('/cadastrar-empresa?etapa=custos-do-ano');
+  await expect(title(page)).toHaveText('Qual é o seu veículo?');
   await page.getByLabel('Nome').fill('Gol branco');
   await page.getByLabel('Km do painel hoje').fill('52.300');
   await page.getByRole('checkbox', { name: 'Etanol' }).check();
@@ -74,16 +89,12 @@ test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
   await row('Outro item 1').getByLabel('O que é?').fill('Velas');
   await expectAccessible(page);
   await save(page);
+  await expect(problem(page, 'Pneus: o km da última troca não pode passar')).toBeVisible();
+  await row('Pneus').getByLabel('Km da última troca').fill('40000');
+  await save(page);
   await expect(problem(page, 'Velas: informe quanto custa')).toBeVisible();
   await row('Outro item 1').getByLabel('Quanto custa').fill('100');
   await row('Outro item 1').getByLabel('Dura quantos km').fill('20000');
-  await save(page);
-  // O óleo foi salvo e sai do formulário; o km dos pneus passa do painel.
-  await expect(problem(page, 'Pneus: ')).toBeVisible();
-  const done = page.getByRole('region', { name: 'Já cadastrado' });
-  await expect(done).toContainText('Troca de óleo e filtro');
-  await expect(row('Troca de óleo e filtro')).toBeHidden();
-  await row('Pneus').getByLabel('Km da última troca').fill('40000');
   await save(page);
 
   await expect(title(page)).toHaveText('Quanto ele custa por ano?');
@@ -92,7 +103,13 @@ test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
   await expect(perKm).toContainText('R$ 0,565');
   await page.getByLabel('Seguro, por ano').fill('2.400');
   await page.getByLabel('IPVA, por ano').fill('1.600');
-  await page.getByLabel('Quantos km roda por ano').fill('40000');
+  await page.getByLabel('Quantos km roda por dia').fill('150');
+  await expect(page.getByText('36.000 km por ano')).toBeVisible();
+  // O salário vem do cadastro da empresa, com cada encargo separado.
+  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await row('Conta 1').getByLabel('O que é?').selectOption('Salário');
+  await expect(row('Conta 1')).toContainText('SalárioR$ 3.000,00');
+  await expect(row('Conta 1')).toContainText('R$ 272,73');
   await expectAccessible(page);
   await save(page);
 
@@ -123,14 +140,48 @@ test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
   await save(page);
   await expect(problem(page, 'informe o dia do vencimento')).toBeVisible();
   await row('Celular e internet').getByLabel('Vence no dia').fill('10');
-  await page.getByLabel('Quanto quer ganhar por mês').fill('3.900');
-  await page.getByLabel('Quantos dias trabalha por mês').fill('20');
+  await row('DAS do MEI').getByLabel('Valor por mês').fill('90');
+  await row('DAS do MEI').getByLabel('Vence no dia').fill('20');
+  // O seguro já está nos custos do ano.
+  await expect(row('Seguro do veículo')).toHaveCount(0);
   await expectAccessible(page);
   await save(page);
 
-  await expect(title(page)).toHaveText('Tudo pronto para começar');
+  await expect(title(page)).toHaveText('Confira e salve');
   await expect(page.getByRole('main').getByText('Falta', { exact: true })).toHaveCount(0);
-  await expect(perKm).toContainText('R$ 0,665');
+  // R$ 190 de contas, R$ 333,33 do veículo, R$ 636,37 de encargos e R$ 3.000, em 20 dias. O DAS não
+  // entra duas vezes. Os 150 km do dia custam mais R$ 84,75.
+  const goal = page.getByRole('region', { name: 'Sua meta do dia' });
+  await expect(goal).toContainText('R$ 4.159,70');
+  await expect(goal).toContainText('R$ 207,98');
+  await expect(goal).toContainText('R$ 292,7');
+  await expectAccessible(page);
+
+  // Até aqui, nada foi salvo, e recarregar não perde o que foi preenchido.
+  expect(await memberships()).toHaveLength(0);
+  await page.reload();
+  await expect(title(page)).toHaveText('Confira e salve');
+  // Dá para voltar, conferir e tirar o que entrou errado.
+  await page.getByRole('main').getByRole('link', { name: 'Custos por km' }).first().click();
+  await page.getByRole('button', { name: 'Tirar Velas' }).click();
+  await expect(page.getByText('Velas')).toHaveCount(0);
+  await page.goto('/cadastrar-empresa?etapa=pronto');
+
+  // Uma falha no meio diz onde foi, e tentar de novo continua daí.
+  await page.route('**/financial-accounts', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: 'Salvar e começar a usar' }).click();
+  await expect(problem(page, 'Dinheiro: Sem conexão')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Corrigir em Onde fica o dinheiro' })).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar e começar a usar' }).click();
+
+  await expect(page).toHaveURL('/primeiros-passos/pronto');
+  await expect(title(page)).toHaveText('Tudo pronto para começar');
+  expect(await memberships()).toHaveLength(1);
+  // A conta da API é a mesma que a pessoa conferiu.
+  await expect(goal).toContainText('R$ 4.159,70');
+  await expect(goal).toContainText('R$ 207,98');
+  await expect(page.getByRole('main').getByText('Falta', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Baixe o app oMotora' })).toBeVisible();
   await expectAccessible(page);
 
@@ -156,8 +207,7 @@ test('motorista de aplicativo: do CNPJ ao primeiro turno', async ({ page }) => {
   await page.goto('/fiscal');
   await expect(page.getByRole('button', { name: 'Mudar classificação de Corridas' })).toBeVisible();
   await page.goto(`/vendas/turnos?mes=${todayInBrazil().slice(0, 7)}`);
-  // R$ 100 de contas e R$ 3.900 para a pessoa, em 20 dias.
-  await expect(page.getByRole('region', { name: 'Meta' })).toContainText('R$ 200,00');
+  await expect(page.getByRole('region', { name: 'Meta' })).toContainText('R$ 207,98');
 });
 
 test('salão de beleza: sem veículo e com o que pulou no resumo', async ({ page }) => {

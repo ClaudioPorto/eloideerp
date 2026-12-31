@@ -6,10 +6,13 @@ import { Chip } from '../../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../../components/page-header';
 import { cardClass, cardTitleClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
-import { formatReais } from '../../../../../../lib/money';
+import { formatReais, toAmount, toCents } from '../../../../../../lib/money';
+import { chargeLines, ownerPayOf } from '../../../../../../lib/salary';
 import { formatQuantity } from '../../../../../../lib/quote';
 import {
   type Company,
+  type DriverGoal,
+  getDriverGoal,
   getProducts,
   getVehicleLogs,
   type Product,
@@ -40,10 +43,11 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
   const found = await findVehicle((await params).id);
   if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
   const { company, vehicle } = found;
-  const [products, logs, options] = await Promise.all([
+  const [products, logs, options, goal] = await Promise.all([
     getProducts(company.id),
     getVehicleLogs(company.id, vehicle.id),
     loadPurchaseOptions(company.id),
+    getDriverGoal(company.id),
   ]);
   const active = products.filter(({ archived }) => !archived);
   return (
@@ -69,7 +73,7 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
         <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} />
         <Mileage vehicle={vehicle} />
         <FuelComparison vehicle={vehicle} />
-        <FixedCostsCard company={company} vehicle={vehicle} />
+        <FixedCostsCard company={company} vehicle={vehicle} goal={goal} />
         <Parts
           company={company}
           vehicle={vehicle}
@@ -162,9 +166,24 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
 }
 
 /** Seguro, IPVA e desvalorização, por ano. */
-function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehicle }) {
+function FixedCostsCard({
+  company,
+  vehicle,
+  goal,
+}: {
+  company: Company;
+  vehicle: Vehicle;
+  goal: DriverGoal | null;
+}) {
   const costs = vehicle.fixedCosts;
+  const salary = costs?.salary;
   const rows = costs && [
+    ...(salary
+      ? [['Salário', salary.salary] as const, ...chargeLines(salary)].map(([label, amount]) => ({
+          label: `${label.replace(', por mês', '')} (${formatReais(amount)} por mês)`,
+          amount: toAmount(toCents(amount) * 12n),
+        }))
+      : []),
     ...costs.extras.map(({ name, amount, period, perYear }) => ({
       label: period === 'MONTH' ? `${name} (${formatReais(amount)} por mês)` : name,
       amount: perYear,
@@ -184,9 +203,9 @@ function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehic
         Custos do ano
       </h2>
       <p className="text-sm">
-        Servem só para calcular o custo de cada km. Quando pagar o seguro, a parcela ou o salário,
-        registre a saída no Financeiro. A desvalorização é a perda de valor do veículo, não um
-        pagamento.
+        Servem para calcular o custo de cada km e a meta do dia. Quando pagar o seguro, a parcela ou
+        o salário, registre a saída no Financeiro. A desvalorização é a perda de valor do veículo,
+        não um pagamento.
       </p>
       {rows && (
         <dl className="flex flex-col divide-y divide-areia">
@@ -205,7 +224,14 @@ function FixedCostsCard({ company, vehicle }: { company: Company; vehicle: Vehic
           </div>
         </dl>
       )}
-      {!vehicle.archived && <FixedCostsActions companyId={company.id} vehicle={vehicle} />}
+      {!vehicle.archived && (
+        <FixedCostsActions
+          companyId={company.id}
+          vehicle={vehicle}
+          pay={ownerPayOf(goal)}
+          daysPerMonth={goal?.daysPerMonth ?? null}
+        />
+      )}
     </section>
   );
 }

@@ -30,7 +30,7 @@ export async function loadSetup(
         getCategories(id),
         hasFiscal ? getGrossRevenue(id, year) : null,
         getRecurringTitles(id),
-        isEnabled(company, 'DRIVER_SHIFTS') ? getDriverGoal(id) : null,
+        isEnabled(company, 'VEHICLES') ? getDriverGoal(id) : null,
       ])
     : ([[], [], [], [], null, [], null] as const);
   return {

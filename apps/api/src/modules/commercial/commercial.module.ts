@@ -14,6 +14,7 @@ import { DriverGoalController } from './driving/driver-goal.controller.ts';
 import { DriverGoalService } from './driving/driver-goal.service.ts';
 import { DriverShiftsController } from './driving/driver-shifts.controller.ts';
 import { DriverShiftsService } from './driving/driver-shifts.service.ts';
+import { SalaryChargesController } from './owner-pay/salary-charges.controller.ts';
 import { PurchaseInvoicesController } from './invoices/purchase-invoices.controller.ts';
 import { PurchaseInvoicesService } from './invoices/purchase-invoices.service.ts';
 import { ProductSuppliersService } from './products/product-suppliers.service.ts';
@@ -43,6 +44,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     PurchaseInvoicesController,
     PurchaseOrdersController,
     QuotesController,
+    SalaryChargesController,
     StockMovementsController,
     TeamCostsController,
     HourlyRateController,

@@ -2,10 +2,10 @@
 
 import { Field, SelectField, text } from '../../../components/form';
 import type { ActionResult } from '../../../lib/api-client';
-import { createAccount, createCard } from '../../../lib/financial-client';
 import { parseReais } from '../../../lib/money';
 import type { Account, AccountKind, Card } from '../../../lib/session';
 import { ACCOUNT_KINDS } from '../(erp)/financeiro/cadastros/labels';
+import { useSetupStore } from './setup-store';
 import { AddRowButton, Row } from './row-list';
 import {
   type FilledRow,
@@ -29,7 +29,8 @@ const BANK_KINDS = Object.fromEntries(
 const CASH = 'caixa';
 const CARD = 'cartao';
 
-export function MoneyStep({ companyId, next, accounts, cards, today }: MoneyStepProps) {
+export function MoneyStep({ next, accounts, cards, today }: MoneyStepProps) {
+  const store = useSetupStore();
   const { saved, saveRows } = useRows();
   const hasCash = accounts.some(({ kind }) => kind === 'CASH');
   const hasBank = accounts.some(({ kind }) => kind !== 'CASH');
@@ -54,7 +55,7 @@ export function MoneyStep({ companyId, next, accounts, cards, today }: MoneyStep
       }
       const kind = isCash ? 'CASH' : (text(data, `kind-${key}`) as AccountKind);
       const account = { name, kind, openingBalance, openingDate };
-      rows.push({ key, name, send: (id) => createAccount(companyId, { id, ...account }) });
+      rows.push({ key, name, send: (id) => store.createAccount({ id, ...account }) });
     }
     if (rows.length === 0 && accounts.length === 0) {
       return problem('Preencha o dinheiro em mãos ou um banco. Se não há nada hoje, informe 0.');
@@ -69,7 +70,7 @@ export function MoneyStep({ companyId, next, accounts, cards, today }: MoneyStep
       const card = { name: cardName, closingDay, dueDay };
       rows.push({
         ...{ key: CARD, name: cardName },
-        send: (id) => createCard(companyId, { id, ...card }),
+        send: (id) => store.createCard({ id, ...card }),
       });
     }
     return saveRows(rows);

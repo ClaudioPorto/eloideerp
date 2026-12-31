@@ -12,14 +12,17 @@ import { formatCnae } from '../../../../lib/features';
 import type { Activity } from '../../../../lib/session';
 
 interface ActivitiesProps {
-  companyId: string;
+  /** Sem ela, a empresa ainda não existe: não há o que buscar pelo CNPJ. */
+  companyId?: string;
+  /** Para quem guarda as mudanças em outro lugar. Sem ele, cada uma é salva na hora. */
+  onChange?: (activities: Activity[]) => void;
   /** A principal em primeiro. */
   activities: Activity[];
   canChange: boolean;
 }
 
-/** O que a empresa faz. Cada mudança é salva na hora e muda o menu. */
-export function Activities({ companyId, activities, canChange }: ActivitiesProps) {
+/** O que a empresa faz. Muda o menu e as perguntas do cadastro. */
+export function Activities({ companyId, activities, canChange, onChange }: ActivitiesProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string }>();
@@ -32,12 +35,18 @@ export function Activities({ companyId, activities, canChange }: ActivitiesProps
     const result = await action();
     setPending(false);
     setMessage(result.ok ? { ok: true, text: done } : { ok: false, text: result.message });
-    if (result.ok) router.refresh();
+    if (result.ok && companyId) router.refresh();
     return result.ok;
   }
 
   const codes = activities.map(({ code }) => code);
-  const save = (next: string[], done: string) => run(() => changeActivities(companyId, next), done);
+  const save = (next: string[], done: string) =>
+    run(async () => {
+      if (companyId) return changeActivities(companyId, next);
+      const known = [...activities, ...(found ?? [])];
+      onChange?.(next.map((code) => known.find((activity) => activity.code === code)!));
+      return { ok: true };
+    }, done);
 
   async function search(data: FormData) {
     const wanted = text(data, 'activity').trim();
@@ -111,20 +120,26 @@ export function Activities({ companyId, activities, canChange }: ActivitiesProps
           ))}
         </ul>
       ) : (
-        <p>Nenhuma atividade informada. Por isso, o menu mostra o sistema inteiro.</p>
+        <p>
+          {companyId
+            ? 'Nenhuma atividade informada. Por isso, o menu mostra o sistema inteiro.'
+            : 'Nenhuma atividade ainda. Procure a sua aqui embaixo.'}
+        </p>
       )}
       {canChange && (
         <>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(() => lookUpActivities(companyId), 'Atividades atualizadas pelo CNPJ.')
-            }
-            className={`${secondaryButtonClass} self-start`}
-          >
-            Buscar pelo CNPJ
-          </button>
+          {companyId && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                run(() => lookUpActivities(companyId), 'Atividades atualizadas pelo CNPJ.')
+              }
+              className={`${secondaryButtonClass} self-start`}
+            >
+              Buscar pelo CNPJ
+            </button>
+          )}
           <form
             onSubmit={(event) => {
               event.preventDefault();

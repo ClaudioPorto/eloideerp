@@ -17,13 +17,14 @@ import type { ReactNode } from 'react';
 import { Area } from '../../../../../components/area';
 import { DataTable } from '../../../../../components/data-table';
 import { DayChart } from '../../../../../components/day-chart';
+import { GoalSummary } from '../../../../../components/goal-summary';
 import { Chip, type Tone } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Panel } from '../../../../../components/panel';
 import { PanelRow } from '../../../../../components/panel-row';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
-import { SummaryList, TotalBox } from '../../../../../components/summary';
+import { TotalBox } from '../../../../../components/summary';
 import { Toolbar } from '../../../../../components/toolbar';
 import { linkClass } from '../../../../../components/ui';
 import {
@@ -205,8 +206,8 @@ function Goal({ company, goal, days, leftover }: GoalProps) {
     return (
       <>
         <p>
-          Diga quanto quer ganhar e em quantos dias trabalha. O sistema soma as contas fixas e
-          mostra quanto precisa sobrar em cada dia.
+          Informe o seu salário e em quantos dias trabalha. O sistema calcula os encargos, soma as
+          contas fixas e os custos do veículo e mostra quanto precisa sobrar em cada dia.
         </p>
         <GoalForm companyId={company.id} goal={goal} />
       </>
@@ -215,15 +216,7 @@ function Goal({ company, goal, days, leftover }: GoalProps) {
   const target = sumAmounts([monthlyBills, monthlyIncome]);
   return (
     <>
-      <SummaryList
-        items={[
-          ['Contas fixas do mês', formatReais(monthlyBills)],
-          ['Para você', formatReais(monthlyIncome)],
-          ['Precisa sobrar no mês', formatReais(target)],
-          ['Por dia, só para as contas', formatReais(dailyMinimum)],
-          ['Por dia, com o seu ganho', formatReais(dailyTarget)],
-        ]}
-      />
+      <GoalSummary goal={goal} />
       {leftover !== null && (
         <Progress done={leftover} total={target}>
           {shareOf(Math.max(Number(leftover), 0), Number(target)) || '100%'} da meta do mês, em{' '}
@@ -362,7 +355,7 @@ function Reports({ shifts, days, goal }: ReportsProps) {
         </h2>
         {dailyTarget !== null && (
           <p>
-            Todos os dias são comparados com a meta e as contas fixas de hoje, mesmo que elas fossem
+            Todos os dias são comparados com a meta e as contas de hoje, mesmo que elas fossem
             outras na época.
           </p>
         )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Category, Company, RecurringTitle } from './session';
+import type { Category, Company, FixedCosts, RecurringTitle } from './session';
 import {
   expenseCategoryFor,
   listNames,
@@ -58,7 +58,7 @@ const ids = (steps: { id: string }[]) => steps.map(({ id }) => id);
 describe('etapas do cadastro', () => {
   it('motorista de aplicativo passa por todas', () => {
     expect(ids(setupSteps(setup()))).toEqual([
-      ...['ramo', 'veiculo', 'combustiveis', 'custos-por-km', 'custos-do-ano'],
+      ...['ramo', 'salario', 'veiculo', 'combustiveis', 'custos-por-km', 'custos-do-ano'],
       ...['dinheiro', 'categorias', 'contas-do-mes'],
     ]);
   });
@@ -76,10 +76,12 @@ describe('etapas do cadastro', () => {
 
   it('continua na primeira que falta e termina no resumo', () => {
     expect(resumeAt(setupSteps(setup({ company: company(null) })))).toBe('ramo');
-    expect(resumeAt(setupSteps(setup()))).toBe('veiculo');
+    expect(resumeAt(setupSteps(setup()))).toBe('salario');
+    const goal = { monthlyIncome: '3000.00' } as SetupData['goal'];
+    expect(resumeAt(setupSteps(setup({ goal })))).toBe('veiculo');
     const noFuel = vehicle([], { variableCostPerKm: null, costPerKm: null });
-    expect(resumeAt(setupSteps(setup({ vehicles: [noFuel] })))).toBe('combustiveis');
-    expect(resumeAt(setupSteps(setup({ vehicles: [vehicle([])] })))).toBe('custos-por-km');
+    expect(resumeAt(setupSteps(setup({ goal, vehicles: [noFuel] })))).toBe('combustiveis');
+    expect(resumeAt(setupSteps(setup({ goal, vehicles: [vehicle([])] })))).toBe('custos-por-km');
 
     const salon = setup({
       company: SALON,
@@ -190,6 +192,13 @@ describe('sugestões', () => {
     const names = suggestedBills(DRIVER, recurring).map(({ name }) => name);
     expect(names).not.toContain('DAS do MEI');
     expect(names).toContain('Seguro do veículo');
+    // O seguro que já está nos custos do ano entraria duas vezes na meta.
+    const insured = vehicle([], {
+      fixedCosts: { insurance: '2400.00', extras: [] } as unknown as FixedCosts,
+    });
+    const left = suggestedBills(DRIVER, [], insured).map(({ name }) => name);
+    expect(left).not.toContain('Seguro do veículo');
+    expect(left).toContain('Parcela ou aluguel do veículo');
     const categories = [
       category('Corridas', 'INCOME'),
       category('Antiga', 'EXPENSE', true),

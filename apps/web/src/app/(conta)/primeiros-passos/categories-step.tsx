@@ -4,8 +4,6 @@ import { useState } from 'react';
 import { Checkbox } from '../../../components/checkbox';
 import { Field, SelectField, text } from '../../../components/form';
 import type { ActionResult } from '../../../lib/api-client';
-import { createCategory } from '../../../lib/financial-client';
-import { classifyCategory } from '../../../lib/fiscal-client';
 import type {
   Category,
   CategoryKind,
@@ -14,6 +12,7 @@ import type {
 } from '../../../lib/session';
 import type { CategorySuggestion } from '../../../lib/setup';
 import { ACTIVITIES } from '../(erp)/fiscal/activities';
+import { useSetupStore } from './setup-store';
 import { AddRowButton } from './row-list';
 import {
   type FilledRow,
@@ -41,7 +40,8 @@ const KINDS: { kind: CategoryKind; title: string; add: string }[] = [
 ];
 
 export function CategoriesStep(props: CategoriesStepProps) {
-  const { companyId, next, categories, suggestions, unclassified, hasFiscal, year } = props;
+  const store = useSetupStore();
+  const { next, categories, suggestions, unclassified, hasFiscal, year } = props;
   const { saved, saveRows } = useRows();
   const [off, setOff] = useState<string[]>([]);
   const income = useExtraRows('receita');
@@ -53,7 +53,7 @@ export function CategoriesStep(props: CategoriesStepProps) {
     const rows: FilledRow[] = [];
     const kinds = new Set(categories.map(({ kind }) => kind));
     const classify = (id: string, key: string) =>
-      classifyCategory(companyId, id, { fromYear: year, activity: text(data, `activity-${key}`) });
+      store.classifyCategory(id, { fromYear: year, activity: text(data, `activity-${key}`) });
     for (const { id, name } of unclassified) {
       rows.push({ key: id, name, send: () => classify(id, id) });
     }
@@ -71,7 +71,7 @@ export function CategoriesStep(props: CategoriesStepProps) {
         rows.push({
           ...{ key, name },
           send: async (id) => {
-            const created = await createCategory(companyId, { id, name, kind, parentId: null });
+            const created = await store.createCategory({ id, name, kind, parentId: null });
             return created.ok && kind === 'INCOME' && hasFiscal ? classify(id, key) : created;
           },
         });

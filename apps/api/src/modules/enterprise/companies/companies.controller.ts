@@ -19,7 +19,7 @@ import { type Identity, IdentityProvider } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { ActivitiesService } from '../activities/activities.service.ts';
-import { ActivitiesResponse } from '../activities/activity.dto.ts';
+import { ActivitiesResponse, CnaeOptionResponse } from '../activities/activity.dto.ts';
 import type { RegisteredCompany } from '../activities/registered-company.ts';
 import { ProfileResponse } from '../profiles/profile.dto.ts';
 import { parseCnpj } from './cnpj.ts';
@@ -83,6 +83,9 @@ export class RegisteredCompanyResponse implements RegisteredCompany {
 
   @ApiProperty({ type: String, format: 'date', nullable: true, description: 'Início como MEI' })
   meiSince!: string | null;
+
+  @ApiProperty({ type: [CnaeOptionResponse], description: 'A principal em primeiro' })
+  activities!: CnaeOptionResponse[];
 }
 
 export class NewCompanyRequest extends CompanyLookupRequest {
@@ -144,9 +147,10 @@ export class CompaniesController {
   @ApiNotFoundResponse({ description: 'CNPJ não encontrado' })
   @ApiServiceUnavailableResponse({ description: 'A consulta externa não respondeu' })
   lookUp(
+    @CurrentIdentity() { userId }: Identity,
     @Body(new ZodBodyPipe(lookupSchema)) { cnpj }: { cnpj: string },
   ): Promise<RegisteredCompanyResponse> {
-    return this.activities.registered(cnpj);
+    return this.activities.registered(userId, cnpj);
   }
 
   /**
