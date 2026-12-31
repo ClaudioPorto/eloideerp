@@ -78,8 +78,8 @@ const STEPS = [
     text: 'Abra o arquivo baixado. Na primeira vez, o Android pede para permitir a instalação pelo navegador. Os nomes das telas mudam conforme o aparelho.',
   },
   {
-    title: 'Entre com a sua conta',
-    text: 'Use o mesmo e-mail e a mesma senha do site. A conta e a empresa são criadas no site.',
+    title: 'Entre ou crie a sua conta',
+    text: 'Use o mesmo e-mail e a mesma senha do site. Quem ainda não tem conta cria no app e cadastra a empresa passo a passo.',
   },
 ];
 
@@ -198,8 +198,8 @@ export default function AppPage() {
             </p>
             <Availability apk="omotora.apk" name="oMotora" />
             <p className="max-w-xl text-sm">
-              Antes de usar, cadastre no site a sua empresa e o seu veículo, com o consumo e o preço
-              do combustível.
+              Na primeira vez, o app pergunta, passo a passo, sobre a sua empresa, o seu veículo e o
+              combustível. Quem já cadastrou no site só entra.
             </p>
           </div>
           <Screen

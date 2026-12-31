@@ -5,6 +5,7 @@ import '../api/api_client.dart';
 import '../theme.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/message.dart';
+import 'sign_up_screen.dart';
 
 /// Entrada, com a senha ou com a confirmação do aparelho. Também é a tela da trava.
 class SignInScreen extends StatefulWidget {
@@ -43,6 +44,12 @@ class _SignInScreenState extends State<SignInScreen> {
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _signUp() async {
+    final email = await Navigator.of(context)
+        .push<String>(MaterialPageRoute(builder: (_) => SignUpScreen(api: widget.api)));
+    if (email != null && mounted) _email.text = email;
   }
 
   Future<void> _unlock() => _run(widget.lock.unlock);
@@ -174,10 +181,8 @@ class _SignInScreenState extends State<SignInScreen> {
       onPressed: _sending ? null : _submit,
       child: Text(_sending ? 'Entrando…' : 'Entrar'),
     ),
-    Text(
-      'Para criar a conta ou trocar a senha, acesse ${widget.api.site.host}.',
-      textAlign: TextAlign.center,
-    ),
+    OutlinedButton(onPressed: _sending ? null : _signUp, child: const Text('Criar conta')),
+    Text('Para trocar a senha, acesse ${widget.api.site.host}.', textAlign: TextAlign.center),
   ];
 }
 

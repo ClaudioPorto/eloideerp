@@ -33,6 +33,11 @@ class AccessDenied extends ApiException {
   const AccessDenied(super.message);
 }
 
+/// A API não achou o que foi pedido.
+class NotFound extends ApiException {
+  const NotFound(super.message);
+}
+
 /// A sessão terminou ou foi encerrada em outro aparelho. O app volta para a entrada.
 class SessionEnded extends ApiException {
   const SessionEnded() : super('Sua sessão terminou. Entre de novo para continuar.');
@@ -77,7 +82,7 @@ class ApiClient {
     if (response.statusCode != 200) {
       final code = _error(response)['code'];
       if (code == 'INVALID_EMAIL_OR_PASSWORD') throw const WrongPassword();
-      throw ApiException(_signInMessage(response.statusCode, code));
+      throw ApiException(_authMessage(response.statusCode, code));
     }
     final cookie = _sessionCookie.stringMatch(response.headers['set-cookie'] ?? '');
     if (cookie == null) throw const TemporaryFailure();
@@ -87,6 +92,22 @@ class ApiClient {
     // Com a trava ativa, dá para entrar por cima de outra sessão: quem escuta precisa saber.
     signedIn.value = false;
     signedIn.value = true;
+  }
+
+  /// Cria a conta. Só dá para entrar depois de abrir o link que chega por e-mail.
+  Future<void> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final response = await _send('POST', 'auth/sign-up/email', {
+      'name': name,
+      'email': email,
+      'password': password,
+    });
+    if (response.statusCode != 200) {
+      throw ApiException(_authMessage(response.statusCode, _error(response)['code']));
+    }
   }
 
   /// Encerra a sessão no servidor e apaga a do aparelho. Sem internet, falha sem apagar: a sessão
@@ -150,7 +171,11 @@ class ApiClient {
     if (!const {400, 403, 404, 409}.contains(status) || message is! String) {
       throw const TemporaryFailure();
     }
-    throw status == 403 ? AccessDenied(message) : ApiException(message);
+    throw switch (status) {
+      403 => AccessDenied(message),
+      404 => NotFound(message),
+      _ => ApiException(message),
+    };
   }
 
   Future<void> _forget() async {
@@ -168,10 +193,12 @@ class ApiClient {
     }
   }
 
-  static String _signInMessage(int status, Object? code) => switch (code) {
+  static String _authMessage(int status, Object? code) => switch (code) {
     'ACCOUNT_RATE_LIMITED' =>
       'Muitas tentativas nesta conta. Aguarde 15 minutos ou redefina a senha no site.',
     'INVALID_EMAIL' => 'Informe um e-mail válido.',
+    'PASSWORD_TOO_SHORT' => 'A senha precisa ter pelo menos 10 caracteres.',
+    'PASSWORD_TOO_LONG' => 'A senha pode ter no máximo 128 caracteres.',
     'EMAIL_NOT_VERIFIED' => 'Confirme seu e-mail antes de entrar. Enviamos um novo link para você.',
     _ when status == 429 => 'Muitas tentativas. Aguarde um minuto e tente de novo.',
     _ => const TemporaryFailure().message,

@@ -356,6 +356,32 @@ void main() {
     expect(find.text('R\$\u00A077,02'), findsOneWidget);
   });
 
+  testWidgets('sem veículo, quem dirige cadastra o seu no app', (tester) async {
+    await open(
+      tester,
+      _api({
+        'GET companies/c1/vehicles': <Object>[],
+        'GET companies': [
+          {
+            'id': 'c1',
+            'legalName': 'Fictícia',
+            'establishments': <Object>[],
+            'activities': [
+              {'code': '4923002', 'name': 'Motorista', 'features': <Object>[]},
+            ],
+            'features': [
+              {'feature': 'VEHICLES', 'enabled': true, 'suggested': true},
+            ],
+          },
+        ],
+        'GET companies/c1/recurring-titles': <Object>[],
+        'GET companies/c1/owner-pay': {'isMei': false, 'owner': null, 'payDay': null},
+      }),
+    );
+    await tap(tester, button('Cadastrar'));
+    expect(find.text('Qual é o seu veículo?'), findsOneWidget);
+  });
+
   testWidgets('sem veículo, manda cadastrar; com letra grande, tudo cabe', (tester) async {
     await open(tester, _api({'GET companies/c1/vehicles': <Object>[]}));
     expect(find.text('Cadastre seu veículo no site'), findsOneWidget);
