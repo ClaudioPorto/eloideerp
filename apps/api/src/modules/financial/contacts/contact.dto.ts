@@ -10,6 +10,7 @@ import {
   type ContactCreation,
   type ContactRole,
   MAX_NAME,
+  type OwnerData,
   type SupplierData,
 } from './contacts.service.ts';
 import { parseDocument } from './document.ts';
@@ -102,6 +103,22 @@ export const newSupplierSchema: z.ZodType<SupplierData> = z.object(
     phone: phone.default(null),
   },
   'Informe o nome do fornecedor.',
+);
+
+const CPF_MESSAGE = 'Informe o seu CPF. Confira os números.';
+
+/** O dono do MEI, com os dados de pessoa física. */
+export const ownerSchema: z.ZodType<OwnerData> = z.object(
+  {
+    name,
+    document: z
+      .string(CPF_MESSAGE)
+      .transform((value) => parseDocument(value) ?? '')
+      .refine((value) => value.length === 11, CPF_MESSAGE),
+    phone: phone.default(null),
+    specialty: specialty.default(null),
+  },
+  'Informe os seus dados.',
 );
 
 export const contactChangeSchema: z.ZodType<ContactChange> = z
@@ -249,6 +266,11 @@ export class NewSupplierRequest extends PickType(NewContactRequest, [
   'email',
   'phone',
 ]) {}
+
+export class OwnerRequest extends PickType(NewContactRequest, ['name', 'phone', 'specialty']) {
+  @ApiProperty({ example: '52998224725', description: 'CPF, com ou sem pontuação' })
+  document!: string;
+}
 
 /** Só muda o que vier. Texto vazio ou nulo apaga o documento, o e-mail ou o telefone. */
 export class ContactChangeRequest {

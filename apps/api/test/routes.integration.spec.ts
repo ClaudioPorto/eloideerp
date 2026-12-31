@@ -482,6 +482,22 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     vehicleId,
     logId,
   }) => ({ path: `/v1/companies/${companyId}/vehicles/${vehicleId}/logs/${logId}/cancellation` }),
+  'GET /v1/companies/:companyId/owner-pay': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/owner-pay`,
+  }),
+  'PUT /v1/companies/:companyId/owner-pay': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/owner-pay`,
+    body: {
+      ...{ monthlyIncome: '4000', daysPerMonth: 24, payDay: 5 },
+      owner: { name: 'Dono Fictício', document: '111.444.777-35' },
+    },
+  }),
+  'POST /v1/companies/:companyId/owner-pay/reserve-uses': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/owner-pay/reserve-uses`,
+    body: {
+      ...{ id: randomUUID(), kind: 'DAS', amount: '10', date: '2025-01-10', accountId: null },
+    },
+  }),
   'GET /v1/companies/:companyId/driver-goal': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/driver-goal`,
   }),

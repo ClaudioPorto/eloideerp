@@ -12,6 +12,11 @@ import {
 
 const charges = { thirteenth: '272.73', vacation: '363.64', das: '92.15', total: '728.52' };
 
+const owner = {
+  ...{ name: 'Motorista Fictício', document: '52998224725' },
+  ...{ phone: '', specialty: 'Motorista' },
+};
+
 /** Motorista fictício, com tudo preenchido. */
 const draft = (change: Partial<SetupDraft> = {}): SetupDraft => ({
   ...emptyDraft('pessoa@example.com'),
@@ -19,7 +24,7 @@ const draft = (change: Partial<SetupDraft> = {}): SetupDraft => ({
   activities: [
     { code: '4923002', name: 'Motorista', features: ['VEHICLES', 'DRIVER_SHIFTS', 'STOCK'] },
   ],
-  pay: { monthlyIncome: '3000', daysPerMonth: 22, charges },
+  pay: { monthlyIncome: '3000', daysPerMonth: 22, payDay: 5, owner, charges },
   vehicle: {
     ...{ id: 'gol', name: 'Gol', plate: null, odometer: 50_000 },
     fuels: [{ fuel: 'GASOLINE', consumption: '10', fuelPrice: '6', productId: null }],

@@ -34,6 +34,11 @@ const company = (
 const DRIVER = company('4923002');
 const SALON = company('9602501', ['APPOINTMENTS', 'STOCK']);
 
+const OWNER = {
+  ...{ id: 'dono', name: 'Motorista Fictício', document: '52998224725' },
+  ...{ phone: null, specialty: 'Motorista' },
+};
+
 const category = (name: string, kind: Category['kind'], archived = false): Category => ({
   ...{ id: name, name, kind, archived },
   parentId: null,
@@ -50,6 +55,7 @@ const setup = (data: Partial<SetupData> = {}): SetupData => ({
   revenueCategories: [],
   recurring: [],
   goal: null,
+  pay: { isMei: true, owner: null, payDay: null },
   ...data,
 });
 
@@ -64,7 +70,7 @@ describe('etapas do cadastro', () => {
   });
 
   it('só pergunta do veículo a quem o ramo usa', () => {
-    const others = ['ramo', 'dinheiro', 'categorias', 'contas-do-mes'];
+    const others = ['ramo', 'salario', 'dinheiro', 'categorias', 'contas-do-mes'];
     expect(ids(setupSteps(setup({ company: SALON })))).toEqual(others);
     // Sem o ramo, tudo está ligado, mas ainda não se sabe se há veículo.
     expect(ids(setupSteps(setup({ company: company(null) })))).toEqual(others);
@@ -77,14 +83,21 @@ describe('etapas do cadastro', () => {
   it('continua na primeira que falta e termina no resumo', () => {
     expect(resumeAt(setupSteps(setup({ company: company(null) })))).toBe('ramo');
     expect(resumeAt(setupSteps(setup()))).toBe('salario');
+    // O salário informado antes, sem o cadastro do dono, ainda não basta no MEI.
     const goal = { monthlyIncome: '3000.00' } as SetupData['goal'];
-    expect(resumeAt(setupSteps(setup({ goal })))).toBe('veiculo');
+    expect(resumeAt(setupSteps(setup({ goal })))).toBe('salario');
+    const pay = { ...{ isMei: true, payDay: 5 }, owner: OWNER };
+    const other = { isMei: false, owner: null, payDay: null };
+    expect(resumeAt(setupSteps(setup({ goal, pay: other })))).toBe('veiculo');
+    expect(resumeAt(setupSteps(setup({ goal, pay })))).toBe('veiculo');
     const noFuel = vehicle([], { variableCostPerKm: null, costPerKm: null });
-    expect(resumeAt(setupSteps(setup({ goal, vehicles: [noFuel] })))).toBe('combustiveis');
-    expect(resumeAt(setupSteps(setup({ goal, vehicles: [vehicle([])] })))).toBe('custos-por-km');
+    expect(resumeAt(setupSteps(setup({ goal, pay, vehicles: [noFuel] })))).toBe('combustiveis');
+    expect(resumeAt(setupSteps(setup({ goal, pay, vehicles: [vehicle([])] })))).toBe(
+      'custos-por-km',
+    );
 
     const salon = setup({
-      company: SALON,
+      ...{ company: SALON, pay },
       accounts: [
         {
           ...{ id: 'a', name: 'Caixa', kind: 'CASH', openingBalance: '0.00' },
@@ -196,8 +209,12 @@ describe('sugestões', () => {
     const insured = vehicle([], {
       fixedCosts: { insurance: '2400.00', extras: [] } as unknown as FixedCosts,
     });
-    const left = suggestedBills(DRIVER, [], insured).map(({ name }) => name);
+    const left = suggestedBills(DRIVER, [], { vehicle: insured }).map(({ name }) => name);
     expect(left).not.toContain('Seguro do veículo');
+    // O DAS que já é reservado com os encargos também.
+    expect(left).toContain('DAS do MEI');
+    const reserved = suggestedBills(DRIVER, [], { hasDas: true }).map(({ name }) => name);
+    expect(reserved).not.toContain('DAS do MEI');
     expect(left).toContain('Parcela ou aluguel do veículo');
     const categories = [
       category('Corridas', 'INCOME'),

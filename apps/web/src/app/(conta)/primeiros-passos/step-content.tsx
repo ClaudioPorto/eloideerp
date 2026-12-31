@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { primaryButtonClass } from '../../../components/ui';
 import { formatDate } from '../../../lib/dates';
 import { formatReais } from '../../../lib/money';
+import { ownerDefaults } from '../../../lib/owner-pay';
 import { ownerPayOf } from '../../../lib/salary';
 import type { Activity, Product } from '../../../lib/session';
 import {
@@ -42,7 +43,7 @@ export const STEP_TEXTS: Record<StepId, { title: string; intro: string }> = {
   salario: {
     title: 'Quanto você quer ganhar?',
     intro:
-      'O seu salário e os dias de trabalho são a referência da empresa: deles saem os encargos, a meta do dia e os km do ano.',
+      'No MEI, você é o dono e também quem trabalha. O sistema cadastra você como colaborador e separa o seu salário e os encargos do dinheiro da empresa.',
   },
   veiculo: {
     title: 'Qual é o seu veículo?',
@@ -84,6 +85,8 @@ interface StepContentProps {
   today: string;
   /** Itens ativos do cadastro, que podem dizer o preço do combustível. */
   products: Product[];
+  /** Do MEI, quase sempre traz o nome e o CPF do dono. */
+  legalName: string;
   /** Falta no cadastro de uma empresa nova. */
   companyId?: string;
   /** Só no cadastro de uma empresa nova, que ainda pode mudar tudo. */
@@ -93,7 +96,7 @@ interface StepContentProps {
 
 /** As perguntas de cada etapa, para uma empresa que já existe e para uma nova. */
 export function StepContent(props: StepContentProps) {
-  const { step, data, next, today, products, companyId, changes, companyForm } = props;
+  const { step, data, next, today, products, legalName, companyId, changes, companyForm } = props;
   const { company } = data;
   const common = { next };
   const active = <Item extends { archived: boolean }>(items: Item[]) =>
@@ -120,7 +123,13 @@ export function StepContent(props: StepContentProps) {
         )}
       </>
     ),
-    salario: () => <SalaryStep {...common} goal={data.goal} />,
+    salario: () => (
+      <SalaryStep
+        {...common}
+        goal={data.goal}
+        owner={ownerDefaults({ ...company, legalName }, data.pay)}
+      />
+    ),
     veiculo: () => <VehicleStep {...common} {...(vehicle && { vehicle })} />,
     combustiveis: () => <FuelStep {...common} vehicle={vehicle!} products={products} />,
     'custos-por-km': () => (
@@ -195,7 +204,10 @@ export function StepContent(props: StepContentProps) {
         />
         <BillsStep
           {...common}
-          suggestions={suggestedBills(company, data.recurring, vehicle)}
+          suggestions={suggestedBills(company, data.recurring, {
+            vehicle,
+            hasDas: Boolean(data.goal?.charges?.das),
+          })}
           categories={categories}
           today={today}
         />

@@ -82,7 +82,8 @@ export interface Category {
 }
 
 /** CLT, terceiro que recebe comissão ou terceiro que aluga um espaço. */
-export type CollaboratorBond = 'EMPLOYEE' | 'COMMISSION' | 'SPACE_RENTAL';
+/** `OWNER`: o dono do MEI, que só muda pelo cadastro do salário dele. */
+export type CollaboratorBond = 'EMPLOYEE' | 'COMMISSION' | 'SPACE_RENTAL' | 'OWNER';
 
 /** Pessoa ou empresa do cadastro: cliente, fornecedor, colaborador ou mais de um. */
 export interface Contact {
@@ -300,6 +301,48 @@ export interface SalaryCharges {
 
 export interface OwnerPay extends SalaryCharges {
   salary: string;
+}
+
+export type ReserveKind = 'THIRTEENTH' | 'VACATION' | 'DAS';
+
+/** Entrada (positiva) ou saída (negativa) do dinheiro reservado. */
+export interface ReserveMovement {
+  id: string;
+  kind: ReserveKind;
+  amount: string;
+  date: string;
+  /** Despesa paga com a reserva. */
+  entryId: string | null;
+  /** A despesa foi estornada, e o valor voltou para a reserva. */
+  undone: boolean;
+}
+
+/** Quem trabalha no MEI como dono. */
+export interface Owner {
+  id: string;
+  name: string;
+  document: string | null;
+  phone: string | null;
+  specialty: string | null;
+}
+
+/** O dono do MEI como colaborador: o salário, o dia de pagar e o que está reservado. */
+export interface OwnerRecord {
+  isMei: boolean;
+  /** Nulo antes do cadastro. */
+  owner: Owner | null;
+  salary: string | null;
+  daysPerMonth: number | null;
+  payDay: number | null;
+  charges: (SalaryCharges & { isDasInBills: boolean }) | null;
+  /** Conta fixa do salário. Nula se ele é zero. */
+  salaryTitle: { id: string; nextDate: string } | null;
+  /** Próximo dia em que o sistema separa os encargos. */
+  nextReserve: { date: string; amount: string } | null;
+  reserves: { kind: ReserveKind; amount: string }[];
+  /** Tudo o que está reservado hoje. */
+  reserved: string;
+  movements: ReserveMovement[];
 }
 
 export interface FixedCosts extends YearlyCosts {
@@ -1026,6 +1069,20 @@ export const getDriverShift = async (companyId: string, id: string) =>
   isUuid(id) ? read<DriverShift>(`companies/${companyId}/driver-shifts/${id}`, 404) : null;
 
 /** A meta de quem dirige. Só para componentes de servidor. */
+/** O dono do MEI e o dinheiro reservado para os encargos dele. Só para componentes de servidor. */
+export const getOwnerRecord = cache((companyId: string) =>
+  read<OwnerRecord>(`companies/${companyId}/owner-pay`),
+);
+
+/** As contas fixas sem o salário do dono, que a meta soma à parte. */
+export async function getMonthlyBills(companyId: string) {
+  const [bills, record] = await Promise.all([
+    getRecurringTitles(companyId),
+    getOwnerRecord(companyId),
+  ]);
+  return bills.filter(({ id }) => id !== record?.salaryTitle?.id);
+}
+
 export const getDriverGoal = (companyId: string) =>
   read<DriverGoal>(`companies/${companyId}/driver-goal`);
 

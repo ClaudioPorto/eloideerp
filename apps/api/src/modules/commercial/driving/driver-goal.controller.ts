@@ -12,7 +12,8 @@ import { Access } from '../../../shared/http/access.ts';
 import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import type { Identity } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
-import { type GoalData, DriverGoalService } from './driver-goal.service.ts';
+import type { SalaryData } from '../owner-pay/owner-pay.service.ts';
+import { DriverGoalService } from './driver-goal.service.ts';
 import { GoalRequest, GoalResponse, goalSchema } from './driving.dto.ts';
 
 @ApiTags('motorista')
@@ -45,7 +46,7 @@ export class DriverGoalController {
     @CurrentIdentity() { userId }: Identity,
     @CurrentScope() { tenantId }: MembershipSummary,
     @Param('companyId', ParseUUIDPipe) companyId: string,
-    @Body(new ZodBodyPipe(goalSchema)) data: GoalData,
+    @Body(new ZodBodyPipe(goalSchema)) data: SalaryData,
   ): Promise<GoalResponse> {
     return this.goal.set({ tenantId, companyId, userId }, data);
   }

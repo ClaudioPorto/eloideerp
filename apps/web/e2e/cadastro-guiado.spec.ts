@@ -3,6 +3,9 @@ import { todayInBrazil } from '../src/lib/dates';
 import { expectAccessible } from './accessible';
 import { createAccount, createUser } from './account';
 
+/** Um dia de pagamento que não é hoje: nada é reservado durante o teste. */
+const OTHER_DAY = todayInBrazil().endsWith('-15') ? 16 : 15;
+
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
 /** Segue para a próxima etapa. Na empresa nova, nada é salvo ainda, e o botão diz só isso. */
 const save = (page: Page) =>
@@ -50,6 +53,11 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
 
   await expect(title(page)).toHaveText('Quanto você quer ganhar?');
   await expect(page.getByText('Etapa 3 de 10')).toBeVisible();
+  // O dono do MEI também é o colaborador: o nome vem da empresa, e a função, do ramo.
+  await expect(page.getByLabel('Seu nome')).toHaveValue('Motorista Fictício');
+  await expect(page.getByLabel('O que você faz na empresa')).toHaveValue('Motorista');
+  await page.getByLabel('Seu CPF').fill('529.982.247');
+  await page.getByLabel('Em que dia do mês você recebe').fill(String(OTHER_DAY));
   await page.getByLabel('Seu salário').fill('3.000');
   await page.getByLabel('Quantos dias trabalha por mês').fill('20');
   // Cada encargo aparece com o seu valor.
@@ -57,6 +65,9 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   await expect(page.getByText('Férias e um terço').locator('..')).toContainText('R$ 363,64');
   await expect(page.getByText('DAS do MEI', { exact: true })).toBeVisible();
   await expectAccessible(page);
+  await save(page);
+  await expect(problem(page, 'Confira o CPF')).toBeVisible();
+  await page.getByLabel('Seu CPF').fill('529.982.247-25');
   await save(page);
 
   await expect(title(page)).toHaveText('Qual é o seu veículo?');
@@ -140,8 +151,12 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   await save(page);
   await expect(problem(page, 'informe o dia do vencimento')).toBeVisible();
   await row('Celular e internet').getByLabel('Vence no dia').fill('10');
-  await row('DAS do MEI').getByLabel('Valor por mês').fill('90');
-  await row('DAS do MEI').getByLabel('Vence no dia').fill('20');
+  // O DAS já está entre os encargos. Quem prefere pagar como conta fixa ainda pode.
+  await expect(row('DAS do MEI')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Adicionar outra conta' }).click();
+  await row('Outra conta 1').getByLabel('Que conta é?').fill('Guia do DAS');
+  await row('Outra conta 1').getByLabel('Valor por mês').fill('90');
+  await row('Outra conta 1').getByLabel('Vence no dia').fill('20');
   // O seguro já está nos custos do ano.
   await expect(row('Seguro do veículo')).toHaveCount(0);
   await expectAccessible(page);
@@ -197,10 +212,14 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   // O sistema já funciona com o que o guia pediu.
   await page.getByRole('link', { name: 'Ir para o painel' }).click();
   await expect(page).toHaveURL('/painel');
-  await expect(page.getByText('Saldo de hoje', { exact: true }).locator('..')).toContainText(
+  await expect(page.getByText('Disponível hoje', { exact: true }).locator('..')).toContainText(
     'R$ 1.384,56',
   );
   await expect(page.getByText(/Termine o cadastro/)).toHaveCount(0);
+  // O dono já está entre os colaboradores.
+  await page.goto('/colaboradores');
+  const owner = page.getByRole('main').getByRole('row').filter({ hasText: 'Motorista Fictício' });
+  await expect(owner).toContainText('Dono do MEI');
   await page.goto('/financeiro/categorias');
   await expect(page.getByRole('rowheader', { name: 'Lavagem' })).toBeVisible();
   await expect(page.getByRole('rowheader', { name: 'Outras despesas' })).toHaveCount(0);
@@ -215,8 +234,10 @@ test('salão de beleza: sem veículo e com o que pulou no resumo', async ({ page
   await page.goto('/primeiros-passos');
   await chooseActivity(page, 'salao de beleza', 'Cabeleireiros');
 
+  await expect(title(page)).toHaveText('Quanto você quer ganhar?');
+  await expect(page.getByText('Etapa 2 de 5')).toBeVisible();
+  await page.getByRole('link', { name: 'Não sei agora' }).click();
   await expect(title(page)).toHaveText('Onde fica o dinheiro da empresa?');
-  await expect(page.getByText('Etapa 2 de 4')).toBeVisible();
   await page.goto('/primeiros-passos/pronto');
   await expect(title(page)).toHaveText('Falta pouco para começar');
   await expectAccessible(page);
@@ -226,6 +247,6 @@ test('salão de beleza: sem veículo e com o que pulou no resumo', async ({ page
   await expect(page.getByLabel('No limite do MEI, Serviços conta como')).toHaveValue('SERVICE');
   await save(page);
   await page.getByRole('link', { name: 'Pular esta etapa' }).click();
-  await expect(title(page)).toHaveText('Tudo pronto para começar');
+  await expect(title(page)).toHaveText('Já dá para começar');
   await expect(page.getByRole('link', { name: 'Baixe o app oMotora' })).toHaveCount(0);
 });

@@ -6,7 +6,7 @@ import type {
   createCategory,
   createRecurring,
 } from './financial-client';
-import { divideCents, monthOf, yearlyKmOf } from './salary';
+import { divideCents, monthOf, type PayData, yearlyKmOf } from './salary';
 import { sumAmounts, toAmount, toCents } from './money';
 import type { FuelData, PartData } from './sales-client';
 import type {
@@ -41,7 +41,7 @@ export interface SetupDraft {
   owner: string;
   company: NewCompany | null;
   activities: Activity[];
-  pay: { monthlyIncome: string; daysPerMonth: number; charges: SalaryCharges } | null;
+  pay: (PayData & { charges: SalaryCharges }) | null;
   vehicle: {
     id: string;
     name: string;
@@ -125,6 +125,12 @@ export function setupOfDraft(draft: SetupDraft): SetupData {
         ({ id, description, amount, startDate: dueDate, kind: 'EXPENSE' }) as RecurringTitle,
     ),
     goal: goalOf(draft, vehicle),
+    // O cadastro é só de MEI.
+    pay: {
+      isMei: true,
+      owner: draft.pay?.owner ? { id: 'novo', ...draft.pay.owner } : null,
+      payDay: draft.pay?.payDay ?? null,
+    },
   };
 }
 
@@ -252,7 +258,7 @@ function goalOf({ pay, bills, costs }: SetupDraft, vehicle: Vehicle | null): Dri
 
 /** Para onde vai cada parte. É o que as etapas usam em uma empresa que já existe. */
 export interface CompanyApi {
-  setPay: (pay: { monthlyIncome: string; daysPerMonth: number }) => Promise<ActionResult>;
+  setPay: (pay: PayData) => Promise<ActionResult>;
   createVehicle: (vehicle: NonNullable<SetupDraft['vehicle']>) => Promise<ActionResult>;
   changeVehicle: (
     id: string,
@@ -288,10 +294,11 @@ export function pendingParts(draft: SetupDraft): Part[] {
   const steps = new Set(setupSteps(setupOfDraft(draft)).map(({ id }) => id));
   const parts: Part[] = [];
   if (pay && steps.has('salario')) {
-    const { monthlyIncome, daysPerMonth } = pay;
+    const { monthlyIncome, daysPerMonth, payDay, owner } = pay;
+    const data = { monthlyIncome, daysPerMonth, ...(payDay && owner && { payDay, owner }) };
     parts.push({
-      ...{ step: 'salario', name: 'Salário e dias de trabalho' },
-      send: (api) => api.setPay({ monthlyIncome, daysPerMonth }),
+      ...{ step: 'salario', name: 'Você e o seu salário' },
+      send: (api) => api.setPay(data),
     });
   }
   if (vehicle && steps.has('veiculo')) {

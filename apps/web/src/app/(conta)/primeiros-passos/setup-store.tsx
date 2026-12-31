@@ -2,7 +2,6 @@
 
 import { useRouter } from 'next/navigation';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
-import type { PayData } from '../../../components/pay-fields';
 import type { ActionResult } from '../../../lib/api-client';
 import {
   createAccount,
@@ -16,9 +15,10 @@ import {
   changeVehicle,
   createVehicle,
   type PartData,
-  setDriverGoal,
+  savePay,
   type VehicleData,
 } from '../../../lib/sales-client';
+import type { PayData } from '../../../lib/salary';
 import type { YearlyCosts } from '../../../lib/session';
 
 type Data<Send extends (companyId: string, data: never) => unknown> = Parameters<Send>[1];
@@ -47,7 +47,7 @@ export interface SetupStore {
 /** Envia para a API o que é da empresa. */
 export const companyStore = (companyId: string) =>
   ({
-    setPay: (pay) => setDriverGoal(companyId, pay),
+    setPay: (pay) => savePay(companyId, pay),
     createVehicle: (data) => createVehicle(companyId, data),
     changeVehicle: (id, change) => changeVehicle(companyId, id, change),
     addPart: (vehicleId, part) => addPart(companyId, vehicleId, part),

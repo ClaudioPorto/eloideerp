@@ -2,11 +2,11 @@ import { ApiProperty } from '@nestjs/swagger';
 import { z } from 'zod';
 import { VehicleFuel } from '../../../generated/prisma/enums.ts';
 import { lineSchema } from '../../../shared/http/line-schema.ts';
-import { moneySchema, positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
+import { moneySchema } from '../../../shared/money/money.ts';
 import { newSaleSchema, SaleRequest } from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
-import { SalaryChargesResponse } from '../owner-pay/owner-pay.dto.ts';
-import type { GoalData } from './driver-goal.service.ts';
+import { GoalChargesResponse, salaryFields } from '../owner-pay/owner-pay.dto.ts';
+import type { SalaryData } from '../owner-pay/owner-pay.service.ts';
 import type { NewShift, NewTrip, ShiftClosing } from './driver-shifts.service.ts';
 
 const MAX_KM = 9_999_999;
@@ -63,15 +63,7 @@ export const shiftClosingSchema: z.ZodType<ShiftClosing> = z.object(
   'Dados inválidos.',
 );
 
-const DAYS_MESSAGE = 'Informe quantos dias trabalha por mês, de 1 a 31.';
-
-export const goalSchema: z.ZodType<GoalData> = z.object(
-  {
-    monthlyIncome: positiveOrZeroMoneySchema('Informe quanto quer ganhar por mês, em reais.'),
-    daysPerMonth: z.int(DAYS_MESSAGE).min(1, DAYS_MESSAGE).max(31, DAYS_MESSAGE),
-  },
-  'Dados inválidos.',
-);
+export const goalSchema: z.ZodType<SalaryData> = z.object(salaryFields, 'Dados inválidos.');
 
 const INSTANT = { format: 'date-time', example: '2026-12-29T18:00:00Z' };
 const MONEY = { example: '50.50', description: 'Texto, com ponto e duas casas decimais' };
@@ -163,11 +155,6 @@ class VehicleBillResponse {
 
   @ApiProperty({ ...MONEY, description: 'Um doze avos do ano' })
   amount!: string;
-}
-
-class GoalChargesResponse extends SalaryChargesResponse {
-  @ApiProperty({ description: 'Se o DAS já é uma conta fixa: aí, ele não entra de novo na meta' })
-  isDasInBills!: boolean;
 }
 
 class DrivingDayResponse {

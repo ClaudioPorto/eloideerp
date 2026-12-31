@@ -425,6 +425,26 @@ export class Person {
       .put(`${path}/driver-goal`)
       .send({ monthlyIncome: '4000', daysPerMonth: 24 })
       .expect(200);
+    await this.http
+      .put(`${path}/owner-pay`)
+      .send({
+        ...{ monthlyIncome: '4000', daysPerMonth: 24, payDay: 5 },
+        owner: { name: 'Dono Fictício', document: '111.444.777-35', specialty: 'Motorista' },
+      })
+      .expect(200);
+    // O sistema só guarda no dia do pagamento: aqui, já há dinheiro na reserva.
+    const scope = await this.http.get('/v1/scope').expect(200);
+    const { tenantId } = scope.body as { tenantId: string };
+    const createdBy = await this.userId();
+    const saved = { tenantId, companyId, kind: 'DAS', movedOn: new Date('2025-01-05') } as const;
+    await this.test.database.withTenant(tenantId, (tx) =>
+      tx.reserveMovement.createMany({
+        data: [
+          { ...saved, id: randomUUID(), amount: -1, createdBy, expenseEntryId: entry.body.id },
+          { ...saved, id: randomUUID(), amount: 100 },
+        ],
+      }),
+    );
     const collaborator = await this.http
       .post(`${path}/contacts`)
       .send({

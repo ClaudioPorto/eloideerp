@@ -7,7 +7,12 @@ import { PageHeader } from '../../../../../components/page-header';
 import { linkClass } from '../../../../../components/ui';
 import { categoryFilter } from '../../../../../lib/categories';
 import { formatReais } from '../../../../../lib/money';
-import { type Company, getCategories, getRecurringTitles } from '../../../../../lib/session';
+import {
+  type Company,
+  getCategories,
+  getOwnerRecord,
+  getRecurringTitles,
+} from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { KindChip, TITLE_KINDS } from '../labels';
 import { RecurringActions } from './recurring-actions';
@@ -37,9 +42,10 @@ export default async function RecurringPage() {
 }
 
 async function Recurring({ company }: { company: Company }) {
-  const [items, categories] = await Promise.all([
+  const [items, categories, record] = await Promise.all([
     getRecurringTitles(company.id),
     getCategories(company.id),
+    getOwnerRecord(company.id),
   ]);
   const byCategory = categoryFilter(
     categories,
@@ -92,7 +98,18 @@ async function Recurring({ company }: { company: Company }) {
               day: card ? `Todo dia ${day}, pago com ${card.name}` : `Vence todo dia ${day}`,
               amount: formatReais(amount),
             },
-            actions: <RecurringActions companyId={company.id} recurring={recurring} />,
+            actions:
+              record?.owner && record.salaryTitle?.id === id ? (
+                <Link
+                  href={`/colaboradores/${record.owner.id}`}
+                  aria-label={`Mudar ${description}`}
+                  className={`${linkClass} inline-block py-1.5`}
+                >
+                  Mudar
+                </Link>
+              ) : (
+                <RecurringActions companyId={company.id} recurring={recurring} />
+              ),
           };
         })}
       />

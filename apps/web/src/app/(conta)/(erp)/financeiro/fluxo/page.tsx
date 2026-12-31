@@ -1,6 +1,7 @@
 import { ArrowLeftRight, ChartColumn, ChartLine, ChartPie } from 'lucide-react';
 import type { Metadata } from 'next';
 import { Area } from '../../../../../components/area';
+import { AvailableBalance } from '../../../../../components/available-balance';
 import { AmountDonut } from '../../../../../components/donut-chart';
 import { LineChart } from '../../../../../components/line-chart';
 import { MonthChart } from '../../../../../components/month-chart';
@@ -18,6 +19,8 @@ import {
   type Company,
   getCashFlow,
   getMonthBalances,
+  getOwnerRecord,
+  getTitles,
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { MonthNav } from '../month-nav';
@@ -51,9 +54,14 @@ export default async function CashFlowPage({ searchParams }: PageProps<'/finance
 const CHART_MONTHS = 6;
 
 async function CashFlow({ company, month }: { company: Company; month: string }) {
-  const [cashFlow, balances] = await Promise.all([
+  const today = todayInBrazil();
+  // A reserva é a de hoje: em outro mês, não explica o saldo.
+  const isNow = month === today.slice(0, 7);
+  const [cashFlow, balances, record, open] = await Promise.all([
     getCashFlow(company.id, month),
     getMonthBalances(company.id, { from: lastMonths(month, CHART_MONTHS)[0]!, to: month }),
+    isNow ? getOwnerRecord(company.id) : null,
+    isNow ? getTitles(company.id) : null,
   ]);
   const { accounts = [], total } = cashFlow ?? {};
   const months = balances.map((item) => item.month);
@@ -67,6 +75,14 @@ async function CashFlow({ company, month }: { company: Company; month: string })
         <MonthNav path={PATH} month={month} />
       </Toolbar>
       {accounts.length === 0 && <p>Nenhuma conta tinha saldo inicial até este mês.</p>}
+      {total && accounts.length > 0 && (
+        <AvailableBalance
+          balance={total.closing}
+          record={record}
+          open={open?.titles ?? []}
+          today={today}
+        />
+      )}
       {total && accounts.length > 1 && <BalanceItem title="Todas as contas" balance={total} />}
       {accounts.length > 0 && (
         <PanelRow layout="charts">

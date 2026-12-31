@@ -7,16 +7,10 @@ import {
 import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, RecurringTitlesService } from '../../financial/index.ts';
-import { AuditService } from '../../platform/index.ts';
-import { chargesToView, companyDasOf, ownerPayOf } from '../owner-pay/owner-pay.ts';
+import { type SalaryData, OwnerPayService } from '../owner-pay/owner-pay.service.ts';
+import { chargesToView, companyDasOf, hasDasIn, ownerPayOf } from '../owner-pay/owner-pay.ts';
 import { monthlyVehicleCostsOf, type Scope } from '../vehicles/vehicles.service.ts';
 import { dailyGoals } from './shift-result.ts';
-
-export interface GoalData {
-  /** Salário do dono: quanto quer para si, além das contas do mês. */
-  monthlyIncome: Prisma.Decimal;
-  daysPerMonth: number;
-}
 
 /**
  * Quanto precisa sobrar em cada dia de trabalho para pagar tudo: as contas fixas, um doze avos do que
@@ -28,7 +22,7 @@ export class DriverGoalService {
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(RecurringTitlesService) private readonly recurring: RecurringTitlesService,
-    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(OwnerPayService) private readonly ownerPay: OwnerPayService,
   ) {}
 
   get(tenantId: string, companyId: string) {
@@ -39,23 +33,11 @@ export class DriverGoalService {
   }
 
   /** Repetir com os mesmos dados não muda nada. */
-  set({ tenantId, companyId, userId }: CompanyTarget, data: GoalData) {
+  set(target: CompanyTarget, data: SalaryData) {
+    const { tenantId, companyId } = target;
     return this.database.withTenant(tenantId, async (tx) => {
       await this.companies.requireCompany(tx, tenantId, companyId);
-      const where = { tenantId_companyId: { tenantId, companyId } };
-      const current = await tx.driverGoal.findUnique({ where });
-      const same =
-        current?.monthlyIncome.equals(data.monthlyIncome) &&
-        current.daysPerMonth === data.daysPerMonth;
-      if (!same) {
-        await tx.driverGoal.upsert({
-          where,
-          create: { ...data, tenantId, companyId },
-          update: data,
-        });
-        const action = 'DRIVER_GOAL_CHANGED';
-        await this.audit.record(tx, { tenantId, userId, action, subjectId: companyId });
-      }
+      await this.ownerPay.changeSalary(tx, target, data);
       return this.#read(tx, { tenantId, companyId });
     });
   }
@@ -66,7 +48,7 @@ export class DriverGoalService {
     const recurring = await this.recurring.monthlyExpenses(tx, tenantId, companyId);
     const { bills, driving } = await monthlyVehicleCostsOf(tx, scope);
     // Quem já cadastrou o DAS como conta fixa não o paga duas vezes.
-    const isDasInBills = recurring.some(({ description }) => DAS.test(description));
+    const isDasInBills = hasDasIn(recurring);
     const charges = pay?.charges;
     const chargesToAdd = isDasInBills ? charges?.total.minus(charges.das ?? 0) : charges?.total;
     const recurringBills = sum(recurring.map(({ amount }) => amount));
@@ -100,5 +82,3 @@ export class DriverGoalService {
 
 const sum = (values: Prisma.Decimal[]) =>
   values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
-
-const DAS = /\bDAS\b/i;

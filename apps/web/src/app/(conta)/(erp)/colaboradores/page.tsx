@@ -16,9 +16,11 @@ import {
   type Company,
   getAppointments,
   getCollaborators,
+  getOwnerRecord,
   getTeamCosts,
 } from '../../../../lib/session';
-import { formatReais } from '../../../../lib/money';
+import { OWNER_SETUP_PATH } from '../../../../lib/owner-pay';
+import { formatReais, sumAmounts } from '../../../../lib/money';
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddContact, ContactActions } from '../financeiro/clientes/contact-forms';
 import { Phone } from '../financeiro/clientes/contacts-screen';
@@ -43,14 +45,18 @@ export default async function CollaboratorsPage() {
 async function Collaborators({ company }: { company: Company }) {
   const today = todayInBrazil();
   const hasAgenda = isEnabled(company, 'APPOINTMENTS');
-  const [collaborators, around, costs] = await Promise.all([
+  const [collaborators, around, costs, record] = await Promise.all([
     getCollaborators(company.id),
     hasAgenda
       ? getAppointments(company.id, addDays(today, -AGENDA_DAYS), addDays(today, AGENDA_DAYS))
       : [],
     getTeamCosts(company.id),
+    getOwnerRecord(company.id),
   ]);
   const costOf = new Map(costs?.items.map((item) => [item.collaboratorId, item.total]));
+  if (record?.owner && record.salary && record.charges) {
+    costOf.set(record.owner.id, sumAmounts([record.salary, record.charges.total]));
+  }
   const next = upcoming(around, today, timeInBrazil());
   return (
     <>
@@ -59,6 +65,15 @@ async function Collaborators({ company }: { company: Company }) {
           <Link href={dayPath(today)} className={linkClass}>
             Ver o dia de hoje por colaborador
           </Link>
+        </p>
+      )}
+      {record?.isMei && !record.owner && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-3">
+          No MEI, você é o dono e também quem trabalha.{' '}
+          <Link href={OWNER_SETUP_PATH} className={linkClass}>
+            Cadastre-se como colaborador
+          </Link>{' '}
+          para separar o seu salário e os encargos do dinheiro da empresa.
         </p>
       )}
       <DataTable

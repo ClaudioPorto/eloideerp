@@ -11,11 +11,19 @@ import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
 import { ChargeList } from '../../../../components/charge-list';
 import { Panel } from '../../../../components/panel';
-import { secondaryButtonClass } from '../../../../components/ui';
+import { linkClass, secondaryButtonClass } from '../../../../components/ui';
 import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
+import { ownerDefaults } from '../../../../lib/owner-pay';
 import { ownerPayOf } from '../../../../lib/salary';
-import { type Company, type DriverGoal, getDriverGoal, getProfiles } from '../../../../lib/session';
+import {
+  type Company,
+  type DriverGoal,
+  getDriverGoal,
+  getOwnerRecord,
+  getProfiles,
+  type OwnerRecord,
+} from '../../../../lib/session';
 import { SETUP_END, stepPath } from '../../../../lib/setup';
 import { requireWorkspace } from '../../../../lib/workspace';
 
@@ -51,9 +59,10 @@ interface CompanyDetailsProps {
 }
 
 async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetailsProps) {
-  const [profiles, goal] = await Promise.all([
+  const [profiles, goal, record] = await Promise.all([
     getProfiles(company.id),
     hasFinancial ? getDriverGoal(company.id) : null,
+    hasFinancial ? getOwnerRecord(company.id) : null,
   ]);
   return (
     <>
@@ -72,7 +81,7 @@ async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetails
           </dl>
         </Panel>
       ))}
-      {goal && <Pay companyId={company.id} goal={goal} />}
+      {goal && <Pay company={company} goal={goal} record={record} />}
       <Panel icon={BriefcaseBusiness} title="Ramo de atuação">
         <p>
           O menu mostra o que cada atividade usa: a principal e as outras somadas. O financeiro, as
@@ -112,7 +121,15 @@ async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetails
 }
 
 /** Referências da empresa: valem para os encargos, a meta do dia e os km do ano. */
-function Pay({ companyId, goal }: { companyId: string; goal: DriverGoal }) {
+function Pay({
+  company,
+  goal,
+  record,
+}: {
+  company: Company;
+  goal: DriverGoal;
+  record: OwnerRecord | null;
+}) {
   const pay = ownerPayOf(goal);
   return (
     <Panel icon={HandCoins} title="Salário e dias de trabalho">
@@ -128,7 +145,12 @@ function Pay({ companyId, goal }: { companyId: string; goal: DriverGoal }) {
           <ChargeList charges={pay} salary={pay.salary} />
         </>
       )}
-      <GoalForm companyId={companyId} goal={goal} />
+      {record?.owner && (
+        <Link href={`/colaboradores/${record.owner.id}`} className={`${linkClass} py-2`}>
+          Ver o dia do pagamento e o dinheiro reservado
+        </Link>
+      )}
+      <GoalForm companyId={company.id} goal={goal} owner={ownerDefaults(company, record)} />
     </Panel>
   );
 }

@@ -2,7 +2,7 @@ import { addDays } from './dates';
 import { foldInvoices, foldPayments } from './invoices';
 import { subtractAmounts, sumAmounts } from './money';
 import type { NoticeGroup } from './notices';
-import type { CategoryKind, Entry, Title } from './session';
+import type { CategoryKind, Entry, OwnerRecord, Title } from './session';
 
 /** Quantos dias o fluxo previsto olha para a frente. */
 export const FORECAST_DAYS = 30;
@@ -10,12 +10,19 @@ export const FORECAST_DAYS = 30;
 export interface CashForecast {
   receivable: string;
   payable: string;
-  /** Saldo de hoje mais o que falta receber, menos o que falta pagar. */
+  /** O que o sistema ainda vai separar para os encargos do dono. */
+  toReserve: string;
+  /** O de hoje mais o que falta receber, menos o que falta pagar e separar. */
   projected: string;
 }
 
 /** O que deve entrar e sair até daqui a 30 dias, contando o que já venceu e continua em aberto. */
-export function forecastCash(titles: Title[], balance: string, today: string): CashForecast {
+export function forecastCash(
+  titles: Title[],
+  balance: string,
+  today: string,
+  nextReserve?: OwnerRecord['nextReserve'],
+): CashForecast {
   const limit = addDays(today, FORECAST_DAYS);
   const totalOf = (wanted: CategoryKind) =>
     sumAmounts(
@@ -25,8 +32,9 @@ export function forecastCash(titles: Title[], balance: string, today: string): C
     );
   const [receivable, payable] = [totalOf('INCOME'), totalOf('EXPENSE')];
   // `sumAmounts` só aceita valores a partir de zero, e o saldo pode ser negativo.
-  const missing = subtractAmounts(payable, receivable);
-  return { receivable, payable, projected: subtractAmounts(balance, missing) };
+  const toReserve = nextReserve && nextReserve.date <= limit ? nextReserve.amount : '0.00';
+  const missing = subtractAmounts(sumAmounts([payable, toReserve]), receivable);
+  return { receivable, payable, toReserve, projected: subtractAmounts(balance, missing) };
 }
 
 export interface Movement {

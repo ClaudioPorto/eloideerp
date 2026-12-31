@@ -105,6 +105,7 @@ export function NewCompanyGuide({ owner, hasCompany, today }: NewCompanyGuidePro
           next={next}
           today={today}
           products={[]}
+          legalName={draft.company?.legalName ?? ''}
           changes={{
             setActivities: (activities) => keep({ ...draft, activities }),
             ...(!draft.companyId && { remove: (id) => keep(without(draft, id)) }),
@@ -274,7 +275,7 @@ function Review({ draft, data, keep, frame, onSaved }: ReviewProps) {
         <strong>{draft.company!.legalName}</strong>, CNPJ {formatCnpj(draft.company!.cnpj)}
       </p>
       {hasVehicle && vehicle && <CostSoFar vehicle={vehicle} />}
-      {hasVehicle && data.goal && <GoalSection goal={data.goal} />}
+      {data.goal && <GoalSection goal={data.goal} />}
       <StepStatusList steps={steps} pathOf={pathOf} />
       {missing && (
         <p className="rounded-xl bg-alerta-claro px-4 py-3">

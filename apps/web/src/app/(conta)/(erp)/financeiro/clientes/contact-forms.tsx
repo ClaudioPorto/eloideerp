@@ -96,7 +96,11 @@ export function ContactActions({ companyId, contact }: { companyId: string; cont
       editLabel="Editar"
       submitLabel="Salvar"
       submit={(data) => sendContact(data, (change) => changeContact(companyId, contact.id, change))}
-      archive={(archived) => changeContact(companyId, contact.id, { archived })}
+      archive={
+        contact.bond === 'OWNER'
+          ? undefined
+          : (archived) => changeContact(companyId, contact.id, { archived })
+      }
     >
       <RoleFields {...contact} contact={contact} />
     </RegistryActions>
@@ -124,9 +128,13 @@ function RoleFields({ contact, ...initial }: RoleFieldsProps) {
           <Checkbox name="isSupplier" checked={isSupplier} onChange={setSupplier}>
             Fornecedor
           </Checkbox>
-          <Checkbox name="isCollaborator" checked={isCollaborator} onChange={setCollaborator}>
-            Colaborador
-          </Checkbox>
+          {contact?.bond === 'OWNER' ? (
+            <input type="hidden" name="isCollaborator" value="on" />
+          ) : (
+            <Checkbox name="isCollaborator" checked={isCollaborator} onChange={setCollaborator}>
+              Colaborador
+            </Checkbox>
+          )}
         </div>
       </fieldset>
       <ContactFields
@@ -236,6 +244,7 @@ export function ContactFields({
 /** Como a pessoa trabalha com a empresa. O vínculo diz o que mais perguntar. */
 function BondFields({ contact }: { contact: Contact | undefined }) {
   const [bond, setBond] = useState<string>(contact?.bond ?? '');
+  if (contact?.bond === 'OWNER') return <input type="hidden" name="bond" value="OWNER" />;
   return (
     <>
       <SelectField

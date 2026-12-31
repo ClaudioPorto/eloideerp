@@ -3,10 +3,16 @@ export { CategoriesService } from './categories/categories.service.ts';
 export {
   ContactsService,
   type ContactSummary,
+  type OwnerData,
   type RatePlanData,
   type SupplierData,
 } from './contacts/contacts.service.ts';
-export { newSupplierSchema, NewSupplierRequest } from './contacts/contact.dto.ts';
+export {
+  newSupplierSchema,
+  NewSupplierRequest,
+  OwnerRequest,
+  ownerSchema,
+} from './contacts/contact.dto.ts';
 export { monthSchema } from './entries/entry.dto.ts';
 export { FinancialModule } from './financial.module.ts';
 export { RecurringTitlesService } from './recurring/recurring-titles.service.ts';

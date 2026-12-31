@@ -32,6 +32,7 @@ import { RecurringActions } from '../../financeiro/fixas/recurring-actions';
 import { ContactActions } from '../../financeiro/clientes/contact-forms';
 import { CollaboratorCostPanel } from '../cost-panels';
 import { HourlyRatePanel } from './hourly-rate-panel';
+import { OwnerPanels } from './owner-panels';
 import { AddMonthly, PayCommissions, UndoPayment } from './payment-forms';
 
 export const metadata: Metadata = { title: 'Colaborador' };
@@ -90,6 +91,7 @@ async function Details({ company, collaborator }: DetailsProps) {
   const hasCommission =
     collaborator.commissionRate !== null ||
     (commissions !== null && commissions.pending.length + commissions.payments.length > 0);
+  const isOwner = collaborator.bond === 'OWNER';
   return (
     <>
       <div className="flex flex-wrap items-center gap-3">
@@ -102,8 +104,11 @@ async function Details({ company, collaborator }: DetailsProps) {
           Ver o que está em aberto
         </Link>
       </div>
+      {isOwner && <OwnerPanels company={company} accounts={purchase.accounts} />}
       <PanelRow layout="pair">
-        <Monthly company={company} collaborator={collaborator} categories={purchase.categories} />
+        {!isOwner && (
+          <Monthly company={company} collaborator={collaborator} categories={purchase.categories} />
+        )}
         {hasCommission && commissions && (
           <Panel icon={HandCoins} title="Comissão a pagar">
             <Pending

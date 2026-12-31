@@ -44,6 +44,9 @@ export interface NewContact {
 /** O que um documento recebido diz do fornecedor. */
 export type SupplierData = Pick<NewContact, 'name' | 'document' | 'email' | 'phone'>;
 
+/** O dono do MEI, com os dados de pessoa física. */
+export type OwnerData = Pick<NewContact, 'name' | 'phone' | 'specialty'> & { document: string };
+
 /** O que um terceiro quer ganhar e quanto trabalha. */
 export interface RatePlanData {
   workAs: SelfEmployedKind;
@@ -228,7 +231,8 @@ export class ContactsService {
     requireRole(sent);
     const data = withoutUnused(sent);
     requireCommission(data);
-    return this.#refusingRepeated(
+    if (data.bond === 'OWNER') throw new BadRequestException(OWNER_ELSEWHERE);
+    return this.refusingRepeated(
       retryOnDuplicate('Person', () =>
         this.database.withTenant(tenantId, async (tx) => {
           await this.companies.requireCompany(tx, tenantId, companyId);
@@ -305,6 +309,45 @@ export class ContactsService {
     return id;
   }
 
+  /**
+   * O dono do MEI como colaborador. Sem `current`, aproveita o cadastro que já tem o CPF ou, sem
+   * documento, o nome dele: a mesma pessoa não aparece duas vezes. Devolve o `id`.
+   */
+  async saveOwner(
+    tx: TenantTransaction,
+    { tenantId, companyId, userId }: CompanyTarget,
+    { specialty, ...data }: OwnerData,
+    current?: string,
+  ): Promise<string> {
+    const found = current ?? (await findOwner(tx, tenantId, companyId, data));
+    const id = found ?? randomUUID();
+    const person = found
+      ? await requirePerson(tx, tenantId, companyId, found)
+      : await tx.person.create({ data: { tenantId, id, companyId, ...data }, include: ROLES });
+    const { name, document, phone, archivedAt, collaborator } = person;
+    const isSame =
+      name === data.name &&
+      document === data.document &&
+      phone === data.phone &&
+      !archivedAt &&
+      collaborator?.bond === 'OWNER' &&
+      collaborator.specialty === specialty;
+    if (isSame) return id;
+    await tx.person.update({
+      where: { tenantId_id: { tenantId, id } },
+      data: { ...data, archivedAt: null },
+    });
+    const work = { specialty, bond: 'OWNER', commissionRate: null, rentedSpace: null } as const;
+    await tx.collaborator.upsert({
+      where: { tenantId_personId: { tenantId, personId: id } },
+      create: { tenantId, personId: id, ...work },
+      update: work,
+    });
+    const action = found ? 'CONTACT_CHANGED' : 'CONTACT_CREATED';
+    await this.audit.record(tx, { tenantId, userId, action, subjectId: id });
+    return id;
+  }
+
   /** Guarda o documento de quem ainda não tem um, se nenhum outro cadastro ativo já o usa. */
   async completeDocument(
     tx: TenantTransaction,
@@ -340,7 +383,7 @@ export class ContactsService {
     id: string,
     { archived, ...change }: ContactChange,
   ) {
-    return this.#refusingRepeated(
+    return this.refusingRepeated(
       this.database.withTenant(tenantId, async (tx) => {
         await tx.$queryRaw`
           SELECT id FROM person
@@ -350,6 +393,14 @@ export class ContactsService {
         const next = withoutUnused({ ...current, ...definedIn(change) });
         requireRole(next);
         requireCommission(next);
+        if (current.bond !== 'OWNER' && next.bond === 'OWNER') {
+          throw new BadRequestException(OWNER_ELSEWHERE);
+        }
+        if (current.bond === 'OWNER' && (next.bond !== 'OWNER' || archived)) {
+          throw new ConflictException(
+            'O dono do MEI é sempre colaborador da empresa. Mude o salário e os dados dele no cadastro.',
+          );
+        }
         const { data, events } = registryUpdate(
           { ...current, archivedAt: person.archivedAt },
           { ...next, archived },
@@ -401,7 +452,8 @@ export class ContactsService {
     else await tx.supplier.createMany(insert);
   }
 
-  async #refusingRepeated<T>(work: Promise<T>): Promise<T> {
+  /** Explica a recusa do banco a um nome ou documento que outro cadastro já usa. */
+  async refusingRepeated<T>(work: Promise<T>): Promise<T> {
     try {
       return await work;
     } catch (error) {
@@ -411,6 +463,24 @@ export class ContactsService {
       );
     }
   }
+}
+
+const OWNER_ELSEWHERE = 'O dono do MEI é cadastrado com o salário e o dia do pagamento.';
+
+async function findOwner(
+  tx: TenantTransaction,
+  tenantId: string,
+  companyId: string,
+  { name, document }: Pick<OwnerData, 'name' | 'document'>,
+): Promise<string | undefined> {
+  // O CPF vale mais do que o nome; `lower` é a comparação do índice que impede nomes repetidos.
+  const [found] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM person
+    WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
+      AND (document = ${document}
+        OR (document IS NULL AND archived_at IS NULL AND lower(name) = lower(${name})))
+    ORDER BY document NULLS LAST, archived_at NULLS FIRST LIMIT 1`;
+  return found?.id;
 }
 
 function requireRole({ isCustomer, isSupplier, isCollaborator }: NewContact) {

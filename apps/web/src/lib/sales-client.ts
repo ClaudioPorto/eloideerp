@@ -1,4 +1,5 @@
 import { apiErrorMessage, callApi, jsonPatch, jsonPost, jsonPut } from './api-client';
+import type { PayData } from './salary';
 import type {
   Agreement,
   Appointment,
@@ -6,6 +7,7 @@ import type {
   Product,
   PurchaseInvoice,
   RatePlan,
+  ReserveKind,
   Vehicle,
   VehicleFuel,
   VehiclePart,
@@ -309,8 +311,22 @@ export const changeAgreement = (
   change: Partial<AgreementData> | { ended: boolean },
 ) => callApi(`${agreements(companyId)}/${id}`, jsonPatch(change), apiErrorMessage);
 
-/** Muda quanto quem dirige quer ganhar e em quantos dias. */
-export const setDriverGoal = (
+/** Cadastra o dono do MEI como colaborador, ou muda o salário, os dias e o dia de pagar. */
+const setOwnerPay = (companyId: string, data: Required<PayData>) =>
+  callApi(`companies/${companyId}/owner-pay`, jsonPut(data), apiErrorMessage);
+
+/** Tira da reserva. Sem conta, só devolve o valor ao dinheiro disponível. */
+export const takeFromReserve = (
   companyId: string,
-  goal: { monthlyIncome: string; daysPerMonth: number },
-) => callApi(`companies/${companyId}/driver-goal`, jsonPut(goal), apiErrorMessage);
+  data: { id: string; kind: ReserveKind; amount: string; date: string; accountId: string | null },
+) => callApi(`companies/${companyId}/owner-pay/reserve-uses`, jsonPost(data), apiErrorMessage);
+
+/** Muda quanto quem dirige quer ganhar e em quantos dias. */
+const setDriverGoal = (companyId: string, goal: { monthlyIncome: string; daysPerMonth: number }) =>
+  callApi(`companies/${companyId}/driver-goal`, jsonPut(goal), apiErrorMessage);
+
+/** Fora do MEI, só o salário e os dias: ainda não há o cadastro do dono. */
+export const savePay = (companyId: string, { payDay, owner, ...pay }: PayData) =>
+  owner && payDay
+    ? setOwnerPay(companyId, { ...pay, payDay, owner })
+    : setDriverGoal(companyId, pay);
