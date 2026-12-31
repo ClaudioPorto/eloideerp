@@ -7,7 +7,7 @@ import type {
   createRecurring,
 } from './financial-client';
 import { divideCents, monthOf, type PayData, yearlyKmOf } from './salary';
-import { sumAmounts, toAmount, toCents } from './money';
+import { sumAmounts, toAmount, toCents, withCents as cents } from './money';
 import type { FuelData, PartData } from './sales-client';
 import type {
   Account,
@@ -25,6 +25,7 @@ import type {
   VehiclePart,
   YearlyCosts,
 } from './session';
+import { yearlyCostOf } from './vehicle-bills';
 import { type SetupData, setupSteps, type StepId } from './setup';
 
 type Created<Send extends (companyId: string, data: never) => unknown> = Parameters<Send>[1] & {
@@ -165,12 +166,6 @@ function vehicleOf({ vehicle, parts, costs, pay }: SetupDraft): Vehicle | null {
 
 const times = (amount: string, count: number) => toAmount(toCents(cents(amount)) * BigInt(count));
 
-/** A pessoa digita "2400"; a API devolve "2400.00". */
-function cents(amount: string): string {
-  const [whole, fraction = ''] = amount.split('.');
-  return `${whole}.${fraction.padEnd(2, '0')}`;
-}
-
 const YEARLY = [
   ['Seguro', 'insurance'],
   ['IPVA', 'vehicleTax'],
@@ -178,15 +173,20 @@ const YEARLY = [
   ['Outros', 'otherYearly'],
 ] as const;
 
-/** O que se paga pelo veículo, por ano. A perda de valor não é um pagamento. */
-const yearlyBillsOf = (costs: YearlyCosts) => [
-  ...YEARLY.flatMap(([name, field]) =>
+const fieldBillsOf = (costs: YearlyCosts) =>
+  YEARLY.flatMap(([name, field]) =>
     Number(costs[field] ?? 0) > 0 ? [{ name, perYear: cents(costs[field]!) }] : [],
-  ),
-  ...costs.extras.map(({ name, amount, period }) => ({
-    name,
-    perYear: times(amount, period === 'MONTH' ? 12 : 1),
-  })),
+  );
+
+/** O que se paga pelo veículo, por ano, fora as contas fixas. A perda de valor não é um pagamento. */
+const yearlyBillsOf = (costs: YearlyCosts) => [
+  ...fieldBillsOf(costs),
+  ...costs.extras
+    .filter(({ bill }) => !bill)
+    .map(({ name, amount, period }) => ({
+      name,
+      perYear: times(amount, period === 'MONTH' ? 12 : 1),
+    })),
 ];
 
 function fixedCostsOf(costs: YearlyCosts, pay: SetupDraft['pay']): FixedCosts {
@@ -202,8 +202,17 @@ function fixedCostsOf(costs: YearlyCosts, pay: SetupDraft['pay']): FixedCosts {
           ),
         )
       : null;
+  const extras = costs.extras.map((extra) => {
+    const amount = cents(extra.amount);
+    const financedAmount = extra.financedAmount ? cents(extra.financedAmount) : null;
+    return {
+      ...extra,
+      perYear: yearlyCostOf({ ...extra, amount, financedAmount }, depreciation !== null),
+      isInterestOnly: financedAmount !== null && depreciation !== null,
+    };
+  });
   const perYear = sumAmounts([
-    ...yearlyBillsOf(costs).map(({ perYear }) => perYear),
+    ...[...fieldBillsOf(costs), ...extras].map(({ perYear }) => perYear),
     ...(depreciation ? [depreciation] : []),
     ...(salary ? [times(sumAmounts([salary.salary, salary.total]), 12)] : []),
   ]);
@@ -213,10 +222,7 @@ function fixedCostsOf(costs: YearlyCosts, pay: SetupDraft['pay']): FixedCosts {
     ...{ yearlyKm, kilometers: yearlyKm, isMeasured: false },
     ...{ salary, perYear, yearlyDepreciation: depreciation },
     costPerKm: perKm(Number(perYear) / yearlyKm),
-    extras: costs.extras.map((extra) => ({
-      ...extra,
-      perYear: times(extra.amount, extra.period === 'MONTH' ? 12 : 1),
-    })),
+    extras,
   };
 }
 
@@ -224,7 +230,11 @@ const DAS = /\bDAS\b/i;
 
 /** A mesma conta da API: tudo o que se paga em um mês, dividido pelos dias de trabalho. */
 function goalOf({ pay, bills, costs }: SetupDraft, vehicle: Vehicle | null): DriverGoal {
-  const recurringBills = sumAmounts(bills.map(({ amount }) => cents(amount)));
+  // As contas de todo mês do veículo também são contas fixas.
+  const vehicleRecurring = vehicle && costs ? costs.extras.filter(({ bill }) => bill) : [];
+  const recurringBills = sumAmounts(
+    [...bills, ...vehicleRecurring].map(({ amount }) => cents(amount)),
+  );
   const vehicleBills =
     vehicle && costs
       ? yearlyBillsOf(costs).map(({ name, perYear }) => ({

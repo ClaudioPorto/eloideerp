@@ -75,7 +75,10 @@ export class ProfitGoalService {
     const hoursPerDay = goal?.hoursPerDay ?? null;
     const costs = await kilometerCostsOf(tx, scope);
     const isSalaryInVehicle = costs.some(({ hasSalary }) => hasSalary);
-    const { daysPerMonth, ...company } = await this.#companyCosts(tx, scope, isSalaryInVehicle);
+    const { daysPerMonth, ...company } = await this.#companyCosts(tx, scope, {
+      isSalaryInVehicle,
+      vehicleIds: costs.map(({ id }) => id),
+    });
     const monthlyCosts = company.bills.plus(company.salary ?? 0).plus(company.charges);
     const vehicles = kilometerGoals(costs, { monthlyCosts, percent, daysPerMonth, hoursPerDay });
     const main = vehicles.find(({ isMain }) => isMain);
@@ -109,12 +112,19 @@ export class ProfitGoalService {
 
   /**
    * O que a empresa paga por mês e que não está no custo dos veículos. Com o salário em um deles, os
-   * encargos também estão lá, e só ficam as contas fixas, sem repetir o DAS.
+   * encargos também estão lá, e só ficam as contas fixas, sem repetir o DAS. A conta fixa de um
+   * veículo ativo, como o financiamento, já está no custo dele.
    */
-  async #companyCosts(tx: TenantTransaction, scope: Scope, isSalaryInVehicle: boolean) {
+  async #companyCosts(
+    tx: TenantTransaction,
+    scope: Scope,
+    { isSalaryInVehicle, vehicleIds }: { isSalaryInVehicle: boolean; vehicleIds: string[] },
+  ) {
     const { tenantId, companyId } = scope;
     const pay = await ownerPayOf(tx, scope);
-    const recurring = await this.recurring.monthlyExpenses(tx, tenantId, companyId);
+    const recurring = (await this.recurring.monthlyExpenses(tx, tenantId, companyId)).filter(
+      ({ vehicleId }) => !vehicleId || !vehicleIds.includes(vehicleId),
+    );
     const daysPerMonth = pay?.daysPerMonth ?? null;
     if (isSalaryInVehicle && pay) {
       const others = recurring.filter((bill) => !hasDasIn([bill]));

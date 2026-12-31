@@ -272,6 +272,26 @@ export interface ExtraCost {
   amount: string;
   /** De quanto em quanto tempo se paga o valor. */
   period: 'MONTH' | 'YEAR';
+  /** Quanto financiou, para separar os juros do preço do veículo. */
+  financedAmount?: string | null;
+  /** Conta fixa que a paga. Falta nas anuais e nas informadas antes de existir. */
+  bill?: VehicleBill | null;
+}
+
+export interface VehicleBill {
+  /** Falta enquanto não foi salva. */
+  recurringTitleId?: string;
+  /** Primeira sem pagamento. */
+  nextDueDate: string;
+  /** Nulo repete sem limite. */
+  installments: { total: number; paid: number } | null;
+}
+
+/** `paid` conta até a primeira parcela sem pagamento. */
+export interface InstallmentProgress {
+  total: number;
+  paid: number;
+  lastDueDate: string;
 }
 
 /** O que o veículo custa por ano, rodando ou não. Nulo é o que não foi informado. */
@@ -352,7 +372,8 @@ export interface FixedCosts extends YearlyCosts {
   yearlyKm: number;
   /** O que entra por mês, se `includesSalary`. */
   salary: OwnerPay | null;
-  extras: (ExtraCost & { perYear: string })[];
+  /** `isInterestOnly`: do financiamento, só os juros entram em `perYear`. */
+  extras: (ExtraCost & { perYear: string; isInterestOnly: boolean })[];
   yearlyDepreciation: string | null;
   /** Tudo somado. */
   perYear: string;
@@ -790,6 +811,10 @@ export interface RecurringTitle {
   category: { id: string; name: string };
   contact: { id: string; name: string } | null;
   card: { id: string; name: string } | null;
+  /** Nulo se repete sem limite. */
+  installments: InstallmentProgress | null;
+  /** Veículo em que a conta foi informada. */
+  vehicle: { id: string; name: string } | null;
 }
 
 export interface Titles {

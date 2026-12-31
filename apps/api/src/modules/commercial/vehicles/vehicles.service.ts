@@ -26,6 +26,12 @@ import { type OwnerPay, ownerPayOf, ownerPayToView, USUAL_DAYS } from '../owner-
 import { costsOf as productCostsOf, unitCostToJson } from '../products/costs.ts';
 import { StockService } from '../products/stock.service.ts';
 import {
+  type ExtraCostData,
+  extraCostsOf,
+  VehicleBillsService,
+  WITH_BILL,
+} from './vehicle-bills.service.ts';
+import {
   type ExtraCost,
   fixedCostOf,
   type FixedCosts,
@@ -40,6 +46,7 @@ import {
   variableCostOf,
   wearOf,
   yearlyAmountOf,
+  yearlyCostOf,
 } from './vehicle-costs.ts';
 
 export interface FuelData {
@@ -66,7 +73,7 @@ export interface NewVehicle extends VehicleData {
 }
 
 export type FixedCostsChange = Omit<FixedCosts, 'extras' | 'yearlyKm'> & {
-  extras?: ExtraCost[] | undefined;
+  extras?: ExtraCostData[] | undefined;
   /** Soma o salário do dono e os encargos, que vêm do cadastro da empresa. */
   includesSalary: boolean;
   /** O do dia vale mais: com ele, os do ano seguem os dias de trabalho da empresa. */
@@ -130,7 +137,7 @@ const PRODUCT = { select: { id: true, name: true, unit: true, kind: true, tracks
 const RELATED = {
   fuelProduct: PRODUCT,
   otherFuels: { orderBy: { position: 'asc' }, include: { product: PRODUCT } },
-  extraCosts: { orderBy: { position: 'asc' } },
+  extraCosts: { orderBy: { position: 'asc' }, include: WITH_BILL },
   parts: {
     where: { archivedAt: null },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -169,6 +176,7 @@ export class VehiclesService {
     @Inject(CompaniesService) private readonly companies: CompaniesService,
     @Inject(SalesService) private readonly sales: SalesService,
     @Inject(StockService) private readonly stock: StockService,
+    @Inject(VehicleBillsService) private readonly bills: VehicleBillsService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -235,10 +243,17 @@ export class VehiclesService {
         ...(fixedCosts !== undefined && yearly),
       });
       const newFuels = fuels && !sameList(fuels, fuelsOf(current)) ? fuels : null;
-      const newExtras =
-        fixedCosts !== undefined && extras && !sameList(extras, current.extraCosts) ? extras : null;
+      const hasNewExtras =
+        fixedCosts !== undefined && extras
+          ? await this.bills.save(
+              tx,
+              target,
+              { ...current, name: change.name ?? current.name },
+              extras,
+            )
+          : false;
       const becomesMain = isMain === true && !current.isMain;
-      if (events.length === 0 && !newFuels && !newExtras && !becomesMain) {
+      if (events.length === 0 && !newFuels && !hasNewExtras && !becomesMain) {
         return readVehicle(tx, target, id);
       }
       if (newFuels) await requireFuelProducts(tx, target, newFuels);
@@ -260,7 +275,6 @@ export class VehiclesService {
         },
       });
       if (newFuels) await saveOtherFuels(tx, target, id, newFuels);
-      if (newExtras) await saveExtraCosts(tx, target, id, newExtras);
       await keepOneMain(tx, target);
       const actions: AuditAction[] = events.map((event) => `VEHICLE_${event}` as const);
       for (const action of actions.length > 0 ? actions : (['VEHICLE_CHANGED'] as const)) {
@@ -539,18 +553,6 @@ async function saveOtherFuels(
   });
 }
 
-async function saveExtraCosts(
-  tx: TenantTransaction,
-  { tenantId, companyId }: Scope,
-  vehicleId: string,
-  extras: ExtraCost[],
-) {
-  await tx.vehicleExtraCost.deleteMany({ where: { tenantId, vehicleId } });
-  await tx.vehicleExtraCost.createMany({
-    data: extras.map((data, position) => ({ ...data, tenantId, companyId, vehicleId, position })),
-  });
-}
-
 function requirePast(installedAtKm: number, odometer: number) {
   if (installedAtKm <= odometer) return;
   throw new BadRequestException(
@@ -699,7 +701,8 @@ const TYPED_SALARY = 'Salário e encargos';
 
 /**
  * Um doze avos do que os veículos ativos custam por ano, conta por conta. A perda de valor fica de
- * fora, porque ninguém a paga, e o salário também: ele é da empresa. `driving` é o combustível e o
+ * fora, porque ninguém a paga; o salário também, porque é da empresa; e as contas que já são fixas,
+ * porque a meta soma todas elas à parte. `driving` é o combustível e o
  * desgaste de um dia do veículo principal, se a pessoa informou os km do dia.
  */
 export async function monthlyVehicleCostsOf(tx: TenantTransaction, { tenantId, companyId }: Scope) {
@@ -714,8 +717,8 @@ export async function monthlyVehicleCostsOf(tx: TenantTransaction, { tenantId, c
       { name: 'IPVA', perYear: vehicle.vehicleTax },
       { name: 'Licenciamento', perYear: vehicle.licensing },
       { name: 'Outros', perYear: vehicle.otherYearly },
-      ...vehicle.extraCosts
-        .filter(({ name }) => name !== TYPED_SALARY)
+      ...extraCostsOf(vehicle.extraCosts)
+        .filter(({ name, bill }) => name !== TYPED_SALARY && !bill)
         .map((extra) => ({ name: extra.name, perYear: yearlyAmountOf(extra) })),
     ].flatMap(({ name, perYear }) =>
       perYear?.gt(0)
@@ -779,7 +782,7 @@ function costsOf(vehicle: VehicleWithRelated, products: ProductCosts, pay: Owner
   const wear = [...parts.values()].map(({ perKm }) => perKm);
   const yearlyKm = vehicle.dailyKm ? yearlyKmOf(vehicle.dailyKm, pay) : vehicle.yearlyKm;
   const salary = vehicle.includesSalary && pay ? salaryCostOf(pay) : null;
-  const extras = [...vehicle.extraCosts, ...(salary ? [salary] : [])];
+  const extras = [...extraCostsOf(vehicle.extraCosts), ...(salary ? [salary] : [])];
   const readings = readingsOf(vehicle);
   const fixed = yearlyKm ? fixedCostOf({ ...vehicle, yearlyKm, extras }, readings) : null;
   const savings = savingsOf(uses, measuredYearlyKm(readings) ?? yearlyKm);
@@ -881,11 +884,14 @@ function toView(
       dailyKm: vehicle.dailyKm,
       includesSalary: vehicle.includesSalary,
       salary: vehicle.includesSalary && pay ? ownerPayToView(pay) : null,
-      extras: vehicle.extraCosts.map((extra) => ({
+      extras: extraCostsOf(vehicle.extraCosts).map((extra) => ({
         name: extra.name,
         amount: moneyToJson(extra.amount),
         period: extra.period,
-        perYear: moneyToJson(yearlyAmountOf(extra)),
+        financedAmount: optionalMoney(extra.financedAmount),
+        bill: extra.bill,
+        perYear: moneyToJson(roundMoney(yearlyCostOf(extra, fixed.depreciation !== null))),
+        isInterestOnly: extra.financed !== null && fixed.depreciation !== null,
       })),
       yearlyDepreciation: optionalMoney(fixed.depreciation),
       perYear: moneyToJson(roundMoney(fixed.perYear)),

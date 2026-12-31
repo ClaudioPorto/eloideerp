@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { dueDateAfter } from '../src/modules/financial/titles/installments.ts';
 import { addDays, todayInBrazil } from '../src/shared/time/civil-date.ts';
 import { Person } from './person.ts';
 import { startTestApp, type TestApp } from './test-app.ts';
@@ -27,6 +28,15 @@ interface Vehicle {
 
 const today = todayInBrazil();
 const daysAgo = (days: number) => addDays(today, -days);
+
+const inInstallments = (total: number, paid: number, nextDueDate = addDays(today, 5)) => ({
+  nextDueDate,
+  installments: { total, paid },
+});
+const FINANCING = {
+  ...{ name: 'Financiamento', amount: '900', period: 'MONTH' },
+  bill: inInstallments(48, 12),
+};
 
 const GASOLINE = { fuel: 'GASOLINE', consumption: '10', fuelPrice: '6' };
 
@@ -323,9 +333,168 @@ describe('custo fixo', () => {
     [{ ...YEARLY, extras: [{ name: ' ', amount: '10', period: 'MONTH' }] }],
     [{ ...YEARLY, extras: [{ name: 'Garagem', amount: '0', period: 'MONTH' }] }],
     [{ ...YEARLY, extras: [{ name: 'Garagem', amount: '10', period: 'DAY' }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, period: 'YEAR' }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, bill: { nextDueDate: addDays(today, 500) } }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, bill: inInstallments(48, 48) }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, bill: inInstallments(481, 0) }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, financedAmount: '50000' }] }],
+    [{ ...YEARLY, extras: [{ ...FINANCING, bill: null, financedAmount: '30000' }] }],
   ])('recusa %o', async (fixedCosts) => {
     const { send, path } = await driver();
     await send('patch', path, { fixedCosts }, 400);
+  });
+});
+
+describe('contas do veículo no Financeiro', () => {
+  interface Extra {
+    name: string;
+    bill: { recurringTitleId: string; nextDueDate: string; installments: object | null } | null;
+  }
+  interface Title {
+    id: string;
+    description: string;
+    dueDate: string;
+    amount: string;
+    status: string;
+  }
+
+  async function withBills() {
+    const made = await driver();
+    const { send, get, path } = made;
+    const save = async (extras: object[] | null, costs: object = {}) => {
+      const fixedCosts = extras && { yearlyKm: 20_000, ...costs, extras };
+      const { fixedCosts: saved } = await send<{
+        fixedCosts: { perYear: string; extras: Extra[] } | null;
+      }>('patch', path, { fixedCosts });
+      return saved;
+    };
+    const titles = async () => {
+      const { titles } = await get<{ titles: Title[] }>('financial-titles');
+      return titles.map(({ description, dueDate, amount }) => [description, dueDate, amount]);
+    };
+    const pay = async () => {
+      const { titles } = await get<{ titles: Title[] }>('financial-titles');
+      const account = await send('post', 'financial-accounts', CASH(), 201);
+      const { id, amount } = titles[0]!;
+      const data = { id: randomUUID(), accountId: account.id, amount, paymentDate: today };
+      await send('post', `financial-titles/${id}/settlements`, data, 201);
+    };
+    const read = async () =>
+      (await get<{ fixedCosts: { perYear: string; extras: Extra[] } }>(path)).fixedCosts;
+    return { ...made, save, titles, pay, read };
+  }
+  const CASH = () => ({
+    ...{ name: `Caixa ${randomUUID()}`, kind: 'CASH', openingBalance: '0' },
+    openingDate: today,
+  });
+
+  it('o financiamento vira conta fixa e segue de onde a pessoa parou', async () => {
+    const { save, titles, pay, read, get, send } = await withBills();
+    const next = addDays(today, 5);
+    const last = dueDateAfter(next, 35);
+    const installments = { total: 48, paid: 12, lastDueDate: last };
+    const saved = await save([FINANCING]);
+    expect(saved).toMatchObject({
+      perYear: '10800.00',
+      extras: [{ amount: '900.00', bill: { nextDueDate: next, installments } }],
+    });
+    expect(await titles()).toEqual([['Financiamento · Gol (13/48)', next, '900.00']]);
+    const { recurringTitleId } = saved!.extras[0]!.bill!;
+    expect(await get('recurring-titles')).toMatchObject([
+      { id: recurringTitleId, installments, vehicle: { name: 'Gol' } },
+    ]);
+
+    // Repetir, com o que veio da API ou não, e o app antigo, que não conhece as parcelas.
+    await save([FINANCING]);
+    await save(saved!.extras);
+    const old = { name: 'Financiamento', amount: '900', period: 'MONTH' };
+    expect(await save([old])).toEqual(saved);
+    expect(await titles()).toHaveLength(1);
+
+    await pay();
+    expect(await read()).toMatchObject({
+      extras: [
+        {
+          bill: { nextDueDate: dueDateAfter(next, 1), installments: { ...installments, paid: 13 } },
+        },
+      ],
+    });
+    // Mudar o valor no Financeiro muda o custo do veículo.
+    await send('patch', `recurring-titles/${recurringTitleId}`, { amount: '950' });
+    expect(await read()).toMatchObject({ perYear: '11400.00', extras: [{ amount: '950.00' }] });
+    // Parar de repetir lá tira a conta daqui.
+    await send('post', `recurring-titles/${recurringTitleId}/end`);
+    expect(await read()).toMatchObject({ perYear: '0.00', extras: [] });
+  });
+
+  it('corrigir as parcelas troca o que ainda não foi pago, sem repetir o mês', async () => {
+    const { save, titles, get } = await withBills();
+    const late = addDays(today, -3);
+    await save([{ ...FINANCING, bill: inInstallments(48, 12, late) }]);
+    expect((await titles())[0]).toEqual(['Financiamento · Gol (13/48)', late, '900.00']);
+    const before = (await titles()).length;
+    const fixed = { ...FINANCING, amount: '910', bill: inInstallments(60, 20, late) };
+    await save([fixed]);
+    expect((await titles())[0]).toEqual(['Financiamento · Gol (21/60)', late, '910.00']);
+    expect(await titles()).toHaveLength(before);
+    expect(await get('recurring-titles')).toHaveLength(1);
+    // Tirar a conta deixa só o que já venceu.
+    await save([], { insurance: '2400' });
+    expect(await titles()).toEqual([['Financiamento · Gol (21/60)', late, '910.00']]);
+    expect(await get('recurring-titles')).toEqual([]);
+  });
+
+  it('para na última parcela e, com tudo pago, sai do custo do veículo', async () => {
+    const { save, titles, pay, read } = await withBills();
+    const next = addDays(today, -20);
+    await save([{ ...FINANCING, bill: inInstallments(3, 1, next) }]);
+    expect((await titles()).map(([description]) => description)).toEqual([
+      'Financiamento · Gol (2/3)',
+      'Financiamento · Gol (3/3)',
+    ]);
+    await pay();
+    expect(await read()).toMatchObject({ extras: [{ bill: { installments: { paid: 2 } } }] });
+    await pay();
+    expect(await read()).toMatchObject({ extras: [] });
+    expect(await titles()).toEqual([]);
+  });
+
+  it('a conta sem número de parcelas repete sem limite', async () => {
+    const { save, titles, get } = await withBills();
+    const garage = { name: 'Garagem', amount: '150', period: 'MONTH' };
+    // Uma conta antiga só entra no custo. Com o vencimento, vira conta fixa.
+    expect(await save([garage])).toMatchObject({ extras: [{ bill: null }] });
+    expect(await titles()).toEqual([]);
+    const bill = { nextDueDate: today };
+    expect(await save([{ ...garage, bill }])).toMatchObject({
+      extras: [{ bill: { nextDueDate: today, installments: null } }],
+    });
+    expect((await titles())[0]).toEqual(['Garagem · Gol', today, '150.00']);
+    expect(await get('recurring-titles')).toMatchObject([
+      { installments: null, category: { name: 'Contas do veículo' } },
+    ]);
+    // Tirar todos os custos do ano também para a conta fixa.
+    expect(await save(null)).toBeNull();
+    expect(await get('recurring-titles')).toEqual([]);
+  });
+
+  it('entra uma vez só na meta, com a parcela inteira', async () => {
+    const { save, get } = await withBills();
+    const depreciation = { purchasePrice: '50000', resalePrice: '30000', yearsOfUse: 5 };
+    const extras = [{ ...FINANCING, financedAmount: '30000' }];
+    // 48 × 900 − 30.000 são R$ 275,00 de juros por mês; o preço já está na desvalorização.
+    expect(await save(extras, depreciation)).toMatchObject({
+      perYear: '7300.00',
+      extras: [{ perYear: '3300.00', isInterestOnly: true, financedAmount: '30000.00' }],
+    });
+    expect(await get('driver-goal')).toMatchObject({
+      ...{ recurringBills: '900.00', monthlyBills: '900.00', vehicleBills: [] },
+    });
+    // Sem a desvalorização, a parcela inteira é o custo do veículo.
+    expect(await save(extras)).toMatchObject({
+      perYear: '10800.00',
+      extras: [{ isInterestOnly: false }],
+    });
   });
 });
 

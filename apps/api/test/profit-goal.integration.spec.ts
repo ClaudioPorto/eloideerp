@@ -125,6 +125,28 @@ describe('lucro desejado', () => {
     expect(Number(inside.vehicles[0]!.costPerKm)).toBeCloseTo(cost, 5);
   });
 
+  it('a conta fixa que veio do veículo não conta de novo', async () => {
+    const { send, setGoal, bill, vehicle, salary } = await company();
+    await salary();
+    const bills = (goal: Goal) => goal.companyCosts;
+    await bill('Internet', '200');
+    const id = await vehicle({
+      extras: [
+        {
+          ...{ name: 'Garagem', amount: '300', period: 'MONTH' },
+          bill: { nextDueDate: todayInBrazil(), installments: null },
+        },
+      ],
+    });
+    const active = await setGoal({ profitPercent: '30' });
+    expect(bills(active)).toMatchObject({ bills: '200.00' });
+    // R$ 300,00 por mês em 2.000 km.
+    expect(active.vehicles[0]).toMatchObject({ vehicleCostPerKm: '0.85' });
+    // Com o veículo arquivado, a conta que continua é da empresa.
+    await send('patch', `vehicles/${id}`, { archived: true });
+    expect(bills(await setGoal({ profitPercent: '30' }))).toMatchObject({ bills: '500.00' });
+  });
+
   it('sugere o preço de cada item vendido, com o lucro dele ou o da empresa', async () => {
     const { send, setGoal, goal, product, vehicle } = await company();
     const usual = await product({ cost: '10' });

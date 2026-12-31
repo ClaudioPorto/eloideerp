@@ -34,6 +34,7 @@ import { QuotesService } from './quotes/quotes.service.ts';
 import { TeamCostsController } from './team-costs/team-costs.controller.ts';
 import { TeamCostsService } from './team-costs/team-costs.service.ts';
 import { VehiclesController } from './vehicles/vehicles.controller.ts';
+import { VehicleBillsService } from './vehicles/vehicle-bills.service.ts';
 import { VehiclesService } from './vehicles/vehicles.service.ts';
 
 @Module({
@@ -73,6 +74,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     StockService,
     TeamCostsService,
     HourlyRateService,
+    VehicleBillsService,
     VehiclesService,
   ],
 })

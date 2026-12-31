@@ -7,6 +7,13 @@ import { fields, MAX_TEXT, NamedReference } from '../entries/entry.dto.ts';
 import { dueDateAfter } from '../titles/installments.ts';
 import type { NewRecurringTitle } from './recurring-titles.service.ts';
 
+// Uma data muito antiga criaria, de uma vez, um título para cada mês desde então.
+export const startDateSchema = (message: string) =>
+  z.iso.date(message).refine((date) => {
+    const today = todayInBrazil();
+    return date >= dueDateAfter(today, -12) && date <= dueDateAfter(today, 12);
+  }, message);
+
 const START_MESSAGE = 'Informe a primeira data, de um ano atrás até daqui a um ano.';
 
 export const newRecurringTitleSchema: z.ZodType<NewRecurringTitle> = z.object(
@@ -15,11 +22,7 @@ export const newRecurringTitleSchema: z.ZodType<NewRecurringTitle> = z.object(
     categoryId: fields.categoryId,
     amount: fields.amount,
     description: fields.description,
-    // Uma data muito antiga criaria, de uma vez, um título para cada mês desde então.
-    startDate: z.iso.date(START_MESSAGE).refine((date) => {
-      const today = todayInBrazil();
-      return date >= dueDateAfter(today, -12) && date <= dueDateAfter(today, 12);
-    }, START_MESSAGE),
+    startDate: startDateSchema(START_MESSAGE),
     contactId: fields.contactId,
     cardId: z.uuid('Escolha o cartão.').nullable().default(null),
   },
@@ -78,6 +81,17 @@ export class NewRecurringTitleRequest extends RecurringTitleData {
   cardId?: string | null;
 }
 
+export class InstallmentProgress {
+  @ApiProperty({ example: 48, description: 'Todas, com as já pagas' })
+  total!: number;
+
+  @ApiProperty({ example: 12, description: 'Até a primeira sem pagamento' })
+  paid!: number;
+
+  @ApiProperty({ format: 'date', description: 'Vencimento da última' })
+  lastDueDate!: string;
+}
+
 export class RecurringTitleResponse extends RecurringTitleData {
   @ApiProperty({ enum: FinancialCategoryKind })
   kind!: FinancialCategoryKind;
@@ -87,6 +101,20 @@ export class RecurringTitleResponse extends RecurringTitleData {
 
   @ApiProperty()
   ended!: boolean;
+
+  @ApiProperty({
+    type: InstallmentProgress,
+    nullable: true,
+    description: 'Nulo se repete sem limite',
+  })
+  installments!: InstallmentProgress | null;
+
+  @ApiProperty({
+    type: NamedReference,
+    nullable: true,
+    description: 'Veículo de onde veio a conta',
+  })
+  vehicle!: NamedReference | null;
 
   @ApiProperty({ type: NamedReference })
   category!: NamedReference;

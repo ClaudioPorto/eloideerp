@@ -14,7 +14,7 @@ interface RecurringActionsProps {
 }
 
 export function RecurringActions({ companyId, recurring }: RecurringActionsProps) {
-  const { id, amount, description, nextDate, card } = recurring;
+  const { id, amount, description, nextDate, card, vehicle } = recurring;
   const place = card ? 'Cartões' : 'A pagar e a receber';
   return (
     <>
@@ -47,7 +47,8 @@ export function RecurringActions({ companyId, recurring }: RecurringActionsProps
       >
         <p>
           Os próximos meses não aparecem mais. O que já venceu e não foi pago continua em aberto.
-          Não pode ser desfeito.
+          {vehicle && ` Ela também sai dos custos do ano de ${vehicle.name}.`} Não pode ser
+          desfeito.
         </p>
       </InlineForm>
     </>

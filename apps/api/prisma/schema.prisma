@@ -1098,32 +1098,37 @@ model QuoteItem {
 
 /// Conta fixa: um valor que se repete todo mês. Cada mês vira um título, criado um pouco antes.
 model RecurringTitle {
-  tenantId    String                @map("tenant_id") @db.Uuid
+  tenantId     String                @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique a conta fixa.
-  id          String                @db.Uuid
-  companyId   String                @map("company_id") @db.Uuid
-  categoryId  String                @map("category_id") @db.Uuid
+  id           String                @db.Uuid
+  companyId    String                @map("company_id") @db.Uuid
+  categoryId   String                @map("category_id") @db.Uuid
   /// Igual ao tipo da categoria.
-  kind        FinancialCategoryKind
+  kind         FinancialCategoryKind
   /// Vale para os títulos ainda não criados.
-  amount      Decimal               @db.Decimal(15, 2)
-  description String
+  amount       Decimal               @db.Decimal(15, 2)
+  description  String
   /// Primeiro vencimento ou, no cartão, a primeira compra. O dia se repete nos outros meses.
-  startDate   DateTime              @map("start_date") @db.Date
+  startDate    DateTime              @map("start_date") @db.Date
   /// Data do próximo título a criar.
-  nextDate    DateTime              @map("next_date") @db.Date
-  contactId   String?               @map("contact_id") @db.Uuid
-  cardId      String?               @map("card_id") @db.Uuid
+  nextDate     DateTime              @map("next_date") @db.Date
+  contactId    String?               @map("contact_id") @db.Uuid
+  cardId       String?               @map("card_id") @db.Uuid
+  /// Total de parcelas, com as pagas antes do cadastro. Nulo repete sem limite.
+  installments Int?                  @db.SmallInt
+  /// Data da última parcela.
+  lastDate     DateTime?             @map("last_date") @db.Date
   /// Depois de encerrada, não cria mais títulos.
-  endedAt     DateTime?             @map("ended_at") @db.Timestamptz(3)
-  createdBy   String                @map("created_by") @db.Uuid
-  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  category    FinancialCategory     @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "recurring_title_category_fkey")
-  contact     Person?               @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_contact_fkey")
-  card        CreditCard?           @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_card_fkey")
-  author      User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  titles      FinancialTitle[]
-  ownerPay    OwnerPay?
+  endedAt      DateTime?             @map("ended_at") @db.Timestamptz(3)
+  createdBy    String                @map("created_by") @db.Uuid
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  category     FinancialCategory     @relation(fields: [tenantId, companyId, categoryId, kind], references: [tenantId, companyId, id, kind], onDelete: Restrict, map: "recurring_title_category_fkey")
+  contact      Person?               @relation(fields: [tenantId, companyId, contactId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_contact_fkey")
+  card         CreditCard?           @relation(fields: [tenantId, companyId, cardId], references: [tenantId, companyId, id], onDelete: Restrict, map: "recurring_title_card_fkey")
+  author       User                  @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  titles       FinancialTitle[]
+  ownerPay     OwnerPay?
+  vehicleCost  VehicleExtraCost?
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1782,17 +1787,23 @@ enum VehicleCostPeriod {
 
 /// Conta do veículo sem campo próprio: financiamento, salário e encargos, garagem.
 model VehicleExtraCost {
-  tenantId  String            @map("tenant_id") @db.Uuid
-  vehicleId String            @map("vehicle_id") @db.Uuid
-  position  Int
-  companyId String            @map("company_id") @db.Uuid
-  name      String
-  amount    Decimal           @db.Decimal(15, 2)
+  tenantId         String            @map("tenant_id") @db.Uuid
+  vehicleId        String            @map("vehicle_id") @db.Uuid
+  position         Int
+  companyId        String            @map("company_id") @db.Uuid
+  name             String
+  amount           Decimal           @db.Decimal(15, 2)
   /// De quanto em quanto tempo se paga o valor.
-  period    VehicleCostPeriod
-  vehicle   Vehicle           @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_extra_cost_vehicle_fkey")
+  period           VehicleCostPeriod
+  vehicle          Vehicle           @relation(fields: [tenantId, companyId, vehicleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_extra_cost_vehicle_fkey")
+  /// A conta fixa que a paga. O valor e as datas em vigor são os dela.
+  recurringTitleId String?           @map("recurring_title_id") @db.Uuid
+  /// Quanto foi financiado. A diferença para a soma das parcelas são os juros.
+  financedAmount   Decimal?          @map("financed_amount") @db.Decimal(15, 2)
+  recurringTitle   RecurringTitle?   @relation(fields: [tenantId, companyId, recurringTitleId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_extra_cost_recurring_title_fkey")
 
   @@id([tenantId, vehicleId, position])
+  @@unique([tenantId, companyId, recurringTitleId])
   @@map("vehicle_extra_cost")
   @@schema("public")
 }

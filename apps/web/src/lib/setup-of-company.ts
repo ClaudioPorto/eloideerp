@@ -42,6 +42,7 @@ export async function loadSetup(
     cards: [...cards],
     categories: [...categories],
     revenueCategories: revenue?.categories ?? [],
-    recurring: [...recurring],
+    // As do veículo são de outra etapa.
+    recurring: recurring.filter(({ vehicle }) => !vehicle),
   };
 }
