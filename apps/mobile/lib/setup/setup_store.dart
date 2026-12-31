@@ -85,10 +85,10 @@ class SetupApi {
       'hasFinancial': hasFinancial,
       'hasFiscal': hasFiscal,
       'revenueCategories': answers['revenue']?['categories'],
-      // O salário do dono aparece na etapa dele.
+      // O salário do dono e as contas do veículo aparecem nas etapas deles.
       'recurring': [
         for (final item in (answers['recurring'] as List? ?? const []).cast<Json>())
-          if (item['id'] != salaryTitle) item,
+          if (item['id'] != salaryTitle && item['vehicle'] == null) item,
       ],
     });
   }

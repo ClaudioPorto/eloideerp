@@ -215,7 +215,7 @@ describe('sugestões', () => {
     expect(left).toContain('DAS do MEI');
     const reserved = suggestedBills(DRIVER, [], { hasDas: true }).map(({ name }) => name);
     expect(reserved).not.toContain('DAS do MEI');
-    expect(left).toContain('Parcela ou aluguel do veículo');
+    expect(left).toContain('Aluguel do veículo');
     const categories = [
       category('Corridas', 'INCOME'),
       category('Antiga', 'EXPENSE', true),

@@ -130,7 +130,18 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   await row('Conta 1').getByLabel('O que é?').selectOption('Salário');
   await expect(row('Conta 1')).toContainText('SalárioR$ 3.000,00');
   await expect(row('Conta 1')).toContainText('R$ 272,73');
+  // O financiamento já começou: o sistema segue da próxima parcela.
+  await page.getByRole('button', { name: 'Adicionar conta' }).click();
+  await row('Conta 2').getByLabel('Valor da parcela').fill('900');
+  await row('Conta 2').getByLabel('Vencimento da próxima parcela').fill(todayInBrazil());
+  await row('Conta 2').getByLabel('Total de parcelas').fill('48');
+  await row('Conta 2').getByLabel('Parcelas já pagas').fill('48');
   await expectAccessible(page);
+  await save(page);
+  await expect(problem(page, 'precisam ser menos que o total')).toBeVisible();
+  await row('Conta 2').getByLabel('Parcelas já pagas').fill('12');
+  await expect(row('Conta 2')).toContainText('A próxima é a parcela 13 de 48');
+  await expect(row('Conta 2')).toContainText('Falta pagar R$ 32.400,00');
   await save(page);
 
   await expect(title(page)).toHaveText('Onde fica o dinheiro da empresa?');
@@ -173,12 +184,12 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
 
   await expect(title(page)).toHaveText('Confira e salve');
   await expect(page.getByRole('main').getByText('Falta', { exact: true })).toHaveCount(0);
-  // R$ 190 de contas, R$ 333,33 do veículo, R$ 636,37 de encargos e R$ 3.000, em 20 dias. O DAS não
+  // R$ 190 de contas, R$ 900 da parcela, R$ 333,33 do veículo, R$ 636,37 de encargos e R$ 3.000, em 20 dias. O DAS não
   // entra duas vezes. Os 150 km do dia custam mais R$ 84,75.
   const goal = page.getByRole('region', { name: 'Sua meta do dia' });
-  await expect(goal).toContainText('R$ 4.159,70');
-  await expect(goal).toContainText('R$ 207,98');
-  await expect(goal).toContainText('R$ 292,7');
+  await expect(goal).toContainText('R$ 5.059,70');
+  await expect(goal).toContainText('R$ 252,98');
+  await expect(goal).toContainText('R$ 337,7');
   await expectAccessible(page);
 
   // Até aqui, nada foi salvo, e recarregar não perde o que foi preenchido.
@@ -204,8 +215,8 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   await expect(title(page)).toHaveText('Tudo pronto para começar');
   expect(await memberships()).toHaveLength(1);
   // A conta da API é a mesma que a pessoa conferiu.
-  await expect(goal).toContainText('R$ 4.159,70');
-  await expect(goal).toContainText('R$ 207,98');
+  await expect(goal).toContainText('R$ 5.059,70');
+  await expect(goal).toContainText('R$ 252,98');
   await expect(page.getByRole('main').getByText('Falta', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Baixe o app oMotora' })).toBeVisible();
   await expectAccessible(page);
@@ -236,7 +247,7 @@ test('motorista de aplicativo: preenche tudo, confere e só então salva', async
   await page.goto('/fiscal');
   await expect(page.getByRole('button', { name: 'Mudar classificação de Corridas' })).toBeVisible();
   await page.goto(`/vendas/turnos?mes=${todayInBrazil().slice(0, 7)}`);
-  await expect(page.getByRole('region', { name: 'Meta' })).toContainText('R$ 207,98');
+  await expect(page.getByRole('region', { name: 'Meta' })).toContainText('R$ 252,98');
 });
 
 test('salão de beleza: sem veículo e com o que pulou no resumo', async ({ page }) => {

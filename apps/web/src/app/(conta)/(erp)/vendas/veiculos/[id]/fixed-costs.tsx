@@ -8,11 +8,13 @@ import { ChargeList } from '../../../../../../components/charge-list';
 import { AddForm } from '../../../../../../components/add-form';
 import { secondaryButtonClass } from '../../../../../../components/ui';
 import type { ActionResult } from '../../../../../../lib/api-client';
+import { isDay } from '../../../../../../lib/dates';
 import { parseReais } from '../../../../../../lib/money';
 import { typedAmount } from '../../../../../../lib/quote';
 import { changeVehicle } from '../../../../../../lib/sales-client';
 import type { ExtraCost, OwnerPay, Vehicle, YearlyCosts } from '../../../../../../lib/session';
 import { USUAL_DAYS, yearlyKmOf } from '../../../../../../lib/salary';
+import { planText } from '../../../../../../lib/vehicle-bills';
 import { formatKm, parseKm } from '../../../../../../lib/vehicles';
 import { invalid } from '../vehicle-forms';
 
@@ -73,7 +75,7 @@ type Kind = 'FINANCING' | 'SALARY' | 'OTHER';
 const KINDS: Record<Kind, { name: string; hint: string }> = {
   FINANCING: {
     name: 'Financiamento',
-    hint: 'Se preencher também a perda de valor, aqui embaixo, informe só os juros: a parcela inteira contaria o preço do veículo duas vezes.',
+    hint: 'As parcelas que faltam viram contas a pagar, uma por mês, até a última.',
   },
   SALARY: {
     name: 'Salário',
@@ -89,17 +91,49 @@ const PERIODS: Record<ExtraCost['period'], string> = { MONTH: 'Por mês', YEAR: 
 
 /** Lê as contas extras, na ordem da tela. Em texto, o que a pessoa precisa corrigir. */
 function readExtras(data: FormData): ExtraCost[] | string {
-  const all = (name: string) => data.getAll(name).map(String);
-  const [names, amounts, periods] = [all('extraName'), all('extraAmount'), all('extraPeriod')];
   const extras: ExtraCost[] = [];
-  for (const [index, name] of names.entries()) {
-    const amount = parseReais(amounts[index]!);
+  for (const key of data.getAll('extraKey').map(String)) {
+    const field = (name: string) => text(data, `${name}-${key}`).trim();
+    const name = field('extraName');
+    const amount = parseReais(field('extraAmount'));
     if (amount === null || Number(amount) === 0) {
       return `Confira o valor de “${name}”: informe em reais, como 900,00.`;
     }
-    extras.push({ name, amount, period: periods[index] as ExtraCost['period'] });
+    const period = field('extraPeriod') as ExtraCost['period'];
+    if (period === 'YEAR') {
+      extras.push({ name, amount, period, bill: null });
+      continue;
+    }
+    const nextDueDate = field('extraNextDueDate');
+    if (!isDay(nextDueDate)) return `Informe o próximo vencimento de “${name}”.`;
+    const isFinancing = data.has(`extraTotal-${key}`);
+    const plan = isFinancing ? readPlan(field('extraTotal'), field('extraPaid')) : null;
+    if (typeof plan === 'string') return plan;
+    const typed = field('extraFinanced');
+    const financedAmount = typed ? parseReais(typed) : null;
+    if (typed && (financedAmount === null || Number(financedAmount) === 0)) {
+      return 'Confira quanto financiou: informe em reais, como 30.000,00, ou deixe em branco.';
+    }
+    const recurringTitleId = field('extraRecurringTitleId');
+    extras.push({
+      ...{ name, amount, period, financedAmount },
+      bill: { ...(recurringTitleId && { recurringTitleId }), nextDueDate, installments: plan },
+    });
   }
   return extras;
+}
+
+/** Quantas parcelas são e quantas já foram pagas. Em texto, o que a pessoa precisa corrigir. */
+function readPlan(typedTotal: string, typedPaid: string) {
+  const [total, paid] = [typedTotal, typedPaid].map((typed) =>
+    /^\d{1,3}$/.test(typed) ? Number(typed) : null,
+  ) as [number | null, number | null];
+  if (!total) return 'Informe quantas parcelas são no total, como 48.';
+  if (paid === null) return 'Informe quantas parcelas já pagou. Se nenhuma, informe 0.';
+  if (paid >= total) {
+    return 'As parcelas já pagas precisam ser menos que o total. Se já quitou, tire a conta.';
+  }
+  return { total, paid };
 }
 
 /** Informa, muda ou tira o que o veículo custa por ano. */
@@ -135,7 +169,10 @@ export function FixedCostsActions(props: FixedCostsProps) {
         submitLabel="Confirmar"
         submit={() => changeVehicle(companyId, vehicle.id, { fixedCosts: null })}
       >
-        <p>Saem do custo por km. O que já foi vendido não muda.</p>
+        <p>
+          Saem do custo por km. O que já foi vendido não muda. As contas de todo mês do veículo
+          param de repetir, e o que já venceu e não foi pago continua em aberto.
+        </p>
       </InlineForm>
     </div>
   );
@@ -244,10 +281,14 @@ function ExtraFields({ extras, hasSalary, pay }: ExtraFieldsProps) {
   return (
     <fieldset className="flex min-w-0 flex-col gap-3">
       <legend className="mb-1 font-medium">Outras contas</legend>
-      <p className="text-sm">Financiamento, o seu salário, garagem e outras.</p>
+      <p className="text-sm">
+        Financiamento, o seu salário, garagem e outras. As de todo mês entram nas suas contas fixas:
+        se já cadastrou alguma delas lá, não repita aqui.
+      </p>
       {rows.map(({ key, kind, extra }, index) => (
         <ExtraField
           key={key}
+          rowKey={key}
           position={index + 1}
           extra={extra}
           kind={kind}
@@ -273,6 +314,7 @@ function ExtraFields({ extras, hasSalary, pay }: ExtraFieldsProps) {
 }
 
 interface ExtraFieldProps {
+  rowKey: number;
   position: number;
   extra: ExtraCost | undefined;
   kind: Kind;
@@ -281,7 +323,8 @@ interface ExtraFieldProps {
   onRemove: () => void;
 }
 
-function ExtraField({ position, extra, kind, pay, onKind, onRemove }: ExtraFieldProps) {
+function ExtraField(props: ExtraFieldProps) {
+  const { rowKey, position, extra, kind, pay, onKind, onRemove } = props;
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4">
       <legend className="px-1 text-sm font-medium">Conta {position}</legend>
@@ -303,7 +346,7 @@ function ExtraField({ position, extra, kind, pay, onKind, onRemove }: ExtraField
           )}
         </>
       ) : (
-        <AmountFields kind={kind} extra={extra} />
+        <AmountFields key={kind} rowKey={rowKey} kind={kind} extra={extra} />
       )}
       <button
         type="button"
@@ -318,34 +361,116 @@ function ExtraField({ position, extra, kind, pay, onKind, onRemove }: ExtraField
   );
 }
 
-const AmountFields = ({ kind, extra }: { kind: Kind; extra: ExtraCost | undefined }) => (
-  <>
-    {kind === 'OTHER' ? (
-      <Field
-        label="Nome da conta"
-        name="extraName"
-        autoComplete="off"
-        maxLength={60}
-        defaultValue={extra?.name}
-      />
-    ) : (
-      <input type="hidden" name="extraName" value={KINDS[kind].name} />
-    )}
-    <div className="grid grid-cols-2 gap-3">
-      <Field
-        label="Valor (R$)"
-        name="extraAmount"
-        inputMode="decimal"
-        autoComplete="off"
-        maxLength={24}
-        defaultValue={extra ? typedAmount(extra.amount) : ''}
-      />
-      <SelectField
-        label="Período"
-        name="extraPeriod"
-        options={PERIODS}
-        defaultValue={extra?.period ?? 'MONTH'}
-      />
-    </div>
-  </>
-);
+interface AmountFieldsProps {
+  rowKey: number;
+  kind: Kind;
+  extra: ExtraCost | undefined;
+}
+
+/** O valor e o vencimento. O financiamento tem parcelas; as outras repetem sem limite. */
+function AmountFields({ rowKey, kind, extra }: AmountFieldsProps) {
+  const isFinancing = kind === 'FINANCING';
+  const bill = extra?.bill;
+  const [amount, setAmount] = useState(extra ? typedAmount(extra.amount) : '');
+  const [period, setPeriod] = useState(isFinancing ? 'MONTH' : (extra?.period ?? 'MONTH'));
+  const [nextDueDate, setNextDueDate] = useState(bill?.nextDueDate ?? '');
+  const [total, setTotal] = useState(String(bill?.installments?.total ?? ''));
+  const [paid, setPaid] = useState(String(bill?.installments?.paid ?? ''));
+  const plan = isFinancing ? readPlan(total.trim(), paid.trim()) : null;
+  const summary = typeof plan === 'string' ? null : planText(nextDueDate, parseReais(amount), plan);
+  const name = (field: string) => `${field}-${rowKey}`;
+  const count = { inputMode: 'numeric', autoComplete: 'off', maxLength: 3 } as const;
+  return (
+    <>
+      <input type="hidden" name="extraKey" value={rowKey} />
+      {bill?.recurringTitleId && (
+        <input type="hidden" name={name('extraRecurringTitleId')} value={bill.recurringTitleId} />
+      )}
+      {isFinancing ? (
+        <>
+          <input type="hidden" name={name('extraName')} value={KINDS.FINANCING.name} />
+          <input type="hidden" name={name('extraPeriod')} value="MONTH" />
+        </>
+      ) : (
+        <Field
+          label="Nome da conta"
+          name={name('extraName')}
+          autoComplete="off"
+          maxLength={60}
+          defaultValue={extra?.name}
+        />
+      )}
+      <div className="grid grid-cols-2 items-end gap-3">
+        <Field
+          label={isFinancing ? 'Valor da parcela (R$)' : 'Valor (R$)'}
+          name={name('extraAmount')}
+          inputMode="decimal"
+          autoComplete="off"
+          maxLength={24}
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        {!isFinancing && (
+          <SelectField
+            label="Período"
+            name={name('extraPeriod')}
+            options={PERIODS}
+            value={period}
+            onChange={(event) => setPeriod(event.target.value as ExtraCost['period'])}
+          />
+        )}
+        {isFinancing && (
+          <>
+            <Field
+              label="Vencimento da próxima parcela"
+              name={name('extraNextDueDate')}
+              type="date"
+              value={nextDueDate}
+              onChange={(event) => setNextDueDate(event.target.value)}
+            />
+            <Field
+              label="Total de parcelas"
+              name={name('extraTotal')}
+              value={total}
+              onChange={(event) => setTotal(event.target.value)}
+              {...count}
+            />
+            <Field
+              label="Parcelas já pagas"
+              name={name('extraPaid')}
+              value={paid}
+              onChange={(event) => setPaid(event.target.value)}
+              {...count}
+            />
+          </>
+        )}
+      </div>
+      {!isFinancing && period === 'MONTH' && (
+        <Field
+          label="Próximo vencimento"
+          name={name('extraNextDueDate')}
+          type="date"
+          value={nextDueDate}
+          onChange={(event) => setNextDueDate(event.target.value)}
+        />
+      )}
+      {isFinancing && (
+        <Field
+          label="Quanto financiou, se souber (R$)"
+          name={name('extraFinanced')}
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          maxLength={24}
+          defaultValue={extra?.financedAmount ? typedAmount(extra.financedAmount) : ''}
+          hint="Está no contrato. Se preencher também a perda de valor, aqui embaixo, o custo por km conta só os juros, e não o preço do veículo duas vezes."
+        />
+      )}
+      {period === 'MONTH' && (
+        <p aria-live="polite" className="text-sm font-medium">
+          {summary}
+        </p>
+      )}
+    </>
+  );
+}
