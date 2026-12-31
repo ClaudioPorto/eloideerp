@@ -149,7 +149,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             const SizedBox(height: 16),
             GoalCard(
               goal: goal,
-              leftover: totalOf(workday, (shift) => shift.leftover),
+              workday: workday,
               onEdit: () => _open((workspace) => GoalScreen(workspace: workspace, goal: goal)),
             ),
           ],

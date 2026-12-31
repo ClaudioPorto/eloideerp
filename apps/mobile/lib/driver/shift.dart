@@ -1,5 +1,6 @@
 import '../api/models.dart';
 import '../format.dart';
+import '../stock.dart';
 import '../vehicles.dart';
 
 /// Depois de tantas horas, é provável que a pessoa tenha esquecido de fechar o turno.
@@ -86,10 +87,16 @@ class Shift {
   int get lastOdometer =>
       [startOdometer, for (final trip in trips) ?trip.endOdometer].reduce((a, b) => a > b ? a : b);
 
+  /// Rodados até agora. Com o turno aberto, vão até a última corrida, com os km entre uma e outra.
+  String get drivenSoFar {
+    final panel = '${lastOdometer - startOdometer}';
+    return isOpen && toParts(panel) > toParts(kilometers) ? panel : kilometers;
+  }
+
   bool isForgotten(DateTime now) => isOpen && now.difference(startedAt) > _longShift;
 }
 
-/// Quanto precisa sobrar em cada dia de trabalho. Tudo `null` enquanto não há meta.
+/// Quanto precisa entrar em cada dia de trabalho. Tudo `null` enquanto não há meta.
 class Goal {
   const Goal({
     required this.monthlyIncome,
@@ -97,6 +104,7 @@ class Goal {
     required this.monthlyBills,
     required this.dailyMinimum,
     required this.dailyTarget,
+    this.driving,
   });
 
   Goal.fromJson(Json json)
@@ -106,6 +114,15 @@ class Goal {
         monthlyBills: json['monthlyBills'],
         dailyMinimum: json['dailyMinimum'],
         dailyTarget: json['dailyTarget'],
+        driving: switch (json['driving']) {
+          {
+            'kilometers': final int kilometers,
+            'cost': final String cost,
+            'revenue': final String revenue,
+          } =>
+            (kilometers: kilometers, cost: cost, revenue: revenue),
+          _ => null,
+        },
       );
 
   final String? monthlyIncome;
@@ -114,11 +131,22 @@ class Goal {
   /// Soma das contas fixas de despesa.
   final String monthlyBills;
 
-  /// Só para as contas.
+  /// Quanto precisa sobrar, depois do combustível e do desgaste, só para as contas.
   final String? dailyMinimum;
 
-  /// Para as contas e para a pessoa.
+  /// Quanto precisa sobrar para as contas e para a pessoa.
   final String? dailyTarget;
+
+  /// Os km de um dia, o que eles gastam e quanto faturar para pagar tudo. `null` se falta no
+  /// cadastro o combustível ou os km do dia.
+  final ({int kilometers, String cost, String revenue})? driving;
+}
+
+/// Quanto entrou em cada km. `null` sem km.
+String? averagePerKm(String revenue, String kilometers) {
+  final km = toParts(kilometers);
+  if (km <= BigInt.zero) return null;
+  return fromCents(divideToEven(toCents(revenue) * BigInt.from(1000000), km));
 }
 
 /// Combustível que já vem escolhido: o do último turno do veículo ou, sem ele, o mais usado.
@@ -143,21 +171,22 @@ String? totalOf(Iterable<Shift> shifts, String? Function(Shift shift) value) {
   return values.contains(null) ? null : sumAmounts(values.nonNulls);
 }
 
-/// Como está a meta do dia, em uma frase, e quanto dela já foi feito, de 0 a 1.
+/// Como está a meta do dia, em uma frase, e quanto dela já foi feito, de 0 a 1. Compara o faturado com
+/// quanto faturar ou, sem os km do dia no cadastro, a sobra com quanto precisa sobrar.
 ({String text, double done}) goalProgress({
-  required String leftover,
+  required String made,
   required String minimum,
   required String target,
 }) {
-  final made = toCents(leftover);
+  final value = toCents(made);
   final bills = toCents(minimum);
   final goal = toCents(target);
-  final done = goal <= BigInt.zero ? 1.0 : (made / goal).clamp(0.0, 1.0);
-  String missing(BigInt until) => formatReais(fromCents(until - made));
+  final done = goal <= BigInt.zero ? 1.0 : (value / goal).clamp(0.0, 1.0);
+  String missing(BigInt until) => formatReais(fromCents(until - value));
   return (
-    text: made < bills
+    text: value < bills
         ? 'Faltam ${missing(bills)} para as contas do dia e ${missing(goal)} para a meta.'
-        : made < goal
+        : value < goal
         ? 'As contas do dia estão pagas. Faltam ${missing(goal)} para a meta.'
         : 'Meta do dia batida.',
     done: done,

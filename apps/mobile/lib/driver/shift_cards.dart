@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../format.dart';
 import '../stock.dart';
 import '../theme.dart';
+import '../vehicles.dart';
 import '../widgets/cards.dart';
 import 'shift.dart';
 
@@ -48,19 +49,19 @@ class ShiftResult extends StatelessWidget {
   );
 }
 
-/// O dia comparado com a meta.
+/// O dia comparado com a meta: o que já entrou nas corridas e quanto faturar para pagar tudo.
 class GoalCard extends StatelessWidget {
-  const GoalCard({super.key, required this.goal, required this.leftover, required this.onEdit});
+  const GoalCard({super.key, required this.goal, required this.workday, required this.onEdit});
 
   final Goal goal;
 
-  /// O que sobrou no dia. `null` se falta o custo do veículo.
-  final String? leftover;
+  /// Os turnos do dia de trabalho.
+  final List<Shift> workday;
   final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
-    final Goal(:dailyMinimum, :dailyTarget) = goal;
+    final Goal(:dailyMinimum, :dailyTarget, :driving) = goal;
     if (dailyMinimum == null || dailyTarget == null) {
       return Section(
         title: 'Meta do dia',
@@ -70,35 +71,76 @@ class GoalCard extends StatelessWidget {
         ],
       );
     }
-    final progress = switch (leftover) {
-      final made? => goalProgress(leftover: made, minimum: dailyMinimum, target: dailyTarget),
-      null => null,
-    };
+    final leftover = totalOf(workday, (shift) => shift.leftover);
+    final edit = TextButton(onPressed: onEdit, child: const Text('Mudar a meta'));
+    if (driving == null) {
+      return Section(
+        title: 'Meta do dia',
+        note:
+            'Conta o que sobra depois do combustível e do desgaste do veículo. Para ver quanto '
+            'faturar, informe no veículo o combustível e quantos km roda por dia.',
+        children: [
+          if (leftover != null) ...[
+            ..._progress(goalProgress(made: leftover, minimum: dailyMinimum, target: dailyTarget)),
+            Amount('Sobrou até agora', leftover, strong: true),
+          ],
+          Amount('Precisa sobrar, só para as contas', dailyMinimum),
+          Amount('Precisa sobrar, com o seu salário', dailyTarget),
+          edit,
+        ],
+      );
+    }
+    final (:kilometers, :cost, :revenue) = driving;
+    final made = sumAmounts(workday.map((shift) => shift.revenue));
+    final minimum = sumAmounts([dailyMinimum, cost]);
+    final progress = goalProgress(made: made, minimum: minimum, target: revenue);
+    final average = averagePerKm(
+      made,
+      workday.map((shift) => shift.drivenSoFar).fold('0', addQuantities),
+    );
+    // Quem rodou mais que o previsto gastou mais, e a meta do dia pode não pagar tudo.
+    final missing = leftover == null || toCents(made) < toCents(revenue)
+        ? BigInt.zero
+        : toCents(dailyTarget) - toCents(leftover);
     return Section(
       title: 'Meta do dia',
-      note: progress == null
-          ? _noCost
-          : 'Conta o que sobra depois do combustível e do desgaste do veículo.',
+      note:
+          'O faturado soma as corridas registradas. A meta paga as contas, o seu salário, o '
+          'combustível e o desgaste de ${formatKm(kilometers)}. A média conta também os km sem '
+          'passageiro e, com o turno aberto, vai até a última corrida.',
       children: [
-        if (progress case (:final text, :final done)) ...[
-          Text(text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-          ExcludeSemantics(
-            child: LinearProgressIndicator(
-              value: done,
-              minHeight: 10,
-              borderRadius: BorderRadius.circular(5),
-              color: Brand.sucesso,
-              backgroundColor: Brand.areia,
-            ),
-          ),
-          Amount('Sobrou até agora', leftover!, strong: true),
-        ],
-        Amount('Só para as contas', dailyMinimum),
-        Amount('Meta', dailyTarget),
-        TextButton(onPressed: onEdit, child: const Text('Mudar a meta')),
+        ..._progress(
+          missing > BigInt.zero
+              ? (
+                  text:
+                      'Você faturou a meta, mas rodou mais que o previsto. Faltam '
+                      '${formatReais(fromCents(missing))} para pagar tudo.',
+                  done: progress.done,
+                )
+              : progress,
+        ),
+        Amount('Já faturado', made, strong: true),
+        Amount('Meta: faturar no dia', revenue, strong: true),
+        if (average != null) Amount('Média por km já faturada', average),
+        Amount('Meta por km', averagePerKm(revenue, '$kilometers')!),
+        Amount('Só para as contas, sem o seu salário', minimum),
+        edit,
       ],
     );
   }
+
+  List<Widget> _progress(({String text, double done}) progress) => [
+    Text(progress.text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+    ExcludeSemantics(
+      child: LinearProgressIndicator(
+        value: progress.done,
+        minHeight: 10,
+        borderRadius: BorderRadius.circular(5),
+        color: Brand.sucesso,
+        backgroundColor: Brand.areia,
+      ),
+    ),
+  ];
 }
 
 class TripRow extends StatelessWidget {

@@ -25,7 +25,7 @@ import { PanelRow } from '../../../../../components/panel-row';
 import { ProfitPanel } from '../../../../../components/profit-panel';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
-import { TotalBox } from '../../../../../components/summary';
+import { SummaryList, TotalBox } from '../../../../../components/summary';
 import { Toolbar } from '../../../../../components/toolbar';
 import { linkClass } from '../../../../../components/ui';
 import {
@@ -41,6 +41,7 @@ import {
   dayStatus,
   type DayStatus,
   type DrivingGroup,
+  type DrivingTotals,
   groupShifts,
   receivedPerKm,
   splitAmongBills,
@@ -48,7 +49,7 @@ import {
   totalsOf,
   weekOf,
 } from '../../../../../lib/driving';
-import { formatReais, sumAmounts } from '../../../../../lib/money';
+import { formatReais, sumAmounts, toAmount, toCents } from '../../../../../lib/money';
 import {
   type Company,
   type DriverGoal,
@@ -109,6 +110,7 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
   const open = found.filter(({ status }) => status === 'OPEN');
   const days = groupShifts(shifts, dayOf);
   const total = totalsOf(shifts);
+  const perKm = receivedPerKm(shifts.filter(({ status }) => status === 'CLOSED'));
   return (
     <>
       <Toolbar title={formatMonth(month)}>
@@ -174,7 +176,8 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
             hoursPerDay={profit?.hoursPerDay ?? null}
             owner={ownerDefaults(company, record)}
             days={days.length}
-            leftover={shifts.length > 0 ? total.leftover : null}
+            total={shifts.length > 0 ? total : null}
+            perKm={perKm}
           />
         </Panel>
         <Panel
@@ -185,13 +188,7 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
           <Split leftover={total.leftover} titles={titles} />
         </Panel>
       </PanelRow>
-      {profit && (
-        <ProfitPanel
-          company={company}
-          goal={profit}
-          received={receivedPerKm(shifts.filter(({ status }) => status === 'CLOSED'))}
-        />
-      )}
+      {profit && <ProfitPanel company={company} goal={profit} received={perKm} />}
       {shifts.length > 0 && <Reports shifts={shifts} days={days} goal={goal} />}
       <ShiftList shifts={shifts} month={month} />
     </>
@@ -214,12 +211,14 @@ interface GoalProps {
   hoursPerDay: string | null;
   owner: OwnerDefaults | null;
   days: number;
-  /** Nulo se não houve turno ou falta o combustível. */
-  leftover: string | null;
+  /** Nulo se não houve turno. */
+  total: DrivingTotals | null;
+  /** Média já faturada, dos turnos fechados. */
+  perKm: string | null;
 }
 
-function Goal({ company, goal, hoursPerDay, owner, days, leftover }: GoalProps) {
-  const { monthlyIncome, daysPerMonth, monthlyBills, dailyMinimum, dailyTarget } = goal;
+function Goal({ company, goal, hoursPerDay, owner, days, total, perKm }: GoalProps) {
+  const { monthlyIncome, monthlyBills, dailyMinimum, dailyTarget } = goal;
   if (monthlyIncome === null || dailyMinimum === null || dailyTarget === null) {
     return (
       <>
@@ -235,13 +234,41 @@ function Goal({ company, goal, hoursPerDay, owner, days, leftover }: GoalProps) 
   return (
     <>
       <GoalSummary goal={goal} hoursPerDay={hoursPerDay} />
-      {leftover !== null && (
-        <Progress done={leftover} total={target}>
-          Já sobrou {shareOf(Math.max(Number(leftover), 0), Number(target)) || '100%'} do total para
-          pagar no mês, em {days} de {daysPerMonth} dias de trabalho.
-        </Progress>
+      {total && (
+        <MonthProgress goal={goal} target={target} total={total} days={days} perKm={perKm} />
       )}
       <GoalForm companyId={company.id} goal={goal} owner={owner} />
+    </>
+  );
+}
+
+interface MonthProgressProps extends Pick<GoalProps, 'goal' | 'days' | 'perKm'> {
+  /** O que precisa sobrar no mês. */
+  target: string;
+  total: DrivingTotals;
+}
+
+/** Quanto do mês já foi faturado. Sem os km do dia no cadastro, quanto já sobrou. */
+function MonthProgress({ goal, target, total, days, perKm }: MonthProgressProps) {
+  const { driving, daysPerMonth } = goal;
+  const worked = `em ${days} de ${daysPerMonth} dias de trabalho`;
+  if (!driving) {
+    return (
+      total.leftover !== null && (
+        <Progress done={total.leftover} total={target}>
+          Já sobrou {shareOf(Math.max(Number(total.leftover), 0), Number(target)) || '100%'} do
+          total para pagar no mês, {worked}.
+        </Progress>
+      )
+    );
+  }
+  const month = toAmount(toCents(driving.revenue) * BigInt(daysPerMonth!));
+  return (
+    <>
+      <Progress done={total.revenue} total={month}>
+        Já faturou {formatReais(total.revenue)} de {formatReais(month)}, {worked}.
+      </Progress>
+      {perKm && <SummaryList items={[['Média por km já faturada', formatReais(perKm)]]} />}
     </>
   );
 }
@@ -331,29 +358,25 @@ interface ReportsProps {
 
 /** Os mesmos turnos por dia, por semana e por veículo. */
 function Reports({ shifts, days, goal }: ReportsProps) {
-  const { dailyTarget } = goal;
+  const { dailyTarget, driving } = goal;
   const weeks = groupShifts(shifts, (shift) => weekOf(dayOf(shift)));
   const names = new Map(shifts.map(({ vehicle }) => [vehicle.id, vehicle.name]));
   const vehicles = groupShifts(shifts, ({ vehicle }) => vehicle.id).sort(
     (a, b) => Number(b.revenue) - Number(a.revenue),
   );
-  // Um dia sem custo conhecido não tem sobra para desenhar.
-  const known = days.filter(({ leftover }) => leftover !== null);
   return (
     <>
       <PanelRow layout="pair">
-        <Panel icon={ChartColumn} title="Sobra de cada dia">
-          {known.length > 0 ? (
-            <DayChart
-              days={known.map(({ key }) => key)}
-              bars={{ label: 'Sobrou', values: known.map(({ leftover }) => leftover!) }}
-              line={
-                dailyTarget === null ? undefined : { label: 'Precisa sobrar', value: dailyTarget }
-              }
-            />
-          ) : (
-            <p>Aparece quando der para saber quanto sobrou.</p>
-          )}
+        <Panel icon={ChartColumn} title="Faturado em cada dia">
+          <DayChart
+            days={days.map(({ key }) => key)}
+            bars={{ label: 'Faturado', values: days.map(({ revenue }) => revenue) }}
+            line={
+              driving && dailyTarget !== null
+                ? { label: 'Meta do dia', value: driving.revenue }
+                : undefined
+            }
+          />
         </Panel>
         <Panel icon={CalendarDays} title="Por semana">
           <GroupTable
@@ -375,8 +398,9 @@ function Reports({ shifts, days, goal }: ReportsProps) {
         </h2>
         {dailyTarget !== null && (
           <p>
-            Cada dia é comparado com o que precisa sobrar depois do combustível e do desgaste:{' '}
-            {formatReais(dailyTarget)}. Vale a conta de hoje, mesmo que ela fosse outra na época.
+            Cada dia é comparado com o que precisava faturar para os km que rodou:{' '}
+            {formatReais(dailyTarget)} de contas e salário, mais o combustível e o desgaste. Vale a
+            conta de hoje, mesmo que ela fosse outra na época.
           </p>
         )}
         <DataTable

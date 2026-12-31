@@ -343,12 +343,18 @@ describe('meta do dia', () => {
   }
 
   it('sem o salário, mostra só as contas', async () => {
-    const { get } = await withRent();
+    const { get, change } = await withRent();
     expect(await get('driver-goal')).toEqual({
       ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '1200.00' },
       ...{ dailyMinimum: null, dailyTarget: null, charges: null, driving: null },
       ...{ recurringBills: '1000.00', fixedBills: '1286.05' },
       vehicleBills: [{ vehicle: 'Gol', name: 'Seguro', amount: '200.00' }],
+    });
+    // O custo dos km do dia vai mesmo sem a meta: o app usa quando ela é definida sem internet.
+    await change({ insurance: '2400', dailyKm: 100 });
+    expect(await get('driver-goal')).toMatchObject({
+      dailyTarget: null,
+      driving: { kilometers: 100, cost: '60.00', revenue: '60.00' },
     });
   });
 

@@ -1083,6 +1083,7 @@ void main() {
         ],
       driver.workspace!.goal!.dailyMinimum,
       driver.workspace!.goal!.dailyTarget,
+      driver.workspace!.goal!.driving,
       driver.workspace!.vehicles.single.odometer,
     ];
     Future<void> drive(Future<void> Function(Workspace workspace) register) async {

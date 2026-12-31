@@ -4,6 +4,7 @@ import 'package:eloide_mobile/driver/driver_app.dart';
 import 'package:eloide_mobile/driver/shift.dart';
 import 'package:eloide_mobile/offline/sync_service.dart';
 import 'package:eloide_mobile/vehicles.dart' show Fuel;
+import 'package:eloide_mobile/widgets/cards.dart' show Amount;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -341,6 +342,7 @@ void main() {
         'fixedBills': '1000.00',
         'dailyMinimum': null,
         'dailyTarget': null,
+        'driving': {'kilometers': 100, 'cost': '60.00', 'revenue': '60.00'},
       },
     });
     await open(tester, api);
@@ -352,8 +354,9 @@ void main() {
     expect(find.text('Informe de 1 a 31 dias.'), findsOneWidget);
     await tester.enterText(field('Quantos dias trabalha por mês'), '24');
     await tap(tester, button('Salvar'));
-    await tester.scrollUntilVisible(find.text('R\$\u00A0243,69'), 200);
-    expect(find.text('R\$\u00A077,02'), findsOneWidget);
+    // R$ 243,69 e R$ 77,02 que precisam sobrar, mais R$ 60,00 de combustível e desgaste.
+    await tester.scrollUntilVisible(find.text('R\$\u00A0137,02'), 200);
+    expect(find.text('R\$\u00A0303,69'), findsOneWidget);
   });
 
   testWidgets('sem veículo, quem dirige cadastra o seu no app', (tester) async {
@@ -397,14 +400,50 @@ void main() {
     expect(find.text('Turno aberto'), findsOneWidget);
   });
 
+  testWidgets('mostra o faturado, a média por km e quanto faturar no dia', (tester) async {
+    Future<void> show(Map<String, Object?> shift) async {
+      await tester.pumpWidget(const SizedBox());
+      await open(
+        tester,
+        _api({
+          'GET $_shifts': [shift],
+          'GET companies/c1/driver-goal': {
+            ...{'monthlyIncome': '4000.00', 'daysPerMonth': 24, 'monthlyBills': '480.00'},
+            ...{'dailyMinimum': '20.00', 'dailyTarget': '40.00'},
+            'driving': {'kilometers': 100, 'cost': '60.00', 'revenue': '100.00'},
+          },
+        }),
+      );
+    }
+
+    Finder amount(String label, String value) => find.descendant(
+      of: find.widgetWithText(Amount, label),
+      matching: find.text('R\$\u00A0$value'),
+    );
+    final start = DateTime.now().subtract(const Duration(minutes: 10));
+    // R$ 32,00 em 12 km.
+    await show(_shift(startedAt: start));
+    await reveal(tester, find.text('Meta por km'));
+    expect(amount('Já faturado', '32,00'), findsOneWidget);
+    expect(amount('Meta: faturar no dia', '100,00'), findsOneWidget);
+    expect(amount('Média por km já faturada', '2,67'), findsOneWidget);
+    expect(amount('Meta por km', '1,00'), findsOneWidget);
+    expect(find.textContaining('Faltam R\$\u00A048,00 para as contas do dia'), findsOneWidget);
+    await expectAccessible(tester);
+    // Faturou a meta, mas rodou tanto que a sobra não paga tudo.
+    await show({..._shift(startedAt: start), 'revenue': '100.00', 'leftover': '25.00'});
+    await reveal(tester, find.text('Meta por km'));
+    expect(find.textContaining('Faltam R\$\u00A015,00 para pagar tudo'), findsOneWidget);
+  });
+
   test('a meta do dia diz o que falta', () {
     String text(String leftover) =>
-        goalProgress(leftover: leftover, minimum: '20.00', target: '50.00').text;
+        goalProgress(made: leftover, minimum: '20.00', target: '50.00').text;
     expect(text('-5.00'), contains('Faltam R\$\u00A025,00 para as contas do dia'));
     expect(text('20.00'), 'As contas do dia estão pagas. Faltam R\$\u00A030,00 para a meta.');
     expect(text('50.00'), 'Meta do dia batida.');
-    expect(goalProgress(leftover: '-5.00', minimum: '20.00', target: '50.00').done, 0);
-    expect(goalProgress(leftover: '0.00', minimum: '0.00', target: '0.00').done, 1);
+    expect(goalProgress(made: '-5.00', minimum: '20.00', target: '50.00').done, 0);
+    expect(goalProgress(made: '0.00', minimum: '0.00', target: '0.00').done, 1);
   });
 
   test('o dia de trabalho junta os turnos do mesmo dia, mesmo depois da meia-noite', () {
