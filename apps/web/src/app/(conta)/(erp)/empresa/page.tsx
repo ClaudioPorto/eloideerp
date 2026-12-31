@@ -1,10 +1,13 @@
-import { BriefcaseBusiness, Building2, Scale, SlidersHorizontal } from 'lucide-react';
+import { BriefcaseBusiness, Building2, ListChecks, Scale, SlidersHorizontal } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
 import { Panel } from '../../../../components/panel';
+import { secondaryButtonClass } from '../../../../components/ui';
 import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
 import { type Company, getProfiles } from '../../../../lib/session';
+import { SETUP_END, stepPath } from '../../../../lib/setup';
 import { requireWorkspace } from '../../../../lib/workspace';
 
 import { Activities } from './activities';
@@ -30,6 +33,12 @@ async function CompanyDetails({ company, isOwner }: { company: Company; isOwner:
   const profiles = await getProfiles(company.id);
   return (
     <>
+      {isOwner && (
+        <Link href={stepPath(SETUP_END)} className={`${secondaryButtonClass} self-start`}>
+          <ListChecks aria-hidden="true" className="size-5" />
+          Conferir o cadastro inicial
+        </Link>
+      )}
       {company.establishments.map(({ id, cnpj, tradeName }) => (
         <Panel key={id} icon={Building2} title="Dados da empresa">
           <dl className="grid gap-4 wrap-anywhere sm:grid-cols-3">

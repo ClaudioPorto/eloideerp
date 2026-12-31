@@ -13,7 +13,8 @@ test('ramo: o menu mostra só o que a empresa usa', async ({ page }) => {
   // Sem o ramo, tudo aparece, e o painel pede para informar.
   await page.goto('/painel');
   await expect(menu.getByRole('link', { name: 'Estoque' })).toBeVisible();
-  await page.getByRole('link', { name: /Diga o que a sua empresa faz/ }).click();
+  await expect(page.getByText(/Falta o que a empresa faz/)).toBeVisible();
+  await page.goto('/empresa');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Empresa');
   await expect(page.getByText('Nenhuma atividade informada')).toBeVisible();
   await expectAccessible(page);

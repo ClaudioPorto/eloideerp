@@ -23,6 +23,7 @@ const POPULAR_NAMES: Record<string, string> = {
   '4781400': 'loja de roupas boutique',
   '4789004': 'pet shop',
   '4923001': 'taxista',
+  '4923002': 'motorista de aplicativo uber 99',
   '4930201': 'frete caminhão',
   '4930202': 'frete caminhão',
   '5229099': 'motorista de aplicativo uber 99',

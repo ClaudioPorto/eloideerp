@@ -44,6 +44,7 @@ import { lastMonths, monthView } from '../../../../lib/period';
 import { resultItems } from '../../../../lib/result';
 import {
   type Company,
+  type Contract,
   getCashFlow,
   getEntries,
   getGrossRevenue,
@@ -54,6 +55,14 @@ import {
   type MeiLimit,
   type Result,
 } from '../../../../lib/session';
+import {
+  listNames,
+  missingSteps,
+  SETUP_PATH,
+  type SetupStep,
+  setupSteps,
+} from '../../../../lib/setup';
+import { loadSetup } from '../../../../lib/setup-of-company';
 import { shareOf } from '../../../../lib/table';
 import { trendOf } from '../../../../lib/trend';
 import { requireWorkspace } from '../../../../lib/workspace';
@@ -88,7 +97,7 @@ export default async function PanelPage({ searchParams }: PageProps<'/painel'>) 
             company={company}
             month={month}
             today={today}
-            fiscal={capabilities.includes('FISCAL')}
+            capabilities={capabilities}
           />
         ))
       ) : (
@@ -107,12 +116,13 @@ interface SummaryProps {
   /** Mês dos números, AAAA-MM. O fluxo previsto e as pendências são sempre de hoje. */
   month: string;
   today: string;
-  fiscal: boolean;
+  capabilities: Contract['capabilities'];
 }
 
-async function Summary({ company, month, today, fiscal }: SummaryProps) {
+async function Summary({ company, month, today, capabilities }: SummaryProps) {
+  const fiscal = capabilities.includes('FISCAL');
   const months = lastMonths(month, CHART_MONTHS);
-  const [cashFlow, result, results, open, entries, notices, revenue, obligations] =
+  const [cashFlow, result, results, open, entries, notices, revenue, obligations, setup] =
     await Promise.all([
       getCashFlow(company.id, today.slice(0, 7)),
       getResult(company.id, month),
@@ -122,11 +132,13 @@ async function Summary({ company, month, today, fiscal }: SummaryProps) {
       getNotices(company),
       fiscal ? getGrossRevenue(company.id, Number(month.slice(0, 4))) : null,
       fiscal ? getOpenObligations(company.id, today) : [],
+      loadSetup(company, capabilities),
     ]);
   if (!cashFlow || !result || !open || !entries) return null;
   const meiLimit = revenue?.meiLimit;
-  const pending = [
-    ...activityPending(company),
+  // Só o que impede de usar: o que a pessoa pulou por escolha fica no resumo do guia.
+  const missing = missingSteps(setupSteps(setup)).filter(({ need }) => need === 'required');
+  const others = [
     ...limitPending(meiLimit),
     ...duePending(open.titles, today),
     ...obligations.map((item): PendingItem => ({
@@ -140,6 +152,7 @@ async function Summary({ company, month, today, fiscal }: SummaryProps) {
     })),
     ...noticePending(notices),
   ];
+  const pending = [...setupPending(missing), ...others];
   const hasMovement = results.some(
     ({ income, expense }) => Number(income) > 0 || Number(expense) > 0,
   );
@@ -147,14 +160,14 @@ async function Summary({ company, month, today, fiscal }: SummaryProps) {
     return (
       <>
         <Notice
-          title="Seu painel ainda está vazio"
-          href="/financeiro/cadastros"
-          action="Cadastrar caixa ou banco"
+          title="Termine o cadastro da sua empresa"
+          href={SETUP_PATH}
+          action="Continuar o cadastro"
         >
-          Cadastre o caixa, os bancos e os cartões da empresa, e as categorias de receitas e
-          despesas. Os resumos aparecem aqui conforme você registra entradas e saídas.
+          Falta {listNames(missing.map((step) => step.missing))}. Uma pergunta de cada vez, e o
+          painel começa a mostrar os seus números.
         </Notice>
-        {pending.length > 0 && <Pending items={pending} />}
+        {others.length > 0 && <Pending items={others} />}
       </>
     );
   }
@@ -255,15 +268,14 @@ function resultStats(
   ];
 }
 
-/** Sem o ramo, o menu mostra o sistema inteiro. */
-const activityPending = ({ activities }: Company): PendingItem[] =>
-  activities.length === 0
+const setupPending = (missing: SetupStep[]): PendingItem[] =>
+  missing.length > 0
     ? [
         {
-          id: 'ramo',
+          id: 'cadastro',
           isUrgent: false,
-          text: 'Diga o que a sua empresa faz, para o menu mostrar só o que ela usa',
-          href: '/empresa',
+          text: `Termine o cadastro: falta ${listNames(missing.map((step) => step.missing))}`,
+          href: SETUP_PATH,
         },
       ]
     : [];

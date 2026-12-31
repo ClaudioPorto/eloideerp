@@ -29,7 +29,7 @@ O CNPJ e a razão social de um MEI identificam uma pessoa. O cadastro de cliente
 
 O arquivo ou a foto de uma nota de compra é lido no navegador e não é enviado nem guardado: só vai para o banco o que a pessoa confirma.
 
-No cadastro da empresa e quando o dono toca em “Buscar pelo CNPJ”, a API envia só o CNPJ à Minha Receita (minhareceita.org), uma consulta pública dos dados abertos da Receita Federal. A resposta traz também sócios, endereço e telefone: a API lê só os códigos das atividades (CNAE) e descarta o resto. `CNPJ_LOOKUP_URL=off` desliga a consulta.
+No cadastro da empresa e quando o dono toca em “Buscar pelo CNPJ”, a API envia só o CNPJ à Minha Receita (minhareceita.org), uma consulta pública dos dados abertos da Receita Federal. A resposta traz também sócios, endereço e telefone: a API lê só os códigos das atividades (CNAE), a razão social, o nome fantasia e a opção pelo MEI, com a data, e descarta o resto. O nome e a data só preenchem o formulário do cadastro, para a pessoa conferir, e a API tira o CPF que as razões sociais antigas de MEI trazem no fim. `CNPJ_LOOKUP_URL=off` desliga a consulta.
 
 Os logs da API não têm nome, e-mail, documento, valor nem IP. Vercel (site e API), Supabase (banco) e Resend (e-mail) operam dados em nome do EloideERP.
 

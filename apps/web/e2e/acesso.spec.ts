@@ -65,18 +65,25 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(page).toHaveURL('/cadastrar-empresa');
   await expectAccessible(page);
   await page.getByLabel('CNPJ').fill('12.abc.345/01de-36');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'CNPJ inválido' })).toBeVisible();
+  await page.getByLabel('CNPJ').fill('12.abc.345/01de-35');
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  // Nos testes, a consulta externa fica desligada: a pessoa preenche e continua.
+  await expect(page.getByText('A consulta de CNPJ não respondeu')).toBeVisible();
+  await expectAccessible(page);
   await page.getByLabel('Nome empresarial').fill('Empresa Fictícia');
   await page.getByLabel('MEI desde').fill('2024-03-15');
   await page.getByLabel('Nome fantasia').fill('Loja Fictícia');
   await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'CNPJ inválido' })).toBeVisible();
-  await page.getByLabel('CNPJ').fill('12.abc.345/01de-35');
-  await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
 
+  // O guia pede o resto, e dá para deixar para depois.
+  await expect(page).toHaveURL('/primeiros-passos/ramo');
+  await page.getByRole('link', { name: 'Continuar depois' }).click();
   await expect(page).toHaveURL('/painel');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
   await expect(page.getByText('Olá, Pessoa de Teste!')).toBeVisible();
-  await expect(page.getByText('Seu painel ainda está vazio')).toBeVisible();
+  await expect(page.getByText('Termine o cadastro da sua empresa')).toBeVisible();
   await expectAccessible(page);
   expect(await page.evaluate(() => document.cookie)).toBe('');
 
@@ -87,7 +94,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Cadastrar caixa ou banco' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Continuar o cadastro' })).toBeFocused();
   await page.getByRole('link', { name: isPhone ? 'Conta' : 'Configurações', exact: true }).focus();
   await page.keyboard.press('Enter');
   if (isPhone) await page.getByRole('link', { name: 'Empresa', exact: true }).click();
@@ -1394,6 +1401,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   for (const path of [
     '/painel',
     '/empresa',
+    '/primeiros-passos',
+    '/primeiros-passos/dinheiro',
     '/financeiro',
     '/financeiro/cadastros',
     '/financeiro/titulos',

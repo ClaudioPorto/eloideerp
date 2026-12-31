@@ -7,7 +7,7 @@ import { Brand } from './brand';
 
 interface AuthPageProps {
   title: string;
-  /** Etapa do primeiro acesso, como "Passo 1 de 2". */
+  /** Etapa do primeiro acesso, como "Passo 1 de 3". */
   step?: string;
   children: ReactNode;
 }

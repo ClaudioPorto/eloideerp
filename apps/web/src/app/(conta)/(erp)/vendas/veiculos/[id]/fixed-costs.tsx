@@ -33,7 +33,7 @@ const YEARLY: Amount[] = ['insurance', 'vehicleTax', 'licensing', 'otherYearly']
 const DEPRECIATION: Amount[] = ['purchasePrice', 'resalePrice'];
 
 /** Lê o formulário e envia; sem números que dê para entender, nem envia. */
-async function sendCosts(data: FormData, { companyId, vehicle }: FixedCostsProps) {
+export async function sendCosts(data: FormData, { companyId, vehicle }: FixedCostsProps) {
   const amounts: Partial<Record<Amount, string | null>> = {};
   for (const name of [...YEARLY, ...DEPRECIATION]) {
     const typed = text(data, name).trim();
@@ -125,15 +125,21 @@ export function FixedCostsActions(props: FixedCostsProps) {
   );
 }
 
-function CostFields({ costs }: { costs: YearlyCosts | null }) {
-  const amount = (name: Amount, autoFocus = false) => (
+interface CostFieldsProps {
+  costs: YearlyCosts | null;
+  /** Em uma janela, o primeiro campo já recebe o que se digita. */
+  autoFocus?: boolean;
+}
+
+export function CostFields({ costs, autoFocus = true }: CostFieldsProps) {
+  const amount = (name: Amount, focused = false) => (
     <Field
       key={name}
       name={name}
       autoComplete="off"
       required={false}
       maxLength={24}
-      autoFocus={autoFocus}
+      autoFocus={focused}
       defaultValue={costs?.[name] ? typedAmount(costs[name]) : ''}
       {...AMOUNTS[name]}
     />
@@ -144,7 +150,7 @@ function CostFields({ costs }: { costs: YearlyCosts | null }) {
       {YEARLY
         // As outras contas entram logo abaixo, cada uma com o seu nome.
         .filter((name) => name !== 'otherYearly' || costs?.otherYearly)
-        .map((name, index) => amount(name, index === 0))}
+        .map((name, index) => amount(name, autoFocus && index === 0))}
       <ExtraFields extras={costs?.extras ?? []} />
       <p className="text-sm">
         O veículo perde valor com o tempo. Para contar essa perda, preencha os três campos a seguir.

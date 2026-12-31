@@ -40,6 +40,7 @@ describe('API', () => {
     expect(Object.keys(body.paths).sort()).toEqual([
       '/v1/cnaes',
       '/v1/companies',
+      '/v1/companies/lookup',
       '/v1/companies/{companyId}/activities',
       '/v1/companies/{companyId}/activities/lookup',
       '/v1/companies/{companyId}/agreements',

@@ -138,7 +138,7 @@ export function Activities({ companyId, activities, canChange }: ActivitiesProps
                 name="activity"
                 autoComplete="off"
                 maxLength={100}
-                hint="Por exemplo: salão de beleza, padaria, pedreiro ou o código CNAE."
+                hint="Por exemplo: motorista de aplicativo, salão de beleza, padaria ou o código CNAE."
               />
             </div>
             <button

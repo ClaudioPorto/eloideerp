@@ -25,11 +25,23 @@ export class TestMailer extends Mailer {
   }
 }
 
+/** Resposta da Receita para as atividades `codes`. */
+export const found = (...codes: string[]): RegistryAnswer => ({
+  status: 'found',
+  codes,
+  company: {
+    legalName: 'EMPRESA FICTICIA',
+    tradeName: null,
+    isMei: true,
+    meiSince: '2024-03-15',
+  },
+});
+
 /** No lugar da consulta externa. Por padrão, todo CNPJ é de um taxista, que usa o sistema inteiro. */
 export class TestCnpjRegistry extends CnpjRegistry {
-  answer: RegistryAnswer = { status: 'found', codes: ['4923001'] };
+  answer: RegistryAnswer = found('4923001');
 
-  activitiesOf(): Promise<RegistryAnswer> {
+  find(): Promise<RegistryAnswer> {
     return Promise.resolve(this.answer);
   }
 }

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CompaniesService } from '../src/modules/enterprise/companies/companies.service.ts';
 import { AuditService } from '../src/modules/platform/index.ts';
 import { Person } from './person.ts';
-import { startTestApp, type TestApp } from './test-app.ts';
+import { found, startTestApp, type TestApp } from './test-app.ts';
 
 const CNPJ = '12.ABC.345/01DE-35';
 const OTHER_CNPJ = '11.222.333/0001-81';
@@ -39,6 +39,39 @@ async function onlyTenant(person: Person): Promise<string> {
   expect(body.memberships).toHaveLength(1);
   return body.memberships[0].tenantId as string;
 }
+
+describe('consulta antes do cadastro', () => {
+  const lookUp = (person: Person, cnpj: unknown = CNPJ) =>
+    person.http.post('/v1/companies/lookup').send({ cnpj });
+
+  it('devolve o que preenche o formulário e não grava nada', async () => {
+    const person = await new Person(test).join();
+    const { body } = await lookUp(person).expect(200);
+    expect(body).toEqual({
+      ...{ legalName: 'EMPRESA FICTICIA', tradeName: null },
+      ...{ isMei: true, meiSince: '2024-03-15' },
+    });
+    const me = await person.http.get('/v1/me').expect(200);
+    expect(me.body.memberships).toEqual([]);
+  });
+
+  it('exige sessão e um CNPJ válido', async () => {
+    await lookUp(new Person(test)).expect(401);
+    const person = await new Person(test).join();
+    const { body } = await lookUp(person, '12ABC34501DE36').expect(400);
+    expect(body.message).toMatch(/CNPJ inválido/);
+  });
+
+  it.each([
+    ['not-found', 404],
+    ['unavailable', 503],
+  ] as const)('%s: diz para preencher à mão', async (status, code) => {
+    test.registry.answer = { status };
+    const { body } = await lookUp(await new Person(test).join()).expect(code);
+    test.registry.answer = found('4923001');
+    expect(body.message).toMatch(/[Pp]reencha os dados/);
+  });
+});
 
 describe('cadastro da empresa', () => {
   it('cria os quatro níveis e o perfil de MEI, com o usuário como dono, e ativa o tenant na sessão', async () => {

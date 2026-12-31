@@ -8,6 +8,38 @@ import {
 } from './api-client';
 import type { Activity, Feature } from './session';
 
+/** O que a consulta pública diz de um CNPJ. Nulo no que ela não tem. */
+export interface RegisteredCompany {
+  legalName: string | null;
+  tradeName: string | null;
+  isMei: boolean | null;
+  meiSince: string | null;
+}
+
+/** `notice`: por que não deu para achar. A pessoa preenche os dados e continua. */
+export type CompanyLookup = { company: RegisteredCompany } | { notice: string };
+
+/** Só falha se o CNPJ está errado ou a sessão acabou: sem a consulta, dá para continuar. */
+export async function lookUpCompany(
+  cnpj: string,
+  onAnswer: (lookup: CompanyLookup) => void,
+): Promise<ActionResult> {
+  let notice: string | undefined;
+  const result = await callApi(
+    'companies/lookup',
+    jsonPost({ cnpj }),
+    (status, error) => {
+      const message = lookupMessage(status, error);
+      if (status === 404 || status === 503) notice = message;
+      return message;
+    },
+    async (response) => onAnswer({ company: (await response.json()) as RegisteredCompany }),
+  );
+  if (notice === undefined) return result;
+  onAnswer({ notice });
+  return { ok: true };
+}
+
 export function registerCompany(data: {
   cnpj: string;
   legalName: string;
