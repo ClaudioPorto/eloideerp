@@ -147,8 +147,9 @@ class SetupDraft {
   static final _million = BigInt.from(1000000);
   static final _twelve = BigInt.from(12);
 
-  /// O que se paga pelo veículo, por ano, em centavos. A perda de valor não é um pagamento.
-  static List<(String, BigInt)> _yearlyBills(Json costs) => [
+  static List<Json> _extrasOf(Json costs) => (costs['extras'] as List).cast<Json>();
+
+  static List<(String, BigInt)> _fieldBills(Json costs) => [
     for (final (name, field) in const [
       ('Seguro', 'insurance'),
       ('IPVA', 'vehicleTax'),
@@ -157,17 +158,19 @@ class SetupDraft {
     ])
       if (costs[field] case final String amount when toCents(amount) > BigInt.zero)
         (name, toCents(amount)),
-    for (final extra in (costs['extras'] as List).cast<Json>())
-      (
-        extra['name'],
-        toCents(extra['amount']) * (extra['period'] == 'MONTH' ? _twelve : BigInt.one),
-      ),
+  ];
+
+  /// O que se paga pelo veículo, por ano, em centavos, fora as contas fixas. A perda de valor não é
+  /// um pagamento.
+  static List<(String, BigInt)> _yearlyBills(Json costs) => [
+    ..._fieldBills(costs),
+    for (final extra in _extrasOf(costs))
+      if (extra['bill'] == null) (extra['name'], yearlyCostOf(extra, hasDepreciation: false)),
   ];
 
   Json? _fixedCosts() {
     final costs = this.costs;
     if (costs == null) return null;
-    final bills = _yearlyBills(costs).fold(BigInt.zero, (sum, bill) => sum + bill.$2);
     final depreciation = switch (costs) {
       {
         'purchasePrice': final String paid,
@@ -176,8 +179,13 @@ class SetupDraft {
       }
           when years > 0 =>
         divideToEven(toCents(paid) - toCents(resale), BigInt.from(years)),
-      _ => BigInt.zero,
+      _ => null,
     };
+    final bills = [
+      for (final (_, amount) in _fieldBills(costs)) amount,
+      for (final extra in _extrasOf(costs))
+        yearlyCostOf(extra, hasDepreciation: depreciation != null),
+    ].fold(BigInt.zero, (sum, amount) => sum + amount);
     final salary = switch (pay) {
       final pay? when costs['includesSalary'] == true =>
         (toCents(pay['monthlyIncome']) + toCents(pay['charges']['total'])) * _twelve,
@@ -185,7 +193,7 @@ class SetupDraft {
     };
     final yearlyKm = BigInt.from(yearlyKmOf(costs['dailyKm'] ?? 1, pay?['daysPerMonth']));
     // De centavos para milionésimos de real.
-    final perYear = (bills + depreciation + salary) * BigInt.from(10000);
+    final perYear = (bills + (depreciation ?? BigInt.zero) + salary) * BigInt.from(10000);
     return {...costs, 'costPerKm': fromParts(divideToEven(perYear, yearlyKm))};
   }
 
@@ -193,7 +201,13 @@ class SetupDraft {
   Json _goal(Json? vehicle) {
     final pay = this.pay;
     final charges = pay?['charges'] as Json?;
-    final recurring = sumAmounts(bills.map((bill) => bill['amount'] as String));
+    final recurring = sumAmounts([
+      for (final bill in bills) bill['amount'] as String,
+      // As contas de todo mês do veículo também são contas fixas.
+      if (costs case final costs? when vehicle != null)
+        for (final extra in _extrasOf(costs))
+          if (extra['bill'] != null) extra['amount'] as String,
+    ]);
     final vehicleBills = [
       if (costs case final costs? when vehicle != null)
         for (final (name, amount) in _yearlyBills(costs))

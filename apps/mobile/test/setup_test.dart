@@ -204,6 +204,45 @@ void main() {
       expect(withDas.lines.map((line) => line.$1), isNot(contains('DAS do MEI')));
     });
 
+    test('a parcela do veículo é conta fixa, e no custo do km só pesam os juros', () {
+      Json costs(Json change) => {
+        ..._filled()['costs'] as Json,
+        'extras': [
+          {
+            ...{'name': 'Financiamento', 'amount': '900.00', 'period': 'MONTH'},
+            'financedAmount': '30000.00',
+            'bill': {
+              'nextDueDate': '2027-01-10',
+              'installments': {'total': 48, 'paid': 12},
+            },
+          },
+        ],
+        ...change,
+      };
+      final data = SetupDraft(_filled({'bills': <Object>[], 'costs': costs({})})).data;
+      expect(data.goal!.lines.map((line) => line.$1), isNot(contains(contains('Financiamento'))));
+      expect(data.goal!.lines.first, ('Contas fixas', '900.00'));
+      // 3.600,00 + 10.800,00 por ano, em 39.600 km, mais 0,62.
+      expect(data.vehicle!.costPerKm, '0.983636');
+      // Com a perda de 4.000,00 por ano, só 275,00 de juros por mês: 10.900,00 por ano.
+      final losing = costs({
+        ...{'purchasePrice': '60000.00', 'resalePrice': '40000.00', 'yearsOfUse': 5},
+      });
+      expect(SetupDraft(_filled({'costs': losing})).data.vehicle!.costPerKm, '0.895253');
+    });
+
+    test('diz quando a conta acaba e quanto falta', () {
+      final due = DateTime(2027, 1, 31);
+      expect(
+        planText(due, '900.00', total: 48, paid: 12),
+        'A próxima é a parcela 13 de 48, e a última vence em 31/12/2029. '
+        'Falta pagar R\$\u00A032.400,00.',
+      );
+      expect(planText(due, '900.00'), contains('sem data para acabar'));
+      expect(planText(due, '900.00', total: 12, paid: 12), isNull);
+      expect(planText(null, '900.00'), isNull);
+    });
+
     test('tirar uma categoria tira as contas dela', () {
       final draft = SetupDraft(_filled())..remove('contas');
       expect(draft.categories, hasLength(1));
@@ -277,7 +316,7 @@ void main() {
       activity: 'SERVICE',
     ));
     expect(suggestedBills(data).map((bill) => bill.name), [
-      ...['Celular e internet', 'Aluguel', 'Parcela ou aluguel do veículo'],
+      ...['Celular e internet', 'Aluguel', 'Aluguel do veículo'],
     ]);
   });
 
@@ -498,6 +537,41 @@ void main() {
     await tap(tester, button('Apagar o que preenchi'));
     expect(find.text('Etapa 1'), findsOneWidget);
     expect(api.sync.setup, isNull);
+  });
+
+  testWidgets('o financiamento pede as parcelas e volta preenchido', (tester) async {
+    final api = _newcomer();
+    await open(tester, api);
+    await api.sync.keepSetup(_filled());
+    await tester.pumpAndSettle();
+    await tap(tester, button('Continuar'));
+    await tap(tester, find.widgetWithText(ListTile, 'Custos do ano'));
+    await tap(tester, button('Adicionar conta'));
+    await type(tester, 'Valor da parcela (R\$)', '900');
+    await tap(tester, button('Continuar'));
+    expect(find.text('Informe o próximo vencimento de “Financiamento”.'), findsOneWidget);
+    final date = find.widgetWithText(DateField, 'Vencimento da próxima parcela');
+    await type(tester, 'Total de parcelas', '48');
+    await type(tester, 'Parcelas já pagas', '48');
+    await tap(tester, date);
+    await tester.tap(find.text('15').last);
+    await tap(tester, find.text('OK'));
+    await tap(tester, button('Continuar'));
+    expect(find.textContaining('precisam ser menos que o total'), findsOneWidget);
+    await type(tester, 'Parcelas já pagas', '12');
+    expect(find.textContaining('A próxima é a parcela 13 de 48'), findsOneWidget);
+    await tap(tester, button('Continuar'));
+    final extra = ((api.sync.setup!['costs'] as Json)['extras'] as List).single as Json;
+    final today = todayInBrazil();
+    expect(extra, {
+      ...{'name': 'Financiamento', 'amount': '900', 'period': 'MONTH', 'financedAmount': null},
+      'bill': {
+        'nextDueDate': toApiDate(DateTime(today.year, today.month, 15)),
+        'installments': {'total': 48, 'paid': 12},
+      },
+    });
+    await tap(tester, button('Voltar para Custos do ano'));
+    expect(find.textContaining('A próxima é a parcela 13 de 48'), findsOneWidget);
   });
 
   testWidgets('se algo falha ao salvar, mostra onde corrigir e continua daí', (tester) async {

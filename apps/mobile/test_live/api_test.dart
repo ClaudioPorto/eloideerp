@@ -152,7 +152,19 @@ void main() {
         ...{'purchasePrice': '60000', 'resalePrice': '40000', 'yearsOfUse': 5, 'dailyKm': 150},
         'includesSalary': true,
         'extras': [
-          {'name': 'Garagem', 'amount': '100', 'period': 'MONTH'},
+          {'name': 'Rastreador', 'amount': '600', 'period': 'YEAR', 'bill': null},
+          {
+            ...{'name': 'Garagem', 'amount': '100', 'period': 'MONTH'},
+            'bill': {'nextDueDate': toApiDate(nextDueDate(today, 10)), 'installments': null},
+          },
+          {
+            ...{'name': 'Financiamento', 'amount': '900', 'period': 'MONTH'},
+            'financedAmount': '30000',
+            'bill': {
+              'nextDueDate': toApiDate(nextDueDate(today, 15)),
+              'installments': {'total': 48, 'paid': 12},
+            },
+          },
         ],
       },
     });
