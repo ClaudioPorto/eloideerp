@@ -13,6 +13,7 @@ import {
   getOwnerRecord,
   getRecurringTitles,
 } from '../../../../../lib/session';
+import { installmentText } from '../../../../../lib/vehicle-bills';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { KindChip, TITLE_KINDS } from '../labels';
 import { RecurringActions } from './recurring-actions';
@@ -95,7 +96,14 @@ async function Recurring({ company }: { company: Company }) {
               kind: <KindChip kind={kind}>{TITLE_KINDS[kind]}</KindChip>,
               category: category.name,
               contact: contact?.name ?? null,
-              day: card ? `Todo dia ${day}, pago com ${card.name}` : `Vence todo dia ${day}`,
+              day: (
+                <>
+                  {card ? `Todo dia ${day}, pago com ${card.name}` : `Vence todo dia ${day}`}
+                  <span className="block text-sm">
+                    {installmentText(recurring) ?? 'Sem data para acabar'}
+                  </span>
+                </>
+              ),
               amount: formatReais(amount),
             },
             actions:

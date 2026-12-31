@@ -35,14 +35,69 @@ export interface NewRecurringTitle {
   startDate: string;
   contactId: string | null;
   cardId: string | null;
+  /** Sem ele, repete sem limite. */
+  installments?: InstallmentPlan | null;
 }
 
+export interface InstallmentPlan {
+  /** Todas, com as já pagas. */
+  total: number;
+  /** As que foram pagas antes de `startDate`. */
+  paid: number;
+}
+
+/** O primeiro mês ainda sem pagamento, entre os que já viraram título. */
+export const WITH_NEXT_UNPAID = {
+  titles: {
+    where: { cancellation: null, settlements: { none: { reversal: null } } },
+    select: { competenceDate: true },
+    orderBy: { competenceDate: 'asc' },
+    take: 1,
+  },
+} satisfies Prisma.RecurringTitleInclude;
+
 const RELATED = {
+  ...WITH_NEXT_UNPAID,
+  vehicleCost: { select: { vehicle: { select: { id: true, name: true } } } },
   category: { select: { id: true, name: true } },
   contact: { select: { id: true, name: true } },
   card: { select: { id: true, name: true } },
   ownerPay: { select: { personId: true } },
 } satisfies Prisma.RecurringTitleInclude;
+
+/** As que ainda se repetem. A que tem parcelas vale até o dia da última. */
+const isRunning = () =>
+  ({
+    endedAt: null,
+    OR: [{ lastDate: null }, { lastDate: { gte: toDbDate(todayInBrazil()) } }],
+  }) satisfies Prisma.RecurringTitleWhereInput;
+
+/** Se já não se repete: alguém parou ou a última parcela passou. */
+export const isOver = ({
+  endedAt,
+  lastDate,
+}: Pick<Prisma.RecurringTitleGetPayload<object>, 'endedAt' | 'lastDate'>): boolean =>
+  endedAt !== null || (lastDate !== null && fromDbDate(lastDate) < todayInBrazil());
+
+/** Em que ponto a conta está, pelos pagamentos registrados. */
+export function progressOf(
+  item: Prisma.RecurringTitleGetPayload<{ include: typeof WITH_NEXT_UNPAID }>,
+) {
+  const next = fromDbDate(item.titles[0]?.competenceDate ?? item.nextDate);
+  const last = item.lastDate && fromDbDate(item.lastDate);
+  return {
+    /** Próximo mês sem pagamento. Depois da última parcela, já não é cobrado. */
+    nextDueDate: next,
+    installments:
+      item.installments !== null && last !== null
+        ? {
+            total: item.installments,
+            paid: item.installments - monthsBetween(next, last) - 1,
+            lastDueDate: last,
+          }
+        : null,
+  };
+}
 
 type WithRelated = Prisma.RecurringTitleGetPayload<{ include: typeof RELATED }>;
 
@@ -67,7 +122,7 @@ export class RecurringTitlesService {
       await this.companies.requireCompany(tx, tenantId, companyId);
       await this.createDue(tx, tenantId, companyId);
       const items = await tx.recurringTitle.findMany({
-        where: { tenantId, companyId, endedAt: null },
+        where: { tenantId, companyId, ...isRunning() },
         include: RELATED,
         orderBy: [{ nextDate: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
       });
@@ -75,19 +130,26 @@ export class RecurringTitlesService {
     });
   }
 
-  /** As contas fixas de despesa em vigor, sem o salário do dono, que a meta soma à parte. */
-  monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
-    return tx.recurringTitle.findMany({
-      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null, ownerPay: null },
-      select: { description: true, amount: true },
+  /**
+   * As contas fixas de despesa em vigor, sem o salário do dono, que a meta soma à parte. `vehicleId`
+   * é o do veículo de onde a conta veio: ela já está no custo dele.
+   */
+  async monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
+    const items = await tx.recurringTitle.findMany({
+      where: { tenantId, companyId, kind: 'EXPENSE', ...isRunning(), ownerPay: null },
+      select: { description: true, amount: true, vehicleCost: { select: { vehicleId: true } } },
     });
+    return items.map(({ vehicleCost, ...item }) => ({
+      ...item,
+      vehicleId: vehicleCost?.vehicleId ?? null,
+    }));
   }
 
   /** O que se paga todo mês a cada pessoa do cadastro, pelo `id` dela. */
   async monthlyExpensesByContact(tx: TenantTransaction, tenantId: string, companyId: string) {
     const rows = await tx.recurringTitle.groupBy({
       by: ['contactId'],
-      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null, contactId: { not: null } },
+      where: { tenantId, companyId, kind: 'EXPENSE', ...isRunning(), contactId: { not: null } },
       _sum: { amount: true },
     });
     return new Map(rows.map(({ contactId, _sum }) => [contactId!, _sum.amount!]));
@@ -105,6 +167,7 @@ export class RecurringTitlesService {
       SELECT id FROM recurring_title
       WHERE tenant_id = ${tenantId}::uuid AND company_id = ${companyId}::uuid
         AND ended_at IS NULL AND next_date <= ${fromDbDate(limit)}::date
+        AND (last_date IS NULL OR next_date <= last_date)
       ORDER BY id FOR UPDATE`;
     if (rows.length === 0) return;
     const items = await tx.recurringTitle.findMany({
@@ -117,9 +180,13 @@ export class RecurringTitlesService {
       const titles: Prisma.FinancialTitleCreateManyInput[] = [];
       let months = monthsBetween(start, fromDbDate(item.nextDate));
       let date = dueDateAfter(start, months);
-      while (date <= fromDbDate(limit)) {
+      const last = item.lastDate && fromDbDate(item.lastDate);
+      const end = last !== null && last < fromDbDate(limit) ? last : fromDbDate(limit);
+      while (date <= end) {
+        const number = last && item.installments! - monthsBetween(date, last);
         titles.push({
-          ...{ tenantId, companyId, categoryId, kind, amount, description, contactId, cardId },
+          ...{ tenantId, companyId, categoryId, kind, amount, contactId, cardId },
+          description: number ? `${description} (${number}/${item.installments})` : description,
           id: randomUUID(),
           recurringTitleId: item.id,
           competenceDate: toDbDate(date),
@@ -175,9 +242,14 @@ export class RecurringTitlesService {
       await this.cards.requireUsable(tx, { tenantId, companyId }, cardId, dueDate);
     }
     const startDate = toDbDate(data.startDate);
+    const { installments: plan, ...fields } = data;
+    const planned = plan && {
+      installments: plan.total,
+      lastDate: toDbDate(lastDueDateOf(data.startDate, plan)),
+    };
     const created = { startDate, nextDate: startDate, createdBy: userId };
     await tx.recurringTitle.create({
-      data: { ...data, ...created, tenantId, companyId, kind },
+      data: { ...fields, ...planned, ...created, tenantId, companyId, kind },
     });
     await this.audit.record(tx, {
       tenantId,
@@ -195,7 +267,7 @@ export class RecurringTitlesService {
     return this.database.withTenant(tenantId, async (tx) => {
       const item = await lockRecurring(tx, target, id);
       requireNotSalary(item);
-      if (item.endedAt) throw new ConflictException('Esta conta fixa já foi encerrada.');
+      if (isOver(item)) throw new ConflictException('Esta conta fixa já foi encerrada.');
       if (item.amount.equals(amount)) return toView(item);
       // Os meses que já deviam existir ficam com o valor antigo.
       await this.createDue(tx, tenantId, target.companyId);
@@ -224,8 +296,11 @@ export class RecurringTitlesService {
     });
   }
 
-  /** Como `end`, dentro de uma transação já aberta. */
-  async endIn(tx: TenantTransaction, target: CompanyTarget, id: string) {
+  /**
+   * Como `end`, dentro de uma transação já aberta. Com `replaced`, outra conta fica no lugar desde o
+   * primeiro mês sem pagamento: cancela também os de hoje e os vencidos.
+   */
+  async endIn(tx: TenantTransaction, target: CompanyTarget, id: string, replaced = false) {
     const { tenantId, companyId, userId } = target;
     const item = await lockRecurring(tx, target, id);
     if (item.endedAt) return toView(item);
@@ -236,7 +311,7 @@ export class RecurringTitlesService {
           tenantId,
           companyId,
           recurringTitleId: id,
-          competenceDate: { gt: toDbDate(todayInBrazil()) },
+          ...(!replaced && { competenceDate: { gt: toDbDate(todayInBrazil()) } }),
           cancellation: null,
           settlements: { none: { reversal: null } },
         },
@@ -249,7 +324,7 @@ export class RecurringTitlesService {
       data: (await findUpcoming()).map((title) => ({
         tenantId,
         titleId: title.id,
-        reason: 'Conta fixa encerrada',
+        reason: replaced ? 'Conta fixa alterada' : 'Conta fixa encerrada',
         createdBy: userId,
       })),
     });
@@ -294,7 +369,13 @@ function requireNotSalary({ ownerPay }: WithRelated) {
   throw new ConflictException('Mude o seu salário no seu cadastro, em Colaboradores.');
 }
 
+const lastDueDateOf = (startDate: string, { total, paid }: InstallmentPlan): string =>
+  dueDateAfter(startDate, total - paid - 1);
+
 const isSame = (item: WithRelated, data: NewRecurringTitle): boolean =>
+  item.installments === (data.installments?.total ?? null) &&
+  (item.lastDate && fromDbDate(item.lastDate)) ===
+    (data.installments ? lastDueDateOf(data.startDate, data.installments) : null) &&
   item.categoryId === data.categoryId &&
   item.contactId === data.contactId &&
   item.cardId === data.cardId &&
@@ -310,7 +391,9 @@ function toView({ category, contact, card, ...item }: WithRelated) {
     description: item.description,
     startDate: fromDbDate(item.startDate),
     nextDate: fromDbDate(item.nextDate),
-    ended: item.endedAt !== null,
+    ended: isOver(item),
+    installments: progressOf(item).installments,
+    vehicle: item.vehicleCost?.vehicle ?? null,
     category,
     contact,
     card,

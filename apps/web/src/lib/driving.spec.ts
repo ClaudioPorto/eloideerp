@@ -37,6 +37,7 @@ const bill = (description: string, amount: string, day = 5): RecurringTitle => (
   startDate: `2026-01-${String(day).padStart(2, '0')}`,
   nextDate: '2027-01-05',
   ...{ category: { id: 'c', name: 'Contas' }, contact: null, card: null },
+  ...{ installments: null, vehicle: null },
 });
 
 const goal: DriverGoal = {

@@ -1064,6 +1064,11 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
     const extra = page.getByRole('group', { name: `Conta ${index + 1}` });
     await extra.getByLabel('O que é?').selectOption(kind);
     if (!amount) await extra.getByLabel('Nome da conta').fill('Garagem');
+    await extra.getByLabel(/Vencimento da próxima|Próximo vencimento/).fill(todayInBrazil());
+    if (amount) {
+      await extra.getByLabel('Total de parcelas').fill('48');
+      await extra.getByLabel('Parcelas já pagas').fill('12');
+    }
     await extra.getByLabel('Valor').fill(amount || '0');
   }
   await page.getByRole('button', { name: 'Salvar' }).click();
@@ -1073,7 +1078,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('group', { name: 'Conta 2' }).getByLabel('Valor').fill('400');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(yearly).toContainText('Garagem (R$ 400,00 por mês)R$ 4.800,00');
+  await expect(yearly).toContainText('Garagem (R$ 400,00 por mês)');
+  await expect(yearly).toContainText('sem data para acabar.R$ 4.800,00');
   await expect(yearly).toContainText('Total por anoR$ 12.000,00');
   await expect(perKm).toContainText('R$ 1,172');
   await expectAccessible(page);
