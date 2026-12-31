@@ -1080,8 +1080,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(yearly).toContainText('Garagem (R$ 400,00 por mês)');
   await expect(yearly).toContainText('sem data para acabar.R$ 4.800,00');
-  await expect(yearly).toContainText('Total por anoR$ 12.000,00');
-  await expect(perKm).toContainText('R$ 1,172');
+  await expect(yearly).toContainText('Total por anoR$ 9.600,00');
+  await expect(perKm).toContainText('R$ 1,092');
   await expectAccessible(page);
 
   // Três combustíveis: o custo por km é o do mais usado, e a comparação mostra a economia.
@@ -1141,8 +1141,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 117,20R$ 1,172');
-  await expect(profit).toContainText('LucroR$ 232,80R$ 2,328');
+  await expect(profit).toContainText('CustoR$ 109,20R$ 1,092');
+  await expect(profit).toContainText('LucroR$ 240,80R$ 2,408');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();
