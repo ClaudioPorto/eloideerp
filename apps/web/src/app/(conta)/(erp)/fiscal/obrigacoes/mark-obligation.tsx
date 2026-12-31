@@ -2,7 +2,7 @@
 
 import { Field, text } from '../../../../../components/form';
 import { InlineForm } from '../../../../../components/inline-form';
-import { markObligation } from '../../../../../lib/fiscal-client';
+import { markObligations } from '../../../../../lib/fiscal-client';
 import { obligationName } from '../../../../../lib/obligations';
 import type { Obligation } from '../../../../../lib/session';
 
@@ -19,9 +19,10 @@ export function MarkObligation({ companyId, item, today }: MarkObligationProps) 
     <InlineForm
       key="desfazer"
       label="Desfazer registro"
+      look="reverse"
       item={`de ${obligationName(item)}`}
       submitLabel="Confirmar"
-      submit={() => markObligation(companyId, item, null)}
+      submit={() => markObligations(companyId, [item], () => null)}
     >
       <p>Volta a ficar em aberto aqui. Nada muda na Receita Federal.</p>
     </InlineForm>
@@ -29,9 +30,10 @@ export function MarkObligation({ companyId, item, today }: MarkObligationProps) 
     <InlineForm
       key="registrar"
       label={label}
+      look="button"
       item={`de ${obligationName(item)}`}
       submitLabel="Salvar"
-      submit={(data) => markObligation(companyId, item, text(data, 'doneOn'))}
+      submit={(data) => markObligations(companyId, [item], () => text(data, 'doneOn'))}
     >
       <Field
         label={isPayment ? 'Dia do pagamento' : 'Dia da entrega'}

@@ -24,6 +24,10 @@ export interface DueObligation<Rule extends ObligationRule> {
   dueDate: string;
 }
 
+/** Identifica a obrigação de um período dentro da empresa. */
+export const obligationKey = (item: { obligation: MeiObligation; period: string }) =>
+  `${item.obligation} ${item.period}`;
+
 const day = (year: number, month: number, date: number) =>
   fromDbDate(new Date(Date.UTC(year, month - 1, date)));
 

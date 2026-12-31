@@ -13,14 +13,20 @@ export const classifyCategory = (
     apiErrorMessage,
   );
 
-/** Guarda o dia do pagamento ou da entrega; `null` desfaz. */
-export const markObligation = (
+/** Guarda o dia do pagamento ou da entrega de cada uma; `null` desfaz. Ou todas mudam, ou nenhuma. */
+export const markObligations = (
   companyId: string,
-  { obligation, period }: Obligation,
-  doneOn: string | null,
+  items: Obligation[],
+  doneOn: (item: Obligation) => string | null,
 ) =>
   callApi(
-    `companies/${companyId}/mei-obligations/${obligation}/${period}`,
-    jsonPut({ doneOn }),
+    `companies/${companyId}/mei-obligations`,
+    jsonPut({
+      items: items.map((item) => ({
+        obligation: item.obligation,
+        period: item.period,
+        doneOn: doneOn(item),
+      })),
+    }),
     apiErrorMessage,
   );

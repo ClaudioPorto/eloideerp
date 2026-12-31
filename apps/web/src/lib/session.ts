@@ -1269,6 +1269,11 @@ export const getResult = (companyId: string, month: string) =>
 export const getGrossRevenue = (companyId: string, year: number) =>
   read<GrossRevenue>(`companies/${companyId}/gross-revenue?year=${year}`);
 
-/** Obrigações do MEI que vencem no ano. Só para componentes de servidor. */
-export const getObligations = async (companyId: string, year: number) =>
-  (await read<Obligation[]>(`companies/${companyId}/mei-obligations?year=${year}`)) ?? [];
+/**
+ * Obrigações do MEI que vencem no ano ou, sem ele, todas até as que vencem em breve. Só para
+ * componentes de servidor.
+ */
+export const getObligations = async (companyId: string, year?: number) =>
+  (await read<Obligation[]>(
+    `companies/${companyId}/mei-obligations${year ? `?year=${year}` : ''}`,
+  )) ?? [];
