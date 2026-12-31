@@ -31,6 +31,7 @@ async function owner() {
     base,
     mark: (path: string, doneOn: unknown) =>
       person.http.put(`${base}/mei-obligations/${path}`).send({ doneOn }),
+    markMany: (items: unknown) => person.http.put(`${base}/mei-obligations`).send({ items }),
     list: async (year: number) =>
       (await person.http.get(`${base}/mei-obligations`).query({ year }).expect(200))
         .body as Obligation[],
@@ -90,6 +91,72 @@ it('registra, corrige e desfaz, com auditoria só do que mudou', async () => {
   expect((await list(2025)).filter(({ status }) => status === 'DONE')).toHaveLength(1);
 });
 
+it('sem o ano, lista todas até as que vencem em breve', async () => {
+  const { person, base, list } = await owner();
+  const all = (await person.http.get(`${base}/mei-obligations`).expect(200)).body as Obligation[];
+  const today = todayInBrazil();
+  const year = Number(today.slice(0, 4));
+  expect(all[0]).toMatchObject({ period: '2024-03-01', status: 'PAST_DUE' });
+  const untilThisYear = all.filter(({ dueDate }) => dueDate < `${year + 1}-01-01`);
+  const years = Array.from({ length: year - 2023 }, (_, index) => 2024 + index);
+  expect(untilThisYear).toEqual((await Promise.all(years.map(list))).flat());
+  const days = all.map(({ dueDate }) => (Date.parse(dueDate) - Date.parse(today)) / 86_400_000);
+  expect(all.length - untilThisYear.length).toBeLessThanOrEqual(1);
+  if (all.length > untilThisYear.length) expect(days.at(-1)).toBeLessThanOrEqual(31);
+});
+
+it('registra e desfaz várias de uma vez, cada uma com o seu dia', async () => {
+  const { tenantId, mark, markMany, list } = await owner();
+  const done = async () =>
+    (await list(2024)).flatMap(({ period, doneOn }) => (doneOn ? [[period, doneOn]] : []));
+  await mark('DAS/2024-03-01', '2024-04-10').expect(204);
+  const marks = [
+    { obligation: 'DAS', period: '2024-03-01', doneOn: '2024-04-22' },
+    { obligation: 'DAS', period: '2024-04-01', doneOn: '2024-05-20' },
+    { obligation: 'DAS', period: '2024-05-01', doneOn: '2024-06-20' },
+    { obligation: 'DASN_SIMEI', period: '2024-01-01', doneOn: '2025-05-02' },
+  ];
+  await markMany(marks).expect(204);
+  await markMany(marks).expect(204);
+  expect(await done()).toEqual([
+    ['2024-03-01', '2024-04-22'],
+    ['2024-04-01', '2024-05-20'],
+    ['2024-05-01', '2024-06-20'],
+  ]);
+  // Desfazer o que nunca foi registrado não muda nada.
+  await markMany([
+    { obligation: 'DAS', period: '2024-03-01', doneOn: null },
+    { obligation: 'DAS', period: '2024-04-01', doneOn: null },
+    { obligation: 'DAS', period: '2024-06-01', doneOn: null },
+  ]).expect(204);
+  expect(await done()).toEqual([['2024-05-01', '2024-06-20']]);
+  // Um evento por pedido que mudou algo.
+  expect(await audited(tenantId)).toEqual([
+    'MEI_OBLIGATION_MARKED',
+    'MEI_OBLIGATION_MARKED',
+    'MEI_OBLIGATION_UNMARKED',
+  ]);
+});
+
+it('se uma das várias não vale, nenhuma muda', async () => {
+  const { tenantId, base, markMany, list } = await owner();
+  const valid = { obligation: 'DAS', period: '2024-04-01', doneOn: '2024-05-20' };
+  await markMany([valid, { ...valid, period: '2024-02-01' }]).expect(404);
+  await markMany([valid, { ...valid, period: '2024-05-01', doneOn: '2099-01-20' }]).expect(400);
+  await markMany([valid, valid]).expect(400);
+  await markMany([]).expect(400);
+  await markMany(undefined).expect(400);
+  expect((await list(2024)).every(({ doneOn }) => doneOn === null)).toBe(true);
+  expect(await audited(tenantId)).toEqual([]);
+
+  const member = await new Person(test).join();
+  await member.ownTenant('MEMBER', tenantId);
+  await member.http
+    .put(`${base}/mei-obligations`)
+    .send({ items: [valid] })
+    .expect(403);
+});
+
 it('quem deixou de ser MEI não tem DAS novo, mas ainda entrega a declaração', async () => {
   const { base, person, list } = await owner();
   await person.http
@@ -117,7 +184,7 @@ it('recusa período sem obrigação, dados inválidos e quem não tem permissão
   await mark('OUTRA/2024-12-01', '2025-01-20').expect(400);
   await mark('DAS/2024-12-01', '2099-01-20').expect(400);
   await mark('DAS/2024-12-01', undefined).expect(400);
-  await person.http.get(`${base}/mei-obligations`).expect(400);
+  await person.http.get(`${base}/mei-obligations`).query({ year: 'x' }).expect(400);
   expect(await audited(tenantId)).toEqual([]);
 
   const member = await new Person(test).join();
