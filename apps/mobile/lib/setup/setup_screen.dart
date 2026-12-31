@@ -430,8 +430,16 @@ class _GoalSummary extends StatelessWidget {
       ),
       SummaryBox(
         [for (final (label, amount) in goal.lines) (label, formatReais(amount))],
-        total: ('Precisa sobrar no mês', formatReais(goal.monthlyTotal)),
+        total: ('Total para pagar no mês', formatReais(goal.monthlyTotal)),
       ),
+      if (goal.driving case final driving?)
+        SummaryBox([
+          ('Esse total, dividido por ${goal.daysPerMonth} dias', formatReais(goal.dailyTarget!)),
+          (
+            'Combustível e desgaste de um dia, em ${formatKm(driving['kilometers'])}',
+            formatReais(driving['cost']),
+          ),
+        ]),
       DecoratedBox(
         decoration: BoxDecoration(color: Brand.acaoClaro, borderRadius: BorderRadius.circular(12)),
         child: Padding(
@@ -441,11 +449,13 @@ class _GoalSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Meta: precisa sobrar por dia, em ${goal.daysPerMonth} dias de trabalho',
+                  goal.driving == null
+                      ? 'Meta: precisa sobrar por dia, em ${goal.daysPerMonth} dias de trabalho'
+                      : 'Meta: fature por dia, em ${goal.daysPerMonth} dias de trabalho',
                   style: const TextStyle(color: Brand.acao, fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  formatReais(goal.dailyTarget!),
+                  formatReais(goal.driving?['revenue'] ?? goal.dailyTarget!),
                   style: const TextStyle(
                     color: Brand.acao,
                     fontSize: 24,
@@ -457,18 +467,24 @@ class _GoalSummary extends StatelessWidget {
           ),
         ),
       ),
-      if (goal.driving case final driving?)
+      if (goal.driving case final driving?) ...[
+        SummaryBox([('Por km rodado', formatReais(goal.revenuePerKm!))]),
         Text(
-          'Com ${formatReais(driving['cost'])} de combustível e desgaste em '
-          '${formatKm(driving['kilometers'])}, faça ${formatReais(driving['revenue'])} em corridas '
-          'por dia.',
+          'Faturando isso com ${formatKm(driving['kilometers'])} por dia, você paga o combustível e '
+          'todas as contas acima.',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-      Text(
-        'Sem o seu salário, só para as contas e os encargos, precisa sobrar '
-        '${formatReais(goal.dailyMinimum!)} por dia.',
-        style: const TextStyle(fontSize: 13),
-      ),
+        Text(
+          'Sem o seu salário, só para as contas e os encargos, fature '
+          '${formatReais(sumAmounts([goal.dailyMinimum!, driving['cost']]))} por dia.',
+          style: const TextStyle(fontSize: 13),
+        ),
+      ] else
+        Text(
+          'Sem o seu salário, só para as contas e os encargos, precisa sobrar '
+          '${formatReais(goal.dailyMinimum!)} por dia.',
+          style: const TextStyle(fontSize: 13),
+        ),
     ],
   );
 }

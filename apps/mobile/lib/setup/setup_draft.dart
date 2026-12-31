@@ -165,7 +165,7 @@ class SetupDraft {
   static List<(String, BigInt)> _yearlyBills(Json costs) => [
     ..._fieldBills(costs),
     for (final extra in _extrasOf(costs))
-      if (extra['bill'] == null) (extra['name'], yearlyCostOf(extra, hasDepreciation: false)),
+      if (extra['bill'] == null) (extra['name'], yearlyCostOf(extra)),
   ];
 
   Json? _fixedCosts() {
@@ -183,8 +183,9 @@ class SetupDraft {
     };
     final bills = [
       for (final (_, amount) in _fieldBills(costs)) amount,
-      for (final extra in _extrasOf(costs))
-        yearlyCostOf(extra, hasDepreciation: depreciation != null),
+      for (final extra in _extrasOf(costs)) yearlyCostOf(extra),
+      // Enquanto há parcelas, são elas que pagam o preço do veículo.
+      if (!_extrasOf(costs).any((extra) => extra['bill']?['installments'] != null)) ?depreciation,
     ].fold(BigInt.zero, (sum, amount) => sum + amount);
     final salary = switch (pay) {
       final pay? when costs['includesSalary'] == true =>
@@ -193,7 +194,7 @@ class SetupDraft {
     };
     final yearlyKm = BigInt.from(yearlyKmOf(costs['dailyKm'] ?? 1, pay?['daysPerMonth']));
     // De centavos para milionésimos de real.
-    final perYear = (bills + (depreciation ?? BigInt.zero) + salary) * BigInt.from(10000);
+    final perYear = (bills + salary) * BigInt.from(10000);
     return {...costs, 'costPerKm': fromParts(divideToEven(perYear, yearlyKm))};
   }
 

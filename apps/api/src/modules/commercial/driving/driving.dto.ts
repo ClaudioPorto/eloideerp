@@ -164,7 +164,7 @@ class DrivingDayResponse {
   @ApiProperty({ ...MONEY, description: 'Combustível e desgaste desses km' })
   cost!: string;
 
-  @ApiProperty({ ...MONEY, description: 'Quanto fazer em corridas: a meta mais o custo' })
+  @ApiProperty({ ...MONEY, description: 'Quanto fazer em corridas: a meta, se há, mais o custo' })
   revenue!: string;
 }
 
@@ -212,7 +212,7 @@ export class GoalResponse {
 
   @ApiProperty({
     ...{ type: DrivingDayResponse, nullable: true },
-    description: 'Nulo sem a meta, os km do dia ou o custo do combustível',
+    description: 'Nulo sem os km do dia ou o custo do combustível',
   })
   driving!: DrivingDayResponse | null;
 }

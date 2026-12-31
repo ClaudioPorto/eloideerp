@@ -70,12 +70,12 @@ export class DriverGoalService {
       recurringBills: moneyToJson(recurringBills),
       vehicleBills: bills.map(({ amount, ...bill }) => ({ ...bill, amount: moneyToJson(amount) })),
       charges: charges ? { ...chargesToView(charges), isDasInBills } : null,
-      driving: driving &&
-        daily && {
-          kilometers: driving.kilometers,
-          cost: moneyToJson(driving.cost),
-          revenue: moneyToJson(daily.target.plus(driving.cost)),
-        },
+      // Vai também sem a meta: o app soma os dois quando ela é definida sem internet.
+      driving: driving && {
+        kilometers: driving.kilometers,
+        cost: moneyToJson(driving.cost),
+        revenue: moneyToJson(driving.cost.plus(daily?.target ?? 0)),
+      },
     };
   }
 }

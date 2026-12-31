@@ -131,24 +131,12 @@ export interface ExtraCost {
   amount: Decimal;
   /** De quanto em quanto tempo se paga o valor. */
   period: VehicleCostPeriod;
-  /** Só no financiamento em que a pessoa disse quanto pegou emprestado. */
-  financed?: { amount: Decimal; installments: number } | null;
+  /** Se tem número de parcelas: é o que paga o veículo. */
+  isFinancing?: boolean;
 }
 
 export const yearlyAmountOf = ({ amount, period }: ExtraCost): Decimal =>
   period === 'MONTH' ? amount.times(MONTHS) : amount;
-
-/**
- * O que a conta pesa no custo do ano. A parcela paga o veículo e os juros. Se a desvalorização já
- * conta o preço dele, só os juros entram: 48 × R$ 900,00 para financiar R$ 30.000,00 são R$ 275,00
- * de juros por mês.
- */
-export function yearlyCostOf(extra: ExtraCost, hasDepreciation: boolean): Decimal {
-  const { amount, financed } = extra;
-  if (!financed || !hasDepreciation) return yearlyAmountOf(extra);
-  const interest = amount.minus(financed.amount.div(financed.installments));
-  return Prisma.Decimal.max(interest, 0).times(MONTHS);
-}
 
 /** O que o veículo custa por ano, rodando ou não. Nulo é o que a pessoa não informou. */
 export interface FixedCosts {
@@ -186,7 +174,8 @@ export function measuredYearlyKm(readings: Reading[]): number | null {
 
 /**
  * Seguro de R$ 2.400,00 em quem roda 20.000 km por ano custa R$ 0,12 por km. A desvalorização por
- * ano é a compra menos a venda esperada, dividida pelos anos de uso.
+ * ano é a compra menos a venda esperada, dividida pelos anos de uso. Enquanto há parcelas a pagar,
+ * elas entram inteiras e a desvalorização fica de fora: os dois contam o preço do veículo.
  */
 export function fixedCostOf(costs: FixedCosts, readings: Reading[]) {
   const { purchasePrice, resalePrice, yearsOfUse } = costs;
@@ -194,21 +183,25 @@ export function fixedCostOf(costs: FixedCosts, readings: Reading[]) {
     purchasePrice && resalePrice && yearsOfUse
       ? purchasePrice.minus(resalePrice).div(yearsOfUse)
       : null;
+  const countsDepreciation =
+    depreciation !== null && !costs.extras.some(({ isFinancing }) => isFinancing);
+  const counted = countsDepreciation ? depreciation : null;
   const { insurance, vehicleTax, licensing, otherYearly } = costs;
   const perYear = sum([
-    ...[insurance, vehicleTax, licensing, otherYearly, depreciation].filter(
-      (cost) => cost !== null,
-    ),
-    ...costs.extras.map((extra) => yearlyCostOf(extra, depreciation !== null)),
+    ...[insurance, vehicleTax, licensing, otherYearly, counted].filter((cost) => cost !== null),
+    ...costs.extras.map((extra) => yearlyAmountOf(extra)),
   ]);
   const measured = measuredYearlyKm(readings);
   const kilometers = measured ?? costs.yearlyKm;
   return {
     depreciation,
+    countsDepreciation,
     perYear,
     kilometers,
     isMeasured: measured !== null,
     costPerKm: perYear.div(kilometers),
+    /** Parte do custo por km que não é um pagamento. */
+    depreciationPerKm: (counted ?? new Prisma.Decimal(0)).div(kilometers),
   };
 }
 

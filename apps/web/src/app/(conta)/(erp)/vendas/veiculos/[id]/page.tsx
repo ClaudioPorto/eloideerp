@@ -166,6 +166,15 @@ function CostPerKm({ vehicle, trips, profit }: CostPerKmProps) {
           Seguro, IPVA e a perda de valor do veículo ainda não entram nesta conta.
         </p>
       )}
+      {target?.billsPerKm && (
+        <p className="rounded-xl bg-alerta-claro px-4 py-3">
+          Para pagar todas as contas do mês, com as da empresa, fature{' '}
+          <strong>{formatReais(target.billsPerKm)} por km</strong>.
+          {!profit?.isSalaryInVehicle &&
+            !profit?.companyCosts.salary &&
+            ' O seu salário ainda não está nessa conta: informe em Empresa.'}
+        </p>
+      )}
       {target?.pricePerKm && target.costPerKm && profit?.profitPercent && (
         <p className="rounded-xl bg-acao-claro px-4 py-3">
           Objetivo: <strong>{formatReais(target.pricePerKm)} por km</strong>. É o custo de tudo, com
@@ -216,15 +225,13 @@ function FixedCostsCard({
           ? `${extra.name} (${formatReais(extra.amount)} por mês)`
           : extra.name,
       amount: extra.perYear,
-      detail: extra.period === 'MONTH' && (
-        <BillDetail extra={extra} hasDepreciation={costs.yearlyDepreciation !== null} />
-      ),
+      detail: extra.period === 'MONTH' && <BillDetail extra={extra} />,
     })),
     { label: 'Seguro', amount: costs.insurance },
     { label: 'IPVA', amount: costs.vehicleTax },
     { label: 'Licenciamento', amount: costs.licensing },
     { label: 'Outros', amount: costs.otherYearly },
-    { label: 'Desvalorização', amount: costs.yearlyDepreciation },
+    { label: 'Desvalorização', amount: costs.countsDepreciation ? costs.yearlyDepreciation : null },
   ];
   return (
     <section
@@ -263,6 +270,13 @@ function FixedCostsCard({
           </div>
         </dl>
       )}
+      {costs?.yearlyDepreciation && !costs.countsDepreciation && (
+        <p className="text-sm">
+          O veículo perde {formatReais(costs.yearlyDepreciation)} de valor por ano. Essa perda não
+          entra no total enquanto houver parcelas a pagar, para não contar o preço do veículo duas
+          vezes.
+        </p>
+      )}
       {!vehicle.archived && (
         <FixedCostsActions
           companyId={company.id}
@@ -283,12 +297,11 @@ interface CostRow {
 
 interface BillDetailProps {
   extra: FixedCosts['extras'][number];
-  hasDepreciation: boolean;
 }
 
 /** Quando vence, em que parcela está e o que ainda falta. */
-function BillDetail({ extra, hasDepreciation }: BillDetailProps) {
-  const { amount, bill, isInterestOnly } = extra;
+function BillDetail({ extra }: BillDetailProps) {
+  const { amount, bill } = extra;
   if (!bill) {
     return (
       <span className="block text-sm">
@@ -306,13 +319,6 @@ function BillDetail({ extra, hasDepreciation }: BillDetailProps) {
           ? `Parcela ${left[0]!.number} de ${installments.total}, a última em ${formatDate(left.at(-1)!.dueDate)}.`
           : 'Repete todo mês, sem data para acabar.'}
       </p>
-      {isInterestOnly && <p>No total do ano, entram só os juros.</p>}
-      {installments && hasDepreciation && !isInterestOnly && (
-        <p>
-          A parcela e a desvalorização contam o preço do veículo duas vezes. Edite e diga quanto
-          financiou para contar só os juros.
-        </p>
-      )}
       {installments && (
         <details>
           <summary className="min-h-11 cursor-pointer py-2 font-medium text-acao">

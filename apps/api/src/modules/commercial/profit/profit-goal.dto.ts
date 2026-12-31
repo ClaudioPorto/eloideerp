@@ -80,6 +80,9 @@ class KilometerGoalResponse {
   @ApiProperty(COST('Os dois custos somados'))
   costPerKm!: string | null;
 
+  @ApiProperty(COST('Quanto faturar para pagar tudo: o custo sem a perda de valor'))
+  billsPerKm!: string | null;
+
   @ApiProperty(COST('Lucro desejado em cada km'))
   profitPerKm!: string | null;
 

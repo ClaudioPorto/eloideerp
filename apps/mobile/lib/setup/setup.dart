@@ -127,6 +127,14 @@ class SetupGoal {
   String? get dailyMinimum => _json['dailyMinimum'];
   String? get dailyTarget => _json['dailyTarget'];
   Json? get driving => _json['driving'];
+
+  /// Quanto faturar por km rodado para bater a meta. Nulo sem o combustível ou os km do dia.
+  String? get revenuePerKm => switch (driving) {
+    {'kilometers': final int kilometers, 'revenue': final String revenue} => fromCents(
+      divideToEven(toCents(revenue), BigInt.from(kilometers)),
+    ),
+    _ => null,
+  };
   String get monthlyTotal => sumAmounts([_json['monthlyBills'], salary ?? '0']);
 
   /// De onde vem cada real, na ordem da conta.
@@ -156,18 +164,9 @@ const usualDays = 22;
 
 int yearlyKmOf(int dailyKm, int? daysPerMonth) => dailyKm * (daysPerMonth ?? usualDays) * 12;
 
-/// O que uma conta extra do veículo pesa no custo do ano, em centavos, como na API. Com a perda de
-/// valor informada, o preço do veículo já está nela: do financiamento, entram só os juros.
-BigInt yearlyCostOf(Json extra, {required bool hasDepreciation}) {
-  final twelve = BigInt.from(12);
-  final perYear = toCents(extra['amount']) * (extra['period'] == 'MONTH' ? twelve : BigInt.one);
-  final financed = extra['financedAmount'] as String?;
-  final total = extra['bill']?['installments']?['total'] as int?;
-  if (!hasDepreciation || financed == null || total == null) return perYear;
-  final count = BigInt.from(total);
-  final interest = perYear * count - toCents(financed) * twelve;
-  return interest > BigInt.zero ? divideToEven(interest, count) : BigInt.zero;
-}
+/// O que uma conta extra do veículo pesa no custo do ano, em centavos, como na API.
+BigInt yearlyCostOf(Json extra) =>
+    toCents(extra['amount']) * (extra['period'] == 'MONTH' ? BigInt.from(12) : BigInt.one);
 
 /// A conta de todo mês em uma frase, para a pessoa conferir. `total` nulo repete sem limite.
 String? planText(DateTime? nextDueDate, String? amount, {int? total, int? paid}) {

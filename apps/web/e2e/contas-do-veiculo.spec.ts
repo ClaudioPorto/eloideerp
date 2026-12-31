@@ -58,7 +58,7 @@ test('o financiamento vira conta fixa, com as parcelas que faltam', async ({ pag
   await yearly.getByRole('button', { name: /^Editar/ }).click();
   await expect(first.getByLabel('Parcelas já pagas')).toHaveValue('12');
   await first.getByLabel('Parcelas já pagas').fill('13');
-  await first.getByLabel('Quanto financiou').fill('30.000');
+  await expect(first.getByLabel('Quanto financiou')).toHaveCount(0);
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(yearly).toContainText('Parcela 14 de 48');
   await page.goto('/financeiro/titulos');

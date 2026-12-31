@@ -25,7 +25,6 @@ import type {
   VehiclePart,
   YearlyCosts,
 } from './session';
-import { yearlyCostOf } from './vehicle-bills';
 import { type SetupData, setupSteps, type StepId } from './setup';
 
 type Created<Send extends (companyId: string, data: never) => unknown> = Parameters<Send>[1] & {
@@ -166,6 +165,9 @@ function vehicleOf({ vehicle, parts, costs, pay }: SetupDraft): Vehicle | null {
 
 const times = (amount: string, count: number) => toAmount(toCents(cents(amount)) * BigInt(count));
 
+const yearlyAmountOf = ({ amount, period }: YearlyCosts['extras'][number]) =>
+  times(amount, period === 'MONTH' ? 12 : 1);
+
 const YEARLY = [
   ['Seguro', 'insurance'],
   ['IPVA', 'vehicleTax'],
@@ -183,10 +185,7 @@ const yearlyBillsOf = (costs: YearlyCosts) => [
   ...fieldBillsOf(costs),
   ...costs.extras
     .filter(({ bill }) => !bill)
-    .map(({ name, amount, period }) => ({
-      name,
-      perYear: times(amount, period === 'MONTH' ? 12 : 1),
-    })),
+    .map((extra) => ({ name: extra.name, perYear: yearlyAmountOf(extra) })),
 ];
 
 function fixedCostsOf(costs: YearlyCosts, pay: SetupDraft['pay']): FixedCosts {
@@ -202,25 +201,20 @@ function fixedCostsOf(costs: YearlyCosts, pay: SetupDraft['pay']): FixedCosts {
           ),
         )
       : null;
-  const extras = costs.extras.map((extra) => {
-    const amount = cents(extra.amount);
-    const financedAmount = extra.financedAmount ? cents(extra.financedAmount) : null;
-    return {
-      ...extra,
-      perYear: yearlyCostOf({ ...extra, amount, financedAmount }, depreciation !== null),
-      isInterestOnly: financedAmount !== null && depreciation !== null,
-    };
-  });
+  const extras = costs.extras.map((extra) => ({ ...extra, perYear: yearlyAmountOf(extra) }));
+  // Enquanto há parcelas, são elas que pagam o preço do veículo.
+  const countsDepreciation =
+    depreciation !== null && !costs.extras.some(({ bill }) => bill?.installments);
   const perYear = sumAmounts([
     ...[...fieldBillsOf(costs), ...extras].map(({ perYear }) => perYear),
-    ...(depreciation ? [depreciation] : []),
+    ...(countsDepreciation ? [depreciation] : []),
     ...(salary ? [times(sumAmounts([salary.salary, salary.total]), 12)] : []),
   ]);
   const yearlyKm = yearlyKmOf(dailyKm ?? 1, pay?.daysPerMonth);
   return {
     ...costs,
     ...{ yearlyKm, kilometers: yearlyKm, isMeasured: false },
-    ...{ salary, perYear, yearlyDepreciation: depreciation },
+    ...{ salary, perYear, yearlyDepreciation: depreciation, countsDepreciation },
     costPerKm: perKm(Number(perYear) / yearlyKm),
     extras,
   };

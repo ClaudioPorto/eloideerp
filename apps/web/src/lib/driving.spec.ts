@@ -3,6 +3,7 @@ import {
   dayOf,
   dayStatus,
   groupShifts,
+  revenuePace,
   splitAmongBills,
   targetGap,
   totalsOf,
@@ -51,6 +52,12 @@ const plain = (text: string) => text.replace(/\u00a0/g, ' ');
 
 it('conta o turno no dia em que ele começou no horário de Brasília', () => {
   expect(dayOf(shift({ startedAt: '2026-12-11T01:30:00Z' }))).toBe('2026-12-10');
+});
+
+it('leva a meta do dia para o km, a hora e o minuto', () => {
+  const day = { revenue: '360.00', kilometers: 150 };
+  expect(revenuePace(day, '7.5')).toEqual({ perKm: '2.4', perHour: '48', perMinute: '0.8' });
+  expect(revenuePace(day, null)).toEqual({ perKm: '2.4', perHour: null, perMinute: null });
 });
 
 it('soma os turnos, também com prejuízo', () => {

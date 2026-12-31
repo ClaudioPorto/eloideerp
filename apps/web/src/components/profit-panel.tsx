@@ -95,7 +95,7 @@ function Target({ goal, vehicle, percent, received }: TargetProps) {
       </p>
     );
   }
-  const { kilometersPerDay, costPerDay, perDay, perHour, perMinute } = vehicle;
+  const { kilometersPerDay, billsPerKm, perDay, perHour, perMinute } = vehicle;
   const share = shareOfPrice(profitPerKm, pricePerKm);
   const hasSalary = isSalaryInVehicle || companyCosts.salary !== null;
   return (
@@ -132,7 +132,7 @@ function Target({ goal, vehicle, percent, received }: TargetProps) {
           ]}
         />
       )}
-      {received && <Received received={received} pricePerKm={pricePerKm} costPerKm={costPerKm} />}
+      {received && <Received received={received} pricePerKm={pricePerKm} billsPerKm={billsPerKm} />}
       {!hasSalary || daysPerMonth === null ? (
         <p className="rounded-xl bg-alerta-claro px-4 py-3">
           O seu salário ainda não está nesta conta. Informe o salário e os dias de trabalho em{' '}
@@ -149,26 +149,28 @@ function Target({ goal, vehicle, percent, received }: TargetProps) {
       <p className="text-sm">
         O lucro é calculado sobre o custo{share && `: ele é ${formatPercent(share)} do preço`}. O
         objetivo vale para todos os km do painel, também os rodados sem passageiro.
-        {costPerDay &&
-          ` Só para pagar tudo, sem lucro, são ${formatReais(costPerDay)} por dia. Esta conta inclui a perda de valor do veículo, se informada, que a meta do dia não inclui.`}
+        {billsPerKm &&
+          ` Só para pagar todas as contas, sem lucro, são ${formatReais(billsPerKm)} por km.`}
+        {goal.vehicles.length > 1 &&
+          ' As contas são divididas pelos km de todos os veículos; a meta do dia conta só com o principal.'}
       </p>
     </>
   );
 }
 
-/** O que entrou no mês, comparado com o custo e com o objetivo. */
+/** O que entrou no mês, comparado com as contas e com o objetivo. */
 function Received({
   received,
   pricePerKm,
-  costPerKm,
-}: Record<'received' | 'pricePerKm' | 'costPerKm', string>) {
+  billsPerKm,
+}: Record<'received' | 'pricePerKm', string> & { billsPerKm: string | null }) {
   const parts = toParts(received);
   const [tone, result] =
     parts >= toParts(pricePerKm)
       ? ['bg-sucesso-claro', 'O objetivo foi atingido.']
-      : parts >= toParts(costPerKm)
-        ? ['bg-alerta-claro', 'Paga o custo, mas ainda não dá o lucro desejado.']
-        : ['bg-alerta-claro', 'Ainda não paga o custo de tudo.'];
+      : billsPerKm && parts >= toParts(billsPerKm)
+        ? ['bg-alerta-claro', 'Paga todas as contas, mas ainda não dá o lucro desejado.']
+        : ['bg-alerta-claro', 'Ainda não paga todas as contas do mês.'];
   return (
     <p className={`rounded-xl px-4 py-3 ${tone}`}>
       Neste mês, os turnos fechados renderam <strong>{formatReais(received)} por km</strong>.{' '}

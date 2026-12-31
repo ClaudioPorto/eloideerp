@@ -65,7 +65,7 @@ async function company() {
     return id;
   };
   const salary = () => send('put', 'driver-goal', { monthlyIncome: '4000', daysPerMonth: 20 });
-  return { person, send, goal, setGoal, product, bill, vehicle, salary };
+  return { person, base, send, goal, setGoal, product, bill, vehicle, salary };
 }
 
 describe('lucro desejado', () => {
@@ -145,6 +145,33 @@ describe('lucro desejado', () => {
     // Com o veículo arquivado, a conta que continua é da empresa.
     await send('patch', `vehicles/${id}`, { archived: true });
     expect(bills(await setGoal({ profitPercent: '30' }))).toMatchObject({ bills: '500.00' });
+  });
+
+  it('com a parcela inteira, o custo por km é o que se precisa faturar', async () => {
+    const { person, base, setGoal, vehicle, salary } = await company();
+    await salary();
+    const loss = { purchasePrice: '60000', resalePrice: '36000', yearsOfUse: 10 };
+    const id = await vehicle({
+      ...{ ...loss, includesSalary: true },
+      extras: [
+        {
+          ...{ name: 'Financiamento', amount: '2000', period: 'MONTH' },
+          bill: { nextDueDate: todayInBrazil(), installments: { total: 24, paid: 0 } },
+        },
+      ],
+    });
+    const financed = (await setGoal({ profitPercent: '0' })).vehicles[0]!;
+    expect(financed.billsPerKm).toBe(financed.costPerKm);
+    const { body: daily } = await person.http.get(`${base}/driver-goal`).expect(200);
+    // É a meta do dia, a menos do arredondamento de cada conta.
+    expect(Number(financed.perDay)).toBeCloseTo(Number(daily.driving.revenue), 1);
+    // Sem parcelas, os R$ 2.400,00 de perda por ano voltam: são R$ 0,10 por km.
+    await person.http
+      .patch(`${base}/vehicles/${id}`)
+      .send({ fixedCosts: { ...loss, insurance: '2400', dailyKm: 100, extras: [] } })
+      .expect(200);
+    const paidOff = (await setGoal({ profitPercent: '0' })).vehicles[0]!;
+    expect(Number(paidOff.costPerKm) - Number(paidOff.billsPerKm)).toBeCloseTo(0.1, 5);
   });
 
   it('sugere o preço de cada item vendido, com o lucro dele ou o da empresa', async () => {

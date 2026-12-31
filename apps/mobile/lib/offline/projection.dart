@@ -425,6 +425,12 @@ class _Projection {
       'dailyMinimum': fromCents(divideToEven(bills, days)),
       'dailyTarget': fromCents(divideToEven(bills + income, days)),
     });
+    if (goal['driving'] case final Json driving) {
+      goal['driving'] = {
+        ...driving,
+        'revenue': sumAmounts([goal['dailyTarget'], driving['cost']]),
+      };
+    }
   }
 
   /// A viagem vendida soma os km dela.

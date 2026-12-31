@@ -96,6 +96,14 @@ describe('rascunho', () => {
     expect(financed.goal).toMatchObject({ recurringBills: '900.00', monthlyBills: '1928.52' });
     expect(financed.goal!.vehicleBills.map(({ name }) => name)).toEqual(['Seguro', 'IPVA']);
     expect(financed.vehicles[0]!.fixedCosts).toMatchObject({ perYear: '14400.00' });
+    // A perda de R$ 4.000,00 por ano só soma quando não há parcelas.
+    const loss = { purchasePrice: '60000', resalePrice: '40000', yearsOfUse: 5 };
+    const losing = (extras: SetupDraft['costs'] & object) =>
+      setupOfDraft(draft({ costs: extras })).vehicles[0]!.fixedCosts;
+    expect(losing({ ...draft().costs!, ...loss, extras })).toMatchObject({
+      ...{ perYear: '14400.00', yearlyDepreciation: '4000.00', countsDepreciation: false },
+    });
+    expect(losing({ ...draft().costs!, ...loss })).toMatchObject({ perYear: '7600.00' });
     // O DAS que já é uma conta do mês não entra duas vezes.
     expect(goal([bill('DAS do MEI', '92.15')])).toMatchObject({ monthlyBills: '1028.52' });
   });

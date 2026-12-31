@@ -1054,7 +1054,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expect(perKm).toContainText('R$ 6.000,00 por ano, em 30.000 km. Km que você informou.');
   await expectAccessible(page);
 
-  // Financiamento de R$ 100,00 e garagem de R$ 400,00 por mês somam outros R$ 6.000,00.
+  // Financiamento de R$ 100,00 e garagem de R$ 400,00 por mês somam outros R$ 6.000,00. Enquanto há
+  // parcelas, a desvalorização de R$ 2.400,00 fica à parte.
   await yearly.getByRole('button', { name: /^Editar/ }).click();
   for (const [index, { kind, amount }] of [
     { kind: 'Financiamento', amount: '100' },
@@ -1080,8 +1081,9 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(yearly).toContainText('Garagem (R$ 400,00 por mês)');
   await expect(yearly).toContainText('sem data para acabar.R$ 4.800,00');
-  await expect(yearly).toContainText('Total por anoR$ 12.000,00');
-  await expect(perKm).toContainText('R$ 1,172');
+  await expect(yearly).toContainText('Total por anoR$ 9.600,00');
+  await expect(yearly).toContainText('O veículo perde R$ 2.400,00 de valor por ano.');
+  await expect(perKm).toContainText('R$ 1,092');
   await expectAccessible(page);
 
   // Três combustíveis: o custo por km é o do mais usado, e a comparação mostra a economia.
@@ -1141,8 +1143,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 117,20R$ 1,172');
-  await expect(profit).toContainText('LucroR$ 232,80R$ 2,328');
+  await expect(profit).toContainText('CustoR$ 109,20R$ 1,092');
+  await expect(profit).toContainText('LucroR$ 240,80R$ 2,408');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();

@@ -77,7 +77,16 @@ test('mostra os turnos, compara os dias com a meta e divide a sobra entre as con
   await page.getByRole('button', { name: 'Salvar' }).click();
   const goal = page.getByRole('region', { name: 'Meta' });
   await expect(goal).toContainText('R$ 231,82');
-  await expect(goal).toContainText('10,8% da meta do mês, em 1 de 20 dias');
+  await expect(goal).toContainText('Já sobrou 10,8% do total para pagar no mês, em 1 de 20 dias');
+  // Com os km do dia, a meta é faturar: R$ 231,82 mais R$ 60,00 de gasolina, em 20 dias.
+  const changed = await page.request.patch(`/api/v1/${base}/vehicles/${vehicleId}`, {
+    data: { fixedCosts: { dailyKm: 100, includesSalary: true } },
+    headers: { Origin: 'http://localhost:3000' },
+  });
+  expect(changed.ok(), await changed.text()).toBe(true);
+  await page.reload();
+  await expect(goal).toContainText(/Já faturou R\$\s620,00 de R\$\s5\.836,40, em 1 de 20 dias/);
+  await expect(goal).toContainText(/Média por km já faturada:?\s*R\$\s3,10/);
 
   // Sobraram R$ 400 e R$ 100, e o turno aberto ainda não tem corridas: três quartos para o aluguel.
   const split = page.getByRole('region', { name: 'Divisão entre as contas' });

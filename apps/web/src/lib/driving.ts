@@ -45,6 +45,21 @@ export function receivedPerKm(shifts: DriverShift[]): string | null {
   return km > 0n ? fromParts((toParts(revenue) * toParts('1')) / km) : null;
 }
 
+/** A meta de um dia por km, por hora e por minuto. Sem as horas, só por km. */
+export function revenuePace(
+  { revenue, kilometers }: { revenue: string; kilometers: number },
+  hoursPerDay: string | null,
+) {
+  const day = toParts(revenue);
+  const hours = hoursPerDay ? toParts(hoursPerDay) : 0n;
+  const perHour = hours > 0n ? (day * toParts('1')) / hours : null;
+  return {
+    perKm: fromParts(day / BigInt(kilometers)),
+    perHour: perHour === null ? null : fromParts(perHour),
+    perMinute: perHour === null ? null : fromParts(perHour / 60n),
+  };
+}
+
 const sumKilometers = (values: string[]) =>
   fromParts(values.reduce((total, value) => total + toParts(value), 0n));
 

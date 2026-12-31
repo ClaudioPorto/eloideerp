@@ -98,6 +98,7 @@ export class ProfitGoalService {
         vehicleCostPerKm: unitCostToJson(goal.vehicleCostPerKm),
         companyCostPerKm: unitCostToJson(goal.companyCostPerKm),
         costPerKm: unitCostToJson(goal.costPerKm),
+        billsPerKm: unitCostToJson(goal.billsPerKm),
         profitPerKm: unitCostToJson(goal.profitPerKm),
         pricePerKm: unitCostToJson(goal.pricePerKm),
         kilometersPerDay: kilometersPerDay && kilometersPerDay.toDecimalPlaces(1).toNumber(),
