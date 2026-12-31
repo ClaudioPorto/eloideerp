@@ -38,6 +38,13 @@ export function totalsOf(shifts: DriverShift[]): DrivingTotals {
   };
 }
 
+/** Quanto entrou em cada km do painel, também nos rodados sem passageiro. Nulo sem km. */
+export function receivedPerKm(shifts: DriverShift[]): string | null {
+  const { revenue, kilometers } = totalsOf(shifts);
+  const km = toParts(kilometers);
+  return km > 0n ? fromParts((toParts(revenue) * toParts('1')) / km) : null;
+}
+
 const sumKilometers = (values: string[]) =>
   fromParts(values.reduce((total, value) => total + toParts(value), 0n));
 

@@ -1,12 +1,14 @@
 import { Car } from 'lucide-react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Area } from '../../../../../../components/area';
 import { DataTable } from '../../../../../../components/data-table';
 import { Chip } from '../../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../../components/page-header';
-import { cardClass, cardTitleClass } from '../../../../../../components/ui';
+import { cardClass, cardTitleClass, linkClass } from '../../../../../../components/ui';
 import { formatDate, todayInBrazil } from '../../../../../../lib/dates';
 import { formatReais, toAmount, toCents } from '../../../../../../lib/money';
+import { formatPercent } from '../../../../../../lib/profit';
 import { chargeLines, ownerPayOf } from '../../../../../../lib/salary';
 import { formatQuantity } from '../../../../../../lib/quote';
 import {
@@ -14,8 +16,10 @@ import {
   type DriverGoal,
   getDriverGoal,
   getProducts,
+  getProfitGoal,
   getVehicleLogs,
   type Product,
+  type ProfitGoal,
   type Vehicle,
   type VehicleLog,
   type VehiclePart,
@@ -43,11 +47,12 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
   const found = await findVehicle((await params).id);
   if (!found) return <Area capability="FINANCIAL">{() => null}</Area>;
   const { company, vehicle } = found;
-  const [products, logs, options, goal] = await Promise.all([
+  const [products, logs, options, goal, profit] = await Promise.all([
     getProducts(company.id),
     getVehicleLogs(company.id, vehicle.id),
     loadPurchaseOptions(company.id),
     getDriverGoal(company.id),
+    getProfitGoal(company.id),
   ]);
   const active = products.filter(({ archived }) => !archived);
   return (
@@ -70,7 +75,7 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
         />
       )}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} />
+        <CostPerKm vehicle={vehicle} trips={active.filter(isTrip)} profit={profit} />
         <Mileage vehicle={vehicle} />
         <FuelComparison vehicle={vehicle} />
         <FixedCostsCard company={company} vehicle={vehicle} goal={goal} />
@@ -87,8 +92,15 @@ export default async function VehiclePage({ params }: PageProps<'/vendas/veiculo
 
 const rowClass = 'flex justify-between gap-4 py-2';
 
+interface CostPerKmProps {
+  vehicle: Vehicle;
+  trips: Product[];
+  profit: ProfitGoal | null;
+}
+
 /** De onde vem o custo de cada km e quanto sobra dele nas viagens. */
-function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
+function CostPerKm({ vehicle, trips, profit }: CostPerKmProps) {
+  const target = profit?.vehicles.find(({ id }) => id === vehicle.id);
   const { costPerKm, variableCostPerKm, fixedCosts, fuels, parts } = vehicle;
   const [{ fuel, use: fuelUse }] = fuels;
   const { consumption, price } = fuelUse;
@@ -149,6 +161,16 @@ function CostPerKm({ vehicle, trips }: { vehicle: Vehicle; trips: Product[] }) {
       {!fixedCosts && (
         <p className="text-sm">
           Seguro, IPVA e a perda de valor do veículo ainda não entram nesta conta.
+        </p>
+      )}
+      {target?.pricePerKm && target.costPerKm && profit?.profitPercent && (
+        <p className="rounded-xl bg-acao-claro px-4 py-3">
+          Objetivo: <strong>{formatReais(target.pricePerKm)} por km</strong>. É o custo de tudo, com
+          as contas da empresa ({formatUnitCost(target.costPerKm)}), mais{' '}
+          {formatPercent(profit.profitPercent)} de lucro.{' '}
+          <Link href="/empresa" className={linkClass}>
+            Ver a conta
+          </Link>
         </p>
       )}
       {costPerKm !== null &&

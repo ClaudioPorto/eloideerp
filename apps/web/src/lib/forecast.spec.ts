@@ -9,6 +9,7 @@ const product = (change: Partial<Product> = {}): Product => ({
   forSale: true,
   price: null,
   cost: null,
+  profitPercent: null,
   costing: { unit: null, items: [] },
   tracksStock: true,
   unit: 'UNIT',

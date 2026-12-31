@@ -26,6 +26,7 @@ const product = (id: string, change: Partial<Product> = {}): Product => ({
   forSale: false,
   price: null,
   cost: null,
+  profitPercent: null,
   costing: { unit: null, items: [] },
   tracksStock: true,
   unit: 'KILOGRAM',

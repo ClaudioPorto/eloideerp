@@ -498,6 +498,13 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
       ...{ id: randomUUID(), kind: 'DAS', amount: '10', date: '2025-01-10', accountId: null },
     },
   }),
+  'GET /v1/companies/:companyId/profit-goal': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/profit-goal`,
+  }),
+  'PUT /v1/companies/:companyId/profit-goal': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/profit-goal`,
+    body: { profitPercent: '30' },
+  }),
   'GET /v1/companies/:companyId/driver-goal': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/driver-goal`,
   }),

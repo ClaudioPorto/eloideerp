@@ -9,8 +9,10 @@ import { formatQuantity } from '../../../../../../lib/quote';
 import {
   type Company,
   getContacts,
+  getProfitGoal,
   getStockMovements,
   type Product,
+  type ProfitGoal,
   type StockMovement,
 } from '../../../../../../lib/session';
 import {
@@ -30,6 +32,7 @@ import { findProduct } from '../find-product';
 import { EditProduct } from '../product-forms';
 import { Produce, UndoProduction } from './production';
 import { RecipeEditor } from './recipe-editor';
+import { DesiredProfit } from './desired-profit';
 import { Forecast } from './forecast';
 import { Suppliers } from './suppliers';
 import { UpdateStock } from './update-stock';
@@ -43,9 +46,10 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
   const { company, product, products } = found;
   const isProduct = product.kind === 'PRODUCT';
   const users = usersOf(products, product.id);
-  const [movements, contacts] = await Promise.all([
+  const [movements, contacts, goal] = await Promise.all([
     getStockMovements(company.id, product.id),
     getContacts(company.id),
+    getProfitGoal(company.id),
   ]);
   return (
     <>
@@ -57,7 +61,7 @@ export default async function ProductPage({ params }: PageProps<'/vendas/produto
       <EditProduct companyId={company.id} product={product} />
       {users.length > 0 && <Users users={users} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Cost company={company} product={product} />
+        <Cost company={company} product={product} goal={goal} />
         {isProduct && <Stock company={company} product={product} />}
         {isProduct && product.tracksStock && <Forecast product={product} />}
         <Recipe company={company} product={product} products={products} />
@@ -97,7 +101,7 @@ interface SectionProps {
 }
 
 /** Quanto custa e quanto sobra em cada unidade. Só para a empresa. */
-function Cost({ company, product }: SectionProps) {
+function Cost({ company, product, goal }: SectionProps & { goal: ProfitGoal | null }) {
   const { costing, unit, price, forSale, recipe } = product;
   const per = unit === 'UNIT' ? '' : ` por ${UNITS[unit].label}`;
   const sold = forSale ? price : null;
@@ -130,6 +134,9 @@ function Cost({ company, product }: SectionProps) {
             Ver os veículos
           </Link>
         </p>
+      )}
+      {forSale && !product.archived && goal && (
+        <DesiredProfit companyId={company.id} product={product} goal={goal} />
       )}
     </section>
   );

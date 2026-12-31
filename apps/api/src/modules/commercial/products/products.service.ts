@@ -28,6 +28,8 @@ export interface NewProduct {
   price: Prisma.Decimal | null;
   /** Quanto custa para a empresa. `null` usa o preço do fornecedor principal. */
   cost: Prisma.Decimal | null;
+  /** Lucro desejado, em % sobre o custo. `null` usa o da empresa. */
+  profitPercent: Prisma.Decimal | null;
   /** Se o saldo interessa. A gasolina pode ter só custo. */
   tracksStock: boolean;
   unit: ProductUnit;
@@ -381,6 +383,7 @@ async function toViews(tx: TenantTransaction, tenantId: string, products: Produc
     name: product.name,
     price: product.price && moneyToJson(product.price),
     cost: product.cost && moneyToJson(product.cost),
+    profitPercent: product.profitPercent?.toFixed() ?? null,
     costing: costingToJson(costs.get(product.id)!),
     tracksStock: product.tracksStock,
     unit: product.unit,

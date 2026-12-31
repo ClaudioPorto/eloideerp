@@ -59,6 +59,7 @@ export type ProductData = Pick<
   | 'name'
   | 'price'
   | 'cost'
+  | 'profitPercent'
   | 'tracksStock'
   | 'unit'
   | 'content'
@@ -330,3 +331,9 @@ export const savePay = (companyId: string, { payDay, owner, ...pay }: PayData) =
   owner && payDay
     ? setOwnerPay(companyId, { ...pay, payDay, owner })
     : setDriverGoal(companyId, pay);
+
+/** Muda o lucro desejado. Sem as horas, elas continuam como estão. */
+export const saveProfitGoal = (
+  companyId: string,
+  goal: { profitPercent: string; hoursPerDay?: string | null },
+) => callApi(`companies/${companyId}/profit-goal`, jsonPut(goal), apiErrorMessage);

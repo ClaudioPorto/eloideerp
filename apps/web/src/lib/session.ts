@@ -128,6 +128,8 @@ export interface Product {
   tracksStock: boolean;
   /** Informado pela pessoa. Nulo usa o preço do fornecedor principal. */
   cost: string | null;
+  /** Lucro desejado, em % sobre o custo. Nulo usa o da empresa. */
+  profitPercent: string | null;
   /** Custo de cada unidade, com até seis casas: pela ficha técnica, se houver. Nulo se falta algum. */
   costing: { unit: string | null; items: { productId: string; cost: string | null }[] };
   unit: Unit;
@@ -454,6 +456,50 @@ export interface DriverGoal {
   charges: (SalaryCharges & { isDasInBills: boolean }) | null;
   /** Um dia do veículo principal. Nulo se falta algum número. */
   driving: { kilometers: number; cost: string; revenue: string } | null;
+}
+
+/** Quanto ganhar com um veículo. Os valores por km têm até seis casas; nulos se falta algum dado. */
+export interface KilometerGoal {
+  id: string;
+  name: string;
+  isMain: boolean;
+  /** Nulo se falta o combustível. */
+  vehicleCostPerKm: string | null;
+  /** Contas, salário e encargos fora do custo do veículo. Nulo se faltam os km. */
+  companyCostPerKm: string | null;
+  costPerKm: string | null;
+  profitPerKm: string | null;
+  /** O objetivo: custo mais lucro. */
+  pricePerKm: string | null;
+  kilometersPerDay: number | null;
+  costPerDay: string | null;
+  perDay: string | null;
+  perHour: string | null;
+  perMinute: string | null;
+}
+
+/** O lucro que a empresa quer, em % sobre o custo, e o preço a que ele leva. */
+export interface ProfitGoal {
+  profitPercent: string | null;
+  hoursPerDay: string | null;
+  daysPerMonth: number | null;
+  /** O custo do veículo já tem o salário do dono e os encargos. */
+  isSalaryInVehicle: boolean;
+  /** Por mês, fora do custo dos veículos. */
+  companyCosts: { bills: string; salary: string | null; charges: string; total: string };
+  /** Só os ativos, com o principal em primeiro. */
+  vehicles: KilometerGoal[];
+  /** O que é vendido e tem lucro desejado. */
+  products: {
+    productId: string;
+    profitPercent: string;
+    /** O lucro é só deste item. */
+    isOwn: boolean;
+    cost: string | null;
+    /** Viagem, com o custo por km do veículo principal. */
+    isFromVehicle: boolean;
+    price: string | null;
+  }[];
 }
 
 export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';
@@ -1085,6 +1131,9 @@ export async function getMonthlyBills(companyId: string) {
 
 export const getDriverGoal = (companyId: string) =>
   read<DriverGoal>(`companies/${companyId}/driver-goal`);
+
+export const getProfitGoal = (companyId: string) =>
+  read<ProfitGoal>(`companies/${companyId}/profit-goal`);
 
 /** Um orçamento, ou `null` se não existe nesta empresa. Só para componentes de servidor. */
 export const getQuote = async (companyId: string, id: string) =>

@@ -9,6 +9,7 @@ import {
   quantitySchema,
   recipeQuantitySchema,
 } from '../quantity.ts';
+import { PROFIT_PERCENT_API, profitPercentSchema } from '../profit/profit-percent.ts';
 import type { ProductChange, ProductCreation, PurchasedProduct } from './products.service.ts';
 import type { Recipe } from './recipes.service.ts';
 import type { SupplierTerms } from './product-suppliers.service.ts';
@@ -45,6 +46,7 @@ const price = positiveOrZeroMoneySchema(PRICE_MESSAGE).nullable();
 const cost = positiveOrZeroMoneySchema(
   'Informe o custo em reais, com até duas casas decimais, ou deixe em branco.',
 ).nullable();
+const profitPercent = profitPercentSchema.nullable();
 const tracksStock = z.boolean('Informe se controla o estoque.');
 const literWeight = quantitySchema(
   'Informe quantos quilos tem um litro, com até três casas decimais, ou deixe em branco.',
@@ -64,6 +66,7 @@ export const newProductSchema: z.ZodType<ProductCreation> = z
       name,
       price: price.default(null),
       cost: cost.default(null),
+      profitPercent: profitPercent.default(null),
       tracksStock: tracksStock.default(true),
       unit: unit.default('UNIT'),
       content: content.default(null),
@@ -105,6 +108,7 @@ export const productChangeSchema: z.ZodType<ProductChange> = z
       name: name.optional(),
       price: price.optional(),
       cost: cost.optional(),
+      profitPercent: profitPercent.optional(),
       tracksStock: tracksStock.optional(),
       unit: unit.optional(),
       content: content.optional(),
@@ -278,6 +282,12 @@ const COST = {
   description: 'Quanto custa para a empresa. Nulo usa o preço do fornecedor principal',
 };
 
+const PROFIT_PERCENT = {
+  ...PROFIT_PERCENT_API,
+  nullable: true,
+  description: `${PROFIT_PERCENT_API.description}. Nulo usa o da empresa`,
+};
+
 const TRACKS_STOCK = {
   description: 'Falso no que só tem custo: não há saldo, falta, previsão nem aviso',
 };
@@ -307,6 +317,9 @@ export class NewProductRequest {
 
   @ApiProperty({ ...COST, required: false })
   cost?: string | null;
+
+  @ApiProperty({ ...PROFIT_PERCENT, required: false })
+  profitPercent?: string | null;
 
   @ApiProperty({ ...UNIT, required: false, default: 'UNIT' })
   unit?: string;
@@ -350,6 +363,9 @@ export class ProductChangeRequest {
 
   @ApiProperty({ ...COST, required: false })
   cost?: string | null;
+
+  @ApiProperty({ ...PROFIT_PERCENT, required: false })
+  profitPercent?: string | null;
 
   @ApiProperty({ ...UNIT, required: false, description: 'Não muda depois de usada' })
   unit?: string;
@@ -668,6 +684,9 @@ export class ProductResponse {
 
   @ApiProperty(COST)
   cost!: string | null;
+
+  @ApiProperty(PROFIT_PERCENT)
+  profitPercent!: string | null;
 
   @ApiProperty({ type: ProductCosting, description: 'Calculado pela ficha técnica, se houver' })
   costing!: ProductCosting;

@@ -13,6 +13,7 @@ import { RegistryActions } from '../../../../../components/registry-actions';
 import { secondaryButtonClass } from '../../../../../components/ui';
 import type { ActionResult } from '../../../../../lib/api-client';
 import { parseReais } from '../../../../../lib/money';
+import { parsePercent, PERCENT_MESSAGE } from '../../../../../lib/profit';
 import { formatQuantity, parseQuantity, typedAmount } from '../../../../../lib/quote';
 import { changeProduct, createProduct, type ProductData } from '../../../../../lib/sales-client';
 import type { Contact, Product } from '../../../../../lib/session';
@@ -62,6 +63,9 @@ export async function sendProduct(
   if (typedCost && cost === null) {
     return invalid('Informe o custo em reais, como 1.234,56, ou deixe em branco.');
   }
+  const typedProfit = text(data, 'profitPercent').trim();
+  const profitPercent = typedProfit ? parsePercent(typedProfit) : null;
+  if (typedProfit && profitPercent === null) return invalid(PERCENT_MESSAGE);
   const typedMin = text(data, 'minStock').trim();
   const minStock = typedMin ? parseQuantity(typedMin) : null;
   if (typedMin && minStock === null) {
@@ -81,6 +85,7 @@ export async function sendProduct(
     name: text(data, 'name'),
     price,
     cost,
+    profitPercent,
     tracksStock: kind === 'SERVICE' || data.has('tracksStock'),
     unit,
     content,
@@ -251,11 +256,12 @@ const saveProduct = (data: FormData, { companyId, product }: ProductEditProps) =
 
 /** O cadastro com os números como a pessoa digita. */
 function typedProduct(product: Product): ProductFieldsProps['initial'] {
-  const { price, cost, minStock } = product;
+  const { price, cost, minStock, profitPercent } = product;
   return {
     ...product,
     price: price === null ? '' : typedAmount(price),
     cost: cost === null ? '' : typedAmount(cost),
+    profitPercent: profitPercent === null ? '' : typedAmount(profitPercent),
     minStock: minStock === null ? '' : formatQuantity(minStock),
   };
 }
@@ -273,7 +279,7 @@ interface ProductFieldsProps {
       Product,
       'kind' | 'forSale' | 'unit' | 'content' | 'literWeight' | 'recipe' | 'tracksStock'
     > &
-      Record<'name' | 'price' | 'cost' | 'minStock', string>
+      Record<'name' | 'price' | 'cost' | 'minStock' | 'profitPercent', string>
   >;
 }
 
@@ -358,6 +364,20 @@ export function ProductFields({
           defaultValue={initial.cost}
           hint="Serve para ver o lucro. Em branco, vale o preço do fornecedor principal ou a soma da ficha técnica."
         />
+      )}
+      {sold ? (
+        <Field
+          label="Lucro desejado sobre o custo (%), se for diferente do da empresa"
+          name="profitPercent"
+          inputMode="decimal"
+          autoComplete="off"
+          required={false}
+          maxLength={8}
+          defaultValue={initial.profitPercent}
+          hint="Com 30, o que custa R$ 1,00 é vendido por R$ 1,30. Em branco, vale o lucro definido em Empresa."
+        />
+      ) : (
+        <input type="hidden" name="profitPercent" value={initial.profitPercent ?? ''} />
       )}
       {kind !== 'SERVICE' && (
         <div>

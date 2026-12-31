@@ -22,6 +22,7 @@ import { Chip, type Tone } from '../../../../../components/icon-tile';
 import { PageHeader } from '../../../../../components/page-header';
 import { Panel } from '../../../../../components/panel';
 import { PanelRow } from '../../../../../components/panel-row';
+import { ProfitPanel } from '../../../../../components/profit-panel';
 import { RowLink } from '../../../../../components/row-button';
 import { Stats } from '../../../../../components/stats';
 import { TotalBox } from '../../../../../components/summary';
@@ -41,6 +42,7 @@ import {
   type DayStatus,
   type DrivingGroup,
   groupShifts,
+  receivedPerKm,
   splitAmongBills,
   targetGap,
   totalsOf,
@@ -55,6 +57,7 @@ import {
   getDriverShifts,
   getMonthlyBills,
   getOwnerRecord,
+  getProfitGoal,
   type RecurringTitle,
 } from '../../../../../lib/session';
 import { shareOf } from '../../../../../lib/table';
@@ -93,11 +96,12 @@ const MISSING_FUEL = 'Falta o combustível';
 const reaisOr = (value: string | null) => (value === null ? MISSING_FUEL : formatReais(value));
 
 async function Shifts({ company, month }: { company: Company; month: string }) {
-  const [found, goal, titles, record] = await Promise.all([
+  const [found, goal, titles, record, profit] = await Promise.all([
     getDriverShifts(company.id, month),
     getDriverGoal(company.id),
     getMonthlyBills(company.id),
     getOwnerRecord(company.id),
+    getProfitGoal(company.id),
   ]);
   if (!goal) return null;
   // A API traz também os turnos de outros meses que ficaram abertos.
@@ -180,6 +184,13 @@ async function Shifts({ company, month }: { company: Company; month: string }) {
           <Split leftover={total.leftover} titles={titles} />
         </Panel>
       </PanelRow>
+      {profit && (
+        <ProfitPanel
+          company={company}
+          goal={profit}
+          received={receivedPerKm(shifts.filter(({ status }) => status === 'CLOSED'))}
+        />
+      )}
       {shifts.length > 0 && <Reports shifts={shifts} days={days} goal={goal} />}
       <ShiftList shifts={shifts} month={month} />
     </>

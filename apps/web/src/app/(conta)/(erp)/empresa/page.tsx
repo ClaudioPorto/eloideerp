@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { PageHeader } from '../../../../components/page-header';
 import { ChargeList } from '../../../../components/charge-list';
 import { Panel } from '../../../../components/panel';
+import { ProfitPanel } from '../../../../components/profit-panel';
 import { linkClass, secondaryButtonClass } from '../../../../components/ui';
 import { formatCnpj } from '../../../../lib/document';
 import { describeFramework, describePeriod, describeTaxRegime } from '../../../../lib/profile';
@@ -22,6 +23,7 @@ import {
   getDriverGoal,
   getOwnerRecord,
   getProfiles,
+  getProfitGoal,
   type OwnerRecord,
 } from '../../../../lib/session';
 import { SETUP_END, stepPath } from '../../../../lib/setup';
@@ -59,10 +61,11 @@ interface CompanyDetailsProps {
 }
 
 async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetailsProps) {
-  const [profiles, goal, record] = await Promise.all([
+  const [profiles, goal, record, profit] = await Promise.all([
     getProfiles(company.id),
     hasFinancial ? getDriverGoal(company.id) : null,
     hasFinancial ? getOwnerRecord(company.id) : null,
+    hasFinancial ? getProfitGoal(company.id) : null,
   ]);
   return (
     <>
@@ -82,6 +85,7 @@ async function CompanyDetails({ company, isOwner, hasFinancial }: CompanyDetails
         </Panel>
       ))}
       {goal && <Pay company={company} goal={goal} record={record} />}
+      {profit && <ProfitPanel company={company} goal={profit} />}
       <Panel icon={BriefcaseBusiness} title="Ramo de atuação">
         <p>
           O menu mostra o que cada atividade usa: a principal e as outras somadas. O financeiro, as
