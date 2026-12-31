@@ -25,10 +25,12 @@ import {
   getCollaborators,
   getCommissions,
   getRecurringTitles,
+  getTeamCosts,
 } from '../../../../../lib/session';
 import { requireWorkspace } from '../../../../../lib/workspace';
 import { RecurringActions } from '../../financeiro/fixas/recurring-actions';
 import { ContactActions } from '../../financeiro/clientes/contact-forms';
+import { CollaboratorCostPanel } from '../cost-panels';
 import { AddMonthly, PayCommissions, UndoPayment } from './payment-forms';
 
 export const metadata: Metadata = { title: 'Colaborador' };
@@ -69,8 +71,9 @@ interface DetailsProps {
 }
 
 async function Details({ company, collaborator }: DetailsProps) {
-  const [commissions, accounts, cards, categories] = await Promise.all([
+  const [commissions, costs, accounts, cards, categories] = await Promise.all([
     getCommissions(company.id, collaborator.id),
+    getTeamCosts(company.id),
     getAccounts(company.id),
     getCards(company.id),
     getCategories(company.id),
@@ -82,6 +85,7 @@ async function Details({ company, collaborator }: DetailsProps) {
     cards: active(cards),
     categories: active(categories),
   };
+  const isCost = collaborator.bond === 'EMPLOYEE' || collaborator.bond === 'COMMISSION';
   const hasCommission =
     collaborator.commissionRate !== null ||
     (commissions !== null && commissions.pending.length + commissions.payments.length > 0);
@@ -108,6 +112,9 @@ async function Details({ company, collaborator }: DetailsProps) {
               purchase={purchase}
             />
           </Panel>
+        )}
+        {costs && isCost && (
+          <CollaboratorCostPanel costs={costs} collaboratorId={collaborator.id} />
         )}
       </PanelRow>
       {hasCommission && commissions && (
@@ -165,12 +172,6 @@ async function Monthly({
       {(isMissing || items.length > 0) && (
         <p className="text-sm">
           Cada mês aparece em “A pagar e a receber” 30 dias antes, e você confirma o pagamento lá.
-        </p>
-      )}
-      {collaborator.bond === 'EMPLOYEE' && (
-        <p className="text-sm">
-          O sistema não calcula INSS, FGTS, férias nem 13º salário. Confira esses valores com o seu
-          contador.
         </p>
       )}
     </Panel>

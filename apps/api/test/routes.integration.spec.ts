@@ -413,6 +413,9 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     ({ companyId, collaboratorId, commissionPaymentId }) => ({
       path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/commission-payments/${commissionPaymentId}/cancellation`,
     }),
+  'GET /v1/companies/:companyId/team-costs': ({ companyId }) => ({
+    path: `/v1/companies/${companyId}/team-costs`,
+  }),
   'GET /v1/companies/:companyId/agreements': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/agreements`,
   }),

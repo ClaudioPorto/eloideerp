@@ -408,6 +408,40 @@ export interface Appointment {
   commissionPaid: boolean;
 }
 
+export interface CollaboratorCost {
+  collaboratorId: string;
+  bond: CollaboratorBond;
+  salary: string;
+  /** Dos serviços concluídos nos últimos 30 dias. */
+  commission: string;
+  thirteenth: string;
+  vacationBonus: string;
+  fgts: string;
+  socialSecurity: string;
+  total: string;
+}
+
+/** Estimativa de quanto a equipe custa por mês, com os encargos. */
+export interface TeamCosts {
+  /** Em `UNSUPPORTED`, `items` vem vazio. */
+  regime: 'MEI' | 'SIMPLES' | 'UNSUPPORTED';
+  /** Colaboradores CLT ativos. */
+  employees: number;
+  /** Quantos um MEI pode ter; `null` nos outros regimes. */
+  maxEmployees: number | null;
+  rule: {
+    minimumWage: string;
+    fgtsPercent: string;
+    employerPercent: string;
+    legalBasis: string;
+    sourceName: string;
+    sourceUrl: string;
+  };
+  /** A próxima regra, se começa em breve. */
+  next: { from: string; minimumWage: string } | null;
+  items: CollaboratorCost[];
+}
+
 /** Comissões de um colaborador pelos serviços concluídos na agenda. */
 export interface Commissions {
   pending: {
@@ -802,6 +836,9 @@ export const getCollaborators = cache(
   async (companyId: string) =>
     (await read<Contact[]>(`companies/${companyId}/contacts?role=collaborator`)) ?? [],
 );
+
+export const getTeamCosts = (companyId: string) =>
+  read<TeamCosts>(`companies/${companyId}/team-costs`);
 
 export const getCommissions = (companyId: string, collaboratorId: string) =>
   read<Commissions>(`companies/${companyId}/collaborators/${collaboratorId}/commissions`);

@@ -83,6 +83,16 @@ export class RecurringTitlesService {
     return _sum.amount ?? new Prisma.Decimal(0);
   }
 
+  /** O que se paga todo mês a cada pessoa do cadastro, pelo `id` dela. */
+  async monthlyExpensesByContact(tx: TenantTransaction, tenantId: string, companyId: string) {
+    const rows = await tx.recurringTitle.groupBy({
+      by: ['contactId'],
+      where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null, contactId: { not: null } },
+      _sum: { amount: true },
+    });
+    return new Map(rows.map(({ contactId, _sum }) => [contactId!, _sum.amount!]));
+  }
+
   /**
    * Cria os títulos das contas fixas até `DAYS_AHEAD` dias à frente, com os atrasados desde a última
    * leitura. A linha da conta fixa fica bloqueada até o fim da transação: quem chega junto espera

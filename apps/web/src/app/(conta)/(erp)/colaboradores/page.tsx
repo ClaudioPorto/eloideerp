@@ -12,10 +12,17 @@ import { describeBond } from '../../../../lib/collaborators';
 import { addDays, timeInBrazil, todayInBrazil } from '../../../../lib/dates';
 import { formatDocument, formatPhone } from '../../../../lib/document';
 import { isEnabled } from '../../../../lib/features';
-import { type Company, getAppointments, getCollaborators } from '../../../../lib/session';
+import {
+  type Company,
+  getAppointments,
+  getCollaborators,
+  getTeamCosts,
+} from '../../../../lib/session';
+import { formatReais } from '../../../../lib/money';
 import { requireWorkspace } from '../../../../lib/workspace';
 import { AddContact, ContactActions } from '../financeiro/clientes/contact-forms';
 import { Phone } from '../financeiro/clientes/contacts-screen';
+import { TeamCostPanel } from './cost-panels';
 
 export const metadata: Metadata = { title: 'Colaboradores' };
 
@@ -36,12 +43,14 @@ export default async function CollaboratorsPage() {
 async function Collaborators({ company }: { company: Company }) {
   const today = todayInBrazil();
   const hasAgenda = isEnabled(company, 'APPOINTMENTS');
-  const [collaborators, around] = await Promise.all([
+  const [collaborators, around, costs] = await Promise.all([
     getCollaborators(company.id),
     hasAgenda
       ? getAppointments(company.id, addDays(today, -AGENDA_DAYS), addDays(today, AGENDA_DAYS))
       : [],
+    getTeamCosts(company.id),
   ]);
+  const costOf = new Map(costs?.items.map((item) => [item.collaboratorId, item.total]));
   const next = upcoming(around, today, timeInBrazil());
   return (
     <>
@@ -60,6 +69,7 @@ async function Collaborators({ company }: { company: Company }) {
           { key: 'name', label: 'Nome', sorts: true },
           { key: 'specialty', label: 'O que faz', sorts: true },
           { key: 'bond', label: 'Vínculo', sorts: true },
+          { key: 'cost', label: 'Custo por mês', sorts: true, numeric: true },
           { key: 'phone', label: 'Telefone' },
           ...(hasAgenda
             ? [
@@ -79,6 +89,7 @@ async function Collaborators({ company }: { company: Company }) {
         rows={collaborators.map((collaborator) => {
           const { id, name, specialty, document, email, phone, archived } = collaborator;
           const bond = describeBond(collaborator);
+          const cost = costOf.get(id);
           const isTheirs = (item: (typeof around)[number]) => item.collaborator?.id === id;
           const marked = next.filter(isTheirs).length;
           const done = around.filter((item) => isTheirs(item) && item.status === 'DONE').length;
@@ -89,7 +100,7 @@ async function Collaborators({ company }: { company: Company }) {
               ...(document ? [document, formatDocument(document)] : []),
               ...(phone ? [phone, formatPhone(phone)] : []),
             ].join(' '),
-            sort: { name, specialty, bond, next: marked, done },
+            sort: { name, specialty, bond, cost: cost ? Number(cost) : null, next: marked, done },
             filters: { status: statusOf(collaborator) },
             cells: {
               name: (
@@ -99,6 +110,7 @@ async function Collaborators({ company }: { company: Company }) {
               ),
               specialty,
               bond,
+              cost: cost ? formatReais(cost) : null,
               phone: phone && <Phone name={name} phone={phone} />,
               document: document && (
                 <span className="whitespace-nowrap">{formatDocument(document)}</span>
@@ -121,6 +133,7 @@ async function Collaborators({ company }: { company: Company }) {
           };
         })}
       />
+      {costs && collaborators.length > 0 && <TeamCostPanel costs={costs} />}
     </>
   );
 }

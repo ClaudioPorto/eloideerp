@@ -1400,6 +1400,24 @@ enum MeiObligation {
 
 /// Prazo de uma obrigação, para períodos do ano informado em diante. Igual para todos os clientes:
 /// a aplicação só lê.
+model PayrollRule {
+  /// Primeiro dia de validade. Vale até a seguinte começar.
+  fromDate           DateTime @id @map("from_date") @db.Date
+  minimumWage        Decimal  @map("minimum_wage") @db.Decimal(15, 2)
+  fgtsPercent        Decimal  @map("fgts_percent") @db.Decimal(5, 2)
+  /// INSS que o MEI paga sobre o salário do empregado, além do que desconta dele.
+  meiEmployerPercent Decimal  @map("mei_employer_percent") @db.Decimal(5, 2)
+  meiMaxEmployees    Int      @map("mei_max_employees") @db.SmallInt
+  legalBasis         String   @map("legal_basis")
+  /// De onde veio o salário mínimo.
+  sourceName         String   @map("source_name")
+  sourceUrl          String   @map("source_url")
+  checkedOn          DateTime @map("checked_on") @db.Date
+
+  @@map("payroll_rule")
+  @@schema("catalog")
+}
+
 model MeiObligationRule {
   obligation         MeiObligation
   fromYear           Int           @map("from_year") @db.SmallInt
