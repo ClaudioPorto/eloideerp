@@ -1022,6 +1022,9 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   const vehiclePage = page.url();
   await page.goto('/empresa');
   await page.getByRole('button', { name: 'Informar salário e dias' }).click();
+  await page.getByLabel('Seu nome').fill('Dono Fictício');
+  await page.getByLabel('Seu CPF').fill('529.982.247-25');
+  await page.getByLabel('O que você faz na empresa').fill('Motorista');
   await page.getByLabel('Seu salário').fill('2.000');
   await page.getByLabel('Quantos dias trabalha por mês').fill('25');
   await expect(page.getByText('Férias e um terço')).toBeVisible();
