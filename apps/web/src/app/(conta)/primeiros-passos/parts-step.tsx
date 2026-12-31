@@ -4,10 +4,10 @@ import { Field, text } from '../../../components/form';
 import type { ActionResult } from '../../../lib/api-client';
 import { parseReais } from '../../../lib/money';
 import { parseQuantity } from '../../../lib/quote';
-import { addPart } from '../../../lib/sales-client';
 import type { Vehicle } from '../../../lib/session';
 import { type PartSuggestion, suggestedParts } from '../../../lib/setup';
 import { formatKm, parseKm } from '../../../lib/vehicles';
+import { useSetupStore } from './setup-store';
 import { AddRowButton, Row } from './row-list';
 import {
   type FilledRow,
@@ -18,7 +18,8 @@ import {
   useRows,
 } from './step-form';
 
-export function PartsStep({ companyId, next, vehicle }: StepProps & { vehicle: Vehicle }) {
+export function PartsStep({ next, vehicle }: StepProps & { vehicle: Vehicle }) {
+  const store = useSetupStore();
   const { saved, saveRows } = useRows();
   const extra = useExtraRows('outro');
   const suggestions = suggestedParts(vehicle).filter(({ name }) => !saved.includes(name));
@@ -27,10 +28,10 @@ export function PartsStep({ companyId, next, vehicle }: StepProps & { vehicle: V
   async function submit(data: FormData): Promise<ActionResult> {
     const rows: FilledRow[] = [];
     for (const key of [...suggestions.map(({ name }) => name), ...extraKeys]) {
-      const row = readPart(data, key);
+      const row = readPart(data, key, vehicle.odometer);
       if (typeof row === 'string') return problem(row);
       if (row) {
-        const send = (id: string) => addPart(companyId, vehicle.id, { id, ...row });
+        const send = (id: string) => store.addPart(vehicle.id, { id, ...row });
         rows.push({ key, name: row.name, send });
       }
     }
@@ -123,7 +124,7 @@ function PartFields({ rowKey, part, odometer }: PartFieldsProps) {
 }
 
 /** `null` se a linha ficou sem preço. Em texto, o que a pessoa precisa corrigir. */
-function readPart(data: FormData, key: string) {
+function readPart(data: FormData, key: string, odometer: number) {
   const name = text(data, `name-${key}`).trim();
   const typedCost = text(data, `cost-${key}`).trim();
   if (!typedCost) return name === key || !name ? null : `${name}: informe quanto custa em reais.`;
@@ -138,6 +139,9 @@ function readPart(data: FormData, key: string) {
   const installedAtKm = typedInstalled ? parseKm(typedInstalled) : undefined;
   if (installedAtKm === null) {
     return `${name}: informe com quantos km foi a última troca, só com números.`;
+  }
+  if (installedAtKm !== undefined && installedAtKm > odometer) {
+    return `${name}: o km da última troca não pode passar do km de hoje, que é ${formatKm(odometer)}.`;
   }
   return {
     ...{ name, unitCost, quantity, lifespanKm },

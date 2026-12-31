@@ -75,10 +75,20 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await page.getByLabel('Nome empresarial').fill('Empresa Fictícia');
   await page.getByLabel('MEI desde').fill('2024-03-15');
   await page.getByLabel('Nome fantasia').fill('Loja Fictícia');
-  await page.getByRole('button', { name: 'Cadastrar empresa' }).click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
 
-  // O guia pede o resto, e dá para deixar para depois.
-  await expect(page).toHaveURL('/primeiros-passos/ramo');
+  // Com o ramo, já dá para salvar e deixar o resto para depois.
+  await page.getByLabel('Incluir uma atividade').fill('4923-0/02');
+  await page.getByRole('button', { name: 'Procurar' }).click();
+  await page
+    .getByRole('button', { name: /automóveis com motorista/ })
+    .first()
+    .click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Principal' })).toBeVisible();
+  await page.goto('/cadastrar-empresa?etapa=pronto');
+  await expect(page.getByText('Dá para salvar assim')).toBeVisible();
+  await page.getByRole('button', { name: 'Salvar e começar a usar' }).click();
+  await expect(page).toHaveURL('/primeiros-passos/pronto');
   await page.getByRole('link', { name: 'Continuar depois' }).click();
   await expect(page).toHaveURL('/painel');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
@@ -1008,11 +1018,23 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
 
   // Seguro, IPVA e desvalorização: R$ 6.000,00 por ano em 20.000 km são R$ 0,30 por km.
   await expect(perKm).toContainText('ainda não entram nesta conta');
+  // Os dias de trabalho são da empresa e dizem os km do ano.
+  const vehiclePage = page.url();
+  await page.goto('/empresa');
+  await page.getByRole('button', { name: 'Informar salário e dias' }).click();
+  await page.getByLabel('Seu salário').fill('2.000');
+  await page.getByLabel('Quantos dias trabalha por mês').fill('25');
+  await expect(page.getByText('Férias e um terço')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('region', { name: 'Salário e dias' })).toContainText('25 dias');
+  await page.goto(vehiclePage);
   await page.getByRole('button', { name: 'Informar custos do ano' }).click();
   await page.getByLabel('Seguro, por ano').fill('2.400');
   await page.getByLabel('IPVA, por ano').fill('1.200');
   await page.getByLabel('Quanto pagou no veículo').fill('50.000');
-  await page.getByLabel('Quantos km roda por ano').fill('20.000');
+  await page.getByLabel('Quantos km roda por dia').fill('100');
+  await expect(page.getByText('30.000 km por ano')).toBeVisible();
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Para a desvalorização, informe' }),
@@ -1024,32 +1046,33 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   const yearly = page.getByRole('region', { name: 'Custos do ano' });
   await expect(yearly).toContainText('DesvalorizaçãoR$ 2.400,00');
   await expect(yearly).toContainText('Total por anoR$ 6.000,00');
-  await expect(perKm).toContainText('R$ 1,072');
+  await expect(perKm).toContainText('R$ 0,972');
   await expect(perKm).toContainText('Só quando roda (variável)R$ 0,772');
-  await expect(perKm).toContainText('R$ 6.000,00 por ano, em 20.000 km. Km que você informou.');
+  await expect(perKm).toContainText('R$ 6.000,00 por ano, em 30.000 km. Km que você informou.');
   await expectAccessible(page);
 
-  // Financiamento de R$ 100,00 e salário de R$ 400,00 por mês somam outros R$ 6.000,00.
+  // Financiamento de R$ 100,00 e garagem de R$ 400,00 por mês somam outros R$ 6.000,00.
   await yearly.getByRole('button', { name: /^Editar/ }).click();
   for (const [index, { kind, amount }] of [
     { kind: 'Financiamento', amount: '100' },
-    { kind: 'Salário e encargos', amount: '' },
+    { kind: 'Outra conta', amount: '' },
   ].entries()) {
     await page.getByRole('button', { name: 'Adicionar conta' }).click();
     const extra = page.getByRole('group', { name: `Conta ${index + 1}` });
     await extra.getByLabel('O que é?').selectOption(kind);
+    if (!amount) await extra.getByLabel('Nome da conta').fill('Garagem');
     await extra.getByLabel('Valor').fill(amount || '0');
   }
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(
-    page.getByRole('alert').filter({ hasText: 'Confira o valor de “Salário e encargos”' }),
+    page.getByRole('alert').filter({ hasText: 'Confira o valor de “Garagem”' }),
   ).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('group', { name: 'Conta 2' }).getByLabel('Valor').fill('400');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(yearly).toContainText('Salário e encargos (R$ 400,00 por mês)R$ 4.800,00');
+  await expect(yearly).toContainText('Garagem (R$ 400,00 por mês)R$ 4.800,00');
   await expect(yearly).toContainText('Total por anoR$ 12.000,00');
-  await expect(perKm).toContainText('R$ 1,372');
+  await expect(perKm).toContainText('R$ 1,172');
   await expectAccessible(page);
 
   // Três combustíveis: o custo por km é o do mais usado, e a comparação mostra a economia.
@@ -1071,7 +1094,7 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await car.getByRole('link', { name: 'Custos, trocas e km' }).click();
   const comparison = page.getByRole('region', { name: 'Qual combustível compensa' });
   await expect(comparison).toContainText('Gás (GNV) é o mais barato por km hoje.');
-  await expect(comparison).toContainText('Em um ano, economiza cerca de R$ 6.000,00.');
+  await expect(comparison).toContainText('Em um ano, economiza cerca de R$ 9.000,00.');
   await expect(comparison).toContainText('Gasta mais R$ 0,05 por km no lugar de gasolina');
   await expect(perKm).toContainText('Gasolina, o mais usado');
   await expectAccessible(page);
@@ -1109,8 +1132,8 @@ test('conta, empresa, saída e nova senha', async ({ page, request }) => {
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Salvar orçamento' }).click();
   const profit = page.getByRole('region', { name: 'Custo e lucro' });
-  await expect(profit).toContainText('CustoR$ 137,20R$ 1,372');
-  await expect(profit).toContainText('LucroR$ 212,80R$ 2,128');
+  await expect(profit).toContainText('CustoR$ 117,20R$ 1,172');
+  await expect(profit).toContainText('LucroR$ 232,80R$ 2,328');
   await expectAccessible(page);
   await page.emulateMedia({ media: 'print' });
   await expect(profit).toBeHidden();

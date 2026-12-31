@@ -315,6 +315,7 @@ describe('custo fixo', () => {
     [{ insurance: '2400' }],
     [{ insurance: '-1', yearlyKm: 20_000 }],
     [{ insurance: '2400', yearlyKm: 0 }],
+    [{ insurance: '2400', dailyKm: 0 }],
     [{ purchasePrice: '50000', yearlyKm: 20_000 }],
     [{ ...YEARLY, resalePrice: '50001' }],
     [{ ...YEARLY, yearsOfUse: 0 }],

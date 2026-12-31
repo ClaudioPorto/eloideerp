@@ -5,6 +5,7 @@ import { lineSchema } from '../../../shared/http/line-schema.ts';
 import { moneySchema, positiveOrZeroMoneySchema } from '../../../shared/money/money.ts';
 import { newSaleSchema, SaleRequest } from '../../financial/index.ts';
 import { QUANTITY_API, quantitySchema } from '../quantity.ts';
+import { SalaryChargesResponse } from '../owner-pay/owner-pay.dto.ts';
 import type { GoalData } from './driver-goal.service.ts';
 import type { NewShift, NewTrip, ShiftClosing } from './driver-shifts.service.ts';
 
@@ -146,11 +147,38 @@ export class ShiftClosingRequest {
 }
 
 export class GoalRequest {
-  @ApiProperty({ ...MONEY, description: 'Quanto a pessoa quer para ela, além das contas' })
+  @ApiProperty({ ...MONEY, description: 'Salário do dono, além das contas' })
   monthlyIncome!: string;
 
   @ApiProperty({ minimum: 1, maximum: 31 })
   daysPerMonth!: number;
+}
+
+class VehicleBillResponse {
+  @ApiProperty({ example: 'Gol branco' })
+  vehicle!: string;
+
+  @ApiProperty({ example: 'Seguro' })
+  name!: string;
+
+  @ApiProperty({ ...MONEY, description: 'Um doze avos do ano' })
+  amount!: string;
+}
+
+class GoalChargesResponse extends SalaryChargesResponse {
+  @ApiProperty({ description: 'Se o DAS já é uma conta fixa: aí, ele não entra de novo na meta' })
+  isDasInBills!: boolean;
+}
+
+class DrivingDayResponse {
+  @ApiProperty({ example: 150, description: 'Km de um dia do veículo principal' })
+  kilometers!: number;
+
+  @ApiProperty({ ...MONEY, description: 'Combustível e desgaste desses km' })
+  cost!: string;
+
+  @ApiProperty({ ...MONEY, description: 'Quanto fazer em corridas: a meta mais o custo' })
+  revenue!: string;
 }
 
 export class GoalResponse {
@@ -160,7 +188,10 @@ export class GoalResponse {
   @ApiProperty({ type: Number, nullable: true })
   daysPerMonth!: number | null;
 
-  @ApiProperty({ ...MONEY, description: 'Soma das contas fixas de despesa' })
+  @ApiProperty({
+    ...MONEY,
+    description: 'Contas fixas, custos do ano dos veículos por mês e encargos do salário',
+  })
   monthlyBills!: string;
 
   @ApiProperty({
@@ -176,6 +207,27 @@ export class GoalResponse {
     description: 'Quanto precisa sobrar por dia: (contas + ganho) ÷ dias de trabalho',
   })
   dailyTarget!: string | null;
+
+  @ApiProperty({
+    ...MONEY,
+    description: 'Contas do mês que não mudam com o salário: fixas, do veículo e o DAS, se é MEI',
+  })
+  fixedBills!: string;
+
+  @ApiProperty({ ...MONEY, description: 'Só as contas fixas de despesa' })
+  recurringBills!: string;
+
+  @ApiProperty({ type: [VehicleBillResponse] })
+  vehicleBills!: VehicleBillResponse[];
+
+  @ApiProperty({ type: GoalChargesResponse, nullable: true, description: 'Nulo sem o salário' })
+  charges!: GoalChargesResponse | null;
+
+  @ApiProperty({
+    ...{ type: DrivingDayResponse, nullable: true },
+    description: 'Nulo sem a meta, os km do dia ou o custo do combustível',
+  })
+  driving!: DrivingDayResponse | null;
 }
 
 class ShiftVehicleResponse {

@@ -6,7 +6,7 @@ import {
   jsonPost,
   jsonPut,
 } from './api-client';
-import type { Activity, Feature } from './session';
+import type { Activity, Feature, SalaryCharges } from './session';
 
 /** O que a consulta pública diz de um CNPJ. Nulo no que ela não tem. */
 export interface RegisteredCompany {
@@ -14,6 +14,8 @@ export interface RegisteredCompany {
   tradeName: string | null;
   isMei: boolean | null;
   meiSince: string | null;
+  /** A principal em primeiro. */
+  activities: Activity[];
 }
 
 /** `notice`: por que não deu para achar. A pessoa preenche os dados e continua. */
@@ -40,14 +42,22 @@ export async function lookUpCompany(
   return { ok: true };
 }
 
-export function registerCompany(data: {
+export interface NewCompany {
   cnpj: string;
   legalName: string;
   tradeName: string;
   meiSince: string;
-}): Promise<ActionResult> {
-  return callApi('companies', jsonPost(data), apiErrorMessage);
 }
+
+/** Repetir com o mesmo CNPJ devolve a empresa que já existe. */
+export const registerCompany = (
+  data: NewCompany,
+  onRegistered: (companyId: string) => void,
+): Promise<ActionResult> =>
+  callApi('companies', jsonPost(data), apiErrorMessage, async (response) => {
+    const [company] = (await response.json()) as { id: string }[];
+    onRegistered(company!.id);
+  });
 
 /** Troca as atividades pelas que a Receita Federal tem para o CNPJ da empresa. */
 export const lookUpActivities = (companyId: string): Promise<ActionResult> =>
@@ -69,6 +79,18 @@ export const findActivities = (
 ): Promise<ActionResult> =>
   callApi(`cnaes?${new URLSearchParams({ text })}`, {}, apiErrorMessage, async (response) =>
     onFound((await response.json()) as Activity[]),
+  );
+
+/** Os encargos de um salário de dono de MEI. Nada é gravado. */
+export const findSalaryCharges = (
+  salary: string,
+  onFound: (charges: SalaryCharges) => void,
+): Promise<ActionResult> =>
+  callApi(
+    `salary-charges?${new URLSearchParams({ salary })}`,
+    {},
+    apiErrorMessage,
+    async (response) => onFound((await response.json()) as SalaryCharges),
   );
 
 export const setFeature = (

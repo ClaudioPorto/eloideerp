@@ -408,12 +408,22 @@ class _Projection {
   void _setGoal(Json body) {
     final goal = json['driverGoal'] as Json?;
     if (goal == null) return;
-    final bills = toCents(goal['monthlyBills']);
+    final income = toCents(body['monthlyIncome']);
     final days = BigInt.from(body['daysPerMonth'] as int);
+    // O 13º e as férias com um terço, guardados em 11 meses, mudam com o salário. O que foi
+    // guardado por uma versão anterior do app não separa as contas: aí, ficam as de antes.
+    final bills = switch (goal['fixedBills']) {
+      final fixed? =>
+        toCents(fixed) +
+            divideToEven(income, BigInt.from(11)) +
+            divideToEven(income * BigInt.from(4), BigInt.from(33)),
+      null => toCents(goal['monthlyBills']),
+    };
     goal.addAll({
       ...body,
+      'monthlyBills': fromCents(bills),
       'dailyMinimum': fromCents(divideToEven(bills, days)),
-      'dailyTarget': fromCents(divideToEven(bills + toCents(body['monthlyIncome']), days)),
+      'dailyTarget': fromCents(divideToEven(bills + income, days)),
     });
   }
 

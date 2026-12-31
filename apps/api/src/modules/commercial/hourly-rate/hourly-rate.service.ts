@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client.ts';
 import {
   DatabaseService,
   type TenantTransaction,
 } from '../../../shared/database/database.service.ts';
 import { moneyToJson } from '../../../shared/money/money.ts';
-import { toDbDate, todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { todayInBrazil } from '../../../shared/time/civil-date.ts';
 import { CompaniesService, ProfilesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, ContactsService, type RatePlanData } from '../../financial/index.ts';
 import { hourlyRate, monthlyDas, WORKED_MONTHS } from './hourly-rate.ts';
+import { rulesOf } from './rules.ts';
 
 type Reader = Omit<CompanyTarget, 'userId'>;
 
@@ -86,24 +86,4 @@ export class HourlyRateService {
       },
     };
   }
-}
-
-/** O que vale em `today`. */
-async function rulesOf(tx: TenantTransaction, today: string) {
-  const started = {
-    where: { fromDate: { lte: toDbDate(today) } },
-    orderBy: { fromDate: 'desc' },
-  } as const satisfies Prisma.SelfEmployedRuleFindFirstArgs;
-  const rule = await tx.selfEmployedRule.findFirstOrThrow(started);
-  const { minimumWage } = await tx.payrollRule.findFirstOrThrow(started);
-  const { fromDate } = await tx.incomeTaxBracket.findFirstOrThrow(started);
-  const brackets = await tx.incomeTaxBracket.findMany({
-    where: { fromDate },
-    orderBy: { above: 'asc' },
-  });
-  const { annualAmount } = await tx.meiRevenueLimit.findFirstOrThrow({
-    where: { fromYear: { lte: Number(today.slice(0, 4)) } },
-    orderBy: { fromYear: 'desc' },
-  });
-  return { rule, rates: { ...rule, minimumWage, brackets }, limit: annualAmount };
 }

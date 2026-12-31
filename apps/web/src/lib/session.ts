@@ -33,6 +33,8 @@ export type Framework = 'MEI' | 'ME' | 'EPP' | 'NONE';
 export interface Activity {
   code: string;
   name: string;
+  /** O que o ramo usa. Só vem nas buscas. */
+  features?: Feature[];
 }
 
 /** Parte do sistema que depende do ramo da empresa. */
@@ -261,7 +263,7 @@ export interface VehiclePart {
   status: 'OK' | 'SOON' | 'DUE';
 }
 
-/** Conta sem campo próprio: financiamento, salário e encargos, garagem. */
+/** Conta sem campo próprio: financiamento, garagem. */
 export interface ExtraCost {
   name: string;
   amount: string;
@@ -280,12 +282,31 @@ export interface YearlyCosts {
   purchasePrice: string | null;
   resalePrice: string | null;
   yearsOfUse: number | null;
-  /** Quanto a pessoa acha que roda por ano. */
-  yearlyKm: number;
+  /** Km de um dia de trabalho. Nulo em quem informou, antes, os do ano. */
+  dailyKm: number | null;
+  /** Soma o salário do dono e os encargos, que vêm do cadastro da empresa. */
+  includesSalary: boolean;
   extras: ExtraCost[];
 }
 
+/** Quanto separar por mês, além do salário do dono. */
+export interface SalaryCharges {
+  thirteenth: string;
+  vacation: string;
+  /** Nulo se a empresa não é MEI. */
+  das: string | null;
+  total: string;
+}
+
+export interface OwnerPay extends SalaryCharges {
+  salary: string;
+}
+
 export interface FixedCosts extends YearlyCosts {
+  /** Pelos km do dia e os dias de trabalho da empresa, ou o que a pessoa informou. */
+  yearlyKm: number;
+  /** O que entra por mês, se `includesSalary`. */
+  salary: OwnerPay | null;
   extras: (ExtraCost & { perYear: string })[];
   yearlyDepreciation: string | null;
   /** Tudo somado. */
@@ -374,14 +395,22 @@ export interface DriverShift {
 
 /** Quanto precisa sobrar por dia de trabalho. Tudo nulo, menos as contas, enquanto não há meta. */
 export interface DriverGoal {
+  /** Salário do dono. */
   monthlyIncome: string | null;
   daysPerMonth: number | null;
-  /** Soma das contas fixas de despesa. */
+  /** Contas fixas, custos do ano dos veículos por mês e encargos do salário. */
   monthlyBills: string;
   /** Só para as contas. */
   dailyMinimum: string | null;
   /** Para as contas e para a pessoa. */
   dailyTarget: string | null;
+  recurringBills: string;
+  /** Um doze avos de cada custo do ano. */
+  vehicleBills: { vehicle: string; name: string; amount: string }[];
+  /** `isDasInBills`: já é uma conta fixa e não entra de novo. */
+  charges: (SalaryCharges & { isDasInBills: boolean }) | null;
+  /** Um dia do veículo principal. Nulo se falta algum número. */
+  driving: { kilometers: number; cost: string; revenue: string } | null;
 }
 
 export type AppointmentStatus = 'PENDING' | 'CONFIRMED' | 'DONE' | 'MISSED' | 'CANCELLED';

@@ -315,25 +315,99 @@ describe('turno', () => {
   });
 });
 
-it('a meta do dia soma as contas fixas ao que a pessoa quer ganhar', async () => {
-  const { person, base, post, get } = await driver();
-  expect(await get('driver-goal')).toEqual({
-    ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '0.00' },
-    ...{ dailyMinimum: null, dailyTarget: null },
+describe('meta do dia', () => {
+  /** Como `driver`, com a conta de aluguel já cadastrada. */
+  async function withRent() {
+    const made = await driver();
+    const { person, base, post } = made;
+    const bills = await post('financial-categories', { name: 'Contas', kind: 'EXPENSE' });
+    const bill = (description: string, amount: string) =>
+      post('recurring-titles', {
+        ...{ id: randomUUID(), categoryId: bills.id, amount, description },
+        startDate: todayInBrazil(),
+      });
+    await bill('Aluguel', '1000');
+    const set = async (data: object, status = 200) =>
+      (await person.http.put(`${base}/driver-goal`).send(data).expect(status)).body as {
+        dailyMinimum: string;
+        dailyTarget: string;
+        driving: object | null;
+      };
+    const change = (fixedCosts: object, status = 200) =>
+      person.http.patch(`${base}/vehicles/${made.car.id}`).send({ fixedCosts }).expect(status);
+    const { body: charges } = await person.http
+      .get('/v1/salary-charges')
+      .query({ salary: '4000' })
+      .expect(200);
+    return { ...made, bill, set, change, charges };
+  }
+
+  it('sem o salário, mostra só as contas', async () => {
+    const { get } = await withRent();
+    expect(await get('driver-goal')).toEqual({
+      ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '1200.00' },
+      ...{ dailyMinimum: null, dailyTarget: null, charges: null, driving: null },
+      ...{ recurringBills: '1000.00', fixedBills: '1286.05' },
+      vehicleBills: [{ vehicle: 'Gol', name: 'Seguro', amount: '200.00' }],
+    });
   });
-  const rent = await post('financial-categories', { name: 'Aluguel', kind: 'EXPENSE' });
-  await post('recurring-titles', {
-    ...{ id: randomUUID(), categoryId: rent.id, amount: '1000', description: 'Aluguel' },
-    startDate: todayInBrazil(),
+
+  it('paga as contas fixas, os custos do veículo, o salário e cada encargo', async () => {
+    const { set, bill, change, charges } = await withRent();
+    await set({ monthlyIncome: '4000', daysPerMonth: 0 }, 400);
+    await set({ monthlyIncome: '-1', daysPerMonth: 24 }, 400);
+    expect(charges).toMatchObject({ thirteenth: '363.64', vacation: '484.85' });
+    const das = Number(charges.das);
+    expect(das).toBeGreaterThan(80);
+    const bills = 1000 + 200 + 363.64 + 484.85 + das;
+    const goal = await set({ monthlyIncome: '4000', daysPerMonth: 24 });
+    expect(goal).toMatchObject({
+      charges: { ...charges, isDasInBills: false },
+      monthlyBills: bills.toFixed(2),
+    });
+    expect(Number(goal.dailyMinimum)).toBeCloseTo(bills / 24, 1);
+    expect(Number(goal.dailyTarget)).toBeCloseTo((bills + 4000) / 24, 1);
+    expect(goal.driving).toBeNull();
+
+    // O DAS que já é conta fixa não entra de novo.
+    await bill('DAS do MEI', '100');
+    // Com os km do dia, dá para dizer quanto fazer em corridas. O salário não conta duas vezes.
+    await change({
+      ...{ insurance: '2400', dailyKm: 100, includesSalary: true },
+      extras: [{ name: 'Salário e encargos', amount: '3000', period: 'MONTH' }],
+    });
+    const next = await set({ monthlyIncome: '4000', daysPerMonth: 24 });
+    expect(next).toMatchObject({
+      monthlyBills: '2148.49',
+      charges: { ...charges, isDasInBills: true },
+      dailyTarget: '256.19',
+      driving: { kilometers: 100, cost: '60.00', revenue: '316.19' },
+    });
   });
-  const set = (data: object, status: number) =>
-    person.http.put(`${base}/driver-goal`).send(data).expect(status);
-  await set({ monthlyIncome: '4000', daysPerMonth: 0 }, 400);
-  await set({ monthlyIncome: '-1', daysPerMonth: 24 }, 400);
-  const { body } = await set({ monthlyIncome: '4000', daysPerMonth: 24 }, 200);
-  expect(body).toMatchObject({
-    monthlyBills: '1000.00',
-    dailyMinimum: '41.67',
-    dailyTarget: '208.33',
+
+  it('o salário e os dias da empresa mudam o custo do veículo', async () => {
+    const { set, change, get, charges, car } = await withRent();
+    await change({ dailyKm: 100, includesSalary: true }, 400);
+    const { body } = await change({ insurance: '2400', dailyKm: 100 });
+    expect(body.fixedCosts).toMatchObject({ dailyKm: 100, yearlyKm: 26_400, salary: null });
+    await set({ monthlyIncome: '4000', daysPerMonth: 20 });
+    await change({ dailyKm: 100, includesSalary: true });
+    const read = async () => (await get<{ fixedCosts: object }>(`vehicles/${car.id}`)).fixedCosts;
+    const perYear = (4000 + Number(charges.total)) * 12;
+    expect(await read()).toMatchObject({
+      ...{ yearlyKm: 24_000, includesSalary: true, perYear: perYear.toFixed(2) },
+      salary: { salary: '4000.00', ...charges },
+    });
+    await set({ monthlyIncome: '4000', daysPerMonth: 10 });
+    expect(await read()).toMatchObject({ yearlyKm: 12_000 });
+  });
+
+  it('os encargos aparecem antes de a empresa existir, só para quem entrou', async () => {
+    const http = new Person(test);
+    await http.http.get('/v1/salary-charges').query({ salary: '3000' }).expect(401);
+    const person = await http.join();
+    const { body } = await person.http.get('/v1/salary-charges').query({ salary: '3000' });
+    expect(body).toMatchObject({ thirteenth: '272.73', vacation: '363.64' });
+    await person.http.get('/v1/salary-charges').query({ salary: 'x' }).expect(400);
   });
 });

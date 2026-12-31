@@ -13,6 +13,11 @@ export class CnaeResponse {
   name!: string;
 }
 
+export class CnaeOptionResponse extends CnaeResponse {
+  @ApiProperty({ enum: FeatureCode, isArray: true, description: 'Partes do sistema que ela usa' })
+  features!: FeatureCode[];
+}
+
 export class FeatureResponse {
   @ApiProperty({ enum: FeatureCode })
   feature!: FeatureCode;

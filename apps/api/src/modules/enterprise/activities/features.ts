@@ -44,7 +44,8 @@ const RULES: [prefixes: string[], features: FeatureCode[]][] = [
 /** Os demais serviços, como aulas, contabilidade e programação. */
 const OTHER_SERVICES = [APPOINTMENTS];
 
-const featuresOf = (code: string) =>
+/** O que uma atividade usa. */
+export const featuresOf = (code: string) =>
   RULES.find(([prefixes]) => prefixes.some((prefix) => code.startsWith(prefix)))?.[1] ??
   OTHER_SERVICES;
 

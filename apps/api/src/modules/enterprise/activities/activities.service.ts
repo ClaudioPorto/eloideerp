@@ -13,8 +13,7 @@ import {
 import { AuditService } from '../../platform/index.ts';
 import { type CnaeOption, searchCnaes } from './cnae-search.ts';
 import { CnpjRegistry } from './cnpj-registry.ts';
-import { featureStates } from './features.ts';
-import type { RegisteredCompany } from './registered-company.ts';
+import { featuresOf, featureStates } from './features.ts';
 
 interface Target {
   tenantId: string;
@@ -57,12 +56,16 @@ export class ActivitiesService {
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
-  async search(tenantId: string, text: string): Promise<CnaeOption[]> {
-    this.#catalog ??= this.database.withTenant(tenantId, (tx) =>
+  /** `userId`: o catálogo não é de ninguém, e quem procura pode ainda não ter empresa. */
+  async search(
+    userId: string,
+    text: string,
+  ): Promise<(CnaeOption & { features: FeatureCode[] })[]> {
+    this.#catalog ??= this.database.withUser(userId, (tx) =>
       tx.cnae.findMany({ select: { code: true, name: true }, orderBy: { code: 'asc' } }),
     );
     try {
-      return searchCnaes(await this.#catalog, text, MAX_FOUND);
+      return searchCnaes(await this.#catalog, text, MAX_FOUND).map(withFeatures);
     } catch (error) {
       this.#catalog = undefined;
       throw error;
@@ -76,9 +79,12 @@ export class ActivitiesService {
   }
 
   /** O que a Receita Federal tem do CNPJ, para preencher o cadastro. Nada é gravado. */
-  async registered(cnpj: string): Promise<RegisteredCompany> {
+  async registered(userId: string, cnpj: string) {
     const answer = await this.registry.find(cnpj);
-    if (answer.status === 'found') return answer.company;
+    if (answer.status === 'found') {
+      const activities = await this.database.withUser(userId, (tx) => known(tx, answer.codes));
+      return { ...answer.company, activities: activities.map(withFeatures) };
+    }
     if (answer.status === 'unavailable') {
       throw new ServiceUnavailableException(
         'A consulta de CNPJ não respondeu. Preencha os dados da empresa e continue.',
@@ -95,7 +101,7 @@ export class ActivitiesService {
     { tenantId, companyId }: Omit<Target, 'userId'>,
     codes: string[],
   ): Promise<void> {
-    await this.#insert(tx, tenantId, companyId, await known(tx, codes));
+    await this.#insert(tx, tenantId, companyId, codesOf(await known(tx, codes)));
   }
 
   /** Troca as atividades pelas que estão no cadastro da Receita Federal. */
@@ -117,7 +123,7 @@ export class ActivitiesService {
       );
     }
     return this.#replace(target, async (tx) => {
-      const codes = answer.status === 'found' ? await known(tx, answer.codes) : [];
+      const codes = answer.status === 'found' ? codesOf(await known(tx, answer.codes)) : [];
       if (codes.length > 0) return codes;
       throw new NotFoundException(
         'Não achamos as atividades deste CNPJ. Uma empresa nova pode demorar a aparecer: escolha as atividades na lista.',
@@ -197,14 +203,19 @@ export class ActivitiesService {
 }
 
 /** Só os que estão no catálogo, na mesma ordem. */
-async function known(tx: TenantTransaction, codes: string[]): Promise<string[]> {
+async function known(tx: TenantTransaction, codes: string[]): Promise<CnaeOption[]> {
   const found = await tx.cnae.findMany({
     where: { code: { in: codes } },
-    select: { code: true },
+    select: { code: true, name: true },
   });
-  const valid = new Set(found.map(({ code }) => code));
-  return codes.filter((code) => valid.has(code));
+  const byCode = new Map(found.map((cnae) => [cnae.code, cnae]));
+  return codes.flatMap((code) => byCode.get(code) ?? []);
 }
+
+const codesOf = (cnaes: CnaeOption[]) => cnaes.map(({ code }) => code);
+
+/** Com o que o ramo usa, para quem ainda não tem empresa. */
+const withFeatures = (cnae: CnaeOption) => ({ ...cnae, features: featuresOf(cnae.code) });
 
 /** Duas mudanças da mesma empresa esperam uma pela outra. */
 async function lock(tx: TenantTransaction, tenantId: string, companyId: string): Promise<void> {

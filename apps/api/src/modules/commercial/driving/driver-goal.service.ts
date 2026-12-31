@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Prisma } from '../../../generated/prisma/client.ts';
+import { Prisma } from '../../../generated/prisma/client.ts';
 import {
   DatabaseService,
   type TenantTransaction,
@@ -8,16 +8,20 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, RecurringTitlesService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
-import type { Scope } from '../vehicles/vehicles.service.ts';
+import { chargesToView, companyDasOf, ownerPayOf } from '../owner-pay/owner-pay.ts';
+import { monthlyVehicleCostsOf, type Scope } from '../vehicles/vehicles.service.ts';
 import { dailyGoals } from './shift-result.ts';
 
 export interface GoalData {
-  /** Quanto a pessoa quer para ela, além das contas do mês. */
+  /** Salário do dono: quanto quer para si, além das contas do mês. */
   monthlyIncome: Prisma.Decimal;
   daysPerMonth: number;
 }
 
-/** Quanto precisa sobrar em cada dia de trabalho. As contas do mês vêm das contas fixas. */
+/**
+ * Quanto precisa sobrar em cada dia de trabalho para pagar tudo: as contas fixas, um doze avos do que
+ * cada veículo custa por ano, o salário do dono e os encargos dele.
+ */
 @Injectable()
 export class DriverGoalService {
   constructor(
@@ -57,17 +61,44 @@ export class DriverGoalService {
   }
 
   async #read(tx: TenantTransaction, { tenantId, companyId }: Scope) {
-    const goal = await tx.driverGoal.findUnique({
-      where: { tenantId_companyId: { tenantId, companyId } },
-    });
-    const monthlyBills = await this.recurring.monthlyExpenses(tx, tenantId, companyId);
-    const daily = goal && dailyGoals({ ...goal, monthlyBills });
+    const scope = { tenantId, companyId };
+    const pay = await ownerPayOf(tx, scope);
+    const recurring = await this.recurring.monthlyExpenses(tx, tenantId, companyId);
+    const { bills, driving } = await monthlyVehicleCostsOf(tx, scope);
+    // Quem já cadastrou o DAS como conta fixa não o paga duas vezes.
+    const isDasInBills = recurring.some(({ description }) => DAS.test(description));
+    const charges = pay?.charges;
+    const chargesToAdd = isDasInBills ? charges?.total.minus(charges.das ?? 0) : charges?.total;
+    const recurringBills = sum(recurring.map(({ amount }) => amount));
+    const vehicleBills = sum(bills.map(({ amount }) => amount));
+    const monthlyBills = recurringBills.plus(vehicleBills).plus(chargesToAdd ?? 0);
+    const das = pay ? pay.charges.das : await companyDasOf(tx, scope);
+    const fixedBills = recurringBills.plus(vehicleBills).plus((!isDasInBills && das) || 0);
+    const daily =
+      pay &&
+      dailyGoals({ monthlyIncome: pay.salary, daysPerMonth: pay.daysPerMonth, monthlyBills });
     return {
-      monthlyIncome: goal && moneyToJson(goal.monthlyIncome),
-      daysPerMonth: goal && goal.daysPerMonth,
+      monthlyIncome: pay && moneyToJson(pay.salary),
+      daysPerMonth: pay && pay.daysPerMonth,
       monthlyBills: moneyToJson(monthlyBills),
       dailyMinimum: daily && moneyToJson(daily.minimum),
       dailyTarget: daily && moneyToJson(daily.target),
+      // O que não muda com o salário: o app soma o 13º e as férias quando a meta muda sem internet.
+      fixedBills: moneyToJson(fixedBills),
+      recurringBills: moneyToJson(recurringBills),
+      vehicleBills: bills.map(({ amount, ...bill }) => ({ ...bill, amount: moneyToJson(amount) })),
+      charges: charges ? { ...chargesToView(charges), isDasInBills } : null,
+      driving: driving &&
+        daily && {
+          kilometers: driving.kilometers,
+          cost: moneyToJson(driving.cost),
+          revenue: moneyToJson(daily.target.plus(driving.cost)),
+        },
     };
   }
 }
+
+const sum = (values: Prisma.Decimal[]) =>
+  values.reduce((total, value) => total.plus(value), new Prisma.Decimal(0));
+
+const DAS = /\bDAS\b/i;

@@ -2,15 +2,19 @@
 
 import { useState } from 'react';
 import { Field, text } from '../../../components/form';
-import { changeVehicle, createVehicle, type FuelData } from '../../../lib/sales-client';
+import type { FuelData } from '../../../lib/sales-client';
 import type { Fuel, Vehicle } from '../../../lib/session';
 import { useRequestId } from '../../../lib/use-request-id';
 import { formatKm, formatPlate, parseKm } from '../../../lib/vehicles';
 import { FuelChoice } from '../(erp)/vendas/veiculos/fuel-fields';
 import { INVALID_KM } from '../(erp)/vendas/veiculos/vehicle-forms';
+import { useSetupStore } from './setup-store';
 import { problem, StepForm, type StepProps } from './step-form';
 
-export function VehicleStep({ companyId, next, vehicle }: StepProps & { vehicle?: Vehicle }) {
+export function VehicleStep({ next, vehicle }: StepProps & { vehicle?: Vehicle }) {
+  const store = useSetupStore();
+  // O km do painel só muda enquanto o veículo não foi salvo.
+  const isNew = !vehicle || store.canChangeOdometer;
   const withRequestId = useRequestId();
   const [chosen, setChosen] = useState<Fuel[]>(
     vehicle?.fuels.map(({ fuel }) => fuel) ?? ['GASOLINE'],
@@ -28,10 +32,12 @@ export function VehicleStep({ companyId, next, vehicle }: StepProps & { vehicle?
             .toSorted((a, b) => Number(b === main) - Number(a === main))
             .map((fuel) => fuelData(fuel, vehicle)),
         };
-        if (vehicle) return changeVehicle(companyId, vehicle.id, vehicleData);
+        if (vehicle && !isNew) return store.changeVehicle(vehicle.id, vehicleData);
         const odometer = parseKm(text(data, 'odometer'));
         if (odometer === null) return INVALID_KM;
-        return withRequestId((id) => createVehicle(companyId, { ...vehicleData, id, odometer }));
+        return withRequestId((id) =>
+          store.createVehicle({ ...vehicleData, id: vehicle?.id ?? id, odometer }),
+        );
       }}
     >
       <Field
@@ -50,7 +56,7 @@ export function VehicleStep({ companyId, next, vehicle }: StepProps & { vehicle?
         maxLength={8}
         defaultValue={vehicle?.plate ? formatPlate(vehicle.plate) : ''}
       />
-      {vehicle ? (
+      {vehicle && !isNew ? (
         <p>
           Km do painel: <strong>{formatKm(vehicle.odometer)}</strong>
         </p>
@@ -61,6 +67,7 @@ export function VehicleStep({ companyId, next, vehicle }: StepProps & { vehicle?
           inputMode="numeric"
           autoComplete="off"
           maxLength={9}
+          defaultValue={vehicle?.odometer}
           hint="O sistema conta os km e as trocas a partir daqui."
         />
       )}

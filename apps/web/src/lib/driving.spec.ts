@@ -42,6 +42,7 @@ const bill = (description: string, amount: string, day = 5): RecurringTitle => (
 const goal: DriverGoal = {
   ...{ monthlyIncome: '3000.00', daysPerMonth: 20, monthlyBills: '2000.00' },
   ...{ dailyMinimum: '100.00', dailyTarget: '250.00' },
+  ...{ recurringBills: '2000.00', vehicleBills: [], charges: null, driving: null },
 };
 
 // O espaço depois de "R$" é fixo.

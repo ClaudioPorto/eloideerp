@@ -119,6 +119,12 @@ describe('escolha na lista', () => {
     expect(body[0].code).toBe('9602501');
     await person.http.get('/v1/cnaes').query({ text: 'a' }).expect(200, []);
     await person.http.get('/v1/cnaes').expect(200, []);
+    // Serve também para quem ainda não cadastrou a empresa, e diz o que o ramo usa.
+    const visitor = new Person(test);
+    await visitor.http.get('/v1/cnaes').query({ text: 'salao' }).expect(401);
+    await visitor.join();
+    const found = await visitor.http.get('/v1/cnaes').query({ text: 'salao' }).expect(200);
+    expect(found.body[0]).toMatchObject({ features: ['APPOINTMENTS', 'STOCK'] });
   });
 });
 

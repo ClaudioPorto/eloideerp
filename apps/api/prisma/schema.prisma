@@ -1692,44 +1692,48 @@ enum VehicleLogKind {
 
 /// Veículo que roda para a empresa. Cada um tem o seu consumo e os seus itens de desgaste.
 model Vehicle {
-  tenantId      String             @map("tenant_id") @db.Uuid
+  tenantId       String             @map("tenant_id") @db.Uuid
   /// Gerado por quem envia, para que repetir o pedido não duplique o cadastro.
-  id            String             @db.Uuid
-  companyId     String             @map("company_id") @db.Uuid
-  name          String
+  id             String             @db.Uuid
+  companyId      String             @map("company_id") @db.Uuid
+  name           String
   /// Sete letras e números, sem traço.
-  plate         String?
+  plate          String?
   /// O mais usado, que vale no custo por km. Os outros ficam em `otherFuels`.
-  fuel          VehicleFuel
+  fuel           VehicleFuel
   /// Km por litro que a pessoa informou. Os abastecimentos mostram o real.
-  consumption   Decimal?           @db.Decimal(9, 3)
+  consumption    Decimal?           @db.Decimal(9, 3)
   /// Preço do litro que a pessoa informou. Vale até o primeiro abastecimento.
-  fuelPrice     Decimal?           @map("fuel_price") @db.Decimal(9, 3)
+  fuelPrice      Decimal?           @map("fuel_price") @db.Decimal(9, 3)
   /// Produto do cadastro que diz o preço. Nulo usa o que foi pago ou informado.
-  fuelProductId String?            @map("fuel_product_id") @db.Uuid
+  fuelProductId  String?            @map("fuel_product_id") @db.Uuid
   /// Já vem escolhido nas viagens. Só um em cada empresa.
-  isMain        Boolean            @map("is_main")
+  isMain         Boolean            @map("is_main")
   /// Seguro, IPVA, licenciamento e o que mais se paga por ano, rodando ou não.
-  insurance     Decimal?           @db.Decimal(15, 2)
-  vehicleTax    Decimal?           @map("vehicle_tax") @db.Decimal(15, 2)
-  licensing     Decimal?           @db.Decimal(15, 2)
-  otherYearly   Decimal?           @map("other_yearly") @db.Decimal(15, 2)
+  insurance      Decimal?           @db.Decimal(15, 2)
+  vehicleTax     Decimal?           @map("vehicle_tax") @db.Decimal(15, 2)
+  licensing      Decimal?           @db.Decimal(15, 2)
+  otherYearly    Decimal?           @map("other_yearly") @db.Decimal(15, 2)
   /// Desvalorização por ano: compra menos venda esperada, dividido pelos anos de uso.
-  purchasePrice Decimal?           @map("purchase_price") @db.Decimal(15, 2)
-  resalePrice   Decimal?           @map("resale_price") @db.Decimal(15, 2)
-  yearsOfUse    Int?               @map("years_of_use")
+  purchasePrice  Decimal?           @map("purchase_price") @db.Decimal(15, 2)
+  resalePrice    Decimal?           @map("resale_price") @db.Decimal(15, 2)
+  yearsOfUse     Int?               @map("years_of_use")
   /// Estimativa da pessoa. O que os registros mostram substitui, com histórico suficiente.
-  yearlyKm      Int?               @map("yearly_km")
-  archivedAt    DateTime?          @map("archived_at") @db.Timestamptz(3)
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  company       Company            @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
-  fuelProduct   Product?           @relation(fields: [tenantId, companyId, fuelProductId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_fuel_product_fkey")
-  otherFuels    VehicleOtherFuel[]
-  extraCosts    VehicleExtraCost[]
-  parts         VehiclePart[]
-  logs          VehicleLog[]
-  quotes        Quote[]
-  driverShifts  DriverShift[]
+  yearlyKm       Int?               @map("yearly_km")
+  /// Em cada dia de trabalho. Com ele, os km do ano acompanham os dias informados pela empresa.
+  dailyKm        Int?               @map("daily_km")
+  /// O salário do dono, que está no cadastro da empresa, e os encargos entram no custo do ano.
+  includesSalary Boolean            @default(false) @map("includes_salary")
+  archivedAt     DateTime?          @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  company        Company            @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)
+  fuelProduct    Product?           @relation(fields: [tenantId, companyId, fuelProductId], references: [tenantId, companyId, id], onDelete: Restrict, map: "vehicle_fuel_product_fkey")
+  otherFuels     VehicleOtherFuel[]
+  extraCosts     VehicleExtraCost[]
+  parts          VehiclePart[]
+  logs           VehicleLog[]
+  quotes         Quote[]
+  driverShifts   DriverShift[]
 
   @@id([tenantId, id])
   @@unique([tenantId, companyId, id])
@@ -1930,7 +1934,7 @@ model DriverTrip {
 model DriverGoal {
   tenantId      String  @map("tenant_id") @db.Uuid
   companyId     String  @map("company_id") @db.Uuid
-  /// Além das contas do mês.
+  /// Salário do dono, além das contas do mês. Os encargos são calculados dele.
   monthlyIncome Decimal @map("monthly_income") @db.Decimal(15, 2)
   daysPerMonth  Int     @map("days_per_month")
   company       Company @relation(fields: [tenantId, companyId], references: [tenantId, id], onDelete: Restrict)

@@ -13,6 +13,8 @@ import type {
 
 /** O que já foi cadastrado, para o guia continuar de onde a pessoa parou. */
 export interface SetupData {
+  /** Só no cadastro de uma empresa nova: se a pessoa já informou os dados dela. */
+  hasCompanyData?: boolean;
   company: Pick<Company, 'activities' | 'features'>;
   /** Contratado. Sem o financeiro, o guia só pergunta o que a empresa faz. */
   hasFinancial: boolean;
@@ -28,14 +30,16 @@ export interface SetupData {
 }
 
 const STEPS = {
+  empresa: { title: 'Sua empresa', missing: 'os dados da empresa' },
   ramo: { title: 'O que a sua empresa faz', missing: 'o que a empresa faz' },
+  salario: { title: 'Salário e dias de trabalho', missing: 'o seu salário e os dias de trabalho' },
   veiculo: { title: 'Seu veículo', missing: 'o veículo' },
   combustiveis: { title: 'Combustíveis', missing: 'o consumo e o preço do combustível' },
   'custos-por-km': { title: 'Custos por km', missing: 'pneus, óleo e outras trocas' },
   'custos-do-ano': { title: 'Custos do ano', missing: 'seguro, IPVA e outros custos do ano' },
   dinheiro: { title: 'Onde fica o dinheiro', missing: 'o caixa ou o banco' },
   categorias: { title: 'Categorias', missing: 'as categorias de receitas e despesas' },
-  'contas-do-mes': { title: 'Contas do mês', missing: 'a sua meta de ganho' },
+  'contas-do-mes': { title: 'Contas do mês', missing: 'as contas do mês' },
 } as const;
 
 export type StepId = keyof typeof STEPS;
@@ -56,6 +60,9 @@ export interface SetupStep {
 export const SETUP_PATH = '/primeiros-passos';
 /** A tela depois da última etapa. */
 export const SETUP_END = 'pronto';
+
+/** O guia de quem ainda não tem empresa: nada é salvo até a última tela. */
+export const NEW_COMPANY_PATH = '/cadastrar-empresa';
 
 export const stepPath = (id: StepId | typeof SETUP_END) => `${SETUP_PATH}/${id}`;
 
@@ -83,11 +90,15 @@ export function setupSteps(data: SetupData): SetupStep[] {
     ...{ id, done, need },
     ...STEPS[id],
   });
-  const steps = [step('ramo', company.activities.length > 0)];
+  const steps = [
+    ...(data.hasCompanyData === undefined ? [] : [step('empresa', data.hasCompanyData)]),
+    step('ramo', company.activities.length > 0),
+  ];
   if (!hasFinancial) return steps;
   if (usesVehicle(company)) {
     const vehicle = mainVehicle(data.vehicles);
     steps.push(
+      step('salario', goal?.monthlyIncome != null, 'important'),
       step('veiculo', vehicle !== undefined),
       step('combustiveis', typeof vehicle?.variableCostPerKm === 'string'),
       step('custos-por-km', (vehicle?.parts.length ?? 0) > 0, 'important'),
@@ -102,12 +113,7 @@ export function setupSteps(data: SetupData): SetupStep[] {
       'categorias',
       isClassified && (['INCOME', 'EXPENSE'] as const).every((kind) => hasKind(active, kind)),
     ),
-    usesShifts(company)
-      ? {
-          ...step('contas-do-mes', goal?.monthlyIncome != null, 'important'),
-          title: 'Contas do mês e meta',
-        }
-      : step('contas-do-mes', recurring.length > 0, 'optional'),
+    step('contas-do-mes', recurring.length > 0, 'optional'),
   );
   return steps;
 }
@@ -124,6 +130,13 @@ const LIST = new Intl.ListFormat('pt-BR');
 /** ["o veículo", "o caixa"] vira "o veículo e o caixa". */
 export const listNames = (names: string[]): string => LIST.format(names);
 
+/** Antes do ramo, ainda não se sabe quais são as próximas. */
+export const knowsAllSteps = (steps: SetupStep[]) =>
+  steps.every(({ id, done }) => id !== 'ramo' || done);
+
+/** Endereço de cada etapa. */
+export type PathOf = (id: StepId | typeof SETUP_END) => string;
+
 /** Para onde o guia leva quem chega sem dizer a etapa. */
 export const resumeAt = (steps: SetupStep[]): StepId | typeof SETUP_END =>
   missingSteps(steps)[0]?.id ?? SETUP_END;
@@ -136,9 +149,12 @@ export function reachableStep(steps: SetupStep[], wanted: string): SetupStep | n
   const index = steps.findIndex(({ id }) => id === wanted);
   if (index === -1) return null;
   const needsVehicle = ['combustiveis', 'custos-por-km', 'custos-do-ano'].includes(wanted);
-  const before = steps.find(
-    ({ id, done }) => !done && (id === 'ramo' || (needsVehicle && id === 'veiculo')),
-  );
+  const before = steps
+    .slice(0, index)
+    .find(
+      ({ id, done }) =>
+        !done && (id === 'empresa' || id === 'ramo' || (needsVehicle && id === 'veiculo')),
+    );
   return before ?? steps[index]!;
 }
 
@@ -227,16 +243,29 @@ export interface BillSuggestion {
   category: string;
 }
 
-/** Contas comuns que se repetem todo mês e ainda não foram cadastradas. */
-export function suggestedBills(company: SetupData['company'], recurring: RecurringTitle[]) {
+/**
+ * Contas comuns que se repetem todo mês e ainda não foram cadastradas. O que já está nos custos do
+ * ano do veículo não aparece de novo: entraria duas vezes na meta.
+ */
+export function suggestedBills(
+  company: SetupData['company'],
+  recurring: Pick<RecurringTitle, 'description'>[],
+  vehicle?: Vehicle,
+) {
+  const costs = vehicle?.fixedCosts;
+  const hasExtras = (costs?.extras.length ?? 0) > 0;
   const all: BillSuggestion[] = [
     { name: 'DAS do MEI', category: 'Impostos e taxas' },
     { name: 'Celular e internet', category: BILLS_CATEGORY },
     { name: 'Aluguel', category: BILLS_CATEGORY },
     ...(usesVehicle(company)
       ? [
-          { name: 'Parcela ou aluguel do veículo', category: BILLS_CATEGORY },
-          { name: 'Seguro do veículo', category: 'Seguro e impostos do veículo' },
+          ...(hasExtras
+            ? []
+            : [{ name: 'Parcela ou aluguel do veículo', category: BILLS_CATEGORY }]),
+          ...(costs?.insurance
+            ? []
+            : [{ name: 'Seguro do veículo', category: 'Seguro e impostos do veículo' }]),
         ]
       : [{ name: 'Água e luz', category: BILLS_CATEGORY }]),
   ];

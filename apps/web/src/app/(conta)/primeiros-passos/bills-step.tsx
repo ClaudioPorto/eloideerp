@@ -2,13 +2,11 @@
 
 import { Field, SelectField, text } from '../../../components/form';
 import type { ActionResult } from '../../../lib/api-client';
-import { createRecurring } from '../../../lib/financial-client';
 import { parseReais } from '../../../lib/money';
-import { typedAmount } from '../../../lib/quote';
-import { setDriverGoal } from '../../../lib/sales-client';
-import type { Category, DriverGoal } from '../../../lib/session';
+import type { Category } from '../../../lib/session';
 import { type BillSuggestion, expenseCategoryFor, nextDueDate } from '../../../lib/setup';
 import { DayField } from './money-step';
+import { useSetupStore } from './setup-store';
 import { AddRowButton, Row } from './row-list';
 import {
   type FilledRow,
@@ -23,13 +21,12 @@ interface BillsStepProps extends StepProps {
   suggestions: BillSuggestion[];
   /** Só as ativas. */
   categories: Category[];
-  /** Só para quem dirige por turnos. */
-  goal: DriverGoal | null;
   today: string;
 }
 
 export function BillsStep(props: BillsStepProps) {
-  const { companyId, next, suggestions, categories, goal, today } = props;
+  const store = useSetupStore();
+  const { next, suggestions, categories, today } = props;
   const { saved, saveRows } = useRows();
   const extra = useExtraRows('outra');
   const extraKeys = extra.keys.filter((key) => !saved.includes(key));
@@ -47,14 +44,11 @@ export function BillsStep(props: BillsStepProps) {
       if (row) {
         rows.push({
           ...{ key, name: row.description },
-          send: (id) => createRecurring(companyId, { id, ...row }),
+          send: (id) => store.createRecurring({ id, ...row }),
         });
       }
     }
-    const newGoal = goal ? readGoal(data) : null;
-    if (typeof newGoal === 'string') return problem(newGoal);
-    const result = await saveRows(rows);
-    return result.ok && newGoal ? setDriverGoal(companyId, newGoal) : result;
+    return saveRows(rows);
   }
 
   return (
@@ -94,29 +88,6 @@ export function BillsStep(props: BillsStepProps) {
       ) : (
         <p>Para cadastrar contas, escolha antes as categorias de despesa.</p>
       )}
-      {goal && (
-        <Row title="Sua meta">
-          <Field
-            label="Quanto quer ganhar por mês, além das contas (R$)"
-            name="monthlyIncome"
-            inputMode="decimal"
-            autoComplete="off"
-            required={false}
-            maxLength={24}
-            defaultValue={goal.monthlyIncome === null ? '' : typedAmount(goal.monthlyIncome)}
-          />
-          <Field
-            label="Quantos dias trabalha por mês"
-            name="daysPerMonth"
-            inputMode="numeric"
-            autoComplete="off"
-            required={false}
-            maxLength={2}
-            defaultValue={goal.daysPerMonth ?? ''}
-            hint="Com isso, o sistema diz quanto fazer em cada dia de trabalho."
-          />
-        </Row>
-      )}
     </StepForm>
   );
 }
@@ -155,15 +126,4 @@ function readBill(data: FormData, key: string, today: string) {
     contactId: null,
     cardId: null,
   };
-}
-
-/** `null` se os dois campos ficaram em branco. */
-function readGoal(data: FormData) {
-  const typed = text(data, 'monthlyIncome').trim();
-  const days = text(data, 'daysPerMonth').trim();
-  if (!typed && !days) return null;
-  const monthlyIncome = parseReais(typed);
-  if (monthlyIncome === null) return 'Informe quanto quer ganhar em reais, como 3.000,00.';
-  if (!/^\d{1,2}$/.test(days)) return 'Informe os dias de trabalho só com números, como 22.';
-  return { monthlyIncome, daysPerMonth: Number(days) };
 }

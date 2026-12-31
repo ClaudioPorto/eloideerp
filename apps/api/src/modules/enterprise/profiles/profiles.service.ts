@@ -111,7 +111,7 @@ export class ProfilesService {
 
   /** O perfil que vale hoje, ou `null`. */
   current(tx: TenantTransaction, tenantId: string, companyId: string) {
-    return tx.companyProfile.findFirst({ where: { tenantId, companyId, ...validToday() } });
+    return currentProfile(tx, tenantId, companyId);
   }
 
   /** Tempos em que a empresa é ou foi MEI. `to` é o primeiro dia fora de cada um. */
@@ -149,6 +149,10 @@ export class ProfilesService {
 function brazilian(date: Date): string {
   return fromDbDate(date).split('-').reverse().join('/');
 }
+
+/** O perfil que vale hoje, ou `null`, para quem já está em uma transação. */
+export const currentProfile = (tx: TenantTransaction, tenantId: string, companyId: string) =>
+  tx.companyProfile.findFirst({ where: { tenantId, companyId, ...validToday() } });
 
 /** Filtro do perfil que vale hoje. */
 export function validToday() {

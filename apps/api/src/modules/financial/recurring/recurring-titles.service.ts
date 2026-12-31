@@ -74,13 +74,12 @@ export class RecurringTitlesService {
     });
   }
 
-  /** Soma das despesas que se repetem todo mês. */
-  async monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
-    const { _sum } = await tx.recurringTitle.aggregate({
+  /** As contas fixas de despesa em vigor. */
+  monthlyExpenses(tx: TenantTransaction, tenantId: string, companyId: string) {
+    return tx.recurringTitle.findMany({
       where: { tenantId, companyId, kind: 'EXPENSE', endedAt: null },
-      _sum: { amount: true },
+      select: { description: true, amount: true },
     });
-    return _sum.amount ?? new Prisma.Decimal(0);
   }
 
   /** O que se paga todo mês a cada pessoa do cadastro, pelo `id` dela. */
