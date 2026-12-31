@@ -95,7 +95,7 @@ flutter run --dart-define=SITE_URL=http://10.0.2.2:3000
 
 ## Configuração
 
-As variáveis da API estão em `.env.example`. `CNPJ_LOOKUP_URL` é a consulta que diz as atividades de um CNPJ: vazia, usa a Minha Receita; `off` desliga. Em produção, a API só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build. Na Vercel, sem `API_URL`, as telas de conta e os botões da página inicial ficam desativados.
+As variáveis da API estão em `.env.example`. `CNPJ_LOOKUP_URL` é a consulta que diz o nome e as atividades de um CNPJ: vazia, usa a Minha Receita; `off` desliga. Em produção, a API só inicia com `WEB_ORIGIN` em HTTPS, `AUTH_SECRET` próprio e `SMTP_URL`. O servidor web lê `API_URL`, por padrão `http://localhost:3001`; o valor precisa estar definido também no build. Na Vercel, sem `API_URL`, as telas de conta e os botões da página inicial ficam desativados.
 
 ## Ambiente de testes hospedado
 

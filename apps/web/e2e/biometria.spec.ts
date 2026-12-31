@@ -45,7 +45,7 @@ test('lembra o e-mail e entra com biometria', async ({ page, context }) => {
   // Em aparelho emprestado, nada fica lembrado nem é oferecido.
   await page.goto('/entrar');
   await signIn(false);
-  await expect(page.getByText('Seu painel ainda está vazio')).toBeVisible();
+  await expect(page.getByText('Termine o cadastro da sua empresa')).toBeVisible();
   await expect(offer).toBeHidden();
   await signOut();
   await expect(page.getByLabel('E-mail')).toHaveValue('');

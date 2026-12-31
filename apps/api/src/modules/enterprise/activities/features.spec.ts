@@ -12,6 +12,7 @@ describe('featureStates', () => {
   it.each([
     ['táxi', '4923001', EVERYTHING],
     ['motorista de aplicativo', '5229099', EVERYTHING],
+    ['motorista com carro próprio', '4923002', EVERYTHING],
     ['entregador', '5320202', EVERYTHING],
     ['frete', '4930201', ['VEHICLES', 'APPOINTMENTS', 'STOCK']],
     ['salão de beleza', '9602501', ['APPOINTMENTS', 'STOCK']],

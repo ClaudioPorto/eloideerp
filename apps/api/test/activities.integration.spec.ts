@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Person } from './person.ts';
-import { startTestApp, type TestApp } from './test-app.ts';
+import { found, startTestApp, type TestApp } from './test-app.ts';
 
 let test: TestApp;
 let person: Person;
@@ -46,7 +46,7 @@ const EVERYTHING = ['VEHICLES', 'DRIVER_SHIFTS', 'APPOINTMENTS', 'STOCK'];
 
 describe('no cadastro da empresa', () => {
   it('as atividades do CNPJ entram sozinhas, sem as que não existem no catálogo', async () => {
-    test.registry.answer = { status: 'found', codes: ['9602501', '0000000', '4772500'] };
+    test.registry.answer = found('9602501', '0000000', '4772500');
     const other = await new Person(test).join();
     await other.registerCompany();
     const { body } = await other.http.get('/v1/companies').expect(200);
@@ -69,7 +69,7 @@ describe('consulta pelo CNPJ', () => {
 
   it('troca as atividades pelas da Receita', async () => {
     await change(['4712100']).expect(200);
-    test.registry.answer = { status: 'found', codes: ['4930201'] };
+    test.registry.answer = found('4930201');
     const { body } = await lookUp().expect(200);
     expect(codesOf(body)).toEqual(['4930201']);
     expect(enabled(body)).toEqual(['VEHICLES', 'APPOINTMENTS', 'STOCK']);
@@ -77,11 +77,11 @@ describe('consulta pelo CNPJ', () => {
 
   it.each([
     ['CNPJ não encontrado', { status: 'not-found' }, 404],
-    ['só código desconhecido', { status: 'found', codes: ['0000000'] }, 404],
+    ['só código desconhecido', found('0000000'), 404],
     ['consulta fora do ar', { status: 'unavailable' }, 503],
-  ] as const)('%s: avisa e mantém o que havia', async (_name, answer, status) => {
+  ])('%s: avisa e mantém o que havia', async (_name, answer, status) => {
     await change(['4712100']).expect(200);
-    test.registry.answer = { ...answer } as typeof test.registry.answer;
+    test.registry.answer = answer as typeof test.registry.answer;
     const { body } = await lookUp().expect(status);
     expect(body.message).toMatch(/escolha as atividades na lista/);
     expect((await company()).activities).toHaveLength(1);

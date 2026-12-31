@@ -48,12 +48,36 @@ interface FuelFieldsProps {
 /** Escolhe um ou mais combustíveis e informa o consumo e o preço de cada um. */
 export function FuelFields({ fuels, products }: FuelFieldsProps) {
   const [chosen, setChosen] = useState<Fuel[]>(fuels?.map(({ fuel }) => fuel) ?? ['GASOLINE']);
+  return (
+    <>
+      <FuelChoice fuels={fuels} chosen={chosen} onChange={setChosen} />
+      {chosen.map((fuel) => (
+        <OneFuel
+          key={fuel}
+          fuel={fuel}
+          current={fuels?.find((item) => item.fuel === fuel)}
+          products={products}
+        />
+      ))}
+    </>
+  );
+}
+
+interface FuelChoiceProps {
+  /** Os que o veículo já tem. */
+  fuels?: VehicleFuel[] | undefined;
+  chosen: Fuel[];
+  onChange: (chosen: Fuel[]) => void;
+}
+
+/** Quais combustíveis o veículo usa e qual é o principal. */
+export function FuelChoice({ fuels, chosen, onChange }: FuelChoiceProps) {
   const options = Object.keys(FUELS) as Fuel[];
   const shown = options.filter(
     (fuel) => SEPARATE.includes(fuel) || fuels?.some((item) => item.fuel === fuel),
   );
   const toggle = (fuel: Fuel, checked: boolean) =>
-    setChosen(checked ? [...chosen, fuel] : chosen.filter((item) => item !== fuel));
+    onChange(checked ? [...chosen, fuel] : chosen.filter((item) => item !== fuel));
   return (
     <>
       <fieldset className="flex min-w-0 flex-col">
@@ -80,14 +104,6 @@ export function FuelFields({ fuels, products }: FuelFieldsProps) {
           hint="O custo de cada km é calculado com ele. Os outros aparecem na comparação."
         />
       )}
-      {chosen.map((fuel) => (
-        <OneFuel
-          key={fuel}
-          fuel={fuel}
-          current={fuels?.find((item) => item.fuel === fuel)}
-          products={products}
-        />
-      ))}
     </>
   );
 }
@@ -96,9 +112,11 @@ interface OneFuelProps {
   fuel: Fuel;
   current: VehicleFuel | undefined;
   products: Product[];
+  /** Exige o consumo e o preço. */
+  required?: boolean;
 }
 
-function OneFuel({ fuel, current, products }: OneFuelProps) {
+export function OneFuel({ fuel, current, products, required = false }: OneFuelProps) {
   const { name, one, unit } = FUELS[fuel];
   const linked = current?.product;
   const [productId, setProductId] = useState(linked?.id ?? '');
@@ -113,15 +131,16 @@ function OneFuel({ fuel, current, products }: OneFuelProps) {
   const number = {
     inputMode: 'decimal',
     autoComplete: 'off',
-    required: false,
+    required,
     maxLength: 10,
   } as const;
+  const ifKnown = required ? '' : ', se souber';
   return (
     <fieldset className="flex min-w-0 flex-col gap-3 rounded-xl border border-areia p-4">
       <legend className="px-1 font-medium">{name}</legend>
       <input type="hidden" name="fuel" value={fuel} />
       <Field
-        label={`Quantos km faz por ${one}, se souber`}
+        label={`Quantos km faz por ${one}${ifKnown}`}
         name={`consumption-${fuel}`}
         defaultValue={current?.consumption ? formatQuantity(current.consumption) : ''}
         hint="Um valor aproximado serve. Depois de três abastecimentos seguidos, o sistema calcula o real."
@@ -140,7 +159,7 @@ function OneFuel({ fuel, current, products }: OneFuelProps) {
       )}
       {!productId && (
         <Field
-          label={`Preço do ${one} em reais, se souber`}
+          label={`Preço do ${one} em reais${ifKnown}`}
           name={`price-${fuel}`}
           defaultValue={current?.fuelPrice ? formatQuantity(current.fuelPrice) : ''}
           hint="Depois, vale o que você pagar nos abastecimentos."

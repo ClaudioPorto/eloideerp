@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { APP_CONFIG, type AppConfig } from '../../../shared/config/config.ts';
+import { type RegisteredCompany, registeredCompany } from './registered-company.ts';
 
 const TIMEOUT_MS = 6_000;
 
@@ -12,11 +13,17 @@ const code = z
 const answerSchema = z.object({
   cnae_fiscal: code,
   cnaes_secundarios: z.array(z.object({ codigo: code })).nullish(),
+  // Só ajudam a preencher o cadastro: se mudarem de formato, as atividades continuam valendo.
+  razao_social: z.string().nullish().catch(null),
+  nome_fantasia: z.string().nullish().catch(null),
+  opcao_pelo_mei: z.boolean().nullish().catch(null),
+  data_opcao_pelo_mei: z.string().nullish().catch(null),
 });
 
 /** `codes`: a principal em primeiro. Pode ter código fora do catálogo. */
 export type RegistryAnswer =
-  { status: 'found'; codes: string[] } | { status: 'not-found' | 'unavailable' };
+  | { status: 'found'; codes: string[]; company: RegisteredCompany }
+  | { status: 'not-found' | 'unavailable' };
 
 /**
  * O que é lido da resposta. A Vercel compila a API com outros tipos globais, em que `Response` vem
@@ -28,15 +35,16 @@ interface Reply {
   json: () => Promise<unknown>;
 }
 
-/** Atividades de um CNPJ no cadastro da Receita Federal. */
+/** O que o cadastro da Receita Federal diz de um CNPJ. */
 export abstract class CnpjRegistry {
-  abstract activitiesOf(cnpj: string): Promise<RegistryAnswer>;
+  abstract find(cnpj: string): Promise<RegistryAnswer>;
 }
 
 /**
  * Consulta pública e gratuita (Minha Receita), que copia os dados abertos da Receita Federal. A
  * BrasilAPI usa a mesma fonte, mas recusa chamadas de servidores. A resposta traz
- * sócios, endereço e telefone: só os códigos das atividades são lidos, e o resto é descartado.
+ * sócios, endereço e telefone: só as atividades, os nomes da empresa e a opção pelo MEI são lidos, e
+ * o resto é descartado.
  */
 @Injectable()
 export class PublicCnpjRegistry extends CnpjRegistry {
@@ -46,7 +54,7 @@ export class PublicCnpjRegistry extends CnpjRegistry {
     super();
   }
 
-  async activitiesOf(cnpj: string): Promise<RegistryAnswer> {
+  async find(cnpj: string): Promise<RegistryAnswer> {
     const url = this.config.CNPJ_LOOKUP_URL;
     if (url === 'off') return { status: 'unavailable' };
     try {
@@ -59,10 +67,11 @@ export class PublicCnpjRegistry extends CnpjRegistry {
       if (!response.ok) return this.#unavailable(`HTTP ${response.status}`);
       const answer = answerSchema.safeParse(await response.json());
       if (!answer.success) return this.#unavailable('resposta fora do formato');
-      const { cnae_fiscal: main, cnaes_secundarios: others } = answer.data;
+      const { cnae_fiscal: main, cnaes_secundarios: others, ...company } = answer.data;
       return {
         status: 'found',
         codes: [...new Set([main, ...(others ?? []).map(({ codigo }) => codigo)])],
+        company: registeredCompany(company),
       };
     } catch (error) {
       return this.#unavailable(error instanceof Error ? error.name : 'erro');

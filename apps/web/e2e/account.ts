@@ -12,8 +12,8 @@ export async function post(page: Page, path: string, data: object): Promise<unkn
   return response.json();
 }
 
-/** Cria a conta e a empresa pela API e deixa a pessoa dentro do sistema. */
-export async function createAccount(page: Page) {
+/** Cria a conta pela API e entra, ainda sem empresa. */
+export async function createUser(page: Page) {
   // Um IP próprio não disputa o limite de tentativas com os outros testes.
   const ip = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
   await page.context().setExtraHTTPHeaders({ 'X-Forwarded-For': ip });
@@ -22,6 +22,12 @@ export async function createAccount(page: Page) {
   const token = new URL(await mailLink(page.request, email, '/confirmar-email')).searchParams;
   await page.request.get(`/api/v1/auth/verify-email?${token}`);
   await post(page, 'auth/sign-in/email', { email, password: PASSWORD });
+  return { email };
+}
+
+/** Cria a conta e a empresa pela API e deixa a pessoa dentro do sistema. */
+export async function createAccount(page: Page) {
+  const { email } = await createUser(page);
   const [company] = (await post(page, 'companies', {
     cnpj: '12ABC34501DE35',
     legalName: 'Empresa Fictícia',

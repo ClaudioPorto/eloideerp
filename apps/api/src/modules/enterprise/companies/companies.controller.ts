@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBody,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiProperty,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -16,7 +18,9 @@ import { ZodBodyPipe } from '../../../shared/http/zod-body.pipe.ts';
 import { type Identity, IdentityProvider } from '../../identity/index.ts';
 import { CurrentIdentity, CurrentScope, type MembershipSummary } from '../../platform/index.ts';
 import { todayInBrazil } from '../../../shared/time/civil-date.ts';
+import { ActivitiesService } from '../activities/activities.service.ts';
 import { ActivitiesResponse } from '../activities/activity.dto.ts';
+import type { RegisteredCompany } from '../activities/registered-company.ts';
 import { ProfileResponse } from '../profiles/profile.dto.ts';
 import { parseCnpj } from './cnpj.ts';
 import { CompaniesService, type NewCompany } from './companies.service.ts';
@@ -30,14 +34,18 @@ const FIRST_MEI_DAY = '2009-07-01';
 const MEI_SINCE_MESSAGE = 'Informe desde quando é MEI: uma data entre 01/07/2009 e hoje.';
 const CNPJ_MESSAGE = 'CNPJ inválido. Confira os 14 caracteres.';
 
+const cnpj = z.string(CNPJ_MESSAGE).transform((value, context) => {
+  const parsed = parseCnpj(value);
+  if (parsed) return parsed;
+  context.addIssue({ code: 'custom', message: CNPJ_MESSAGE });
+  return z.NEVER;
+});
+
+const lookupSchema = z.object({ cnpj }, 'Dados inválidos.');
+
 const newCompanySchema: z.ZodType<NewCompany> = z.object(
   {
-    cnpj: z.string(CNPJ_MESSAGE).transform((value, context) => {
-      const cnpj = parseCnpj(value);
-      if (cnpj) return cnpj;
-      context.addIssue({ code: 'custom', message: CNPJ_MESSAGE });
-      return z.NEVER;
-    }),
+    cnpj,
     legalName: z
       .string(LEGAL_NAME_MESSAGE)
       .trim()
@@ -58,10 +66,26 @@ const newCompanySchema: z.ZodType<NewCompany> = z.object(
   'Dados inválidos.',
 );
 
-export class NewCompanyRequest {
+export class CompanyLookupRequest {
   @ApiProperty({ example: '12.ABC.345/01DE-35', description: 'Com ou sem pontuação' })
   cnpj!: string;
+}
 
+export class RegisteredCompanyResponse implements RegisteredCompany {
+  @ApiProperty({ type: String, nullable: true, description: 'Sem o CPF do dono, se havia' })
+  legalName!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  tradeName!: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true, description: 'Se está como MEI na Receita' })
+  isMei!: boolean | null;
+
+  @ApiProperty({ type: String, format: 'date', nullable: true, description: 'Início como MEI' })
+  meiSince!: string | null;
+}
+
+export class NewCompanyRequest extends CompanyLookupRequest {
   @ApiProperty({ maxLength: MAX_NAME })
   legalName!: string;
 
@@ -103,8 +127,27 @@ export class CompanyResponse extends ActivitiesResponse {
 export class CompaniesController {
   constructor(
     @Inject(CompaniesService) private readonly companies: CompaniesService,
+    @Inject(ActivitiesService) private readonly activities: ActivitiesService,
     @Inject(IdentityProvider) private readonly identity: IdentityProvider,
   ) {}
+
+  /**
+   * O que a Receita Federal tem de um CNPJ, para preencher o cadastro. O CNPJ vai no corpo para não
+   * aparecer nos registros de acesso. Exige só a sessão porque a empresa ainda não existe.
+   */
+  @Post('lookup')
+  @HttpCode(200)
+  @Access('user')
+  @ApiBody({ type: CompanyLookupRequest })
+  @ApiOkResponse({ type: RegisteredCompanyResponse })
+  @ApiBadRequestResponse({ description: 'CNPJ inválido' })
+  @ApiNotFoundResponse({ description: 'CNPJ não encontrado' })
+  @ApiServiceUnavailableResponse({ description: 'A consulta externa não respondeu' })
+  lookUp(
+    @Body(new ZodBodyPipe(lookupSchema)) { cnpj }: { cnpj: string },
+  ): Promise<RegisteredCompanyResponse> {
+    return this.activities.registered(cnpj);
+  }
 
   /**
    * Cadastra a empresa do usuário e a torna ativa na sessão.

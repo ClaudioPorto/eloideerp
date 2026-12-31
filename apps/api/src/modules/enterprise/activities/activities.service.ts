@@ -14,6 +14,7 @@ import { AuditService } from '../../platform/index.ts';
 import { type CnaeOption, searchCnaes } from './cnae-search.ts';
 import { CnpjRegistry } from './cnpj-registry.ts';
 import { featureStates } from './features.ts';
+import type { RegisteredCompany } from './registered-company.ts';
 
 interface Target {
   tenantId: string;
@@ -70,8 +71,22 @@ export class ActivitiesService {
 
   /** Para o cadastro da empresa, que não pode parar por causa desta consulta. */
   async codesFor(cnpj: string): Promise<string[]> {
-    const answer = await this.registry.activitiesOf(cnpj);
+    const answer = await this.registry.find(cnpj);
     return answer.status === 'found' ? answer.codes : [];
+  }
+
+  /** O que a Receita Federal tem do CNPJ, para preencher o cadastro. Nada é gravado. */
+  async registered(cnpj: string): Promise<RegisteredCompany> {
+    const answer = await this.registry.find(cnpj);
+    if (answer.status === 'found') return answer.company;
+    if (answer.status === 'unavailable') {
+      throw new ServiceUnavailableException(
+        'A consulta de CNPJ não respondeu. Preencha os dados da empresa e continue.',
+      );
+    }
+    throw new NotFoundException(
+      'Não achamos este CNPJ. Uma empresa nova pode demorar a aparecer: preencha os dados e continue.',
+    );
   }
 
   /** Primeiras atividades, na transação do cadastro. Ignora código fora do catálogo. */
@@ -95,7 +110,7 @@ export class ActivitiesService {
     );
     if (!establishment) throw new NotFoundException('Empresa não encontrada.');
     // Fora de transação: a resposta pode demorar.
-    const answer = await this.registry.activitiesOf(establishment.cnpj);
+    const answer = await this.registry.find(establishment.cnpj);
     if (answer.status === 'unavailable') {
       throw new ServiceUnavailableException(
         'A consulta de CNPJ não respondeu. Tente mais tarde ou escolha as atividades na lista.',
