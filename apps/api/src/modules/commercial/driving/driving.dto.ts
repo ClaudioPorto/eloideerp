@@ -208,6 +208,12 @@ export class GoalResponse {
   })
   dailyTarget!: string | null;
 
+  @ApiProperty({
+    ...MONEY,
+    description: 'Contas do mês que não mudam com o salário: fixas, do veículo e o DAS, se é MEI',
+  })
+  fixedBills!: string;
+
   @ApiProperty({ ...MONEY, description: 'Só as contas fixas de despesa' })
   recurringBills!: string;
 

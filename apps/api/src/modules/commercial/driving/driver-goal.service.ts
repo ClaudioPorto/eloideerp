@@ -8,7 +8,7 @@ import { moneyToJson } from '../../../shared/money/money.ts';
 import { CompaniesService } from '../../enterprise/index.ts';
 import { type CompanyTarget, RecurringTitlesService } from '../../financial/index.ts';
 import { AuditService } from '../../platform/index.ts';
-import { chargesToView, ownerPayOf } from '../owner-pay/owner-pay.ts';
+import { chargesToView, companyDasOf, ownerPayOf } from '../owner-pay/owner-pay.ts';
 import { monthlyVehicleCostsOf, type Scope } from '../vehicles/vehicles.service.ts';
 import { dailyGoals } from './shift-result.ts';
 
@@ -72,6 +72,8 @@ export class DriverGoalService {
     const recurringBills = sum(recurring.map(({ amount }) => amount));
     const vehicleBills = sum(bills.map(({ amount }) => amount));
     const monthlyBills = recurringBills.plus(vehicleBills).plus(chargesToAdd ?? 0);
+    const das = pay ? pay.charges.das : await companyDasOf(tx, scope);
+    const fixedBills = recurringBills.plus(vehicleBills).plus((!isDasInBills && das) || 0);
     const daily =
       pay &&
       dailyGoals({ monthlyIncome: pay.salary, daysPerMonth: pay.daysPerMonth, monthlyBills });
@@ -81,6 +83,8 @@ export class DriverGoalService {
       monthlyBills: moneyToJson(monthlyBills),
       dailyMinimum: daily && moneyToJson(daily.minimum),
       dailyTarget: daily && moneyToJson(daily.target),
+      // O que não muda com o salário: o app soma o 13º e as férias quando a meta muda sem internet.
+      fixedBills: moneyToJson(fixedBills),
       recurringBills: moneyToJson(recurringBills),
       vehicleBills: bills.map(({ amount, ...bill }) => ({ ...bill, amount: moneyToJson(amount) })),
       charges: charges ? { ...chargesToView(charges), isDasInBills } : null,

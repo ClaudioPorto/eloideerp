@@ -332,12 +332,13 @@ void main() {
     expect(find.text('Sem passageiro'), findsNothing);
   });
 
-  testWidgets('define a meta', (tester) async {
+  testWidgets('define a meta sem internet, já com o 13º e as férias', (tester) async {
     final api = _api({
       'GET companies/c1/driver-goal': {
         'monthlyIncome': null,
         'daysPerMonth': null,
         'monthlyBills': '1000.00',
+        'fixedBills': '1000.00',
         'dailyMinimum': null,
         'dailyTarget': null,
       },
@@ -351,8 +352,8 @@ void main() {
     expect(find.text('Informe de 1 a 31 dias.'), findsOneWidget);
     await tester.enterText(field('Quantos dias trabalha por mês'), '24');
     await tap(tester, button('Salvar'));
-    await tester.scrollUntilVisible(find.text('R\$\u00A0208,33'), 200);
-    expect(find.text('R\$\u00A041,67'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('R\$\u00A0243,69'), 200);
+    expect(find.text('R\$\u00A077,02'), findsOneWidget);
   });
 
   testWidgets('sem veículo, manda cadastrar; com letra grande, tudo cabe', (tester) async {

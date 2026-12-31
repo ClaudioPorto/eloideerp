@@ -347,7 +347,7 @@ describe('meta do dia', () => {
     expect(await get('driver-goal')).toEqual({
       ...{ monthlyIncome: null, daysPerMonth: null, monthlyBills: '1200.00' },
       ...{ dailyMinimum: null, dailyTarget: null, charges: null, driving: null },
-      recurringBills: '1000.00',
+      ...{ recurringBills: '1000.00', fixedBills: '1286.05' },
       vehicleBills: [{ vehicle: 'Gol', name: 'Seguro', amount: '200.00' }],
     });
   });

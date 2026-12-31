@@ -39,6 +39,15 @@ export interface OwnerPay {
   charges: SalaryCharges;
 }
 
+/** O DAS de hoje, que a empresa paga com ou sem salário informado. Nulo se ela não é MEI. */
+export async function companyDasOf(
+  tx: TenantTransaction,
+  { tenantId, companyId }: { tenantId: string; companyId: string },
+): Promise<Decimal | null> {
+  const isMei = (await currentProfile(tx, tenantId, companyId))?.framework === 'MEI';
+  return isMei ? currentDas(tx) : null;
+}
+
 /** O salário do dono e os dias de trabalho, que são da empresa toda. `null` se não informou. */
 export async function ownerPayOf(
   tx: TenantTransaction,
