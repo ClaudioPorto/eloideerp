@@ -58,6 +58,24 @@ test('vínculo: comissão pela agenda, salário e aluguel do espaço', async ({ 
   await expect(cost).toContainText('Custo estimado: R$ 10,00');
   await expect(main.getByRole('row').filter({ hasText: 'Corte' })).toContainText('R$ 80,00');
   await expectAccessible(page);
+  // O terceiro diz quanto quer ganhar e vê quanto cobrar por hora.
+  const hour = page.getByRole('region', { name: 'Valor da hora' });
+  await hour.getByRole('button', { name: 'Calcular valor da hora' }).click();
+  await page.getByLabel('Quanto quer ganhar por mês (R$)').fill('3.300,00');
+  await page.getByLabel('Dias trabalhados no mês').fill('22');
+  await page.getByLabel('Horas por dia').fill('7,5');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(hour).toContainText('R$ 20,00 ficam para a pessoa');
+  await expect(hour).toContainText('Guia do MEI (DAS)');
+  await expect(hour).toContainText('22 dias de 7,5 h');
+  await expectAccessible(page);
+  await hour.getByRole('button', { name: 'Refazer a conta' }).click();
+  await page.getByLabel('Como a pessoa trabalha').selectOption('Autônomo, só com CPF');
+  await page.getByRole('button', { name: 'Calcular', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(hour).toContainText('INSS (20%)');
   await owed.getByRole('button', { name: 'Pagar comissão' }).click();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Registrar no Financeiro' }).click();

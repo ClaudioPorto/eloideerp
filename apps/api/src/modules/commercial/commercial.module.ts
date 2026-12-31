@@ -8,6 +8,8 @@ import { AppointmentsController } from './appointments/appointments.controller.t
 import { AppointmentsService } from './appointments/appointments.service.ts';
 import { CommissionsController } from './commissions/commissions.controller.ts';
 import { CommissionsService } from './commissions/commissions.service.ts';
+import { HourlyRateController } from './hourly-rate/hourly-rate.controller.ts';
+import { HourlyRateService } from './hourly-rate/hourly-rate.service.ts';
 import { DriverGoalController } from './driving/driver-goal.controller.ts';
 import { DriverGoalService } from './driving/driver-goal.service.ts';
 import { DriverShiftsController } from './driving/driver-shifts.controller.ts';
@@ -43,6 +45,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     QuotesController,
     StockMovementsController,
     TeamCostsController,
+    HourlyRateController,
     VehiclesController,
   ],
   providers: [
@@ -59,6 +62,7 @@ import { VehiclesService } from './vehicles/vehicles.service.ts';
     RecipesService,
     StockService,
     TeamCostsService,
+    HourlyRateService,
     VehiclesService,
   ],
 })

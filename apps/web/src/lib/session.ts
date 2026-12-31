@@ -408,6 +408,47 @@ export interface Appointment {
   commissionPaid: boolean;
 }
 
+/** Como um terceiro recebe. */
+export type SelfEmployedKind = 'MEI' | 'INDIVIDUAL';
+
+export interface RatePlan {
+  workAs: SelfEmployedKind;
+  desiredPay: string;
+  /** Por mês: material, transporte, aluguel do espaço. */
+  workExpenses: string;
+  daysPerMonth: number;
+  /** "7.5" */
+  hoursPerDay: string;
+}
+
+/** Quanto um terceiro precisa cobrar. `null` antes de informar o plano. */
+export type HourlyRate = {
+  plan: RatePlan;
+  result: {
+    vacation: string;
+    thirteenth: string;
+    das: string;
+    socialSecurity: string;
+    incomeTax: string;
+    /** Quanto cobrar por mês. */
+    total: string;
+    hours: string;
+    daily: string;
+    hourly: string;
+    /** Quanto da hora sobra para a pessoa. */
+    payPerHour: string;
+    contributionPercent: string;
+    /** A empresa desconta o INSS do pagamento. */
+    withheld: boolean;
+    meiDas: string;
+    meiAnnualLimit: string;
+    isAboveMeiLimit: boolean;
+    /** De que ano são o teto do INSS e a tabela do imposto de renda. */
+    tablesYear: number;
+    sources: { name: string; url: string }[];
+  };
+} | null;
+
 export interface CollaboratorCost {
   collaboratorId: string;
   bond: CollaboratorBond;
@@ -836,6 +877,16 @@ export const getCollaborators = cache(
   async (companyId: string) =>
     (await read<Contact[]>(`companies/${companyId}/contacts?role=collaborator`)) ?? [],
 );
+
+export async function getHourlyRate(
+  companyId: string,
+  collaboratorId: string,
+): Promise<HourlyRate> {
+  const rate = await read<NonNullable<HourlyRate> | { plan: null; result: null }>(
+    `companies/${companyId}/collaborators/${collaboratorId}/hourly-rate`,
+  );
+  return rate?.plan ? rate : null;
+}
 
 export const getTeamCosts = (companyId: string) =>
   read<TeamCosts>(`companies/${companyId}/team-costs`);

@@ -3,6 +3,7 @@ export { CategoriesService } from './categories/categories.service.ts';
 export {
   ContactsService,
   type ContactSummary,
+  type RatePlanData,
   type SupplierData,
 } from './contacts/contacts.service.ts';
 export { newSupplierSchema, NewSupplierRequest } from './contacts/contact.dto.ts';

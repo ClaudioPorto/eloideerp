@@ -413,6 +413,20 @@ const REQUESTS: Record<string, (target: Target) => { path: string; body?: object
     ({ companyId, collaboratorId, commissionPaymentId }) => ({
       path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/commission-payments/${commissionPaymentId}/cancellation`,
     }),
+  'GET /v1/companies/:companyId/collaborators/:collaboratorId/hourly-rate': ({
+    companyId,
+    collaboratorId,
+  }) => ({ path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/hourly-rate` }),
+  'PUT /v1/companies/:companyId/collaborators/:collaboratorId/hourly-rate': ({
+    companyId,
+    collaboratorId,
+  }) => ({
+    path: `/v1/companies/${companyId}/collaborators/${collaboratorId}/hourly-rate`,
+    body: {
+      ...{ workAs: 'MEI', desiredPay: '3000', workExpenses: '0' },
+      ...{ daysPerMonth: 22, hoursPerDay: '8' },
+    },
+  }),
   'GET /v1/companies/:companyId/team-costs': ({ companyId }) => ({
     path: `/v1/companies/${companyId}/team-costs`,
   }),

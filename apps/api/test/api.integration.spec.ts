@@ -49,6 +49,7 @@ describe('API', () => {
       '/v1/companies/{companyId}/collaborators/{collaboratorId}/commission-payments',
       '/v1/companies/{companyId}/collaborators/{collaboratorId}/commission-payments/{commissionPaymentId}/cancellation',
       '/v1/companies/{companyId}/collaborators/{collaboratorId}/commissions',
+      '/v1/companies/{companyId}/collaborators/{collaboratorId}/hourly-rate',
       '/v1/companies/{companyId}/contacts',
       '/v1/companies/{companyId}/contacts/{contactId}',
       '/v1/companies/{companyId}/credit-cards',

@@ -31,6 +31,7 @@ import { requireWorkspace } from '../../../../../lib/workspace';
 import { RecurringActions } from '../../financeiro/fixas/recurring-actions';
 import { ContactActions } from '../../financeiro/clientes/contact-forms';
 import { CollaboratorCostPanel } from '../cost-panels';
+import { HourlyRatePanel } from './hourly-rate-panel';
 import { AddMonthly, PayCommissions, UndoPayment } from './payment-forms';
 
 export const metadata: Metadata = { title: 'Colaborador' };
@@ -112,6 +113,13 @@ async function Details({ company, collaborator }: DetailsProps) {
               purchase={purchase}
             />
           </Panel>
+        )}
+        {(collaborator.bond === 'COMMISSION' || collaborator.bond === 'SPACE_RENTAL') && (
+          <HourlyRatePanel
+            company={company}
+            collaborator={collaborator}
+            year={todayInBrazil().slice(0, 4)}
+          />
         )}
         {costs && isCost && (
           <CollaboratorCostPanel costs={costs} collaboratorId={collaborator.id} />
