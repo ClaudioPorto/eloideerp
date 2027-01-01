@@ -7,6 +7,7 @@ import { CustomersController } from './customers/customers.controller.ts';
 import { CustomersService } from './customers/customers.service.ts';
 import { PaymentGateway } from './payments/payment-gateway.ts';
 import { StripeGateway } from './payments/stripe-gateway.ts';
+import { OffersController } from './plans/offers.controller.ts';
 import { PlansController } from './plans/plans.controller.ts';
 import { PlansService } from './plans/plans.service.ts';
 import { StripeNoticesController } from './subscriptions/stripe-notices.controller.ts';
@@ -18,6 +19,7 @@ import { SubscriptionsService } from './subscriptions/subscriptions.service.ts';
   controllers: [
     ContractController,
     CustomersController,
+    OffersController,
     PlansController,
     StripeNoticesController,
     SubscriptionsController,

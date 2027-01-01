@@ -135,6 +135,25 @@ describe('assinar', () => {
   });
 });
 
+describe('planos no site', () => {
+  it('quem não tem conta vê os planos à venda e os dias grátis, e nada mais', async () => {
+    const [planId, archivedId] = [await createPlan(operator), await createPlan(operator)];
+    await operator.http.patch(`/v1/admin/plans/${archivedId}`).send({ archived: true }).expect(200);
+    const response = await new Person(test).http.get('/v1/offers').expect(200);
+    const body = response.body as { plans: { id: string }[]; trialDays: number | null };
+    expect(Object.keys(body)).toEqual(['plans', 'trialDays']);
+    expect(body.trialDays).toBe(90);
+    expect(body.plans).toContainEqual({
+      id: planId,
+      name: 'Plano Fictício',
+      capabilities: ['COMPANY', 'FINANCIAL'],
+      price: '49.90',
+      interval: 'MONTH',
+    });
+    expect(body.plans.map(({ id }) => id)).not.toContain(archivedId);
+  });
+});
+
 describe('teste grátis', () => {
   const trialEnd = async (person: Person) =>
     (await person.http.get('/v1/contract').expect(200)).body.trialEndsAt as string | null;

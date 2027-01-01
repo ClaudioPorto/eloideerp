@@ -16,6 +16,9 @@ export type IdentityClient = Pick<
 /** Erros do servidor e quem administra o sistema, sem acesso às tabelas de negócio. */
 export type OperationClient = Pick<PrismaClient, 'serverError' | 'platformAdmin'>;
 
+/** O que o EloideERP vende, igual para todos: nada aqui é de um cliente. */
+export type CatalogClient = Pick<PrismaClient, 'plan' | 'trialOffer'>;
+
 /**
  * Único acesso ao banco. O cliente Prisma é privado para que nenhuma consulta de negócio
  * rode fora de uma transação com tenant definido (ADR-0003).
@@ -30,6 +33,9 @@ export class DatabaseService implements OnApplicationShutdown {
   /** Uso exclusivo de quem opera o sistema: estas tabelas não pertencem a um tenant. */
   readonly operation: OperationClient;
 
+  /** Planos e teste grátis, para quem ainda não tem conta. Estas tabelas não pertencem a um tenant. */
+  readonly catalog: CatalogClient;
+
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.#prisma = new PrismaClient({
       adapter: new PrismaPg({
@@ -39,9 +45,10 @@ export class DatabaseService implements OnApplicationShutdown {
       }),
     });
     const $transaction: PrismaClient['$transaction'] = this.#prisma.$transaction.bind(this.#prisma);
-    const { user, session, account, passkey, verification, rateLimit, serverError, platformAdmin } =
-      this.#prisma;
+    const { user, session, account, passkey, verification, rateLimit } = this.#prisma;
+    const { serverError, platformAdmin, plan, trialOffer } = this.#prisma;
     this.operation = { serverError, platformAdmin };
+    this.catalog = { plan, trialOffer };
     this.identity = {
       user,
       session,

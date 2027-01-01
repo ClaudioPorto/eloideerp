@@ -19,6 +19,8 @@ const PUBLIC = [
   'GET /v1/health/live',
   'GET /v1/health/ready',
   // Exige a assinatura do Stripe no lugar da sessão.
+  // A página de planos do site, sem dados de cliente algum.
+  'GET /v1/offers',
   'POST /v1/stripe-notices',
 ];
 

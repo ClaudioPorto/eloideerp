@@ -22,6 +22,23 @@ test('o site abre em português, acessível e sem rolagem horizontal', async ({ 
   await expect(page.getByRole('heading', { name: /^Principais recursos/ })).toBeInViewport();
 });
 
+/** Sem as chaves do Stripe, como nos testes automáticos, não há plano à venda: só o teste grátis. */
+test('a página de planos mostra o teste grátis, sem anunciar preço que não existe', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Principal' });
+  await nav.getByRole('link', { name: 'Planos' }).click();
+  await expect(page).toHaveURL('/planos');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Planos feitos para o MEI');
+  await expect(page.getByText('por 90 dias')).toBeVisible();
+  await expect(page.getByText('Os planos pagos ainda não estão à venda.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Escolher plano/ })).toBeHidden();
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Começar grátis: Teste grátis' }).click();
+  await expect(page).toHaveURL('/cadastro');
+});
+
 test('a página do app é acessível e diz como instalar', async ({ page }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Principal' });

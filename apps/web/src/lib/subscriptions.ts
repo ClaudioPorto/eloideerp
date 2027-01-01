@@ -1,12 +1,27 @@
 import type { Tone } from '../components/icon-tile';
 import { formatReais, toAmount, toCents } from './money';
-import type { BillingInterval, Customer, Subscription, SubscriptionStatus } from './session';
+import type { BillingInterval, Customer, Plan, Subscription, SubscriptionStatus } from './session';
 
 export const INTERVALS: Record<BillingInterval, string> = { MONTH: 'por mês', YEAR: 'por ano' };
 
 /** "R$ 49,90 por mês". */
 export const priceText = ({ price, interval }: Pick<Subscription, 'price' | 'interval'>): string =>
   `${formatReais(price)} ${INTERVALS[interval]}`;
+
+/**
+ * Quanto o plano anual custa a menos que doze meses do mensal mais barato com os mesmos recursos.
+ * Nulo se não há com o que comparar ou se não sai mais barato.
+ */
+export function yearSavings(plan: Plan, plans: Plan[]): string | null {
+  if (plan.interval !== 'YEAR') return null;
+  const resources = (of: Plan) => of.capabilities.toSorted().join();
+  const monthly = plans
+    .filter((other) => other.interval === 'MONTH' && resources(other) === resources(plan))
+    .map(({ price }) => toCents(price) * 12n);
+  if (monthly.length === 0) return null;
+  const savings = monthly.reduce((a, b) => (a < b ? a : b)) - toCents(plan.price);
+  return savings > 0n ? toAmount(savings) : null;
+}
 
 export const STATUSES: Record<SubscriptionStatus, { label: string; tone: Tone }> = {
   TRIALING: { label: 'Paga depois do teste', tone: 'success' },

@@ -150,6 +150,7 @@ describe('API', () => {
       '/v1/health/ready',
       '/v1/me',
       '/v1/me/active-tenant',
+      '/v1/offers',
       '/v1/salary-charges',
       '/v1/scope',
       '/v1/subscription',
