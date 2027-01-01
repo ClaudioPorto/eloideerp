@@ -285,6 +285,8 @@ class DateField extends StatelessWidget {
           final date = await showDatePicker(
             context: context,
             initialDate: value,
+            // Sem isto, um aparelho em outro fuso abriria no mês errado na virada do dia.
+            currentDate: todayInBrazil(),
             firstDate: first ?? DateTime(2000),
             lastDate: last,
           );
