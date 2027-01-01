@@ -11,6 +11,7 @@ import { CompaniesService } from '../../enterprise/index.ts';
 import type { Identity } from '../../identity/index.ts';
 import { currentLicenses, endLicense, grantLicense, lockLicense } from '../licenses/license.ts';
 import { PaymentGateway, type SubscriptionSnapshot } from '../payments/payment-gateway.ts';
+import { PlansService } from '../plans/plans.service.ts';
 import {
   GRANTS,
   mainSubscription,
@@ -32,6 +33,7 @@ export class SubscriptionsService {
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(PaymentGateway) private readonly payments: PaymentGateway,
+    @Inject(PlansService) private readonly plans: PlansService,
     @Inject(CompaniesService) private readonly companies: CompaniesService,
   ) {}
 
@@ -43,12 +45,7 @@ export class SubscriptionsService {
       subscription: mainSubscription(
         await tx.subscription.findMany({ where: { tenantId }, include: { plan: true } }),
       ),
-      plans: this.payments.isEnabled
-        ? await tx.plan.findMany({
-            where: { archivedAt: null },
-            orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
-          })
-        : [],
+      plans: await this.plans.onSale(tx),
     }));
   }
 

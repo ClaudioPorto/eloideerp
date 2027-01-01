@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Plan, Prisma } from '../../../generated/prisma/client.ts';
 import type { BillingInterval, Capability } from '../../../generated/prisma/enums.ts';
-import { DatabaseService } from '../../../shared/database/database.service.ts';
+import { type CatalogClient, DatabaseService } from '../../../shared/database/database.service.ts';
 import { retryOnDuplicate } from '../../../shared/database/errors.ts';
 import { PaymentGateway } from '../payments/payment-gateway.ts';
 
@@ -32,6 +32,24 @@ export class PlansService {
     return this.database.withPlatformAdmin(adminId, (tx) =>
       tx.plan.findMany({ orderBy: [{ price: 'asc' }, { createdAt: 'asc' }] }),
     );
+  }
+
+  /** Os que alguém pode assinar hoje. Vazio enquanto a cobrança não está ligada. */
+  async onSale(client: Pick<CatalogClient, 'plan'> = this.database.catalog): Promise<Plan[]> {
+    if (!this.payments.isEnabled) return [];
+    return client.plan.findMany({
+      where: { archivedAt: null },
+      orderBy: [{ price: 'asc' }, { createdAt: 'asc' }],
+    });
+  }
+
+  /** O que o site mostra a quem ainda não tem conta. */
+  async offers(): Promise<{ plans: Plan[]; trialDays: number | null }> {
+    const [plans, { days }] = await Promise.all([
+      this.onSale(),
+      this.database.catalog.trialOffer.findUniqueOrThrow({ where: { id: 1 } }),
+    ]);
+    return { plans, trialDays: days };
   }
 
   /** Dias de teste de quem cadastra uma empresa. Nulo não tem prazo. */

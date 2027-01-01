@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { Customer, Subscription } from './session';
-import { isOpen, monthlyRevenue, priceText, situationOf } from './subscriptions';
+import type { Customer, Plan, Subscription } from './session';
+import { isOpen, monthlyRevenue, priceText, situationOf, yearSavings } from './subscriptions';
 
 const subscription = (data: Partial<Subscription> = {}): Subscription => ({
   plan: 'Mensal',
@@ -67,4 +67,22 @@ it('diz o preço com a frequência e se a assinatura ainda existe', () => {
   expect(isOpen(null)).toBe(false);
   expect(isOpen(subscription({ status: 'UNPAID' }))).toBe(true);
   expect(isOpen(subscription({ status: 'CANCELED' }))).toBe(false);
+});
+
+it('diz quanto o plano anual economiza, só quando a comparação é justa', () => {
+  const plan = (data: Partial<Plan>): Plan => ({
+    id: 'p1',
+    name: 'Mensal',
+    capabilities: ['COMPANY', 'FINANCIAL'],
+    price: '49.90',
+    interval: 'MONTH',
+    ...data,
+  });
+  const yearly = plan({ price: '479.00', interval: 'YEAR' });
+  expect(yearSavings(yearly, [plan({}), yearly])).toBe('119.80');
+  expect(yearSavings(yearly, [plan({}), plan({ price: '45.00' }), yearly])).toBe('61.00');
+  expect(yearSavings(plan({}), [plan({}), yearly])).toBeNull();
+  expect(yearSavings(yearly, [yearly])).toBeNull();
+  expect(yearSavings(yearly, [plan({ capabilities: ['COMPANY'] }), yearly])).toBeNull();
+  expect(yearSavings(yearly, [plan({ price: '30.00' }), yearly])).toBeNull();
 });

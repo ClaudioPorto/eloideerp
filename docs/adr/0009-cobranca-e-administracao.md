@@ -1,6 +1,6 @@
 # ADR-0009: Cobrança pelo Stripe e administração dos clientes
 
-- Status: **Proposta**. Claudio escolheu o Stripe, os preços e o teste grátis em 31/12/2026; o resto desta decisão é aceito com o merge da COB-01
+- Status: **Aceita** por Claudio em 31/12/2026, com o merge da COB-01
 - Data: 2026-12-31
 
 ## Contexto

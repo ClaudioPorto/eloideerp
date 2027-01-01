@@ -101,6 +101,15 @@ export class PlanOffer {
   interval!: BillingInterval;
 }
 
+/** O que o site mostra a quem ainda não tem conta. */
+export class OffersResponse {
+  @ApiProperty({ type: [PlanOffer], description: 'À venda. Vazio enquanto não há cobrança' })
+  plans!: PlanOffer[];
+
+  @ApiProperty({ type: Number, nullable: true, description: 'Dias grátis. Nulo não tem prazo' })
+  trialDays!: number | null;
+}
+
 export class PlanResponse extends PlanOffer {
   @ApiProperty()
   archived!: boolean;

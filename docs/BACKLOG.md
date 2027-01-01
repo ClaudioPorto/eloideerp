@@ -12,7 +12,7 @@
 | 6     | WEB-01 | Design do site e do sistema conforme as imagens                 | F0-09                  | Concluído                                      |
 | 7     | MOB-01 | App Flutter: entrar, resumo e lançamento rápido                 | OPS-02                 | Concluído                                      |
 | 8     | LGP-01 | Exportação, exclusão e retenção de dados                        | Revisão jurídica       | Cópia e pedido concluídos; falta apagar        |
-| 9     | COB-01 | Cobrança pelo Stripe, licenças e administração dos clientes     | SAA-01                 | Em revisão                                     |
+| 9     | COB-01 | Cobrança pelo Stripe, licenças e administração dos clientes     | SAA-01                 | Concluído                                      |
 | 10    | OPS-04 | Abertura da produção                                            | Todos os anteriores    | Alertas e retorno concluídos; falta abrir      |
 | 11    | MOB-02 | App: valores em aberto e obrigações do MEI                      | MOB-01                 | Concluído                                      |
 | 12    | FIN-07 | Transferência entre contas, no site e no app                    | FIN-04, MOB-02         | Concluído                                      |
@@ -56,6 +56,7 @@
 | 50    | CUS-06 | Meta em faturamento, que paga todas as contas do mês            | CUS-05                 | Concluído                                      |
 | 51    | FIS-05 | Várias DAS marcadas como pagas de uma vez                       | FIS-03, WEB-05         | Concluído                                      |
 | 52    | FIN-16 | Conferir com o banco: importar o extrato (conciliação)          | FIN-07, FIN-11, FIN-13 | Concluído                                      |
+| 53    | WEB-08 | Página de planos no site, com os planos à venda                 | WEB-01, COB-01         | Em revisão                                     |
 
 A ordem põe primeiro o que não depende de fornecedor.
 
@@ -113,6 +114,7 @@ A ordem põe primeiro o que não depende de fornecedor.
 - **LGP-01:** o cliente obtém seus dados e pede a exclusão; o que a lei manda guardar é explicado. A exclusão em si espera as respostas em [dados-pessoais.md](dados-pessoais.md).
 - **COB-01:** o pagamento confirmado pelo fornecedor atualiza o contrato uma única vez, mesmo com avisos repetidos.
 - **COB-01:** pedido de Claudio em 31/12/2026: gerenciar os cadastros e controlar as licenças, com o Stripe na cobrança. Quem administra vê os clientes, a licença e a assinatura de cada um, nunca o que eles registram; muda ou encerra uma licença; cria planos e define os dias de teste. O cliente assina, troca o cartão e cancela sozinho, mesmo com as telas fechadas. A licença segue o pagamento, e avisos repetidos, atrasados ou falsos não a estragam. Definido por ele: 90 dias grátis, R$ 49,90 por mês e R$ 479,00 por ano à vista. Escolhas nossas: o teste não pede cartão, e quem já usava continua sem prazo. Decisão na [ADR-0009](adr/0009-cobranca-e-administracao.md). Ficam de fora: preços na página inicial, e-mail avisando do fim do teste e nota fiscal da assinatura.
+- **WEB-08:** pedido de Claudio em 01/01/2027, com uma imagem de referência e as cores atuais. A página `/planos` mostra o teste grátis e os planos à venda na Administração, com o preço, a economia do anual e a comparação dos recursos. Nome, preço e dias grátis vêm do sistema, com até um minuto de atraso; sem plano à venda, aparece só o teste. Da imagem ficam de fora os três níveis de plano, a troca entre mensal e anual, “Mais escolhido”, suporte, vários usuários e integrações, que o sistema não tem.
 - **OPS-04:** alertas, plano de retorno a uma versão anterior e revisão contábil dos avisos fiscais concluídos. A lista do que falta está em [operacao.md](operacao.md#o-que-falta-para-abrir-a-produção).
 
 ### Decisões pendentes
